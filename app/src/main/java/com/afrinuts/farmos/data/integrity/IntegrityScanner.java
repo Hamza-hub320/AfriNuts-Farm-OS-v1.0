@@ -9,6 +9,7 @@ import com.afrinuts.farmos.data.sync.SyncManager;
 import com.afrinuts.farmos.utils.QualityGradeCalculator;
 import com.google.gson.Gson;
 
+import java.text.SimpleDateFormat;
 import java.util.*;
 
 /** Runs the offline rule catalogue against Room; source records are never modified. */
@@ -147,8 +148,8 @@ public final class IntegrityScanner {
                 finding(scanId, farmId, "expense", e.getId(), "INT-06", "Warning", "Expense has a batch number without a batch link.", "batchId linked", e.getBatchNumber(), null, null);
         }
 
-        // INT-07: active suppliers with delivery need location and coordinates.
-        for (SupplierEntity s : suppliers) if (s.isActive() && hasDelivery(s.getId(), batches) && (!s.hasLocation() || clean(s.getLocation()).isEmpty()))
+        // INT-07: active suppliers with delivery need a place name.
+        for (SupplierEntity s : suppliers) if (s.isActive() && hasDelivery(s.getId(), batches) && clean(s.getLocation()).isEmpty())
             finding(scanId, farmId, "supplier", s.getId(), "INT-07", "Warning", "Active supplier with deliveries has incomplete location data.",
                     "Location and coordinates", "hasLocation=" + s.hasLocation() + ", location=" + clean(s.getLocation()), null, null);
 
@@ -186,14 +187,14 @@ public final class IntegrityScanner {
             if (sold > b.getWeightKg()) finding(scanId, farmId, "quality_batch", b.getId(), "INT-10", "Critical", "Sales exceed the batch weight.", b.getWeightKg() + " kg", sold + " kg", b.getWeightKg(), sold);
         }
 
-        // INT-11: stored grade versus measurement grade and inspection status.
-        for (QualityBatchEntity b : batches) if (b.getQualityGrade() != null) {
+        // INT-11: compare grades only after QC measurements exist.
+        for (QualityBatchEntity b : batches) if (b.getQualityGrade() != null && hasQcMeasurements(b)) {
             QualityGradeCalculator.Grade computed = QualityGradeCalculator.grade(b);
             if (!computed.name().equals(b.getQualityGrade().name()))
                 finding(scanId, farmId, "quality_batch", b.getId(), "INT-11", "Critical", "Stored grade differs from the measurements.", computed.name(), b.getQualityGrade().name(), null, null);
-            if (b.getQualityGrade() == QualityBatchEntity.QualityGrade.PREMIUM && !b.isInspected())
-                finding(scanId, farmId, "quality_batch", b.getId(), "INT-11", "Critical", "Premium grade is stored without inspection evidence.", "Inspected", "Not inspected", null, null);
         }
+        for (QualityBatchEntity b : batches) if (b.getQualityGrade() == QualityBatchEntity.QualityGrade.PREMIUM && !hasQcMeasurements(b))
+                finding(scanId, farmId, "quality_batch", b.getId(), "INT-11", "Critical", "Premium grade is stored without inspection evidence.", "Inspected", "Not inspected", null, null);
 
         scanTail(scanId, farmId, now, blocks, expenses, revenues, tasks, users, photos, batches, suppliers,
                 traces, masters, programmes, audits, inspections, verifications, documents, assignments,
@@ -208,10 +209,10 @@ public final class IntegrityScanner {
             List<TaskAssignmentHistoryEntity> assignments, List<SupplierInspectionEntity> supplierInspections,
             List<SupplierCommitmentEntity> commitments, List<SupplierScoreSnapshotEntity> snapshots,
             Map<Long, QualityBatchEntity> batchById) {
-        // INT-12 — supplier state, consent and recorded batch volume.
+        // INT-12 — supplier state and consent.
         for (SupplierEntity s : suppliers) {
-            List<QualityBatchEntity> own = new ArrayList<>(); double total = 0;
-            for (QualityBatchEntity b : batches) if (Objects.equals(b.getSupplierId(), s.getId())) { own.add(b); total += b.getWeightKg(); }
+            List<QualityBatchEntity> own = new ArrayList<>();
+            for (QualityBatchEntity b : batches) if (Objects.equals(b.getSupplierId(), s.getId())) own.add(b);
             String status = s.getStatus() == null ? "" : s.getStatus().name();
             boolean activationIssue = ("ACTIVE".equals(status) != s.isActive())
                     || ("ACTIVE".equals(status) && own.isEmpty() && !"Test Field".equalsIgnoreCase(s.getName()))
@@ -219,7 +220,6 @@ public final class IntegrityScanner {
                     || ("SUSPENDED".equals(status) && !own.isEmpty());
             if (activationIssue) finding(scanId, farmId, "supplier", s.getId(), "INT-12", "Warning", "Supplier status, active flag or delivery history is inconsistent.", "Status consistent with activation and deliveries", status + ", active=" + s.isActive() + ", batches=" + own.size(), null, null);
             if (s.isActive() && !s.isDataConsentGiven()) finding(scanId, farmId, "supplier", s.getId(), "INT-12", "Critical", "Active supplier has not given data consent.", "Consent given", "No consent", null, null);
-            if (Math.abs(s.getAnnualVolumeKg() - total) > .0001) finding(scanId, farmId, "supplier", s.getId(), "INT-12", "Warning", "Supplier annual volume differs from its recorded batch volume.", total + " kg", s.getAnnualVolumeKg() + " kg", total, s.getAnnualVolumeKg());
         }
 
         // INT-13 / INT-14 — programme status and certificate evidence.
@@ -258,15 +258,16 @@ public final class IntegrityScanner {
         duplicateKeys(scanId, farmId, "supplier_commitment", "INT-16", "contractId", mapKeys(commitments, SupplierCommitmentEntity::getContractId), "Warning");
 
         // INT-17 — FK-less links. JSON links are parsed conservatively; malformed JSON is not inferred.
-        Set<String> masterKeys = new HashSet<>(), traceIds = new HashSet<>(), batchNumbers = new HashSet<>(), supplierInspectionIds = new HashSet<>();
+        Set<String> masterKeys = new HashSet<>(), traceIds = new HashSet<>(), batchNumbers = new HashSet<>(), localBatchIds = new HashSet<>(), supplierInspectionIds = new HashSet<>();
         for (MasterBatchTraceabilityEntity m : masters) { masterKeys.add(String.valueOf(m.getId())); masterKeys.add(clean(m.getMasterBatchNumber())); }
         for (BatchTraceabilityEntity t : traces) { traceIds.add(String.valueOf(t.getId())); batchNumbers.add(clean(t.getBatchNumber())); }
+        for (Long id : batchById.keySet()) localBatchIds.add(String.valueOf(id));
         for (SupplierInspectionEntity i : supplierInspections) supplierInspectionIds.add(String.valueOf(i.getId()));
         for (BatchTraceabilityEntity t : traces) if (!missing(t.getMasterBatchId()) && !masterKeys.contains(t.getMasterBatchId()))
             finding(scanId, farmId, "batch_traceability", t.getId(), "INT-17", "Warning", "Traceability record links to a missing master batch.", "Existing master batch", t.getMasterBatchId(), null, null);
-        for (SupplierCommitmentEntity c : commitments) for (String linked : parseStringList(c.getLinkedBatchIds())) if (!traceIds.contains(linked) && !batchNumbers.contains(linked))
+        for (SupplierCommitmentEntity c : commitments) for (String linked : parseStringList(c.getLinkedBatchIds())) if (!traceIds.contains(linked) && !batchNumbers.contains(linked) && !localBatchIds.contains(linked))
             finding(scanId, farmId, "supplier_commitment", c.getId(), "INT-17", "Warning", "Commitment links to a missing batch.", "Existing batch", linked, null, null);
-        for (SupplierInspectionEntity i : supplierInspections) for (String linked : parseStringList(i.getLinkedBatchIds())) if (!traceIds.contains(linked) && !batchNumbers.contains(linked))
+        for (SupplierInspectionEntity i : supplierInspections) for (String linked : parseStringList(i.getLinkedBatchIds())) if (!traceIds.contains(linked) && !batchNumbers.contains(linked) && !localBatchIds.contains(linked))
             finding(scanId, farmId, "supplier_inspection", i.getId(), "INT-17", "Warning", "Inspection links to a missing batch.", "Existing batch", linked, null, null);
         for (MasterBatchTraceabilityEntity m : masters) for (String linked : m.getBatchNumbers()) if (!batchNumbers.contains(linked))
             finding(scanId, farmId, "master_batch", m.getMasterBatchNumber(), "INT-17", "Warning", "Master batch list contains a missing child batch.", "Existing child batch", linked, null, null);
@@ -336,10 +337,10 @@ public final class IntegrityScanner {
 
         // INT-24 — block dates must be ordered and must not be future-dated without notes.
         for (BlockEntity b : blocks) {
-            lifecycleDate(scanId, farmId, b, "clearedDate", b.getClearedDate());
-            lifecycleDate(scanId, farmId, b, "plowedDate", b.getPlowedDate());
-            lifecycleDate(scanId, farmId, b, "plantedDate", b.getPlantedDate());
-            lifecycleDate(scanId, farmId, b, "lastHarvestDate", b.getLastHarvestDate());
+            lifecycleDate(scanId, farmId, now, b, "clearedDate", b.getClearedDate());
+            lifecycleDate(scanId, farmId, now, b, "plowedDate", b.getPlowedDate());
+            lifecycleDate(scanId, farmId, now, b, "plantedDate", b.getPlantedDate());
+            lifecycleDate(scanId, farmId, now, b, "lastHarvestDate", b.getLastHarvestDate());
             if (b.getClearedDate() != null && b.getPlowedDate() != null && b.getPlowedDate() < b.getClearedDate())
                 finding(scanId, farmId, "block", b.getId(), "INT-24", "Warning", "Block was plowed before it was cleared.", "plowedDate ≥ clearedDate", b.getPlowedDate() + " < " + b.getClearedDate(), null, null);
             if (b.getPlowedDate() != null && b.getPlantedDate() != null && b.getPlantedDate() < b.getPlowedDate())
@@ -347,9 +348,9 @@ public final class IntegrityScanner {
         }
     }
 
-    private void lifecycleDate(long scanId, long farmId, BlockEntity b, String field, Long value) {
-        if (value != null && b.getCreatedAt() > 0 && value > b.getCreatedAt() && missing(b.getNotes()))
-            finding(scanId, farmId, "block", b.getId(), "INT-24", "Warning", "Block " + field + " is later than its creation time and has no explanation.", "Date ≤ createdAt or notes explain it", String.valueOf(value), null, null);
+    private void lifecycleDate(long scanId, long farmId, long now, BlockEntity b, String field, Long value) {
+        if (value != null && value > now && missing(b.getNotes()))
+            finding(scanId, farmId, "block", b.getId(), "INT-24", "Warning", "Block " + field + " is in the future and has no explanation.", "Date is not in the future, or notes explain it", new SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(new Date(value)), null, null);
     }
 
     private interface IdValue<T> { long id(T value); }
@@ -359,7 +360,6 @@ public final class IntegrityScanner {
             long id = ids.id(row); boolean synced = flags.synced(row); List<SyncEntity> queue = db.syncDao().getByEntity(entityType, id);
             boolean any = !queue.isEmpty(), pending = false;
             for (SyncEntity q : queue) pending |= q.getStatus() == SyncEntity.SyncStatus.PENDING || q.getStatus() == SyncEntity.SyncStatus.FAILED;
-            if (!synced && !any) finding(scanId, farmId, entityType, id, "INT-19", "Warning", "Unsynced entity has no queue row and will not upload.", "Queue row present", "No queue row", null, null);
             if (synced && pending) finding(scanId, farmId, entityType, id, "INT-19", "Warning", "Entity is marked synced while its queue row is pending or failed.", "No pending or failed row", "Pending/failed queue row", null, null);
         }
     }
@@ -369,7 +369,6 @@ public final class IntegrityScanner {
             String id = ids.apply(row); boolean synced = flags.synced(row); List<SyncEntity> queue = db.syncDao().getByStringEntity(entityType, id);
             boolean any = !queue.isEmpty(), pending = false;
             for (SyncEntity q : queue) pending |= q.getStatus() == SyncEntity.SyncStatus.PENDING || q.getStatus() == SyncEntity.SyncStatus.FAILED;
-            if (!synced && !any) finding(scanId, farmId, entityType, id, "INT-19", "Warning", "Unsynced entity has no queue row and will not upload.", "Queue row present", "No queue row", null, null);
             if (synced && pending) finding(scanId, farmId, entityType, id, "INT-19", "Warning", "Entity is marked synced while its queue row is pending or failed.", "No pending or failed row", "Pending/failed queue row", null, null);
         }
     }
@@ -436,6 +435,11 @@ public final class IntegrityScanner {
         for (SyncEntity q : db.syncDao().getByEntity(type, id))
             if (q.getStatus() == SyncEntity.SyncStatus.PENDING || q.getStatus() == SyncEntity.SyncStatus.FAILED) return false;
         return isSynced;
+    }
+
+    private static boolean hasQcMeasurements(QualityBatchEntity b) {
+        if (b.isKernel()) return b.getKernelRatio() > 0 && b.getMoistureContent() > 0;
+        return b.getKorGPerKg() > 0 && b.getMoistureContent() > 0;
     }
 
     private interface SupplierField { String get(SupplierEntity value); }

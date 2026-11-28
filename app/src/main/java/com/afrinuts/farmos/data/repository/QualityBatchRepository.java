@@ -103,15 +103,7 @@ public class QualityBatchRepository {
 
             double newVolume = supplier.getAnnualVolumeKg() + batch.getWeightKg();
             supplier.setAnnualVolumeKg(newVolume);
-
-            double currentAvg = supplier.getAverageQualityScore();
-            double oldVolume = supplier.getAnnualVolumeKg() - batch.getWeightKg();
-            if (oldVolume > 0) {
-                double newAvg = (currentAvg * oldVolume + batch.getQualityScore() * batch.getWeightKg()) / newVolume;
-                supplier.setAverageQualityScore(newAvg);
-            } else {
-                supplier.setAverageQualityScore(batch.getQualityScore());
-            }
+            supplier.setAverageQualityScore(calculateSupplierAverageQualityScore(supplier.getId()));
 
             supplier.setUpdatedAt(System.currentTimeMillis());
             database.supplierDao().update(supplier);
@@ -125,17 +117,12 @@ public class QualityBatchRepository {
         }
     }
 
-    private double calculateNewAverageQualityScore(SupplierEntity supplier, QualityBatchEntity batch) {
-        double currentAvg = supplier.getAverageQualityScore();
-        double currentVolume = supplier.getAnnualVolumeKg();
-        double newVolume = batch.getWeightKg();
-
-        if (currentVolume == 0) {
-            return batch.getQualityScore();
-        }
-
-        return (currentAvg * currentVolume + batch.getQualityScore() * newVolume) /
-                (currentVolume + newVolume);
+    private double calculateSupplierAverageQualityScore(long supplierId) {
+        List<QualityBatchEntity> batches = database.qualityBatchDao().getBatchesBySupplierIdSync(supplierId);
+        if (batches.isEmpty()) return 0;
+        double total = 0;
+        for (QualityBatchEntity batch : batches) total += batch.getQualityScore();
+        return total / batches.size();
     }
 
     // ========================================
@@ -208,6 +195,16 @@ public class QualityBatchRepository {
 
                 if (!firestoreSyncManager.isRemoteUpdate()) {
                     syncManager.queueForSync("quality_batch", batch.getId(), SyncEntity.SyncAction.UPDATE);
+                    if (batch.getSupplierId() != null) {
+                        long supplierId = batch.getSupplierId();
+                        SupplierEntity supplier = database.supplierDao().getSupplierById(supplierId);
+                        if (supplier != null) {
+                            supplier.setAverageQualityScore(calculateSupplierAverageQualityScore(supplierId));
+                            supplier.setUpdatedAt(System.currentTimeMillis());
+                            database.supplierDao().update(supplier);
+                            syncManager.queueForSync("suppliers", supplierId, SyncEntity.SyncAction.UPDATE);
+                        }
+                    }
                     syncManager.triggerAutoSync();
                 }
 
