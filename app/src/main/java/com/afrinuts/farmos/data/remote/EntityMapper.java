@@ -998,7 +998,6 @@ public class EntityMapper {
         map.put("hasLocation", supplier.hasLocation());
         map.put("registrationNumber", supplier.getRegistrationNumber());
         map.put("taxId", supplier.getTaxId());
-        map.put("annualVolumeKg", supplier.getAnnualVolumeKg() > 0 ? supplier.getAnnualVolumeKg() : null);
         map.put("averageQualityScore", supplier.getAverageQualityScore() > 0 ? supplier.getAverageQualityScore() : null);
         map.put("rating", supplier.getRating());
         map.put("certificationType", supplier.getCertificationType());
@@ -1052,8 +1051,6 @@ public class EntityMapper {
             String country = getStringSafe(doc, "country");
             String registrationNumber = getStringSafe(doc, "registrationNumber");
             String taxId = getStringSafe(doc, "taxId");
-            Double annualVolumeKgObj = doc.getDouble("annualVolumeKg");
-            double annualVolumeKg = annualVolumeKgObj != null ? annualVolumeKgObj : 0;
             double averageQualityScore = getDoubleSafe(doc, "averageQualityScore");
             Long ratingLong = getLongSafe(doc, "rating");
             int rating = ratingLong != null ? ratingLong.intValue() : 3;
@@ -1096,7 +1093,6 @@ public class EntityMapper {
             supplier.setCountry(country);
             supplier.setRegistrationNumber(registrationNumber);
             supplier.setTaxId(taxId);
-            supplier.setAnnualVolumeKg(annualVolumeKg);
             supplier.setAverageQualityScore(averageQualityScore);
             supplier.setRating(rating);
             supplier.setCertificationType(certificationType);

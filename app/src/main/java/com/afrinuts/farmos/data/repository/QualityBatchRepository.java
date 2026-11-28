@@ -101,15 +101,12 @@ public class QualityBatchRepository {
                 return;
             }
 
-            double newVolume = supplier.getAnnualVolumeKg() + batch.getWeightKg();
-            supplier.setAnnualVolumeKg(newVolume);
             supplier.setAverageQualityScore(calculateSupplierAverageQualityScore(supplier.getId()));
 
             supplier.setUpdatedAt(System.currentTimeMillis());
             database.supplierDao().update(supplier);
 
             Log.d(TAG, "✅ Updated supplier metrics for: " + supplier.getName() +
-                    " | New Volume: " + newVolume + "kg" +
                     " | Avg Quality: " + supplier.getAverageQualityScore());
 
         } catch (Exception e) {

@@ -98,7 +98,7 @@ import com.afrinuts.farmos.data.local.entity.WeatherCacheEntity;
                 IntegrityFindingEntity.class,
 
         },
-        version = 50,
+        version = 51,
         exportSchema = true
 )
 @TypeConverters({Converters.class})
@@ -202,7 +202,8 @@ public abstract class AppDatabase extends RoomDatabase {
                                     new Migration46To47(),
                                     new Migration47To48(),
                                     new Migration48To49(),
-                                    new Migration49To50()
+                                    new Migration49To50(),
+                                    new Migration50To51()
 
                             )
                             .build();

@@ -49,7 +49,6 @@ public class EditRecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDi
     private TextInputEditText etSupplierName;
     private TextInputEditText etDeliveryDate;
     private TextInputEditText etQuantity;
-    private TextInputEditText etPricePerKg;
     private MaterialAutoCompleteTextView etGrade;
     private MaterialAutoCompleteTextView etSourceType;
     private MaterialAutoCompleteTextView etBatchType;
@@ -154,7 +153,6 @@ public class EditRecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDi
         etSupplierName = view.findViewById(R.id.etSupplierName);
         etDeliveryDate = view.findViewById(R.id.etDeliveryDate);
         etQuantity = view.findViewById(R.id.etQuantity);
-        etPricePerKg = view.findViewById(R.id.etPricePerKg);
         etGrade = view.findViewById(R.id.etGrade);
         etSourceType = view.findViewById(R.id.etSourceType);
         etBatchType = view.findViewById(R.id.etBatchType);

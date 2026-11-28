@@ -64,7 +64,6 @@ public class AddSupplierDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
     private TextInputEditText etLongitude;
     private MaterialAutoCompleteTextView etType;
     private TextInputEditText etRegistrationNumber;
-    private TextInputEditText etAnnualVolume;
     private TextInputEditText etCertificationType;
     private TextInputEditText etCertificationNumber;
     private TextInputEditText etCertificationExpiry;
@@ -158,7 +157,6 @@ public class AddSupplierDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
         etLongitude = view.findViewById(R.id.etLongitude);
         etType = view.findViewById(R.id.etType);
         etRegistrationNumber = view.findViewById(R.id.etRegistrationNumber);
-        etAnnualVolume = view.findViewById(R.id.etAnnualVolume);
         etCertificationType = view.findViewById(R.id.etCertificationType);
         etCertificationNumber = view.findViewById(R.id.etCertificationNumber);
         etCertificationExpiry = view.findViewById(R.id.etCertificationExpiry);
@@ -414,18 +412,6 @@ public class AddSupplierDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
             }
         }
 
-        // Parse annual volume
-        double annualVolume = 0;
-        try {
-            String volumeStr = etAnnualVolume.getText().toString().trim();
-            if (!TextUtils.isEmpty(volumeStr)) {
-                annualVolume = Double.parseDouble(volumeStr);
-            }
-        } catch (NumberFormatException e) {
-            etAnnualVolume.setError("Invalid volume");
-            return;
-        }
-
         // Parse certification fields
         String certificationType = etCertificationType.getText().toString().trim();
         String certificationNumber = etCertificationNumber.getText().toString().trim();
@@ -460,7 +446,6 @@ public class AddSupplierDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
         // ✅ Then set all the fields on the supplier
         supplier.setEmail(email.isEmpty() ? null : email);
         supplier.setCountry(country.isEmpty() ? null : country);
-        supplier.setAnnualVolumeKg(annualVolume);
         supplier.setCertificationType(certificationType.isEmpty() ? null : certificationType);
         supplier.setCertificationNumber(certificationNumber.isEmpty() ? null : certificationNumber);
         supplier.setCertificationExpiryDate(certificationExpiryDate);

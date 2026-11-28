@@ -77,8 +77,6 @@ public interface SupplierDao {
     @Query("SELECT AVG(rating) FROM suppliers WHERE farmId = :farmId")
     double getAverageRating(long farmId);
 
-    @Query("SELECT SUM(annualVolumeKg) FROM suppliers WHERE farmId = :farmId")
-    double getTotalAnnualVolume(long farmId);
 
     // Sync-related queries
     @Query("SELECT * FROM suppliers WHERE isSynced = 0 ORDER BY createdAt ASC")

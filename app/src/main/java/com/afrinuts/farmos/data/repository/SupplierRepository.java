@@ -189,10 +189,6 @@ public class SupplierRepository {
                 database.supplierDao().getAverageRating(farmId), executor);
     }
 
-    public CompletableFuture<Double> getTotalAnnualVolume() {
-        return CompletableFuture.supplyAsync(() ->
-                database.supplierDao().getTotalAnnualVolume(farmId), executor);
-    }
 
     // ========================================
     // SYNC FROM FIRESTORE

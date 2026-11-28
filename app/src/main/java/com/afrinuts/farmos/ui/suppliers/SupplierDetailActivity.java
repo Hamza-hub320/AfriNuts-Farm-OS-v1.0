@@ -705,8 +705,6 @@ public class SupplierDetailActivity extends BaseActivity {
                 ? View.VISIBLE : View.GONE);
         setMapButtonIcon();
 
-        tvAnnualVolume.setText(String.format(Locale.getDefault(),
-                "%,.0f kg", supplier.getAnnualVolumeKg()));
         tvAvgQualityScore.setText(String.format(Locale.getDefault(),
                 "%.0f", supplier.getAverageQualityScore()));
 

@@ -6,6 +6,7 @@ import androidx.room.PrimaryKey;
 
 // imports
 import androidx.room.Ignore;
+import androidx.room.Index;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
@@ -15,6 +16,14 @@ import java.util.List;
 import java.util.Locale;
 
 @Entity(tableName = "suppliers",
+        indices = {
+                @Index(value = {"farmId"}),
+                @Index(value = {"type"}),
+                @Index(value = {"status"}),
+                @Index(value = {"rating"}),
+                @Index(value = {"isActive"}),
+                @Index(value = {"hasLocation"})
+        },
         foreignKeys = {
                 @ForeignKey(
                         entity = FarmEntity.class,
@@ -55,7 +64,6 @@ public class SupplierEntity {
     // Business Details
     private String registrationNumber;
     private String taxId;
-    private double annualVolumeKg;
     private double averageQualityScore;
     private int rating; // 1-5
 
@@ -324,8 +332,6 @@ public class SupplierEntity {
     public String getTaxId() { return taxId; }
     public void setTaxId(String taxId) { this.taxId = taxId; }
 
-    public double getAnnualVolumeKg() { return annualVolumeKg; }
-    public void setAnnualVolumeKg(double annualVolumeKg) { this.annualVolumeKg = annualVolumeKg; }
 
     public double getAverageQualityScore() { return averageQualityScore; }
     public void setAverageQualityScore(double averageQualityScore) { this.averageQualityScore = averageQualityScore; }

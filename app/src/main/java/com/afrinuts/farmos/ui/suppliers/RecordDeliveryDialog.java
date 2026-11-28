@@ -54,7 +54,6 @@ public class RecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDialog
     private TextInputEditText etDeliveryDate;
     private TextInputEditText etHarvestDate;
     private TextInputEditText etQuantity;
-    private TextInputEditText etPricePerKg;
     private MaterialAutoCompleteTextView etSourceType;  // Added
     private MaterialAutoCompleteTextView etBatchType;
     private TextInputEditText etNotes;
@@ -147,7 +146,6 @@ public class RecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDialog
         etDeliveryDate = view.findViewById(R.id.etDeliveryDate);
         etHarvestDate = view.findViewById(R.id.etHarvestDate);
         etQuantity = view.findViewById(R.id.etQuantity);
-        etPricePerKg = view.findViewById(R.id.etPricePerKg);
         etSourceType = view.findViewById(R.id.etSourceType);  // Added
         etBatchType = view.findViewById(R.id.etBatchType);
         etNotes = view.findViewById(R.id.etNotes);
@@ -326,24 +324,12 @@ public class RecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDialog
             return;
         }
 
-        String priceStr = etPricePerKg.getText().toString().trim();
-        if (TextUtils.isEmpty(priceStr)) {
-            etPricePerKg.setError("Price required");
-            return;
-        }
-
         try {
             double quantity = Double.parseDouble(quantityStr);
-            double price = Double.parseDouble(priceStr);
             String notes = etNotes.getText().toString().trim();
 
             if (quantity <= 0) {
                 etQuantity.setError("Quantity must be positive");
-                return;
-            }
-
-            if (price <= 0) {
-                etPricePerKg.setError("Price must be positive");
                 return;
             }
 
