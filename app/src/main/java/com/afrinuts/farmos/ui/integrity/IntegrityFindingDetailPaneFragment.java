@@ -86,8 +86,12 @@ public class IntegrityFindingDetailPaneFragment extends Fragment {
             IntegrityFindingEntity loaded = db.integrityFindingDao().getById(findingId);
             boolean blocked = loaded != null && currentUserCreatedSource(loaded);
             List<LinkedRecord> loadedRecords = loaded == null ? new ArrayList<>() : loadLinkedRecords(loaded);
-            if (!isAdded()) return;
-            requireActivity().runOnUiThread(() -> {
+            android.app.Activity host = getActivity();
+            if (host == null) return;
+            host.runOnUiThread(() -> {
+                // The tablet list can update repeatedly during a scan and replace this pane.
+                // The background load may finish after that replacement has detached us.
+                if (!isAdded() || getView() == null || root == null) return;
                 if (loaded == null) { root.addView(text("Finding is no longer available.", 16, MUTED, false)); return; }
                 finding = loaded; creatorBlocked = blocked; records = loadedRecords; render();
             });

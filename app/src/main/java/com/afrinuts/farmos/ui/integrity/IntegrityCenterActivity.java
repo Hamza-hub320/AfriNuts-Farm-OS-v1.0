@@ -45,6 +45,7 @@ public class IntegrityCenterActivity extends BaseActivity {
     private android.widget.FrameLayout tabletDetail;
     private boolean tabletLayout;
     private long selectedFindingId;
+    private long tabletDetailFindingId;
     private List<IntegrityFindingEntity> tabletRows = new ArrayList<>();
     private long farmId;
     private boolean fieldOfficer;
@@ -259,6 +260,7 @@ public class IntegrityCenterActivity extends BaseActivity {
         }
         if (first == null) {
             tabletFindings.addView(empty("No findings yet."));
+            tabletDetailFindingId = 0;
             tabletDetail.removeAllViews(); tabletDetail.addView(empty("Select a finding to see its detail."));
             return;
         }
@@ -289,6 +291,8 @@ public class IntegrityCenterActivity extends BaseActivity {
     }
 
     private void showTabletDetail(long id) {
+        if (tabletDetailFindingId == id) return;
+        tabletDetailFindingId = id;
         tabletDetail.removeAllViews();
         getSupportFragmentManager().beginTransaction().replace(tabletDetail.getId(),
                 IntegrityFindingDetailPaneFragment.newInstance(id)).commit();
