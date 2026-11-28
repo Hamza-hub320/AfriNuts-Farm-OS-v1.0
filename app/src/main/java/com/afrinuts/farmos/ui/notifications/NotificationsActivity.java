@@ -42,6 +42,9 @@ import com.google.android.material.snackbar.Snackbar;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -101,8 +104,30 @@ public class NotificationsActivity extends BaseActivity {
             io.execute(() -> {
                 List<Alert> latest = new ArrayList<>();
                 Set<String> keys = new HashSet<>();
+                Map<String, List<SyncEntity>> failedGroups = new LinkedHashMap<>();
                 for (SyncEntity row : failed) {
-                    Alert alert = Alert.forSync(row, SyncCenterActivity.resolveLabel(database, row));
+                    String cause = NotificationBell.shortError(row.getErrorMessage());
+                    String groupKey = NotificationBell.groupIdentity(row.getEntityType(), cause);
+                    failedGroups.computeIfAbsent(groupKey, ignored -> new ArrayList<>()).add(row);
+                }
+                for (List<SyncEntity> group : failedGroups.values()) {
+                    SyncEntity first = group.get(0);
+                    Alert alert;
+                    if (group.size() == 1) {
+                        alert = Alert.forSync(first, SyncCenterActivity.resolveLabel(database, first));
+                    } else {
+                        String cause = NotificationBell.shortError(first.getErrorMessage());
+                        int maxAttempt = 0;
+                        for (SyncEntity row : group) maxAttempt = Math.max(maxAttempt, row.getAttemptCount());
+                        String attention = maxAttempt >= 7 ? "Needs attention" : "Failed";
+                        String type = first.getEntityType() == null ? "record" : first.getEntityType().trim().toLowerCase(Locale.ROOT);
+                        type = type.replace('_', ' ');
+                        String typeLabel = type.isEmpty() ? "Record" : type.substring(0, 1).toUpperCase(Locale.ROOT) + type.substring(1);
+                        String title = group.size() + " " + typeLabel + " uploads failed";
+                        String body = attention + " · Attempt " + maxAttempt + " · " + cause;
+                        alert = Alert.forSyncGroup(first, title, body,
+                                NotificationBell.syncGroupKey(first.getEntityType(), cause), group.size());
+                    }
                     if (keys.add(alert.key)) latest.add(alert);
                 }
                 runOnUiThread(() -> { if (!isFinishing()) { syncAlerts = latest; render(); } });
@@ -276,7 +301,7 @@ public class NotificationsActivity extends BaseActivity {
             intent.putExtra(ComplianceHubActivity.EXTRA_OPEN_RECORD_ID, alert.due.recordId);
         } else if (alert.sync != null) {
             intent = new Intent(this, SyncCenterActivity.class);
-            intent.putExtra(SyncCenterActivity.EXTRA_SYNC_QUEUE_ID, alert.sync.getId());
+            if (alert.groupCount == 1) intent.putExtra(SyncCenterActivity.EXTRA_SYNC_QUEUE_ID, alert.sync.getId());
         } else {
             switch (alert.due.recordType) {
                 case "document": intent = new Intent(this, DocumentDetailActivity.class); intent.putExtra(DocumentDetailActivity.EXTRA_DOCUMENT_ID, alert.due.recordId); break;
@@ -372,19 +397,22 @@ public class NotificationsActivity extends BaseActivity {
     @Override protected void onDestroy() { io.shutdown(); super.onDestroy(); }
 
     private static final class Alert {
-        final String key, title, body; final DueExpiringAdapter.Row due; final SyncEntity sync;
-        private Alert(String key, String title, String body, DueExpiringAdapter.Row due, SyncEntity sync) {
-            this.key = key; this.title = title; this.body = body; this.due = due; this.sync = sync;
+        final String key, title, body; final DueExpiringAdapter.Row due; final SyncEntity sync; final int groupCount;
+        private Alert(String key, String title, String body, DueExpiringAdapter.Row due, SyncEntity sync, int groupCount) {
+            this.key = key; this.title = title; this.body = body; this.due = due; this.sync = sync; this.groupCount = groupCount;
         }
         static Alert forDue(DueExpiringAdapter.Row row) {
-            return new Alert(row.alertKey, row.title, row.subtitle + " · " + row.dateText + " · " + row.daysText, row, null);
+            return new Alert(row.alertKey, row.title, row.subtitle + " · " + row.dateText + " · " + row.daysText, row, null, 1);
         }
         static Alert forSync(SyncEntity item, String resolvedLabel) {
             String key = NotificationBell.syncKey(item);
             String title = resolvedLabel;
             String reason = TextUtils.isEmpty(item.getErrorMessage()) ? "Upload failed" : item.getErrorMessage();
             String attention = item.getAttemptCount() >= 7 ? "Needs attention" : "Failed";
-            return new Alert(key, title, attention + " · Attempt " + item.getAttemptCount() + " · " + reason, null, item);
+            return new Alert(key, title, attention + " · Attempt " + item.getAttemptCount() + " · " + reason, null, item, 1);
+        }
+        static Alert forSyncGroup(SyncEntity item, String title, String body, String key, int groupCount) {
+            return new Alert(key, title, body, null, item, groupCount);
         }
     }
 }

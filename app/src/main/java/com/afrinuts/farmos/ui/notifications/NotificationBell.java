@@ -16,8 +16,11 @@ import com.afrinuts.farmos.data.local.entity.SyncEntity;
 import com.afrinuts.farmos.ui.compliance.DueAlertRules;
 import com.afrinuts.farmos.ui.compliance.DueExpiringAdapter;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -106,9 +109,18 @@ public final class NotificationBell {
                 if (row.alertKey != null) activeKeys.add(row.alertKey);
             }
             List<SyncEntity> queue = db.syncDao().getPendingSyncItems();
-            if (queue != null) for (SyncEntity item : queue) {
-                if (item.getStatus() != SyncEntity.SyncStatus.FAILED) continue;
-                activeKeys.add(syncKey(item));
+            if (queue != null) {
+                Map<String, List<SyncEntity>> failedGroups = new LinkedHashMap<>();
+                for (SyncEntity item : queue) {
+                    if (item.getStatus() != SyncEntity.SyncStatus.FAILED) continue;
+                    String group = groupIdentity(item.getEntityType(), shortError(item.getErrorMessage()));
+                    failedGroups.computeIfAbsent(group, ignored -> new ArrayList<>()).add(item);
+                }
+                for (List<SyncEntity> group : failedGroups.values()) {
+                    SyncEntity first = group.get(0);
+                    activeKeys.add(group.size() == 1 ? syncKey(first)
+                            : syncGroupKey(first.getEntityType(), shortError(first.getErrorMessage())));
+                }
             }
             for (String key : activeKeys) if (!prefs.getBoolean(readKey(key), false)) count++;
             android.content.SharedPreferences.Editor cleanup = prefs.edit();
@@ -125,6 +137,32 @@ public final class NotificationBell {
         String id = item.getEntityStringId() == null || item.getEntityStringId().trim().isEmpty()
                 ? String.valueOf(item.getEntityId()) : item.getEntityStringId();
         return "sync_" + item.getEntityType() + "_" + id;
+    }
+
+    /** Returns a stable, concise cause shared by the inbox and its badge. */
+    public static String shortError(String message) {
+        if (message == null || message.trim().isEmpty()) return "Upload failed";
+        String value = message.trim();
+        int prefix = value.indexOf(": ");
+        if (prefix >= 0) {
+            String afterPrefix = value.substring(prefix + 2).trim();
+            int nextColon = afterPrefix.indexOf(':');
+            String possibleCode = (nextColon >= 0 ? afterPrefix.substring(0, nextColon) : afterPrefix).trim();
+            if (possibleCode.matches("[A-Z][A-Z0-9_]{2,}")) return possibleCode;
+        }
+        return value.length() > 40 ? value.substring(0, 40) : value;
+    }
+
+    public static String syncGroupKey(String entityType, String shortError) {
+        String type = entityType == null || entityType.trim().isEmpty() ? "record" : entityType.trim();
+        String cause = shortError == null ? "Upload_failed" : shortError.replaceAll("[^A-Za-z0-9_]", "_");
+        if (cause.isEmpty()) cause = "Upload_failed";
+        return "sync_group_" + type + "_" + cause;
+    }
+
+    public static String groupIdentity(String entityType, String shortError) {
+        String type = entityType == null ? "record" : entityType;
+        return type + "\u0000" + shortError;
     }
 
     public static String readKey(String alertKey) { return "read_" + alertKey; }
