@@ -43,6 +43,7 @@ import java.util.Locale;
 public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetricsFragment.OnBatchSelectedListener, TraceabilityFragment.OnTraceabilitySelectedListener, MasterTraceabilityFragment.OnMasterSelectedListener, ReportsFragment.OnReportSelectedListener {
 
     public static final String EXTRA_OPEN_BATCH_ID = "analytics_open_quality_batch_id";
+    public static final String EXTRA_OPEN_MASTER_ID = "analytics_open_master_id";
 
     private ViewPager2 viewPager;
     private TabLayout tabLayout;
@@ -80,6 +81,21 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
                 viewPager.post(() -> {
                     if (qualityMetricsFragment != null) qualityMetricsFragment.openBatchById(batchId);
                     else onBatchSelected(batchId);
+                });
+            }
+        }
+        long openMasterId = getIntent().getLongExtra(EXTRA_OPEN_MASTER_ID, -1);
+        if (openMasterId >= 0) {
+            int bulkPosition = -1;
+            for (int i = 0; i < pagerAdapter.getItemCount(); i++) {
+                if ("BULK".equals(pagerAdapter.getTabKey(i))) { bulkPosition = i; break; }
+            }
+            if (bulkPosition >= 0) {
+                viewPager.setCurrentItem(bulkPosition, false);
+                long masterId = openMasterId;
+                viewPager.post(() -> {
+                    if (masterTraceabilityFragment != null) masterTraceabilityFragment.openMasterById(masterId);
+                    else onMasterSelected(masterId);
                 });
             }
         }
@@ -341,6 +357,9 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
         if (sessionManager.isOwner() || sessionManager.isCEO() || sessionManager.isManager())
             addMenuRow(menu, popup, "Sync Center", R.drawable.ic_sync, () ->
                     startActivity(new Intent(this, com.afrinuts.farmos.ui.sync.SyncCenterActivity.class)));
+        if (com.afrinuts.farmos.utils.AccessMap.canOpenScreen("IntegrityCenterActivity", sessionManager.getUserRole()))
+            addMenuRow(menu, popup, "Integrity Center", R.drawable.ic_security, () ->
+                    startActivity(new Intent(this, com.afrinuts.farmos.ui.integrity.IntegrityCenterActivity.class)));
         View divider = new View(this);
         divider.setBackgroundColor(0xFFE9E1CF);
         menu.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));

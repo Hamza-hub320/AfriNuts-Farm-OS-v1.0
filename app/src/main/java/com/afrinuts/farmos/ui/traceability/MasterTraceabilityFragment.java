@@ -46,6 +46,7 @@ public class MasterTraceabilityFragment extends Fragment {
     private FloatingActionButton fabAdd;
     private View summaryRow;
     private boolean tabletMasterDetail;
+    private long pendingMasterId = -1;
 
     private AppDatabase database;
     private MasterTraceabilityRepository repository;
@@ -228,11 +229,14 @@ public class MasterTraceabilityFragment extends Fragment {
                     updateSummaryStats();
                     adapter.updateMasters(allMasters);
                     if (tabletMasterDetail) {
-                        MasterBatchTraceabilityEntity first = allMasters.get(0);
-                        adapter.setSelectedMasterId(first.getId());
-                        if (getActivity() instanceof OnMasterSelectedListener) {
-                            ((OnMasterSelectedListener) getActivity()).onMasterSelected(first.getId());
+                        MasterBatchTraceabilityEntity selected = allMasters.get(0);
+                        if (pendingMasterId >= 0) {
+                            for (MasterBatchTraceabilityEntity master : allMasters) {
+                                if (master.getId() == pendingMasterId) { selected = master; break; }
+                            }
+                            pendingMasterId = -1;
                         }
+                        selectMaster(selected);
                     }
                 }
             });
@@ -293,14 +297,30 @@ public class MasterTraceabilityFragment extends Fragment {
 
     private void openMaster(MasterBatchTraceabilityEntity master) {
         if (tabletMasterDetail) {
-            adapter.setSelectedMasterId(master.getId());
-            if (getActivity() instanceof OnMasterSelectedListener) {
-                ((OnMasterSelectedListener) getActivity()).onMasterSelected(master.getId());
-            }
+            selectMaster(master);
         } else {
             Intent intent = new Intent(getActivity(), MasterTraceabilityDetailActivity.class);
             intent.putExtra(MasterTraceabilityDetailActivity.EXTRA_MASTER_ID, master.getId());
             startActivity(intent);
+        }
+    }
+
+    public void openMasterById(long masterId) {
+        pendingMasterId = masterId;
+        if (!tabletMasterDetail || adapter == null || allMasters.isEmpty()) return;
+        for (MasterBatchTraceabilityEntity master : allMasters) {
+            if (master.getId() == masterId) {
+                pendingMasterId = -1;
+                selectMaster(master);
+                return;
+            }
+        }
+    }
+
+    private void selectMaster(MasterBatchTraceabilityEntity master) {
+        adapter.setSelectedMasterId(master.getId());
+        if (getActivity() instanceof OnMasterSelectedListener) {
+            ((OnMasterSelectedListener) getActivity()).onMasterSelected(master.getId());
         }
     }
 

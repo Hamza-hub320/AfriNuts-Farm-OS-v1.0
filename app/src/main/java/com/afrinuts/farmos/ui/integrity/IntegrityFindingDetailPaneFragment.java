@@ -188,7 +188,15 @@ public class IntegrityFindingDetailPaneFragment extends Fragment {
 
     private void openRecord(LinkedRecord r) {
         if ("batch".equals(r.type)) startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.quality.QualityBatchDetailActivity.class).putExtra(com.afrinuts.farmos.ui.quality.QualityBatchDetailActivity.EXTRA_BATCH_ID, r.id));
-        else if ("master".equals(r.type)) startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.traceability.MasterTraceabilityDetailActivity.class).putExtra(com.afrinuts.farmos.ui.traceability.MasterTraceabilityDetailActivity.EXTRA_MASTER_ID, r.id));
+        else if ("master".equals(r.type)) {
+            if (getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+                startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.class)
+                        .putExtra(com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.EXTRA_OPEN_MASTER_ID, r.id));
+            } else {
+                startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.traceability.MasterTraceabilityDetailActivity.class)
+                        .putExtra(com.afrinuts.farmos.ui.traceability.MasterTraceabilityDetailActivity.EXTRA_MASTER_ID, r.id));
+            }
+        }
         else if ("supplier".equals(r.type)) startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.suppliers.SupplierDetailActivity.class).putExtra(com.afrinuts.farmos.ui.suppliers.SupplierDetailActivity.EXTRA_SUPPLIER_ID, r.id));
         else if ("block".equals(r.type)) startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.blocks.BlockDetailActivity.class).putExtra(com.afrinuts.farmos.ui.blocks.BlockDetailActivity.EXTRA_BLOCK_ID, r.id));
     }
