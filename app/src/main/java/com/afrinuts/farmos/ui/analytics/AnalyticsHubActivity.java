@@ -44,6 +44,8 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
 
     public static final String EXTRA_OPEN_BATCH_ID = "analytics_open_quality_batch_id";
     public static final String EXTRA_OPEN_MASTER_ID = "analytics_open_master_id";
+    public static final String EXTRA_OPEN_TRACEABILITY_ID = "analytics_open_traceability_id";
+    public static final String EXTRA_OPEN_REPORT_TYPE = "analytics_open_report_type";
 
     private ViewPager2 viewPager;
     private TabLayout tabLayout;
@@ -97,6 +99,16 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
                     if (masterTraceabilityFragment != null) masterTraceabilityFragment.openMasterById(masterId);
                     else onMasterSelected(masterId);
                 });
+            }
+        }
+        long openTraceabilityId = getIntent().getLongExtra(EXTRA_OPEN_TRACEABILITY_ID, -1);
+        if (openTraceabilityId >= 0) openTraceabilityBatch(openTraceabilityId);
+        String openReportType = getIntent().getStringExtra(EXTRA_OPEN_REPORT_TYPE);
+        if (openReportType != null) {
+            for (int i = 0; i < pagerAdapter.getItemCount(); i++) if ("REPORTS".equals(pagerAdapter.getTabKey(i))) {
+                viewPager.setCurrentItem(i, false);
+                viewPager.post(() -> onReportSelected(openReportType));
+                break;
             }
         }
     }

@@ -174,29 +174,105 @@ public class IntegrityFindingDetailPaneFragment extends Fragment {
                     out.add(new LinkedRecord("Child batch", child.getBatchNumber() + " · " + format(child.getWeightKg(), "kg"), batch == null ? null : "batch", batch == null ? 0 : batch.getId()));
                 }
             }
-        } else if ("quality_batch".equals(target.getEntityType())) {
+        } else if ("quality_batch".equals(target.getEntityType()) || "quality".equals(target.getEntityType())) {
             QualityBatchEntity batch = db.qualityBatchDao().getBatchById(parseId(target.getEntityId()));
             if (batch == null) batch = db.qualityBatchDao().getBatchByNumber(target.getEntityId());
             if (batch != null) out.add(new LinkedRecord("Batch", batch.getBatchNumber() + " · " + format(batch.getWeightKg(), "kg"), "batch", batch.getId()));
         } else if ("supplier".equals(target.getEntityType())) {
             long id = parseId(target.getEntityId()); com.afrinuts.farmos.data.local.entity.SupplierEntity s = db.supplierDao().getSupplierById(id);
             if (s != null) out.add(new LinkedRecord("Supplier", s.getName(), "supplier", id));
-        } else if ("block".equals(target.getEntityType())) out.add(new LinkedRecord("Block", target.getEntityId(), "block", parseId(target.getEntityId())));
+        } else if ("block".equals(target.getEntityType())) {
+            long id = parseId(target.getEntityId());
+            com.afrinuts.farmos.data.local.entity.BlockEntity b = db.blockDao().getBlockById(id);
+            out.add(new LinkedRecord("Block", b == null ? target.getEntityId() : b.getBlockName(), "block", id));
+        } else if ("revenue".equals(target.getEntityType())) {
+            long id = parseId(target.getEntityId());
+            com.afrinuts.farmos.data.local.entity.RevenueEntity revenue = db.revenueDao().getRevenueById(id);
+            if (revenue != null) out.add(new LinkedRecord("Revenue", safe(revenue.getInvoiceNumber()) + " · " + format(revenue.getTotalAmount(), "FCFA"), "revenue", id));
+        } else if ("expense".equals(target.getEntityType())) {
+            long id = parseId(target.getEntityId());
+            com.afrinuts.farmos.data.local.entity.ExpenseEntity expense = db.expenseDao().getExpenseById(id);
+            if (expense != null) out.add(new LinkedRecord("Expense", safe(expense.getDescription()) + " · " + format(expense.getAmount(), "FCFA"), "expense", id));
+        } else if ("task".equals(target.getEntityType())) {
+            long id = parseId(target.getEntityId());
+            com.afrinuts.farmos.data.local.entity.TaskEntity task = db.taskDao().getTaskById(id);
+            if (task != null) out.add(new LinkedRecord("Task", safe(task.getTitle()), "task", id));
+        } else if ("task_assignment".equals(target.getEntityType())) {
+            com.afrinuts.farmos.data.local.entity.TaskAssignmentHistoryEntity assignment = db.taskAssignmentDao().getAssignmentById(parseId(target.getEntityId()));
+            if (assignment != null) {
+                com.afrinuts.farmos.data.local.entity.TaskEntity task = db.taskDao().getTaskById(assignment.getTaskId());
+                if (task != null) out.add(new LinkedRecord("Task", safe(task.getTitle()), "task", task.getId()));
+            }
+        } else if ("user".equals(target.getEntityType())) {
+            long id = parseId(target.getEntityId());
+            UserEntity user = db.userDao().getUserById(id);
+            if (user != null) out.add(new LinkedRecord("Worker", safe(user.getName()), "worker", user.getName()));
+        } else if ("programme".equals(target.getEntityType()) || "certification".equals(target.getEntityType())) {
+            out.add(new LinkedRecord("Programme", target.getEntityId(), "programme", target.getEntityId()));
+        } else if ("document".equals(target.getEntityType())) {
+            out.add(new LinkedRecord("Document", target.getEntityId(), "document", target.getEntityId()));
+        } else if ("audit".equals(target.getEntityType()) || "inspection".equals(target.getEntityType())
+                || "verification".equals(target.getEntityType())) {
+            out.add(new LinkedRecord("Check", target.getEntityId(), "check_" + target.getEntityType(), target.getEntityId()));
+        } else if ("batch_traceability".equals(target.getEntityType()) || "traceability".equals(target.getEntityType())) {
+            long id = parseId(target.getEntityId()); BatchTraceabilityEntity trace = db.batchTraceabilityDao().getById(id);
+            if (trace != null) out.add(new LinkedRecord("Traceability", trace.getBatchNumber(), "traceability", id));
+        } else if ("master_traceability".equals(target.getEntityType()) || "bulk".equals(target.getEntityType())) {
+            MasterBatchTraceabilityEntity master = db.masterTraceabilityDao().getById(parseId(target.getEntityId()));
+            if (master == null) master = db.masterTraceabilityDao().getByMasterBatchNumber(target.getEntityId());
+            if (master != null) out.add(new LinkedRecord("Bulk master", master.getMasterBatchNumber(), "master", master.getId()));
+        } else if ("report".equals(target.getEntityType())) {
+            out.add(new LinkedRecord("Report", target.getEntityId(), "report", target.getEntityId()));
+        } else if ("supplier_inspection".equals(target.getEntityType()) || "supplier_commitment".equals(target.getEntityType())) {
+            long id = parseId(target.getEntityId()); long supplierId = -1; String label = target.getEntityType();
+            if ("supplier_inspection".equals(target.getEntityType())) {
+                SupplierInspectionEntity inspection = db.supplierInspectionDao().getById(id);
+                if (inspection != null) supplierId = inspection.getSupplierId();
+            } else {
+                SupplierCommitmentEntity commitment = db.supplierCommitmentDao().getById(id);
+                if (commitment != null) supplierId = commitment.getSupplierId();
+            }
+            if (supplierId > 0) {
+                com.afrinuts.farmos.data.local.entity.SupplierEntity supplier = db.supplierDao().getSupplierById(supplierId);
+                if (supplier != null) out.add(new LinkedRecord(label, supplier.getName(), "supplier", supplierId));
+            }
+        } else if ("supplier_score_snapshot".equals(target.getEntityType())) {
+            com.afrinuts.farmos.data.local.entity.SupplierScoreSnapshotEntity snapshot = db.supplierScoreSnapshotDao().getById(parseId(target.getEntityId()));
+            if (snapshot != null) {
+                long supplierId = snapshot.getSupplierId();
+                com.afrinuts.farmos.data.local.entity.SupplierEntity supplier = db.supplierDao().getSupplierById(supplierId);
+                if (supplier != null) out.add(new LinkedRecord("Supplier", supplier.getName(), "supplier", supplierId));
+            }
+        }
         if (out.isEmpty()) out.add(new LinkedRecord(target.getEntityType(), target.getEntityId(), null, 0));
         return out;
     }
 
     private void openRecord(LinkedRecord r) {
-        if ("batch".equals(r.type)) startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.quality.QualityBatchDetailActivity.class).putExtra(com.afrinuts.farmos.ui.quality.QualityBatchDetailActivity.EXTRA_BATCH_ID, r.id));
-        else if ("master".equals(r.type)) {
-            if (getResources().getConfiguration().smallestScreenWidthDp >= 600) {
-                startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.class)
-                        .putExtra(com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.EXTRA_OPEN_MASTER_ID, r.id));
-            } else {
-                startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.traceability.MasterTraceabilityDetailActivity.class)
-                        .putExtra(com.afrinuts.farmos.ui.traceability.MasterTraceabilityDetailActivity.EXTRA_MASTER_ID, r.id));
+        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        if (tablet) {
+            Intent intent;
+            switch (r.type) {
+                case "master": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.class).putExtra(com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.EXTRA_OPEN_MASTER_ID, r.id); break;
+                case "batch": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.class).putExtra(com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.EXTRA_OPEN_BATCH_ID, r.id); break;
+                case "traceability": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.class).putExtra(com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.EXTRA_OPEN_TRACEABILITY_ID, r.id); break;
+                case "supplier": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.farm.FarmHubActivity.class).putExtra(com.afrinuts.farmos.ui.farm.FarmHubActivity.EXTRA_OPEN_SUPPLIER_ID, r.id); break;
+                case "block": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.farm.FarmHubActivity.class).putExtra(com.afrinuts.farmos.ui.farm.FarmHubActivity.EXTRA_OPEN_BLOCK_ID, r.id); break;
+                case "task": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.farm.FarmHubActivity.class).putExtra(com.afrinuts.farmos.ui.farm.FarmHubActivity.EXTRA_OPEN_TASK_ID, r.id); break;
+                case "worker": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.farm.FarmHubActivity.class).putExtra(com.afrinuts.farmos.ui.farm.FarmHubActivity.EXTRA_OPEN_WORKER_NAME, r.key); break;
+                case "revenue": case "expense": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.finance.FinanceHubActivity.class).putExtra(com.afrinuts.farmos.ui.finance.FinanceHubActivity.EXTRA_OPEN_RECORD_TYPE, r.type).putExtra(com.afrinuts.farmos.ui.finance.FinanceHubActivity.EXTRA_OPEN_RECORD_ID, r.id); break;
+                case "programme": case "document": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.class).putExtra(com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.EXTRA_OPEN_RECORD_TYPE, r.type).putExtra(com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.EXTRA_OPEN_RECORD_ID, r.key); break;
+                case "due_audit": case "due_inspection": case "due_document": case "due_certification": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.class).putExtra(com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.EXTRA_OPEN_RECORD_TYPE, r.type).putExtra(com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.EXTRA_OPEN_RECORD_ID, r.key); break;
+                case "report": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.class).putExtra(com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.EXTRA_OPEN_REPORT_TYPE, r.key); break;
+                case "check_audit": case "check_inspection": case "check_verification":
+                    intent = new Intent(requireContext(), com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.class).putExtra(com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.EXTRA_OPEN_RECORD_TYPE, r.type.substring("check_".length())).putExtra(com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.EXTRA_OPEN_RECORD_ID, r.key); break;
+                default: return;
             }
+            startActivity(intent);
+            return;
         }
+        if ("batch".equals(r.type)) startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.quality.QualityBatchDetailActivity.class).putExtra(com.afrinuts.farmos.ui.quality.QualityBatchDetailActivity.EXTRA_BATCH_ID, r.id));
+        else if ("master".equals(r.type)) startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.traceability.MasterTraceabilityDetailActivity.class).putExtra(com.afrinuts.farmos.ui.traceability.MasterTraceabilityDetailActivity.EXTRA_MASTER_ID, r.id));
         else if ("supplier".equals(r.type)) startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.suppliers.SupplierDetailActivity.class).putExtra(com.afrinuts.farmos.ui.suppliers.SupplierDetailActivity.EXTRA_SUPPLIER_ID, r.id));
         else if ("block".equals(r.type)) startActivity(new Intent(requireContext(), com.afrinuts.farmos.ui.blocks.BlockDetailActivity.class).putExtra(com.afrinuts.farmos.ui.blocks.BlockDetailActivity.EXTRA_BLOCK_ID, r.id));
     }
@@ -271,5 +347,5 @@ public class IntegrityFindingDetailPaneFragment extends Fragment {
     private long parseId(String id){try{return Long.parseLong(id);}catch(Exception e){return -1;}}
     private int dp(float v){return(int)(v*getResources().getDisplayMetrics().density+.5f);}
     @Override public void onDestroy(){super.onDestroy();io.shutdown();}
-    private static final class LinkedRecord { final String label,value,type; final long id; final boolean openable; LinkedRecord(String l,String v,String t,long i){label=l;value=v;type=t;id=i;openable=t!=null&&i>0;} }
+    private static final class LinkedRecord { final String label,value,type,key; final long id; final boolean openable; LinkedRecord(String l,String v,String t,long i){this(l,v,t,String.valueOf(i),i);} LinkedRecord(String l,String v,String t,String k){this(l,v,t,k,parseLong(k));} private LinkedRecord(String l,String v,String t,String k,long i){label=l;value=v;type=t;key=k;id=i;openable=t!=null&&(i>0||k!=null&&!k.isEmpty());} private static long parseLong(String k){try{return Long.parseLong(k);}catch(Exception e){return -1;}} }
 }

@@ -54,6 +54,8 @@ public class FarmHubActivity extends BaseHubActivity implements
 
     public static final String EXTRA_OPEN_SUPPLIER_ID = "farm_open_supplier_id";
     public static final String EXTRA_OPEN_BLOCK_ID = "farm_open_block_id";
+    public static final String EXTRA_OPEN_TASK_ID = "farm_open_task_id";
+    public static final String EXTRA_OPEN_WORKER_NAME = "farm_open_worker_name";
 
     private ViewPager2 viewPager;
     private TabLayout tabLayout;
@@ -84,6 +86,8 @@ public class FarmHubActivity extends BaseHubActivity implements
         setupFarmHeader();
         openRequestedSupplier();
         openRequestedBlock();
+        openRequestedTask();
+        openRequestedWorker();
     }
 
     private void openRequestedBlock() {
@@ -115,6 +119,32 @@ public class FarmHubActivity extends BaseHubActivity implements
                 }
                 return;
             }
+        }
+    }
+
+    private void openRequestedTask() {
+        if (getIntent() == null || !getIntent().hasExtra(EXTRA_OPEN_TASK_ID)) return;
+        long id = getIntent().getLongExtra(EXTRA_OPEN_TASK_ID, -1);
+        if (id < 0) return;
+        for (int i = 0; i < visibleTabs.size(); i++) if (visibleTabs.get(i).type == TabType.TASKS) {
+            viewPager.setCurrentItem(i, false);
+            getSupportFragmentManager().beginTransaction()
+                    .replace(R.id.detailContainer, com.afrinuts.farmos.ui.tasks.TaskDetailFragment.newInstance(id), "tablet-task-detail")
+                    .commit();
+            return;
+        }
+    }
+
+    private void openRequestedWorker() {
+        if (getIntent() == null) return;
+        String name = getIntent().getStringExtra(EXTRA_OPEN_WORKER_NAME);
+        if (name == null || name.trim().isEmpty()) return;
+        for (int i = 0; i < visibleTabs.size(); i++) if (visibleTabs.get(i).type == TabType.WORKERS) {
+            viewPager.setCurrentItem(i, false);
+            getSupportFragmentManager().beginTransaction()
+                    .replace(R.id.detailContainer, com.afrinuts.farmos.ui.workers.WorkerDetailFragment.newInstance(name), "tablet-worker-detail")
+                    .commit();
+            return;
         }
     }
 

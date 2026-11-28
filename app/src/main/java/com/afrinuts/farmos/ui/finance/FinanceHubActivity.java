@@ -39,6 +39,9 @@ import com.google.firebase.auth.FirebaseAuth;
 
 public class FinanceHubActivity extends BaseHubActivity implements RevenueFragment.OnRevenueSelectedListener, RevenueDetailFragment.Listener, ExpensesFragment.OnExpenseSelectedListener, com.afrinuts.farmos.ui.expenses.ExpenseDetailFragment.Listener {
 
+    public static final String EXTRA_OPEN_RECORD_TYPE = "finance_open_record_type";
+    public static final String EXTRA_OPEN_RECORD_ID = "finance_open_record_id";
+
     private ViewPager2 viewPager;
     private TabLayout tabLayout;
     private FloatingActionButton fabAdd;
@@ -60,6 +63,17 @@ public class FinanceHubActivity extends BaseHubActivity implements RevenueFragme
         initViews();
         setupViewPager();
         setupFab();
+        String type = getIntent().getStringExtra(EXTRA_OPEN_RECORD_TYPE);
+        long id = getIntent().getLongExtra(EXTRA_OPEN_RECORD_ID, -1);
+        if (type != null && id >= 0) {
+            int targetPosition = -1;
+            String key = "revenue".equals(type) ? "REVENUE" : "EXPENSES";
+            for (int i = 0; i < pagerAdapter.getItemCount(); i++) if (key.equals(pagerAdapter.getTabKey(i))) targetPosition = i;
+            if (targetPosition >= 0) {
+                viewPager.setCurrentItem(targetPosition, false);
+                viewPager.post(() -> { if ("REVENUE".equals(key)) onRevenueSelected(id); else onExpenseSelected(id); });
+            }
+        }
     }
 
     private void initViews() {

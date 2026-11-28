@@ -105,6 +105,7 @@ public class ComplianceHubActivity extends BaseHubActivity
         if (getResources().getConfiguration().screenWidthDp >= 600 && initialRecordId != null) {
             switch (initialRecordType == null ? "" : initialRecordType) {
                 case "certification":
+                case "programme":
                     selectedCertificationId = initialRecordId;
                     initialOpenTab = TabType.PROGRAMMES;
                     break;
@@ -121,6 +122,16 @@ public class ComplianceHubActivity extends BaseHubActivity
                     selectedCheckType = ChecksFragment.TYPE_INSPECTION;
                     selectedCheckId = initialRecordId;
                     initialOpenTab = TabType.CHECKS;
+                    break;
+                case "verification":
+                    selectedCheckType = ChecksFragment.TYPE_VERIFICATION;
+                    selectedCheckId = initialRecordId;
+                    initialOpenTab = TabType.CHECKS;
+                    break;
+                case "due_audit": case "due_inspection": case "due_document": case "due_certification":
+                    selectedDueType = initialRecordType.substring("due_".length());
+                    selectedDueId = initialRecordId;
+                    initialOpenTab = TabType.DUE_EXPIRING;
                     break;
             }
         }
