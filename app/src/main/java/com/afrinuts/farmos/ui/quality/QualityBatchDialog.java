@@ -6,6 +6,8 @@ import android.app.DatePickerDialog;
 import android.app.Dialog;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -27,6 +29,7 @@ import com.afrinuts.farmos.data.local.entity.SyncEntity;
 import com.afrinuts.farmos.data.repository.QualityBatchRepository;
 import com.afrinuts.farmos.data.repository.SupplierRepository;
 import com.afrinuts.farmos.utils.BatchNumberGenerator;
+import com.afrinuts.farmos.utils.QualityGradeCalculator;
 import com.afrinuts.farmos.utils.TraceabilityAutoCreator;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
@@ -65,10 +68,15 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     private TextInputEditText etDefectiveRate;
     private TextInputEditText etKernelRatio;
     private TextInputEditText etWeightKg;
-    private MaterialAutoCompleteTextView etQualityGrade;
     private TextInputEditText etAflatoxin;
+    private TextInputEditText etAflatoxinB1;
+    private TextInputEditText etBrokenKernels;
+    private TextInputEditText etLead;
+    private TextInputEditText etPesticideSubstance;
     private TextInputEditText etPesticideResidue;
     private TextInputEditText etHeavyMetals;
+    private TextInputEditText etComputedGrade;
+    private TextInputEditText etComputedScore;
     private TextInputEditText etNotes;
 
     // Selection fields
@@ -80,7 +88,6 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     private TextInputEditText etProcessingDateDisplay;
     private TextInputEditText etHarvestDateDisplay;
     private TextInputEditText etWeightKgDisplay;
-    private MaterialAutoCompleteTextView etQualityGradeDisplay;
     private MaterialAutoCompleteTextView etSourceTypeDisplay;
     private MaterialAutoCompleteTextView etBatchTypeDisplay;
 
@@ -89,6 +96,7 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
 
     private Calendar selectedDate = Calendar.getInstance();
     private Calendar selectedHarvestDate;
+    private QualityBatchEntity selectedDeliveryBatch;
 
     public interface OnBatchAddedListener {
         void onBatchAdded();
@@ -167,7 +175,6 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
 
         initViews(view);
         setupDatePicker();
-        setupGradeDropdown();
         setupSourceTypeDropdown();
         setupBatchTypeDropdown();
         loadSuppliersForDropdown();
@@ -189,7 +196,6 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         etProcessingDateDisplay = view.findViewById(R.id.etProcessingDateDisplay);
         etHarvestDateDisplay = view.findViewById(R.id.etHarvestDateDisplay);
         etWeightKgDisplay = view.findViewById(R.id.etWeightKgDisplay);
-        etQualityGradeDisplay = view.findViewById(R.id.etQualityGradeDisplay);
         etSourceTypeDisplay = view.findViewById(R.id.etSourceTypeDisplay);
         etBatchTypeDisplay = view.findViewById(R.id.etBatchTypeDisplay);
 
@@ -198,10 +204,31 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         etNutCount = view.findViewById(R.id.etNutCount);
         etDefectiveRate = view.findViewById(R.id.etDefectiveRate);
         etKernelRatio = view.findViewById(R.id.etKernelRatio);
+        etBrokenKernels = view.findViewById(R.id.etBrokenKernels);
         etAflatoxin = view.findViewById(R.id.etAflatoxin);
+        etAflatoxinB1 = view.findViewById(R.id.etAflatoxinB1);
+        etLead = view.findViewById(R.id.etLead);
+        etPesticideSubstance = view.findViewById(R.id.etPesticideSubstance);
         etPesticideResidue = view.findViewById(R.id.etPesticideResidue);
         etHeavyMetals = view.findViewById(R.id.etHeavyMetals);
+        etComputedGrade = view.findViewById(R.id.etComputedGrade);
+        etComputedScore = view.findViewById(R.id.etComputedScore);
         etNotes = view.findViewById(R.id.etNotes);
+        etComputedGrade.setEnabled(false);
+        etComputedGrade.setFocusable(false);
+        etComputedScore.setEnabled(false);
+        etComputedScore.setFocusable(false);
+        TextWatcher previewWatcher = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { recomputePreview(); }
+            @Override public void afterTextChanged(Editable s) {}
+        };
+        etMoistureContent.addTextChangedListener(previewWatcher);
+        etBrokenKernels.addTextChangedListener(previewWatcher);
+        etAflatoxin.addTextChangedListener(previewWatcher);
+        etAflatoxinB1.addTextChangedListener(previewWatcher);
+        etHeavyMetals.addTextChangedListener(previewWatcher);
+        etPesticideResidue.addTextChangedListener(previewWatcher);
 
 
         Button btnCancel = view.findViewById(R.id.btnCancel);
@@ -260,7 +287,9 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                         etDeliveryBatch.setOnItemClickListener((parent, view, position, id) -> {
                             QualityBatchEntity selectedBatch = finalBatches.get(position);
                             if (selectedBatch != null) {
+                                selectedDeliveryBatch = selectedBatch;
                                 preFillFromDelivery(selectedBatch);
+                                recomputePreview();
                             }
                         });
                     });
@@ -275,9 +304,6 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         etProcessingDateDisplay.setText(deliveryBatch.getFormattedDate());
         etWeightKgDisplay.setText(String.valueOf(deliveryBatch.getWeightKg()));
         setHarvestDate(deliveryBatch.getHarvestDate());
-
-        // Set quality grade (auto-populated from delivery)
-        etQualityGradeDisplay.setText(deliveryBatch.getQualityGrade().getDisplayName(), false);
 
         // ✅ FIXED: Removed getIcon() call
         if (deliveryBatch.getSourceType() != null) {
@@ -363,7 +389,11 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         etNutCount.setText(String.valueOf(existingBatch.getNutCountPerKg()));
         etDefectiveRate.setText(String.valueOf(existingBatch.getDefectiveRate()));
         etKernelRatio.setText(String.valueOf(existingBatch.getKernelRatio()));
-        etQualityGradeDisplay.setText(existingBatch.getQualityGrade().getDisplayName(), false);
+        etBrokenKernels.setText(String.valueOf(existingBatch.getBrokenKernels()));
+        etAflatoxin.setText(String.valueOf(existingBatch.getAflatoxinPpb()));
+        etAflatoxinB1.setText(String.valueOf(existingBatch.getAflatoxinB1Ppb()));
+        etHeavyMetals.setText(String.valueOf(existingBatch.getHeavyMetalsPpb()));
+        etPesticideResidue.setText(String.valueOf(existingBatch.getPesticideResiduePpb()));
         etNotes.setText(existingBatch.getNotes());
 
         // ✅ FIXED: Removed getIcon() call
@@ -380,28 +410,35 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
 
         QualityBatchEntity.TestResults results =
                 QualityBatchEntity.TestResults.fromJson(existingBatch.getTestResults());
-        if (results.hasResults()) {
-            etAflatoxin.setText(String.valueOf(results.getAflatoxin()));
-            etPesticideResidue.setText(String.valueOf(results.getPesticideResidue()));
-            etHeavyMetals.setText(String.valueOf(results.getHeavyMetals()));
-        }
+        etAflatoxinB1.setText(String.valueOf(results.getAflatoxinB1()));
+        etLead.setText(String.valueOf(results.getLead()));
+        etPesticideSubstance.setText(results.getPesticideSubstance());
+        recomputePreview();
     }
 
-    private void setupGradeDropdown() {
-        QualityBatchEntity.QualityGrade[] grades = QualityBatchEntity.QualityGrade.values();
-        String[] gradeNames = new String[grades.length];
+    private double d(TextInputEditText field) {
+        if (field == null || TextUtils.isEmpty(field.getText())) return 0;
+        try { return Double.parseDouble(field.getText().toString().trim()); }
+        catch (NumberFormatException ignored) { return 0; }
+    }
 
-        for (int i = 0; i < grades.length; i++) {
-            gradeNames[i] = grades[i].getDisplayName();
-        }
-
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                requireContext(),
-                android.R.layout.simple_dropdown_item_1line,
-                gradeNames
-        );
-
-        etQualityGradeDisplay.setAdapter(adapter);
+    private void recomputePreview() {
+        QualityBatchEntity source = isEditMode ? existingBatch : selectedDeliveryBatch;
+        if (source == null || etComputedGrade == null) return;
+        QualityBatchEntity preview = new QualityBatchEntity(
+                source.getFarmId(), source.getBlockId(), source.getSupplierId(), source.getSourceType(),
+                source.getBatchNumber(), source.getProcessingDate(), d(etMoistureContent),
+                source.getNutCountPerKg(), source.getDefectiveRate(), source.getKernelRatio(),
+                source.getWeightKg(), QualityBatchEntity.QualityGrade.STANDARD, source.getNotes());
+        preview.setProductType("KERNEL");
+        preview.setBrokenKernels(d(etBrokenKernels));
+        preview.setAflatoxinPpb(d(etAflatoxin));
+        preview.setAflatoxinB1Ppb(d(etAflatoxinB1));
+        preview.setHeavyMetalsPpb(d(etHeavyMetals));
+        preview.setPesticideResiduePpb(d(etPesticideResidue));
+        QualityGradeCalculator.Grade grade = QualityGradeCalculator.grade(preview);
+        etComputedGrade.setText(grade.name());
+        etComputedScore.setText(String.format(Locale.getDefault(), "%.0f%%", QualityGradeCalculator.kernelScore(preview)));
     }
 
     private void setupDatePicker() {
@@ -476,14 +513,18 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             double kernel = Double.parseDouble(etKernelRatio.getText().toString().trim());
 
             String batchNumber = etBatchNumberDisplay.getText().toString().trim();
-            String gradeStr = etQualityGradeDisplay.getText().toString().trim();
-            QualityBatchEntity.QualityGrade grade = getGradeFromDisplay(gradeStr);
             double weight = Double.parseDouble(etWeightKgDisplay.getText().toString().trim());
 
             long verifiedAt = System.currentTimeMillis();
 
             final String finalBatchNumber = batchNumber;
-            final QualityBatchEntity.QualityGrade finalGrade = grade;
+            final double broken = d(etBrokenKernels);
+            final double aflatoxin = d(etAflatoxin);
+            final double aflatoxinB1 = d(etAflatoxinB1);
+            final double cadmium = d(etHeavyMetals);
+            final double pesticide = d(etPesticideResidue);
+            final double lead = d(etLead);
+            final String pesticideSubstance = etPesticideSubstance.getText().toString().trim();
             final double finalMoisture = moisture;
             final int finalNutCount = nutCount;
             final double finalDefective = defective;
@@ -493,15 +534,12 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             final long finalHarvestDate = selectedHarvestDate == null ? 0L : selectedHarvestDate.getTimeInMillis();
 
             QualityBatchEntity.TestResults results = new QualityBatchEntity.TestResults();
-            if (!TextUtils.isEmpty(etAflatoxin.getText())) {
-                results.setAflatoxin(Double.parseDouble(etAflatoxin.getText().toString().trim()));
-            }
-            if (!TextUtils.isEmpty(etPesticideResidue.getText())) {
-                results.setPesticideResidue(Double.parseDouble(etPesticideResidue.getText().toString().trim()));
-            }
-            if (!TextUtils.isEmpty(etHeavyMetals.getText())) {
-                results.setHeavyMetals(Double.parseDouble(etHeavyMetals.getText().toString().trim()));
-            }
+            results.setAflatoxin(aflatoxin);
+            results.setAflatoxinB1(aflatoxinB1);
+            results.setPesticideResidue(pesticide);
+            results.setHeavyMetals(cadmium);
+            results.setLead(lead);
+            results.setPesticideSubstance(pesticideSubstance);
             final String finalTestResults = results.toJson();
 
             executor.execute(() -> {
@@ -512,7 +550,13 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                     existingBatch.setNutCountPerKg(finalNutCount);
                     existingBatch.setDefectiveRate(finalDefective);
                     existingBatch.setKernelRatio(finalKernel);
-                    existingBatch.setQualityGrade(finalGrade);
+                    existingBatch.setProductType("KERNEL");
+                    existingBatch.setBrokenKernels(broken);
+                    existingBatch.setAflatoxinPpb(aflatoxin);
+                    existingBatch.setAflatoxinB1Ppb(aflatoxinB1);
+                    existingBatch.setHeavyMetalsPpb(cadmium);
+                    existingBatch.setPesticideResiduePpb(pesticide);
+                    existingBatch.setInspectionDate(System.currentTimeMillis());
                     existingBatch.setTestResults(finalTestResults);
                     existingBatch.setNotes(finalNotes);
                     existingBatch.setHarvestDate(finalHarvestDate);
@@ -564,19 +608,16 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             double kernel = Double.parseDouble(etKernelRatio.getText().toString().trim());
             double weight = Double.parseDouble(etWeightKgDisplay.getText().toString().trim());
 
-            String gradeStr = etQualityGradeDisplay.getText().toString().trim();
-            QualityBatchEntity.QualityGrade grade = getGradeFromDisplay(gradeStr);
+            // Placeholder: QualityBatchRepository.applyComputedGrade() derives the saved grade.
+            QualityBatchEntity.QualityGrade grade = QualityBatchEntity.QualityGrade.STANDARD;
 
             QualityBatchEntity.TestResults results = new QualityBatchEntity.TestResults();
-            if (!TextUtils.isEmpty(etAflatoxin.getText())) {
-                results.setAflatoxin(Double.parseDouble(etAflatoxin.getText().toString().trim()));
-            }
-            if (!TextUtils.isEmpty(etPesticideResidue.getText())) {
-                results.setPesticideResidue(Double.parseDouble(etPesticideResidue.getText().toString().trim()));
-            }
-            if (!TextUtils.isEmpty(etHeavyMetals.getText())) {
-                results.setHeavyMetals(Double.parseDouble(etHeavyMetals.getText().toString().trim()));
-            }
+            results.setAflatoxin(d(etAflatoxin));
+            results.setAflatoxinB1(d(etAflatoxinB1));
+            results.setPesticideResidue(d(etPesticideResidue));
+            results.setHeavyMetals(d(etHeavyMetals));
+            results.setLead(d(etLead));
+            results.setPesticideSubstance(etPesticideSubstance.getText().toString().trim());
 
             // ✅ Get existing batch to preserve sustainability
             final QualityBatchEntity finalExistingBatch = existingBatch;
@@ -598,6 +639,12 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             );
             updatedBatch.setId(batchId);
             updatedBatch.setProductType("KERNEL");
+            updatedBatch.setBrokenKernels(d(etBrokenKernels));
+            updatedBatch.setAflatoxinPpb(d(etAflatoxin));
+            updatedBatch.setAflatoxinB1Ppb(d(etAflatoxinB1));
+            updatedBatch.setHeavyMetalsPpb(d(etHeavyMetals));
+            updatedBatch.setPesticideResiduePpb(d(etPesticideResidue));
+            updatedBatch.setInspectionDate(System.currentTimeMillis());
             updatedBatch.setHarvestDate(selectedHarvestDate == null ? 0L : selectedHarvestDate.getTimeInMillis());
             updatedBatch.setTestResults(results.toJson());
 
@@ -666,19 +713,6 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             etKernelRatio.setError("Kernel ratio required");
             return false;
         }
-        if (TextUtils.isEmpty(etQualityGradeDisplay.getText())) {
-            etQualityGradeDisplay.setError("Quality grade required");
-            return false;
-        }
         return true;
-    }
-
-    private QualityBatchEntity.QualityGrade getGradeFromDisplay(String display) {
-        for (QualityBatchEntity.QualityGrade grade : QualityBatchEntity.QualityGrade.values()) {
-            if (display.contains(grade.getDisplayName())) {
-                return grade;
-            }
-        }
-        return QualityBatchEntity.QualityGrade.STANDARD;
     }
 }

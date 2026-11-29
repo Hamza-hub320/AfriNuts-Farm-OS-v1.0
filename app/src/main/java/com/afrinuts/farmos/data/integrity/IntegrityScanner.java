@@ -309,9 +309,9 @@ public final class IntegrityScanner {
         for (BatchTraceabilityEntity t : traces) if (t.getSupplierId() != null && supplierById.containsKey(t.getSupplierId()) && !same(t.getSupplierName(), supplierById.get(t.getSupplierId()).getName()))
             finding(scanId, farmId, "batch_traceability", t.getId(), "INT-20", "Warning", "Traceability supplier name differs from the linked supplier.", supplierById.get(t.getSupplierId()).getName(), t.getSupplierName(), null, null);
         for (SupplierEntity s : suppliers) {
-            double sum=0; int count=0; for (QualityBatchEntity b:batches) if(Objects.equals(b.getSupplierId(),s.getId())){sum+=b.getQualityScore();count++;}
+            double sum=0; int count=0; for (QualityBatchEntity b:batches) if(Objects.equals(b.getSupplierId(),s.getId()) && !b.isKernel()){sum+=b.getQualityScore();count++;}
             double avg=count==0?0:sum/count;
-            if(count>0 && Math.abs(s.getAverageQualityScore()-avg)>0.01) finding(scanId,farmId,"supplier",s.getId(),"INT-20","Warning","Supplier average quality score differs from its batch average.",avg+"",s.getAverageQualityScore()+"",avg,s.getAverageQualityScore());
+            if(count>0 && Math.abs(s.getAverageQualityScore()-avg)>0.01) finding(scanId,farmId,"supplier",s.getId(),"INT-20","Warning","Supplier average quality score differs from its RCN batch average.",avg+"",s.getAverageQualityScore()+"",avg,s.getAverageQualityScore());
         }
 
         // INT-21 v1: snapshot self-consistency only; no portal version or weights are hardcoded.

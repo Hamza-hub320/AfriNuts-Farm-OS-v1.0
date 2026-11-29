@@ -92,6 +92,7 @@ public class QualityBatchEntity {
     // ✅ Step 1: Kernel-only fields (0 for RCN batches)
     private double brokenKernels;        // %
     private double aflatoxinPpb;         // ppb
+    private double aflatoxinB1Ppb;       // ppb
     private double heavyMetalsPpb;       // ppb
     private double pesticideResiduePpb;  // ppb
     private double kernelQualityScore;   // %  (computed in Step 2; stays 0 for now)
@@ -151,8 +152,11 @@ public class QualityBatchEntity {
     // Test results
     public static class TestResults {
         private double aflatoxin;
+        private double aflatoxinB1;
         private double pesticideResidue;
         private double heavyMetals;
+        private double lead;
+        private String pesticideSubstance;
 
         public TestResults() {
             this.aflatoxin = 0;
@@ -167,12 +171,18 @@ public class QualityBatchEntity {
         }
 
         public double getAflatoxin() { return aflatoxin; }
+        public double getAflatoxinB1() { return aflatoxinB1; }
         public double getPesticideResidue() { return pesticideResidue; }
         public double getHeavyMetals() { return heavyMetals; }
+        public double getLead() { return lead; }
+        public String getPesticideSubstance() { return pesticideSubstance; }
 
         public void setAflatoxin(double aflatoxin) { this.aflatoxin = aflatoxin; }
+        public void setAflatoxinB1(double aflatoxinB1) { this.aflatoxinB1 = aflatoxinB1; }
         public void setPesticideResidue(double pesticideResidue) { this.pesticideResidue = pesticideResidue; }
         public void setHeavyMetals(double heavyMetals) { this.heavyMetals = heavyMetals; }
+        public void setLead(double lead) { this.lead = lead; }
+        public void setPesticideSubstance(String pesticideSubstance) { this.pesticideSubstance = pesticideSubstance; }
 
         public String toJson() {
             return new Gson().toJson(this);
@@ -188,7 +198,7 @@ public class QualityBatchEntity {
         }
 
         public boolean hasResults() {
-            return aflatoxin > 0 || pesticideResidue > 0 || heavyMetals > 0;
+            return aflatoxin > 0 || aflatoxinB1 > 0 || pesticideResidue > 0 || heavyMetals > 0 || lead > 0;
         }
     }
 
@@ -281,6 +291,10 @@ public class QualityBatchEntity {
     public double getAflatoxinPpb() { return aflatoxinPpb; }
     public void setAflatoxinPpb(double aflatoxinPpb) { this.aflatoxinPpb = aflatoxinPpb; }
 
+    public double getAflatoxinB1Ppb() { return aflatoxinB1Ppb; }
+    public void setAflatoxinB1Ppb(double aflatoxinB1Ppb) { this.aflatoxinB1Ppb = aflatoxinB1Ppb; }
+
+    /** Cadmium — EU tree-nut limits apply to cadmium; lead is recorded in testResults, not graded. */
     public double getHeavyMetalsPpb() { return heavyMetalsPpb; }
     public void setHeavyMetalsPpb(double heavyMetalsPpb) { this.heavyMetalsPpb = heavyMetalsPpb; }
 

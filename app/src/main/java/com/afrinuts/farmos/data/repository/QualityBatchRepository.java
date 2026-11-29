@@ -116,10 +116,14 @@ public class QualityBatchRepository {
 
     private double calculateSupplierAverageQualityScore(long supplierId) {
         List<QualityBatchEntity> batches = database.qualityBatchDao().getBatchesBySupplierIdSync(supplierId);
-        if (batches.isEmpty()) return 0;
         double total = 0;
-        for (QualityBatchEntity batch : batches) total += batch.getQualityScore();
-        return total / batches.size();
+        int count = 0;
+        for (QualityBatchEntity batch : batches) {
+            if (batch.isKernel()) continue;
+            total += batch.getQualityScore();
+            count++;
+        }
+        return count == 0 ? 0 : total / count;
     }
 
     // ========================================

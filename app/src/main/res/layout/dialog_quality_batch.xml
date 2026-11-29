@@ -324,31 +324,6 @@
 
         </com.google.android.material.textfield.TextInputLayout>
 
-        <!-- Quality Grade (Display) -->
-        <com.google.android.material.textfield.TextInputLayout
-            style="@style/Widget.AfriNuts.EditText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            app:boxBackgroundColor="?attr/colorSurface"
-            app:boxCornerRadiusBottomEnd="12dp"
-            app:boxCornerRadiusBottomStart="12dp"
-            app:boxCornerRadiusTopEnd="12dp"
-            app:boxCornerRadiusTopStart="12dp"
-            app:boxStrokeColor="?attr/colorPrimary">
-
-            <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                android:id="@+id/etQualityGradeDisplay"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Quality Grade"
-                android:enabled="false"
-                android:inputType="none"
-                android:textColor="?attr/colorOnSurface"
-                android:textColorHint="?attr/colorOnSurface" />
-
-        </com.google.android.material.textfield.TextInputLayout>
-
         <!-- Divider -->
         <View
             android:layout_width="match_parent"
@@ -518,6 +493,26 @@
 
         </LinearLayout>
 
+        <!-- Broken kernels is a kernel grading metric -->
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.AfriNuts.EditText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            app:boxBackgroundColor="?attr/colorSurface"
+            app:boxCornerRadiusBottomEnd="12dp"
+            app:boxCornerRadiusBottomStart="12dp"
+            app:boxCornerRadiusTopEnd="12dp"
+            app:boxCornerRadiusTopStart="12dp"
+            app:boxStrokeColor="?attr/colorPrimary">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etBrokenKernels"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Broken kernels %"
+                android:inputType="numberDecimal" />
+        </com.google.android.material.textfield.TextInputLayout>
+
         <!-- Test Results Section -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -566,11 +561,30 @@
                     android:id="@+id/etAflatoxin"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Aflatoxin"
+                    android:hint="Aflatoxin total (ppb)"
                     android:inputType="numberDecimal"
                     android:textColor="?attr/colorOnSurface"
                     android:textColorHint="?attr/colorOnSurface" />
 
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.AfriNuts.EditText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                app:boxBackgroundColor="?attr/colorSurface"
+                app:boxCornerRadiusBottomEnd="12dp"
+                app:boxCornerRadiusBottomStart="12dp"
+                app:boxCornerRadiusTopEnd="12dp"
+                app:boxCornerRadiusTopStart="12dp"
+                app:boxStrokeColor="?attr/colorPrimary">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etAflatoxinB1"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="Aflatoxin B1 (ppb)"
+                    android:inputType="numberDecimal" />
             </com.google.android.material.textfield.TextInputLayout>
 
             <com.google.android.material.textfield.TextInputLayout
@@ -591,11 +605,30 @@
                     android:id="@+id/etPesticideResidue"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Pesticide Residue"
+                    android:hint="Highest pesticide residue (ppb)"
                     android:inputType="numberDecimal"
                     android:textColor="?attr/colorOnSurface"
                     android:textColorHint="?attr/colorOnSurface" />
 
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.AfriNuts.EditText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                app:boxBackgroundColor="?attr/colorSurface"
+                app:boxCornerRadiusBottomEnd="12dp"
+                app:boxCornerRadiusBottomStart="12dp"
+                app:boxCornerRadiusTopEnd="12dp"
+                app:boxCornerRadiusTopStart="12dp"
+                app:boxStrokeColor="?attr/colorPrimary">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etPesticideSubstance"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="Pesticide substance (optional)"
+                    android:inputType="textCapSentences" />
             </com.google.android.material.textfield.TextInputLayout>
 
             <com.google.android.material.textfield.TextInputLayout
@@ -615,14 +648,68 @@
                     android:id="@+id/etHeavyMetals"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Heavy Metals"
+                    android:hint="Cadmium (ppb)"
                     android:inputType="numberDecimal"
                     android:textColor="?attr/colorOnSurface"
                     android:textColorHint="?attr/colorOnSurface" />
 
             </com.google.android.material.textfield.TextInputLayout>
 
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.AfriNuts.EditText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                app:boxBackgroundColor="?attr/colorSurface"
+                app:boxCornerRadiusBottomEnd="12dp"
+                app:boxCornerRadiusBottomStart="12dp"
+                app:boxCornerRadiusTopEnd="12dp"
+                app:boxCornerRadiusTopStart="12dp"
+                app:boxStrokeColor="?attr/colorPrimary">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etLead"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="Lead (ppb) — recorded, not graded"
+                    android:inputType="numberDecimal" />
+            </com.google.android.material.textfield.TextInputLayout>
+
         </LinearLayout>
+
+        <!-- Computed Result -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="8dp"
+            android:text="Computed Result"
+            style="@style/Text.Label"
+            android:textColor="?attr/colorPrimary" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.AfriNuts.EditText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            app:helperText="Computed from metrics — not editable">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etComputedGrade"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Grade" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.AfriNuts.EditText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            app:helperText="Kernel quality score">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etComputedScore"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Score" />
+        </com.google.android.material.textfield.TextInputLayout>
 
         <!-- Notes -->
         <com.google.android.material.textfield.TextInputLayout

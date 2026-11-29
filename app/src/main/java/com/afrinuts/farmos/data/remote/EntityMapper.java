@@ -845,6 +845,7 @@ public class EntityMapper {
         map.put("rcnQualityScore", batch.getRcnQualityScore());
         map.put("brokenKernels", batch.getBrokenKernels());
         map.put("aflatoxinPpb", batch.getAflatoxinPpb());
+        map.put("aflatoxinB1Ppb", batch.getAflatoxinB1Ppb());
         map.put("heavyMetalsPpb", batch.getHeavyMetalsPpb());
         map.put("pesticideResiduePpb", batch.getPesticideResiduePpb());
         map.put("kernelQualityScore", batch.getKernelQualityScore());
@@ -956,6 +957,7 @@ public class EntityMapper {
             batch.setRcnQualityScore(getDoubleSafe(doc, "rcnQualityScore"));
             batch.setBrokenKernels(getDoubleSafe(doc, "brokenKernels"));
             batch.setAflatoxinPpb(getDoubleSafe(doc, "aflatoxinPpb"));
+            batch.setAflatoxinB1Ppb(getDoubleSafe(doc, "aflatoxinB1Ppb"));
             batch.setHeavyMetalsPpb(getDoubleSafe(doc, "heavyMetalsPpb"));
             batch.setPesticideResiduePpb(getDoubleSafe(doc, "pesticideResiduePpb"));
             batch.setKernelQualityScore(getDoubleSafe(doc, "kernelQualityScore"));

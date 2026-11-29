@@ -7,10 +7,9 @@ import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
  *
  * Two rule sets, two scores. RCN and kernel inputs are never averaged together.
  *
- * Thresholds are industry-standard planning figures (per the Phase One model
- * and exporter specs as of 2026-10). Confirm with Muhamadue against real intake
- * data before locking them in — change any value in the Thresholds class below
- * and every caller picks it up.
+ * Kernel thresholds follow EU Reg. 2023/915 for further processing, Codex STAN
+ * 193-1995, and FDA CPG 555.400. Retail Phase Three limits are stricter for
+ * aflatoxin B1 (2 ppb) and total aflatoxin (4 ppb).
  */
 
 /** Map to the stored entity enum. REJECT maps to PROCESSING in Step 2. */
@@ -56,15 +55,15 @@ public final class QualityGradeCalculator {
 
         // --- Kernel ---
         public static final double KERNEL_BROKEN_PREMIUM_MAX = 5.0;
-        public static final double KERNEL_BROKEN_REJECT_ABOVE = 15.0;
         public static final double KERNEL_MOISTURE_PREMIUM_MAX = 4.0;
         public static final double KERNEL_MOISTURE_REJECT_ABOVE = 5.0;
         public static final double KERNEL_AFLATOXIN_PREMIUM_MAX = 0.5;
-        public static final double KERNEL_AFLATOXIN_REJECT_AT = 4.0;
-        public static final double KERNEL_HEAVYMETALS_PREMIUM_MAX = 0.1;
-        public static final double KERNEL_HEAVYMETALS_REJECT_AT = 0.5;
-        public static final double KERNEL_PESTICIDE_PREMIUM_MAX = 0.1;
-        public static final double KERNEL_PESTICIDE_REJECT_AT = 0.5;
+        public static final double KERNEL_AFLATOXIN_REJECT_ABOVE = 10.0;
+        public static final double KERNEL_AFLATOXIN_B1_REJECT_ABOVE = 5.0;
+        public static final double KERNEL_CADMIUM_PREMIUM_MAX = 50.0;
+        public static final double KERNEL_CADMIUM_REJECT_ABOVE = 200.0;
+        public static final double KERNEL_PESTICIDE_PREMIUM_MAX = 10.0;
+        public static final double KERNEL_PESTICIDE_REJECT_ABOVE = 10.0;
 
         private Thresholds() {}
     }
@@ -120,14 +119,15 @@ public final class QualityGradeCalculator {
         double broken     = b.getBrokenKernels();
         double moisture   = b.getMoistureContent();
         double aflatoxin  = b.getAflatoxinPpb();
-        double heavyMetal = b.getHeavyMetalsPpb();
+        double aflatoxinB1 = b.getAflatoxinB1Ppb();
+        double cadmium = b.getHeavyMetalsPpb();
         double pesticide  = b.getPesticideResiduePpb();
 
-        if (broken > Thresholds.KERNEL_BROKEN_REJECT_ABOVE
-                || moisture > Thresholds.KERNEL_MOISTURE_REJECT_ABOVE
-                || aflatoxin >= Thresholds.KERNEL_AFLATOXIN_REJECT_AT
-                || heavyMetal >= Thresholds.KERNEL_HEAVYMETALS_REJECT_AT
-                || pesticide >= Thresholds.KERNEL_PESTICIDE_REJECT_AT) {
+        if (moisture > Thresholds.KERNEL_MOISTURE_REJECT_ABOVE
+                || aflatoxin > Thresholds.KERNEL_AFLATOXIN_REJECT_ABOVE
+                || aflatoxinB1 > Thresholds.KERNEL_AFLATOXIN_B1_REJECT_ABOVE
+                || cadmium > Thresholds.KERNEL_CADMIUM_REJECT_ABOVE
+                || pesticide > Thresholds.KERNEL_PESTICIDE_REJECT_ABOVE) {
             return Grade.REJECT;
         }
 
@@ -135,7 +135,8 @@ public final class QualityGradeCalculator {
                 broken <= Thresholds.KERNEL_BROKEN_PREMIUM_MAX
                         && moisture <= Thresholds.KERNEL_MOISTURE_PREMIUM_MAX
                         && aflatoxin <= Thresholds.KERNEL_AFLATOXIN_PREMIUM_MAX
-                        && heavyMetal <= Thresholds.KERNEL_HEAVYMETALS_PREMIUM_MAX
+                        && aflatoxinB1 <= Thresholds.KERNEL_AFLATOXIN_B1_REJECT_ABOVE
+                        && cadmium <= Thresholds.KERNEL_CADMIUM_PREMIUM_MAX
                         && pesticide <= Thresholds.KERNEL_PESTICIDE_PREMIUM_MAX;
 
         return premium ? Grade.PREMIUM : Grade.STANDARD;
@@ -201,15 +202,15 @@ public final class QualityGradeCalculator {
 
         // Aflatoxin dominates kernel price. Scale against the reject ceiling.
         if (b.getAflatoxinPpb() > 0) {
-            double ratio = Math.min(1.0, b.getAflatoxinPpb() / Thresholds.KERNEL_AFLATOXIN_REJECT_AT);
+            double ratio = Math.min(1.0, b.getAflatoxinPpb() / Thresholds.KERNEL_AFLATOXIN_REJECT_ABOVE);
             score -= ratio * 25.0;
         }
         if (b.getPesticideResiduePpb() > 0) {
-            double ratio = Math.min(1.0, b.getPesticideResiduePpb() / Thresholds.KERNEL_PESTICIDE_REJECT_AT);
+            double ratio = Math.min(1.0, b.getPesticideResiduePpb() / Thresholds.KERNEL_PESTICIDE_REJECT_ABOVE);
             score -= ratio * 10.0;
         }
         if (b.getHeavyMetalsPpb() > 0) {
-            double ratio = Math.min(1.0, b.getHeavyMetalsPpb() / Thresholds.KERNEL_HEAVYMETALS_REJECT_AT);
+            double ratio = Math.min(1.0, b.getHeavyMetalsPpb() / Thresholds.KERNEL_CADMIUM_REJECT_ABOVE);
             score -= ratio * 10.0;
         }
 
