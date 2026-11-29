@@ -119,8 +119,8 @@ public class QualityBatchRepository {
         double total = 0;
         int count = 0;
         for (QualityBatchEntity batch : batches) {
-            if (batch.isKernel()) continue;
-            total += batch.getQualityScore();
+            if (batch.getRcnQualityScore() <= 0) continue;
+            total += batch.getRcnQualityScore();
             count++;
         }
         return count == 0 ? 0 : total / count;
