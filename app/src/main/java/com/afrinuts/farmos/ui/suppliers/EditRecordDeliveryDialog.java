@@ -299,8 +299,6 @@ public class EditRecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDi
                     selectedDate.set(Calendar.MONTH, month);
                     selectedDate.set(Calendar.DAY_OF_MONTH, dayOfMonth);
                     updateDateLabel();
-                    // ✅ Regenerate batch number when date changes
-                    regenerateBatchNumber();
                 },
                 selectedDate.get(Calendar.YEAR),
                 selectedDate.get(Calendar.MONTH),
