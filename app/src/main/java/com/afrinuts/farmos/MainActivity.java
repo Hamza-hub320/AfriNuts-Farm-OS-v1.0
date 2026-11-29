@@ -810,7 +810,8 @@ public class MainActivity extends AppCompatActivity {
 
                 firestoreSyncManager = FirestoreSyncManager.getInstance(MainActivity.this);
                 runProductTypeBackfillBeforeListening(farmId, () ->
-                        runSupplierActivationRepairBeforeListening(farmId, () -> {
+                        runKernelRatioBackfillBeforeListening(farmId, () ->
+                                runSupplierActivationRepairBeforeListening(farmId, () -> {
                             firestoreSyncManager.startListening(String.valueOf(farmId), sessionManager.isOwner());
 
                             loadFarmData();
@@ -822,7 +823,7 @@ public class MainActivity extends AppCompatActivity {
                             if (sessionManager.isOwner()) {
                                 loadUsersFromFirestore();
                             }
-                        }));
+                        })));
 
             });
         });
@@ -874,6 +875,47 @@ public class MainActivity extends AppCompatActivity {
                         Log.e(TAG, "Backfill: failed for batch " + batchNumber, e);
                     }
                 }
+            } finally {
+                repairs.edit().putBoolean(doneKey, true).apply();
+                syncManager.triggerAutoSync();
+                runOnUiThread(onComplete);
+            }
+        });
+    }
+
+    private void runKernelRatioBackfillBeforeListening(long farmId, Runnable onComplete) {
+        databaseExecutor.execute(() -> {
+            android.content.SharedPreferences repairs =
+                    getSharedPreferences("farm_os_repairs", MODE_PRIVATE);
+            String doneKey = "kernel_ratio_percent_backfill_v1_done";
+            if (repairs.getBoolean(doneKey, false)) {
+                runOnUiThread(onComplete);
+                return;
+            }
+
+            syncManager.setSyncCenterContext(farmId, null);
+            int repaired = 0;
+            try {
+                for (QualityBatchEntity batch : database.qualityBatchDao().getBatchesByFarmId(farmId)) {
+                    try {
+                        double ratio = batch.getKernelRatio();
+                        // No real yield is below 1%: values in (0, 1) are stored fractions.
+                        // This applies to RCN and kernel batches; percent values and zero stay unchanged.
+                        if (ratio > 0 && ratio < 1) {
+                            batch.setKernelRatio(ratio * 100);
+                            batch.setUpdatedAt(System.currentTimeMillis());
+                            database.qualityBatchDao().update(batch);
+                            syncManager.queueForSync("quality_batch", batch.getId(),
+                                    com.afrinuts.farmos.data.local.entity.SyncEntity.SyncAction.UPDATE);
+                            repaired++;
+                            Log.i(TAG, "Kernel ratio backfill: repaired batch " + batch.getBatchNumber()
+                                    + " " + ratio + " -> " + batch.getKernelRatio());
+                        }
+                    } catch (Exception e) {
+                        Log.e(TAG, "Kernel ratio backfill: failed for batch " + batch.getBatchNumber(), e);
+                    }
+                }
+                Log.i(TAG, "Kernel ratio backfill: repaired " + repaired + " batches");
             } finally {
                 repairs.edit().putBoolean(doneKey, true).apply();
                 syncManager.triggerAutoSync();

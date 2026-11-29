@@ -238,9 +238,9 @@ public class QualityBatchRepository {
             batch.setQualityScore(batch.getRcnQualityScore());
 
             // ✅ Derive kernelRatio for RCN from korGPerKg so the field is never
-            // a stale zero sitting next to a real KOR. 280 g/kg → 0.28 ratio.
+            // a stale zero sitting next to a real KOR. 280 g/kg → 28%.
             if (batch.getKorGPerKg() > 0) {
-                batch.setKernelRatio(batch.getKorGPerKg() / 1000.0);
+                batch.setKernelRatio(batch.getKorGPerKg() / 10.0);
             } else {
                 batch.setKernelRatio(0);
             }
