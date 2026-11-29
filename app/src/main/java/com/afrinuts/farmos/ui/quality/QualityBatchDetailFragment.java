@@ -322,7 +322,7 @@ public class QualityBatchDetailFragment extends Fragment {
         addSectionTitle(sections, "Test results");
         addMetric(sections, "Aflatoxin", testResultText(tvAflatoxin));
         addMetric(sections, "Pesticide", testResultText(tvPesticide));
-        addMetric(sections, "Heavy metals", testResultText(tvHeavyMetals));
+        addMetric(sections, "Cadmium", testResultText(tvHeavyMetals));
 
         addSectionTitle(sections, "KOR audit");
         addMetric(sections, "Cut-test sample", String.format(Locale.getDefault(), "%.0f g", batch.getKorSampleGrams()));
