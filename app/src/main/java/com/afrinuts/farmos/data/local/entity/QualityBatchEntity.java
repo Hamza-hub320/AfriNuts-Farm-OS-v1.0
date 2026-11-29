@@ -96,6 +96,7 @@ public class QualityBatchEntity {
     private double heavyMetalsPpb;       // ppb
     private double pesticideResiduePpb;  // ppb
     private double kernelQualityScore;   // %  (computed in Step 2; stays 0 for now)
+    private double kernelOutputKg;       // kg, weighed after shelling
     // Typical Ivorian RCN: 249–278 g/kg. Convert to lbs/bag (÷ 5.67) for display only.
     private double korGPerKg;
     // If the sample is exactly 1000 g, these are redundant with korGPerKg.
@@ -303,6 +304,9 @@ public class QualityBatchEntity {
 
     public double getKernelQualityScore() { return kernelQualityScore; }
     public void setKernelQualityScore(double kernelQualityScore) { this.kernelQualityScore = kernelQualityScore; }
+
+    public double getKernelOutputKg() { return kernelOutputKg; }
+    public void setKernelOutputKg(double kernelOutputKg) { this.kernelOutputKg = kernelOutputKg; }
 
     /** The most relevant date for this batch: inspection date for RCN, processing date for kernel. */
     public long getRelevantDate() {

@@ -67,6 +67,7 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     private TextInputEditText etNutCount;
     private TextInputEditText etDefectiveRate;
     private TextInputEditText etKernelRatio;
+    private TextInputEditText etKernelOutputKg;
     private TextInputEditText etWeightKg;
     private TextInputEditText etAflatoxin;
     private TextInputEditText etAflatoxinB1;
@@ -204,6 +205,7 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         etNutCount = view.findViewById(R.id.etNutCount);
         etDefectiveRate = view.findViewById(R.id.etDefectiveRate);
         etKernelRatio = view.findViewById(R.id.etKernelRatio);
+        etKernelOutputKg = view.findViewById(R.id.etKernelOutputKg);
         etBrokenKernels = view.findViewById(R.id.etBrokenKernels);
         etAflatoxin = view.findViewById(R.id.etAflatoxin);
         etAflatoxinB1 = view.findViewById(R.id.etAflatoxinB1);
@@ -218,6 +220,8 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         etComputedGrade.setFocusable(false);
         etComputedScore.setEnabled(false);
         etComputedScore.setFocusable(false);
+        etKernelRatio.setEnabled(false);
+        etKernelRatio.setFocusable(false);
         TextWatcher previewWatcher = new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { recomputePreview(); }
@@ -229,6 +233,7 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         etAflatoxinB1.addTextChangedListener(previewWatcher);
         etHeavyMetals.addTextChangedListener(previewWatcher);
         etPesticideResidue.addTextChangedListener(previewWatcher);
+        etKernelOutputKg.addTextChangedListener(previewWatcher);
 
 
         Button btnCancel = view.findViewById(R.id.btnCancel);
@@ -389,6 +394,8 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         etNutCount.setText(String.valueOf(existingBatch.getNutCountPerKg()));
         etDefectiveRate.setText(String.valueOf(existingBatch.getDefectiveRate()));
         etKernelRatio.setText(String.valueOf(existingBatch.getKernelRatio()));
+        etKernelOutputKg.setText(existingBatch.getKernelOutputKg() > 0
+                ? String.valueOf(existingBatch.getKernelOutputKg()) : "");
         etBrokenKernels.setText(String.valueOf(existingBatch.getBrokenKernels()));
         etAflatoxin.setText(String.valueOf(existingBatch.getAflatoxinPpb()));
         etAflatoxinB1.setText(String.valueOf(existingBatch.getAflatoxinB1Ppb()));
@@ -437,8 +444,13 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         preview.setHeavyMetalsPpb(d(etHeavyMetals));
         preview.setPesticideResiduePpb(d(etPesticideResidue));
         QualityGradeCalculator.Grade grade = QualityGradeCalculator.grade(preview);
-        etComputedGrade.setText(grade.name());
+        etComputedGrade.setText(QualityGradeCalculator.toEntityGrade(grade).getDisplayName());
         etComputedScore.setText(String.format(Locale.getDefault(), "%.0f%%", QualityGradeCalculator.kernelScore(preview)));
+        double inputKg = source.getWeightKg();
+        double outputKg = d(etKernelOutputKg);
+        if (inputKg > 0 && outputKg > 0) {
+            etKernelRatio.setText(String.format(Locale.getDefault(), "%.1f", outputKg / inputKg * 100));
+        }
     }
 
     private void setupDatePicker() {
@@ -510,10 +522,10 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             double moisture = Double.parseDouble(etMoistureContent.getText().toString().trim());
             int nutCount = Integer.parseInt(etNutCount.getText().toString().trim());
             double defective = Double.parseDouble(etDefectiveRate.getText().toString().trim());
-            double kernel = Double.parseDouble(etKernelRatio.getText().toString().trim());
-
             String batchNumber = etBatchNumberDisplay.getText().toString().trim();
             double weight = Double.parseDouble(etWeightKgDisplay.getText().toString().trim());
+            double outputKg = d(etKernelOutputKg);
+            double kernel = (weight > 0 && outputKg > 0) ? outputKg / weight * 100 : 0;
 
             long verifiedAt = System.currentTimeMillis();
 
@@ -529,6 +541,7 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             final int finalNutCount = nutCount;
             final double finalDefective = defective;
             final double finalKernel = kernel;
+            final double finalOutputKg = outputKg;
             final double finalWeight = weight;
             final String finalNotes = etNotes.getText().toString().trim();
             final long finalHarvestDate = selectedHarvestDate == null ? 0L : selectedHarvestDate.getTimeInMillis();
@@ -549,7 +562,8 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                     existingBatch.setMoistureContent(finalMoisture);
                     existingBatch.setNutCountPerKg(finalNutCount);
                     existingBatch.setDefectiveRate(finalDefective);
-                    existingBatch.setKernelRatio(finalKernel);
+                    if (finalKernel > 0) existingBatch.setKernelRatio(finalKernel);
+                    existingBatch.setKernelOutputKg(finalOutputKg);
                     existingBatch.setProductType("KERNEL");
                     existingBatch.setBrokenKernels(broken);
                     existingBatch.setAflatoxinPpb(aflatoxin);
@@ -605,8 +619,9 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             double moisture = Double.parseDouble(etMoistureContent.getText().toString().trim());
             int nutCount = Integer.parseInt(etNutCount.getText().toString().trim());
             double defective = Double.parseDouble(etDefectiveRate.getText().toString().trim());
-            double kernel = Double.parseDouble(etKernelRatio.getText().toString().trim());
             double weight = Double.parseDouble(etWeightKgDisplay.getText().toString().trim());
+            double outputKg = d(etKernelOutputKg);
+            double kernel = (weight > 0 && outputKg > 0) ? outputKg / weight * 100 : 0;
 
             // Placeholder: QualityBatchRepository.applyComputedGrade() derives the saved grade.
             QualityBatchEntity.QualityGrade grade = QualityBatchEntity.QualityGrade.STANDARD;
@@ -639,6 +654,7 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             );
             updatedBatch.setId(batchId);
             updatedBatch.setProductType("KERNEL");
+            updatedBatch.setKernelOutputKg(outputKg);
             updatedBatch.setBrokenKernels(d(etBrokenKernels));
             updatedBatch.setAflatoxinPpb(d(etAflatoxin));
             updatedBatch.setAflatoxinB1Ppb(d(etAflatoxinB1));
@@ -709,8 +725,8 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             etDefectiveRate.setError("Defective rate required");
             return false;
         }
-        if (TextUtils.isEmpty(etKernelRatio.getText())) {
-            etKernelRatio.setError("Kernel ratio required");
+        if (TextUtils.isEmpty(etKernelOutputKg.getText())) {
+            etKernelOutputKg.setError("Kernel output required");
             return false;
         }
         return true;

@@ -822,6 +822,7 @@ public class EntityMapper {
         map.put("nutCountPerKg", batch.getNutCountPerKg());
         map.put("defectiveRate", batch.getDefectiveRate());
         map.put("kernelRatio", batch.getKernelRatio());
+        map.put("kernelOutputKg", batch.getKernelOutputKg());
         map.put("weightKg", batch.getWeightKg());
         map.put("qualityGrade", batch.getQualityGrade().name());
         map.put("testResults", batch.getTestResults());
@@ -961,6 +962,7 @@ public class EntityMapper {
             batch.setHeavyMetalsPpb(getDoubleSafe(doc, "heavyMetalsPpb"));
             batch.setPesticideResiduePpb(getDoubleSafe(doc, "pesticideResiduePpb"));
             batch.setKernelQualityScore(getDoubleSafe(doc, "kernelQualityScore"));
+            batch.setKernelOutputKg(getDoubleSafe(doc, "kernelOutputKg"));
             batch.setKorGPerKg(getDoubleSafe(doc, "korGPerKg"));
             batch.setKorSampleGrams(getDoubleSafe(doc, "korSampleGrams"));
             batch.setKorKernelGrams(getDoubleSafe(doc, "korKernelGrams"));
