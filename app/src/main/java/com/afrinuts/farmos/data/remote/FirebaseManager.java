@@ -70,6 +70,8 @@ public class FirebaseManager {
     private static final String SUBCOLLECTION_PHOTOS = "photos";
     public static final String SUBCOLLECTION_TASK_ASSIGNMENTS = "task_assignments";
     private static final String SUBCOLLECTION_QUALITY_BATCHES = "quality_batches";
+    private static final String SUBCOLLECTION_RCN_QUALITY_BATCHES = "rcn_quality_batches";
+    private static final String SUBCOLLECTION_KERNEL_QUALITY_BATCHES = "kernel_quality_batches";
     private static final String SUBCOLLECTION_SUPPLIERS = "suppliers";
 
 
@@ -557,15 +559,23 @@ public class FirebaseManager {
 
     public void saveQualityBatch(QualityBatchEntity batch, String farmId) throws Exception {
         Map<String, Object> batchMap = EntityMapper.qualityBatchToMap(batch);
+        String ownCollection = batch.isKernel()
+                ? SUBCOLLECTION_KERNEL_QUALITY_BATCHES
+                : SUBCOLLECTION_RCN_QUALITY_BATCHES;
+        String otherCollection = batch.isKernel()
+                ? SUBCOLLECTION_RCN_QUALITY_BATCHES
+                : SUBCOLLECTION_KERNEL_QUALITY_BATCHES;
 
         try {
+            deleteQualityBatchFromCollection(farmId, batch.getId(), otherCollection);
+            deleteQualityBatchFromCollection(farmId, batch.getId(), SUBCOLLECTION_QUALITY_BATCHES);
             Tasks.await(db.collection(COLLECTION_FARMS)
                     .document(farmId)
-                    .collection(SUBCOLLECTION_QUALITY_BATCHES)
+                    .collection(ownCollection)
                     .document(String.valueOf(batch.getId()))
                     .set(batchMap));
             Log.d(TAG, "Quality batch saved: " + batch.getBatchNumber());
-        } catch (ExecutionException | InterruptedException e) {
+        } catch (Exception e) {
             Log.e(TAG, "Error saving quality batch", e);
             throw new Exception("Failed to save quality batch to Firestore", e);
         }
@@ -580,15 +590,27 @@ public class FirebaseManager {
 
     public void deleteQualityBatch(String farmId, long batchId) throws Exception {
         try {
-            Tasks.await(db.collection(COLLECTION_FARMS)
-                    .document(farmId)
-                    .collection(SUBCOLLECTION_QUALITY_BATCHES)
-                    .document(String.valueOf(batchId))
-                    .delete());
+            deleteQualityBatchFromCollection(farmId, batchId, SUBCOLLECTION_QUALITY_BATCHES);
+            deleteQualityBatchFromCollection(farmId, batchId, SUBCOLLECTION_RCN_QUALITY_BATCHES);
+            deleteQualityBatchFromCollection(farmId, batchId, SUBCOLLECTION_KERNEL_QUALITY_BATCHES);
             Log.d(TAG, "Quality batch deleted: " + batchId);
-        } catch (ExecutionException | InterruptedException e) {
+        } catch (Exception e) {
             Log.e(TAG, "Error deleting quality batch", e);
             throw new Exception("Failed to delete quality batch from Firestore", e);
+        }
+    }
+
+    private void deleteQualityBatchFromCollection(String farmId, long batchId, String subcollection)
+            throws Exception {
+        try {
+            Tasks.await(db.collection(COLLECTION_FARMS)
+                    .document(farmId)
+                    .collection(subcollection)
+                    .document(String.valueOf(batchId))
+                    .delete());
+        } catch (ExecutionException | InterruptedException e) {
+            Log.e(TAG, "Error deleting quality batch " + batchId + " from " + subcollection, e);
+            throw new Exception("Failed to delete quality batch from " + subcollection, e);
         }
     }
 

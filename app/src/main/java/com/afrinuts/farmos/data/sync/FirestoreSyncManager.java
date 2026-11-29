@@ -72,6 +72,7 @@ public class FirestoreSyncManager {
     private ListenerRegistration usersListener;
     private ListenerRegistration assignmentsListener;
     private ListenerRegistration qualityBatchesListener;
+    private ListenerRegistration kernelQualityBatchesListener;
     private ListenerRegistration suppliersListener;
     private ListenerRegistration batchTraceabilityListener;
     private ListenerRegistration masterTraceabilityListener;
@@ -136,7 +137,8 @@ public class FirestoreSyncManager {
             listenToUsers();
         }
         listenToAssignments();
-        listenToQualityBatches();
+        qualityBatchesListener = listenToQualityBatches("rcn_quality_batches");
+        kernelQualityBatchesListener = listenToQualityBatches("kernel_quality_batches");
         listenToSuppliers();
         listenToMasterTraceability();
         listenToBatchTraceability();
@@ -164,6 +166,7 @@ public class FirestoreSyncManager {
         if (usersListener != null) usersListener.remove();
         if (assignmentsListener != null) assignmentsListener.remove();
         if (qualityBatchesListener != null) qualityBatchesListener.remove();
+        if (kernelQualityBatchesListener != null) kernelQualityBatchesListener.remove();
         if (suppliersListener != null) suppliersListener.remove();
         if (batchTraceabilityListener != null) batchTraceabilityListener.remove();
         if (masterTraceabilityListener != null) masterTraceabilityListener.remove();
@@ -1194,10 +1197,10 @@ public class FirestoreSyncManager {
     // QUALITY BATCHES LISTENER with Supplier Check
     // ========================================
 
-    private void listenToQualityBatches() {
-        qualityBatchesListener = db.collection("farms")
+    private ListenerRegistration listenToQualityBatches(String subcollection) {
+        ListenerRegistration registration = db.collection("farms")
                 .document(farmId)
-                .collection("quality_batches")
+                .collection(subcollection)
                 .addSnapshotListener((snapshots, error) -> {
                     if (error != null) {
                         Log.e(TAG, "Quality batches listener failed", error);
@@ -1275,7 +1278,8 @@ public class FirestoreSyncManager {
                         }
                     });
                 });
-        Log.d(TAG, "👂 Quality batches listener registered");
+        Log.d(TAG, "👂 Quality batches listener registered: " + subcollection);
+        return registration;
     }
 
     private void processPendingBatches(Long supplierId) {

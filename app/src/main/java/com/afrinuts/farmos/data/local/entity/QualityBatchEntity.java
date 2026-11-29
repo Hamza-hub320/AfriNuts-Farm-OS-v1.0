@@ -97,6 +97,9 @@ public class QualityBatchEntity {
     private double pesticideResiduePpb;  // ppb
     private double kernelQualityScore;   // %  (computed in Step 2; stays 0 for now)
     private double kernelOutputKg;       // kg, weighed after shelling
+    private double kernelMoistureContent;
+    private int kernelNutCountPerKg;
+    private double kernelDefectiveRate;
     // Typical Ivorian RCN: 249–278 g/kg. Convert to lbs/bag (÷ 5.67) for display only.
     private double korGPerKg;
     // If the sample is exactly 1000 g, these are redundant with korGPerKg.
@@ -307,6 +310,15 @@ public class QualityBatchEntity {
 
     public double getKernelOutputKg() { return kernelOutputKg; }
     public void setKernelOutputKg(double kernelOutputKg) { this.kernelOutputKg = kernelOutputKg; }
+
+    public double getKernelMoistureContent() { return kernelMoistureContent; }
+    public void setKernelMoistureContent(double kernelMoistureContent) { this.kernelMoistureContent = kernelMoistureContent; }
+
+    public int getKernelNutCountPerKg() { return kernelNutCountPerKg; }
+    public void setKernelNutCountPerKg(int kernelNutCountPerKg) { this.kernelNutCountPerKg = kernelNutCountPerKg; }
+
+    public double getKernelDefectiveRate() { return kernelDefectiveRate; }
+    public void setKernelDefectiveRate(double kernelDefectiveRate) { this.kernelDefectiveRate = kernelDefectiveRate; }
 
     /** The most relevant date for this batch: inspection date for RCN, processing date for kernel. */
     public long getRelevantDate() {

@@ -390,9 +390,15 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         setHarvestDate(existingBatch.getHarvestDate());
         etWeightKgDisplay.setText(String.valueOf(existingBatch.getWeightKg()));
 
-        etMoistureContent.setText(String.valueOf(existingBatch.getMoistureContent()));
-        etNutCount.setText(String.valueOf(existingBatch.getNutCountPerKg()));
-        etDefectiveRate.setText(String.valueOf(existingBatch.getDefectiveRate()));
+        if (existingBatch.isKernel()) {
+            etMoistureContent.setText(String.valueOf(existingBatch.getKernelMoistureContent()));
+            etNutCount.setText(String.valueOf(existingBatch.getKernelNutCountPerKg()));
+            etDefectiveRate.setText(String.valueOf(existingBatch.getKernelDefectiveRate()));
+        } else {
+            etMoistureContent.setText(String.valueOf(existingBatch.getMoistureContent()));
+            etNutCount.setText(String.valueOf(existingBatch.getNutCountPerKg()));
+            etDefectiveRate.setText(String.valueOf(existingBatch.getDefectiveRate()));
+        }
         etKernelRatio.setText(String.valueOf(existingBatch.getKernelRatio()));
         etKernelOutputKg.setText(existingBatch.getKernelOutputKg() > 0
                 ? String.valueOf(existingBatch.getKernelOutputKg()) : "");
@@ -438,6 +444,14 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                 source.getNutCountPerKg(), source.getDefectiveRate(), source.getKernelRatio(),
                 source.getWeightKg(), QualityBatchEntity.QualityGrade.STANDARD, source.getNotes());
         preview.setProductType("KERNEL");
+        preview.setKernelMoistureContent(d(etMoistureContent));
+        int kernelNutCount = 0;
+        try {
+            kernelNutCount = Integer.parseInt(etNutCount.getText().toString().trim());
+        } catch (NumberFormatException ignored) {
+        }
+        preview.setKernelNutCountPerKg(kernelNutCount);
+        preview.setKernelDefectiveRate(d(etDefectiveRate));
         preview.setBrokenKernels(d(etBrokenKernels));
         preview.setAflatoxinPpb(d(etAflatoxin));
         preview.setAflatoxinB1Ppb(d(etAflatoxinB1));
@@ -559,9 +573,9 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                 QualityBatchEntity existingBatch = qualityBatchRepository.getBatchByNumberSync(finalBatchNumber);
 
                 if (existingBatch != null) {
-                    existingBatch.setMoistureContent(finalMoisture);
-                    existingBatch.setNutCountPerKg(finalNutCount);
-                    existingBatch.setDefectiveRate(finalDefective);
+                    existingBatch.setKernelMoistureContent(finalMoisture);
+                    existingBatch.setKernelNutCountPerKg(finalNutCount);
+                    existingBatch.setKernelDefectiveRate(finalDefective);
                     if (finalKernel > 0) existingBatch.setKernelRatio(finalKernel);
                     existingBatch.setKernelOutputKg(finalOutputKg);
                     existingBatch.setProductType("KERNEL");
@@ -644,9 +658,9 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                     existingBatch.getSourceType(),
                     etBatchNumberDisplay.getText().toString().trim(),
                     selectedDate.getTimeInMillis(),
-                    moisture,
-                    nutCount,
-                    defective,
+                    existingBatch.getMoistureContent(),
+                    existingBatch.getNutCountPerKg(),
+                    existingBatch.getDefectiveRate(),
                     kernel,
                     weight,
                     grade,
@@ -655,12 +669,27 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             updatedBatch.setId(batchId);
             updatedBatch.setProductType("KERNEL");
             updatedBatch.setKernelOutputKg(outputKg);
+            updatedBatch.setKernelMoistureContent(moisture);
+            updatedBatch.setKernelNutCountPerKg(nutCount);
+            updatedBatch.setKernelDefectiveRate(defective);
+            updatedBatch.setRcnQualityScore(existingBatch.getRcnQualityScore());
+            updatedBatch.setMouldyRate(existingBatch.getMouldyRate());
+            updatedBatch.setImmatureRate(existingBatch.getImmatureRate());
+            updatedBatch.setInsectDamagedRate(existingBatch.getInsectDamagedRate());
+            updatedBatch.setShrivelledRate(existingBatch.getShrivelledRate());
+            updatedBatch.setForeignMatter(existingBatch.getForeignMatter());
+            updatedBatch.setDryingMethod(existingBatch.getDryingMethod());
+            updatedBatch.setKorGPerKg(existingBatch.getKorGPerKg());
+            updatedBatch.setKorSampleGrams(existingBatch.getKorSampleGrams());
+            updatedBatch.setKorKernelGrams(existingBatch.getKorKernelGrams());
+            updatedBatch.setInspectionDate(existingBatch.getInspectionDate());
+            updatedBatch.setInspectedBy(existingBatch.getInspectedBy());
+            updatedBatch.setVerificationCode(existingBatch.getVerificationCode());
             updatedBatch.setBrokenKernels(d(etBrokenKernels));
             updatedBatch.setAflatoxinPpb(d(etAflatoxin));
             updatedBatch.setAflatoxinB1Ppb(d(etAflatoxinB1));
             updatedBatch.setHeavyMetalsPpb(d(etHeavyMetals));
             updatedBatch.setPesticideResiduePpb(d(etPesticideResidue));
-            updatedBatch.setInspectionDate(System.currentTimeMillis());
             updatedBatch.setHarvestDate(selectedHarvestDate == null ? 0L : selectedHarvestDate.getTimeInMillis());
             updatedBatch.setTestResults(results.toJson());
 

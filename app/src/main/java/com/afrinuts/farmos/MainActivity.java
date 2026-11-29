@@ -811,7 +811,8 @@ public class MainActivity extends AppCompatActivity {
                 firestoreSyncManager = FirestoreSyncManager.getInstance(MainActivity.this);
                 runProductTypeBackfillBeforeListening(farmId, () ->
                         runKernelRatioBackfillBeforeListening(farmId, () ->
-                                runSupplierActivationRepairBeforeListening(farmId, () -> {
+                                runQualityBatchesSplitBackfillBeforeListening(farmId, () ->
+                                        runSupplierActivationRepairBeforeListening(farmId, () -> {
                             firestoreSyncManager.startListening(String.valueOf(farmId), sessionManager.isOwner());
 
                             loadFarmData();
@@ -823,7 +824,7 @@ public class MainActivity extends AppCompatActivity {
                             if (sessionManager.isOwner()) {
                                 loadUsersFromFirestore();
                             }
-                        })));
+                        }))));
 
             });
         });
@@ -916,6 +917,39 @@ public class MainActivity extends AppCompatActivity {
                     }
                 }
                 Log.i(TAG, "Kernel ratio backfill: repaired " + repaired + " batches");
+            } finally {
+                repairs.edit().putBoolean(doneKey, true).apply();
+                syncManager.triggerAutoSync();
+                runOnUiThread(onComplete);
+            }
+        });
+    }
+
+    private void runQualityBatchesSplitBackfillBeforeListening(long farmId, Runnable onComplete) {
+        databaseExecutor.execute(() -> {
+            android.content.SharedPreferences repairs =
+                    getSharedPreferences("farm_os_repairs", MODE_PRIVATE);
+            String doneKey = "quality_batches_collection_split_v1_done";
+            if (repairs.getBoolean(doneKey, false)) {
+                runOnUiThread(onComplete);
+                return;
+            }
+
+            syncManager.setSyncCenterContext(farmId, null);
+            try {
+                for (QualityBatchEntity batch : database.qualityBatchDao().getBatchesByFarmId(farmId)) {
+                    try {
+                        batch.setUpdatedAt(System.currentTimeMillis());
+                        database.qualityBatchDao().update(batch);
+                        syncManager.queueForSync("quality_batch", batch.getId(),
+                                com.afrinuts.farmos.data.local.entity.SyncEntity.SyncAction.UPDATE);
+                        Log.i(TAG, "Quality batches split backfill: queued batch " + batch.getBatchNumber()
+                                + " -> " + batch.getProductType());
+                    } catch (Exception e) {
+                        Log.e(TAG, "Quality batches split backfill: failed for batch "
+                                + batch.getBatchNumber(), e);
+                    }
+                }
             } finally {
                 repairs.edit().putBoolean(doneKey, true).apply();
                 syncManager.triggerAutoSync();

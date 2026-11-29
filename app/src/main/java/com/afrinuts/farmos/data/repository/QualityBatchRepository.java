@@ -230,11 +230,9 @@ public class QualityBatchRepository {
 
         if (batch.isKernel()) {
             batch.setKernelQualityScore(QualityGradeCalculator.kernelScore(batch));
-            batch.setRcnQualityScore(0);
             batch.setQualityScore(batch.getKernelQualityScore());
         } else {
             batch.setRcnQualityScore(QualityGradeCalculator.rcnScore(batch));
-            batch.setKernelQualityScore(0);
             batch.setQualityScore(batch.getRcnQualityScore());
 
             // ✅ Derive kernelRatio for RCN from korGPerKg so the field is never

@@ -105,6 +105,14 @@ service cloud.firestore {
         allow read, write: if isInternal();
       }
 
+      match /rcn_quality_batches/{batchId} {
+        allow read, write: if isInternal();
+      }
+
+      match /kernel_quality_batches/{batchId} {
+        allow read, write: if isInternal();
+      }
+
       match /batch_traceability/{traceabilityId} {
         allow read, write: if isInternal();
       }

@@ -117,7 +117,7 @@ public final class QualityGradeCalculator {
 
     private static Grade gradeKernel(QualityBatchEntity b) {
         double broken     = b.getBrokenKernels();
-        double moisture   = b.getMoistureContent();
+        double moisture   = b.getKernelMoistureContent();
         double aflatoxin  = b.getAflatoxinPpb();
         double aflatoxinB1 = b.getAflatoxinB1Ppb();
         double cadmium = b.getHeavyMetalsPpb();
@@ -195,8 +195,8 @@ public final class QualityGradeCalculator {
 
         score -= Math.min(30.0, b.getBrokenKernels() * 2.0);
 
-        if (b.getMoistureContent() > Thresholds.KERNEL_MOISTURE_PREMIUM_MAX) {
-            double gap = b.getMoistureContent() - Thresholds.KERNEL_MOISTURE_PREMIUM_MAX;
+        if (b.getKernelMoistureContent() > Thresholds.KERNEL_MOISTURE_PREMIUM_MAX) {
+            double gap = b.getKernelMoistureContent() - Thresholds.KERNEL_MOISTURE_PREMIUM_MAX;
             score -= Math.min(15.0, gap * 15.0);
         }
 
