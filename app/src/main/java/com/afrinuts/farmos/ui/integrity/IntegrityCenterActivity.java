@@ -260,6 +260,7 @@ public class IntegrityCenterActivity extends BaseActivity {
         }
         if (first == null) {
             tabletFindings.addView(empty("No findings yet."));
+            addTabletResolutionHistory(rows);
             tabletDetailFindingId = 0;
             tabletDetail.removeAllViews(); tabletDetail.addView(empty("Select a finding to see its detail."));
             return;
@@ -272,6 +273,52 @@ public class IntegrityCenterActivity extends BaseActivity {
             if (child.getTag() instanceof Long && (Long) child.getTag() == selectedFindingId) child.setBackground(shape(PALE_GREEN, 18, Color.TRANSPARENT));
         }
         showTabletDetail(selectedFindingId);
+        addTabletResolutionHistory(rows);
+    }
+
+    private void addTabletResolutionHistory(List<IntegrityFindingEntity> rows) {
+        List<IntegrityFindingEntity> resolved = new ArrayList<>();
+        for (IntegrityFindingEntity f : rows) {
+            if ((!fieldOfficer || isFieldOfficerFinding(f))
+                    && ("RESOLVED".equals(f.getStatus()) || "REJECTED".equals(f.getStatus()))) {
+                resolved.add(f);
+            }
+        }
+
+        TextView label = text("RESOLUTION HISTORY", 14, GREEN, true);
+        label.setLetterSpacing(.12f);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-1, -2);
+        labelParams.topMargin = dp(20);
+        labelParams.bottomMargin = dp(8);
+        tabletFindings.addView(label, labelParams);
+
+        if (resolved.isEmpty()) {
+            tabletFindings.addView(empty("No resolved findings yet."));
+            return;
+        }
+
+        LinearLayout card = card();
+        LinearLayout top = horizontal();
+        top.addView(text("Resolution history", 16, INK, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        int resolvedCountOnly = 0;
+        for (IntegrityFindingEntity f : resolved) if ("RESOLVED".equals(f.getStatus())) resolvedCountOnly++;
+        top.addView(text(resolvedCountOnly + " resolved", 13, MUTED, true));
+        card.addView(top);
+
+        int shown = 0;
+        for (IntegrityFindingEntity f : resolved) {
+            if (shown++ == 3) break;
+            TextView meta = text(f.getRuleCode() + " · " + f.getStatus() + " · "
+                    + date(f.getResolvedAt() == null ? f.getDetectedAt() : f.getResolvedAt())
+                    + " · " + safe(f.getResolvedBy()), 13, MUTED, true);
+            addDivider(card);
+            card.addView(meta);
+            card.addView(text("“" + safe(f.getResolutionNotes()) + "”", 14, INK, false));
+        }
+        if (resolved.size() > 3) {
+            card.addView(text("Showing the 3 latest of " + resolved.size() + " resolved findings.", 13, MUTED, false));
+        }
+        tabletFindings.addView(card);
     }
 
     private View tabletFindingRow(IntegrityFindingEntity f) {
