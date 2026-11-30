@@ -702,14 +702,22 @@ public class FirestoreSyncManager {
 
                                     if (localSupplier == null) {
                                         database.supplierDao().insert(remoteSupplier);
-                                        Log.d(TAG, "➕ New supplier: " + remoteSupplier.getName());
+                                        Log.d(TAG, "➕ New supplier: " + remoteSupplier.getName()
+                                                + " (id=" + remoteSupplier.getId() + ")"
+                                                + " remoteUpdatedAt=" + remoteSupplier.getUpdatedAt());
                                     } else {
                                         if (remoteSupplier.getUpdatedAt() > localSupplier.getUpdatedAt()) {
                                             database.supplierDao().update(remoteSupplier);
-                                            Log.d(TAG, "📥 Updated supplier: " + remoteSupplier.getName());
+                                            Log.d(TAG, "📥 Updated supplier: " + remoteSupplier.getName()
+                                                    + " (id=" + remoteSupplier.getId() + ")"
+                                                    + " remoteUpdatedAt=" + remoteSupplier.getUpdatedAt()
+                                                    + " localUpdatedAt=" + localSupplier.getUpdatedAt());
                                         } else {
                                             Log.d(TAG, "⏭️ Skipped supplier (local newer): " +
-                                                    remoteSupplier.getName());
+                                                    remoteSupplier.getName()
+                                                    + " (id=" + remoteSupplier.getId() + ")"
+                                                    + " remoteUpdatedAt=" + remoteSupplier.getUpdatedAt()
+                                                    + " localUpdatedAt=" + localSupplier.getUpdatedAt());
                                         }
                                     }
 
@@ -1254,13 +1262,21 @@ public class FirestoreSyncManager {
                                     try {
                                         if (localBatch == null) {
                                             database.qualityBatchDao().insert(remoteBatch);
-                                            Log.d(TAG, "➕ New quality batch: " + remoteBatch.getBatchNumber());
+                                            Log.d(TAG, "➕ New quality batch: " + remoteBatch.getBatchNumber()
+                                                    + " (id=" + remoteBatch.getId() + ")"
+                                                    + " remoteUpdatedAt=" + remoteBatch.getUpdatedAt());
                                         } else if (remoteBatch.getUpdatedAt() > localBatch.getUpdatedAt()) {
                                             database.qualityBatchDao().update(remoteBatch);
-                                            Log.d(TAG, "📥 Updated quality batch: " + remoteBatch.getBatchNumber());
+                                            Log.d(TAG, "📥 Updated quality batch: " + remoteBatch.getBatchNumber()
+                                                    + " (id=" + remoteBatch.getId() + ")"
+                                                    + " remoteUpdatedAt=" + remoteBatch.getUpdatedAt()
+                                                    + " localUpdatedAt=" + localBatch.getUpdatedAt());
                                         } else {
                                             Log.d(TAG, "⏭️ Skipped quality batch (local newer): " +
-                                                    remoteBatch.getBatchNumber());
+                                                    remoteBatch.getBatchNumber()
+                                                    + " (id=" + remoteBatch.getId() + ")"
+                                                    + " remoteUpdatedAt=" + remoteBatch.getUpdatedAt()
+                                                    + " localUpdatedAt=" + localBatch.getUpdatedAt());
                                         }
                                     } catch (android.database.sqlite.SQLiteConstraintException e) {
                                         Log.w(TAG, "Quality batch " + remoteBatch.getBatchNumber()
