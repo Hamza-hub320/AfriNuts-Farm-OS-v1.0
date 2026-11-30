@@ -172,6 +172,7 @@ public class BlockDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment 
     private void setupStatusDropdown() {
         String[] statuses = new String[]{
                 BlockEntity.BlockStatus.NOT_CLEARED.getDisplayName(),
+                BlockEntity.BlockStatus.SEEDLING.getDisplayName(),
                 BlockEntity.BlockStatus.CLEARED.getDisplayName(),
                 BlockEntity.BlockStatus.PLOWED.getDisplayName(),
                 BlockEntity.BlockStatus.PLANTED.getDisplayName(),
@@ -242,25 +243,29 @@ public class BlockDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment 
     private void updateUIBasedOnStatus(BlockEntity.BlockStatus status) {
         boolean isPlanted = status == BlockEntity.BlockStatus.PLANTED;
         boolean isHarvested = status == BlockEntity.BlockStatus.HARVESTED;
-        boolean isPrePlanting = status == BlockEntity.BlockStatus.CLEARED ||
+        boolean isPrePlanting = status == BlockEntity.BlockStatus.SEEDLING ||
+                status == BlockEntity.BlockStatus.CLEARED ||
                 status == BlockEntity.BlockStatus.PLOWED;
 
         // Handle date card
         if (isPrePlanting || isPlanted || isHarvested) {
-            if (dateCard != null && dateCard.getVisibility() != View.VISIBLE) {
-                // Find the title TextView inside the date card
+            if (dateCard != null) {
                 View titleView = dateCard.findViewById(R.id.dateSectionTitle);
                 if (titleView instanceof TextView) {
                     TextView title = (TextView) titleView;
                     if (isHarvested) {
                         title.setText("Harvest Date");
+                    } else if (status == BlockEntity.BlockStatus.SEEDLING) {
+                        title.setText("Seedling Date");
                     } else if (isPrePlanting) {
                         title.setText(status.getDisplayName() + " Date");
                     } else {
                         title.setText("Planting Date");
                     }
                 }
-                animateCardTransition(null, dateCard);
+                if (dateCard.getVisibility() != View.VISIBLE) {
+                    animateCardTransition(null, dateCard);
+                }
             }
         } else {
             if (dateCard != null && dateCard.getVisibility() == View.VISIBLE) {
@@ -476,11 +481,13 @@ public class BlockDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment 
         // ✅ Create block object
         BlockEntity block = new BlockEntity(farmId, blockName, hectareSize, notes.isEmpty() ? null : notes);
         block.setStatus(status);
-        block.setPlantedDate(selectedDate);
         block.setSurvivalRate(survivalRate);
         block.setReplacementCount(replacementCount);
 
         switch (status) {
+            case SEEDLING:
+                block.setSeedlingDate(selectedDate);
+                break;
             case CLEARED:
                 block.setClearedDate(selectedDate);
                 break;

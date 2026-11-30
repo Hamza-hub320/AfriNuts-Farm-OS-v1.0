@@ -92,6 +92,9 @@ public class StatusUpdateDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
 
         switch (currentStatus) {
             case NOT_CLEARED:
+                nextStatus = BlockEntity.BlockStatus.SEEDLING;
+                break;
+            case SEEDLING:
                 nextStatus = BlockEntity.BlockStatus.CLEARED;
                 break;
             case CLEARED:
@@ -205,6 +208,9 @@ public class StatusUpdateDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
 
         // Update block based on new status
         switch (nextStatus) {
+            case SEEDLING:
+                block.setSeedlingDate(date);
+                break;
             case CLEARED:
                 block.setClearedDate(date);
                 break;
