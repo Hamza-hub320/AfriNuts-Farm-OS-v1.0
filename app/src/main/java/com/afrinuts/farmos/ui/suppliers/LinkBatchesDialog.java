@@ -18,6 +18,7 @@ import com.afrinuts.farmos.utils.SessionManager;
 
 import com.afrinuts.farmos.R;
 import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
+import com.afrinuts.farmos.data.local.entity.SupplierCommitmentEntity;
 import com.afrinuts.farmos.data.repository.QualityBatchRepository;
 import com.afrinuts.farmos.data.repository.SupplierCommitmentRepository;
 import com.google.android.material.checkbox.MaterialCheckBox;
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
 
 public class LinkBatchesDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment {
     private static final String TAG = "LinkBatchesDialog";
@@ -93,7 +95,33 @@ public class LinkBatchesDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
         new Thread(() -> {
             List<QualityBatchEntity> batches = batchRepo.getBatchesBySupplierIdSync(supplierId);
             if (getActivity() == null) return;
+
+            Set<Long> linkedBatchIds = new HashSet<>();
+            try {
+                List<SupplierCommitmentEntity> commitments =
+                        commitmentRepo.getBySupplierId(supplierId).get();
+                for (SupplierCommitmentEntity commitment : commitments) {
+                    linkedBatchIds.addAll(commitment.getLinkedBatchIdList());
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                Log.e(TAG, "Interrupted while loading linked commitment batches", e);
+                showLoadFailure();
+                return;
+            } catch (ExecutionException e) {
+                Log.e(TAG, "Could not load linked commitment batches", e);
+                showLoadFailure();
+                return;
+            }
+
+            List<QualityBatchEntity> eligibleBatches = new ArrayList<>();
+            for (QualityBatchEntity batch : batches) {
+                if (!linkedBatchIds.contains(batch.getId())) eligibleBatches.add(batch);
+            }
+
+            if (getActivity() == null) return;
             getActivity().runOnUiThread(() -> {
+                if (!isAdded()) return;
                 if (batches.isEmpty()) {
                     TextView tv = new TextView(getContext());
                     tv.setText("No batches for this supplier yet.");
@@ -101,7 +129,14 @@ public class LinkBatchesDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
                     btnSave.setEnabled(false);
                     return;
                 }
-                for (QualityBatchEntity b : batches) {
+                if (eligibleBatches.isEmpty()) {
+                    TextView tv = new TextView(getContext());
+                    tv.setText("All batches are already linked to a commitment.");
+                    containerBatches.addView(tv);
+                    btnSave.setEnabled(false);
+                    return;
+                }
+                for (QualityBatchEntity b : eligibleBatches) {
                     MaterialCheckBox cb = new MaterialCheckBox(getContext());
                     cb.setText(b.getBatchNumber() + " — " + b.getWeightKg() + " kg");
                     cb.setTag(b.getId());
@@ -114,6 +149,15 @@ public class LinkBatchesDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
                 }
             });
         }).start();
+    }
+
+    private void showLoadFailure() {
+        if (getActivity() == null) return;
+        getActivity().runOnUiThread(() -> {
+            if (!isAdded()) return;
+            btnSave.setEnabled(false);
+            Toast.makeText(getContext(), "Could not load linked batches.", Toast.LENGTH_LONG).show();
+        });
     }
 
     private void save() {
