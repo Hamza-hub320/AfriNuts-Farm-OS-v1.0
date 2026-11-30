@@ -43,7 +43,7 @@
             android:background="@drawable/bg_detail_header_button"
             android:contentDescription="Edit programme"
             android:padding="13dp"
-            android:src="@drawable/ic_edit"
+            android:src="@drawable/ic_farm_edit"
             app:tint="@color/text_primary" />
 
         <ImageButton

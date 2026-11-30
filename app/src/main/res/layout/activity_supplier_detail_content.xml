@@ -1091,7 +1091,7 @@
                         android:layout_marginEnd="4dp"
                         android:text="Edit Supplier"
                         style="@style/Widget.AfriNuts.Button"
-                        app:icon="@drawable/ic_edit"
+                        app:icon="@drawable/ic_farm_edit"
                         app:iconGravity="textStart"
                         app:iconTint="@android:color/white" />
 
@@ -1103,7 +1103,7 @@
                         android:layout_marginStart="4dp"
                         android:text="Edit Batch"
                         style="@style/Widget.AfriNuts.Button"
-                        app:icon="@drawable/ic_edit"
+                        app:icon="@drawable/ic_farm_edit"
                         app:iconGravity="textStart"
                         app:iconTint="@android:color/white" />
 

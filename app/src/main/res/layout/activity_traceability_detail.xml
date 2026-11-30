@@ -63,7 +63,7 @@
                 android:layout_marginStart="8dp"
                 android:padding="12dp"
                 android:background="@drawable/bg_detail_header_button"
-                android:src="@drawable/ic_edit"
+                android:src="@drawable/ic_farm_edit"
                 app:tint="#1C1B1A" />
 
             <com.google.android.material.button.MaterialButton
