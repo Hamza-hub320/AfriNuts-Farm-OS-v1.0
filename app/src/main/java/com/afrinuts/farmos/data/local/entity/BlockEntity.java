@@ -402,7 +402,7 @@ public class BlockEntity {
 
     // Helper method to calculate alive trees
     public int getAliveTrees() {
-        if (status != BlockStatus.PLANTED && status != BlockStatus.HARVESTED) {
+        if (status == BlockStatus.NOT_CLEARED) {
             return 0;
         }
         return (int) Math.round(100 * (survivalRate / 100.0));
@@ -410,7 +410,7 @@ public class BlockEntity {
 
     // Helper method to calculate dead trees
     public int getDeadTrees() {
-        if (status != BlockStatus.PLANTED && status != BlockStatus.HARVESTED) {
+        if (status == BlockStatus.NOT_CLEARED) {
             return 0;
         }
         return 100 - getAliveTrees();

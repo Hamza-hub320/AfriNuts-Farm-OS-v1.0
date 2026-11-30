@@ -252,7 +252,7 @@ public class ExpandableBlockAdapter extends RecyclerView.Adapter<RecyclerView.Vi
                 java.text.SimpleDateFormat sdf =
                         new java.text.SimpleDateFormat("MMM dd, yyyy",
                                 java.util.Locale.getDefault());
-                dateText.setText(block.isPlanted() ? "Planted · " + new java.text.SimpleDateFormat("MMM yyyy", java.util.Locale.getDefault()).format(new java.util.Date(relevantDate)) : block.getStatus().getDisplayName());
+                dateText.setText(block.isPlanted() ? "Planted · " + new java.text.SimpleDateFormat("MMM yyyy", java.util.Locale.getDefault()).format(new java.util.Date(relevantDate)) : block.getDateLabel() + ": " + sdf.format(new java.util.Date(relevantDate)));
             } else {
                 dateText.setText(block.isPlanted() ? "Planted" : "Not planted");
             }

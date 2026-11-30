@@ -67,9 +67,11 @@ public class BlockDetailActivity extends BaseActivity {
     private TextView farmInfoText;
 
     // Timeline views
+    private TextView seedlingDateText;
     private TextView clearedDateText;
     private TextView plowedDateText;
     private TextView plantedDateText;
+    private LinearLayout seedlingSection;
     private LinearLayout clearedSection;
     private LinearLayout plowedSection;
     private LinearLayout plantedSection;
@@ -95,6 +97,7 @@ public class BlockDetailActivity extends BaseActivity {
 
     // Notes
     private TextInputEditText etNotes;
+    private TextView tvNotesDisplay;
 
     // Photo gallery
     private LinearLayout btnPhotoGallery;
@@ -146,10 +149,12 @@ public class BlockDetailActivity extends BaseActivity {
         statusBadge = findViewById(R.id.statusBadge);
         farmInfoText = findViewById(R.id.farmInfoText);
 
+        seedlingSection = findViewById(R.id.seedlingSection);
         clearedSection = findViewById(R.id.clearedSection);
         plowedSection = findViewById(R.id.plowedSection);
         plantedSection = findViewById(R.id.plantedSection);
 
+        seedlingDateText = findViewById(R.id.seedlingDateText);
         clearedDateText = findViewById(R.id.clearedDateText);
         plowedDateText = findViewById(R.id.plowedDateText);
         plantedDateText = findViewById(R.id.plantedDateText);
@@ -173,6 +178,7 @@ public class BlockDetailActivity extends BaseActivity {
         harvestHistoryContainer = findViewById(R.id.harvestHistoryContainer);
 
         etNotes = findViewById(R.id.etNotes);
+        tvNotesDisplay = findViewById(R.id.tvNotesDisplay);
 
         btnPhotoGallery = findViewById(R.id.btnPhotoGallery);
         tvPhotoCount = findViewById(R.id.tvPhotoCount);
@@ -369,6 +375,10 @@ public class BlockDetailActivity extends BaseActivity {
         blockNameText.setText(block.getBlockName());
 
         statusBadge.setText(block.getStatus().getDisplayName());
+        statusBadge.setMinHeight(dp(48));
+        statusBadge.setClickable(true);
+        statusBadge.setFocusable(true);
+        statusBadge.setOnClickListener(v -> handleStatusBadgeClick());
         int statusColor;
         switch (block.getStatus()) {
             case NOT_CLEARED:
@@ -397,7 +407,9 @@ public class BlockDetailActivity extends BaseActivity {
 
         updateTimelineVisibility();
 
-        if (block.isPlanted()) {
+        if (block.isPlanted() || block.getStatus() == BlockEntity.BlockStatus.SEEDLING
+                || block.getStatus() == BlockEntity.BlockStatus.CLEARED
+                || block.getStatus() == BlockEntity.BlockStatus.PLOWED) {
             plantingDetailsSection.setVisibility(View.VISIBLE);
 
             double survivalRate = block.getSurvivalRate();
@@ -420,7 +432,11 @@ public class BlockDetailActivity extends BaseActivity {
         displayHarvestData();
 
         if (block.getNotes() != null && !block.getNotes().isEmpty()) {
+            tvNotesDisplay.setText(block.getNotes());
             etNotes.setText(block.getNotes());
+        } else {
+            tvNotesDisplay.setText("No notes yet.");
+            etNotes.setText("");
         }
     }
 
@@ -553,6 +569,15 @@ public class BlockDetailActivity extends BaseActivity {
     private void updateTimelineVisibility() {
         if (block == null) return;
 
+        if (block.getSeedlingDate() != null && block.getSeedlingDate() > 0) {
+            seedlingSection.setVisibility(View.VISIBLE);
+            seedlingDateText.setText(formatDate(block.getSeedlingDate()));
+        } else {
+            seedlingSection.setVisibility(block.getStatus().ordinal() >=
+                    BlockEntity.BlockStatus.SEEDLING.ordinal() ? View.VISIBLE : View.GONE);
+            seedlingDateText.setText("Not recorded");
+        }
+
         if (block.getClearedDate() != null && block.getClearedDate() > 0) {
             clearedSection.setVisibility(View.VISIBLE);
             clearedDateText.setText(formatDate(block.getClearedDate()));
@@ -579,8 +604,11 @@ public class BlockDetailActivity extends BaseActivity {
                     BlockEntity.BlockStatus.PLANTED.ordinal() ? View.VISIBLE : View.GONE);
             plantedDateText.setText("Not recorded");
         }
+        View seedlingDivider = findViewById(R.id.timelineDividerSeedling);
         View clearedDivider = findViewById(R.id.timelineDividerCleared);
         View plowedDivider = findViewById(R.id.timelineDividerPlowed);
+        seedlingDivider.setVisibility(seedlingSection.getVisibility() == View.VISIBLE
+                && clearedSection.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
         clearedDivider.setVisibility(clearedSection.getVisibility() == View.VISIBLE
                 && plowedSection.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
         plowedDivider.setVisibility(plowedSection.getVisibility() == View.VISIBLE
@@ -590,6 +618,15 @@ public class BlockDetailActivity extends BaseActivity {
     private String formatDate(long timestamp) {
         if (timestamp <= 0) return "Not recorded";
         return dateFormat.format(timestamp);
+    }
+
+    private void handleStatusBadgeClick() {
+        if (!sessionManager.canEditData()) {
+            Snackbar.make(findViewById(android.R.id.content),
+                    "You don't have permission to edit", Snackbar.LENGTH_SHORT).show();
+            return;
+        }
+        showStatusUpdateDialog();
     }
 
     private void showStatusUpdateDialog() {
@@ -637,14 +674,14 @@ public class BlockDetailActivity extends BaseActivity {
         findViewById(R.id.farmDetailEdit).setVisibility(
                 enable || sessionManager.isInvestor() ? View.GONE : View.VISIBLE);
 
-        statusBadge.setClickable(enable);
-        statusBadge.setFocusable(enable);
+        statusBadge.setMinHeight(dp(48));
+        statusBadge.setClickable(true);
+        statusBadge.setFocusable(true);
+        statusBadge.setOnClickListener(v -> handleStatusBadgeClick());
         if (enable) {
-            statusBadge.setOnClickListener(v -> showStatusUpdateDialog());
             statusBadge.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                     getColor(R.color.accent)));
         } else {
-            statusBadge.setOnClickListener(null);
             resetStatusBadgeColor();
         }
 

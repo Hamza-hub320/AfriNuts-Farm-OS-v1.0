@@ -64,7 +64,18 @@ public class BlockDetailFragment extends Fragment {
         root.findViewById(R.id.btnPhotoGallery).setOnClickListener(v->{Intent i=new Intent(requireContext(),PhotoGalleryActivity.class);i.putExtra("block_id",blockId);startActivity(i);});
         addStatsRow();
         hideTimelineIcon();
-        root.findViewById(R.id.statusBadge).setOnClickListener(v -> { if (block != null && editing) showStatusUpdate(); });
+        View statusBadge = root.findViewById(R.id.statusBadge);
+        statusBadge.setMinimumHeight(dp(48));
+        statusBadge.setClickable(true);
+        statusBadge.setFocusable(true);
+        statusBadge.setOnClickListener(v -> {
+            if (block == null) return;
+            if (!session.canEditData()) {
+                Snackbar.make(root, "You don't have permission to edit", Snackbar.LENGTH_SHORT).show();
+                return;
+            }
+            showStatusUpdate();
+        });
         styleAsSingleDetailCard();
         styleTabletActions();
         blocks=new BlockRepository(requireContext(),farmId); photos=new PhotoRepository(requireContext(),farmId); loadBlock(); return root;
@@ -76,16 +87,28 @@ public class BlockDetailFragment extends Fragment {
     }); }
     private void display(){if(block==null||root==null)return;
         text(R.id.statusBadge,block.getStatus().getDisplayName());text(R.id.aliveTreesText,String.format(Locale.getDefault(),"%,d",block.getAliveTrees()));text(R.id.deadTreesText,String.format(Locale.getDefault(),"%,d",block.getDeadTrees()));
-        survival.setText(new DecimalFormat("0.#").format(block.getSurvivalRate())+"%");replacements.setText(String.valueOf(block.getReplacementCount()));root.findViewById(R.id.plantingDetailsSection).setVisibility(block.isPlanted()?View.VISIBLE:View.GONE);
+        survival.setText(new DecimalFormat("0.#").format(block.getSurvivalRate())+"%");replacements.setText(String.valueOf(block.getReplacementCount()));root.findViewById(R.id.plantingDetailsSection).setVisibility((block.isPlanted()||block.getStatus()==BlockEntity.BlockStatus.SEEDLING||block.getStatus()==BlockEntity.BlockStatus.CLEARED||block.getStatus()==BlockEntity.BlockStatus.PLOWED)?View.VISIBLE:View.GONE);
         if (statValues != null) {
-            statValues[0].setText(String.format(Locale.getDefault(), "%,d", block.getAliveTrees()));
-            statValues[1].setText(String.format(Locale.getDefault(), "%.0f%%", block.getSurvivalRate()));
+            boolean hasSeedlings = block.getStatus() != BlockEntity.BlockStatus.NOT_CLEARED;
+            statValues[0].setText(hasSeedlings
+                    ? String.format(Locale.getDefault(), "%,d", block.getAliveTrees()) : "—");
+            statValues[1].setText(hasSeedlings
+                    ? String.format(Locale.getDefault(), "%.0f%%", block.getSurvivalRate()) : "—");
             statValues[2].setText(block.getHarvestCount() > 0 ? block.getFormattedTotalHarvest() : "—");
         }
         boolean harvested=block.getHarvestCount()>0||block.getStatus()==BlockEntity.BlockStatus.HARVESTED;root.findViewById(R.id.harvestSection).setVisibility(block.isPlanted()||harvested?View.VISIBLE:View.GONE);
         text(R.id.tvTotalHarvest,harvested?block.getFormattedTotalHarvest():"Not harvested yet");text(R.id.tvLastHarvestDate,block.getFormattedLastHarvestDate());text(R.id.tvLastHarvestQuantity,block.getLastHarvestQuantity()>0?String.format(Locale.getDefault(),"%,.0f kg",block.getLastHarvestQuantity()):"—");text(R.id.tvHarvestCount,String.valueOf(block.getHarvestCount()));text(R.id.tvYieldPerHectare,String.format(Locale.getDefault(),"%,.0f kg/ha",block.getYieldPerHectare()));
-        text(R.id.clearedDateText,date(block.getClearedDate()));text(R.id.plowedDateText,date(block.getPlowedDate()));text(R.id.plantedDateText,date(block.getPlantedDate()));
-        root.findViewById(R.id.clearedSection).setVisibility(block.getClearedDate()!=null||block.getStatus().ordinal()>=1?View.VISIBLE:View.GONE);root.findViewById(R.id.plowedSection).setVisibility(block.getPlowedDate()!=null||block.getStatus().ordinal()>=2?View.VISIBLE:View.GONE);root.findViewById(R.id.plantedSection).setVisibility(block.getPlantedDate()!=null||block.isPlanted()?View.VISIBLE:View.GONE);
+        text(R.id.seedlingDateText,date(block.getSeedlingDate()));text(R.id.clearedDateText,date(block.getClearedDate()));text(R.id.plowedDateText,date(block.getPlowedDate()));text(R.id.plantedDateText,date(block.getPlantedDate()));
+        View seedlingSection=root.findViewById(R.id.seedlingSection);View clearedSection=root.findViewById(R.id.clearedSection);View plowedSection=root.findViewById(R.id.plowedSection);View plantedSection=root.findViewById(R.id.plantedSection);
+        seedlingSection.setVisibility(block.getSeedlingDate()!=null||block.getStatus().ordinal()>=BlockEntity.BlockStatus.SEEDLING.ordinal()?View.VISIBLE:View.GONE);
+        clearedSection.setVisibility(block.getClearedDate()!=null||block.getStatus().ordinal()>=BlockEntity.BlockStatus.CLEARED.ordinal()?View.VISIBLE:View.GONE);
+        plowedSection.setVisibility(block.getPlowedDate()!=null||block.getStatus().ordinal()>=BlockEntity.BlockStatus.PLOWED.ordinal()?View.VISIBLE:View.GONE);
+        plantedSection.setVisibility(block.getPlantedDate()!=null||block.isPlanted()?View.VISIBLE:View.GONE);
+        root.findViewById(R.id.timelineDividerSeedling).setVisibility(seedlingSection.getVisibility()==View.VISIBLE&&clearedSection.getVisibility()==View.VISIBLE?View.VISIBLE:View.GONE);
+        root.findViewById(R.id.timelineDividerCleared).setVisibility(clearedSection.getVisibility()==View.VISIBLE&&plowedSection.getVisibility()==View.VISIBLE?View.VISIBLE:View.GONE);
+        root.findViewById(R.id.timelineDividerPlowed).setVisibility(plowedSection.getVisibility()==View.VISIBLE&&plantedSection.getVisibility()==View.VISIBLE?View.VISIBLE:View.GONE);
+        if (block.getNotes() != null && !block.getNotes().isEmpty()) text(R.id.tvNotesDisplay,block.getNotes());
+        else text(R.id.tvNotesDisplay,"No notes yet.");
         notes.setText(block.getNotes());((android.widget.ProgressBar)root.findViewById(R.id.survivalProgress)).setProgress((int)block.getSurvivalRate()); if(session.isInvestor()){edit.setVisibility(View.GONE);delete.setVisibility(View.GONE);}
     }
     private void text(int id,String value){((android.widget.TextView)root.findViewById(id)).setText(value);}

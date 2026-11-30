@@ -39,6 +39,8 @@ public class StatusUpdateDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     private TextView currentStatusText;
     private TextView nextStatusText;
     private TextInputEditText etDate;
+    private Button btnCancel;
+    private Button btnUpdate;
 
     public interface OnStatusUpdatedListener {
         void onStatusUpdated(BlockEntity updatedBlock);
@@ -138,23 +140,19 @@ public class StatusUpdateDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(requireContext())
                 .setTitle("")
                 .setView(view)
-                .setPositiveButton("Update", null)
-                .setNegativeButton("Cancel", null);
+                .setCancelable(false);
 
-        AlertDialog dialog = builder.create();
-
-        dialog.setOnShowListener(dialogInterface -> {
-            Button positiveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            positiveButton.setOnClickListener(v -> updateStatus());
-        });
-
-        return dialog;
+        return builder.create();
     }
 
     private void initViews(View view) {
         currentStatusText = view.findViewById(R.id.currentStatusText);
         nextStatusText = view.findViewById(R.id.nextStatusText);
         etDate = view.findViewById(R.id.etDate);
+        btnCancel = view.findViewById(R.id.btnCancel);
+        btnUpdate = view.findViewById(R.id.btnUpdate);
+        btnCancel.setOnClickListener(v -> dismiss());
+        btnUpdate.setOnClickListener(v -> updateStatus());
 
         // Set status texts if block is already loaded
         if (block != null) {

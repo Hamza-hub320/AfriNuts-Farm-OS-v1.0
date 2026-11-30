@@ -130,6 +130,44 @@
 
                     </LinearLayout>
 
+                    <!-- Seedlings Section -->
+                    <LinearLayout
+                        android:id="@+id/seedlingSection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:visibility="gone"
+                        android:gravity="center_vertical"
+                        android:paddingTop="11dp"
+                        android:paddingBottom="11dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Seedlings"
+                            android:textSize="13sp"
+                            android:fontFamily="@font/manrope_bold"
+                            android:textColor="#59544C" />
+
+                        <TextView
+                            android:id="@+id/seedlingDateText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Mar 10, 2024"
+                            android:gravity="end"
+                            android:textSize="14.5sp"
+                            android:fontFamily="@font/manrope_bold"
+                            android:textColor="#1C1B1A" />
+
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/timelineDividerSeedling"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="#E9E1CF" />
+
                     <!-- Cleared Section -->
                     <LinearLayout
                         android:id="@+id/clearedSection"

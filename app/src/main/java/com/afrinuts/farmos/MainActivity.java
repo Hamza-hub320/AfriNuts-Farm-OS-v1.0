@@ -1059,7 +1059,10 @@ public class MainActivity extends AppCompatActivity {
         double survivalTotal = 0;
         if (blocks != null) {
             for (BlockEntity block : blocks) {
-                if (block != null && block.isPlanted()) {
+                if (block != null && (block.isPlanted()
+                        || block.getStatus() == BlockEntity.BlockStatus.SEEDLING
+                        || block.getStatus() == BlockEntity.BlockStatus.CLEARED
+                        || block.getStatus() == BlockEntity.BlockStatus.PLOWED)) {
                     plantedCount++;
                     survivalTotal += block.getSurvivalRate();
                 }
@@ -1145,6 +1148,7 @@ public class MainActivity extends AppCompatActivity {
             BlockEntity.BlockStatus[] tabletLegendOrder = {
                     BlockEntity.BlockStatus.PLANTED,
                     BlockEntity.BlockStatus.NOT_CLEARED,
+                    BlockEntity.BlockStatus.SEEDLING,
                     BlockEntity.BlockStatus.CLEARED,
                     BlockEntity.BlockStatus.PLOWED,
                     BlockEntity.BlockStatus.HARVESTED
@@ -1160,7 +1164,8 @@ public class MainActivity extends AppCompatActivity {
             }, density);
             addHeatmapLegendRow(legend, new BlockEntity.BlockStatus[]{
                     BlockEntity.BlockStatus.PLOWED,
-                    BlockEntity.BlockStatus.HARVESTED
+                    BlockEntity.BlockStatus.HARVESTED,
+                    BlockEntity.BlockStatus.SEEDLING
             }, density);
         }
     }
@@ -1182,8 +1187,12 @@ public class MainActivity extends AppCompatActivity {
                 return ContextCompat.getColor(this, android.R.color.holo_orange_dark);
             case PLOWED:
                 return ContextCompat.getColor(this, android.R.color.holo_blue_dark);
+            case SEEDLING:
+                return ContextCompat.getColor(this, android.R.color.holo_green_light);
             case PLANTED:
-                return ContextCompat.getColor(this, android.R.color.holo_green_dark);
+                return ContextCompat.getColor(this, R.color.primary);
+            case HARVESTED:
+                return ContextCompat.getColor(this, R.color.sandy);
             default:
                 return ContextCompat.getColor(this, R.color.primary);
         }
