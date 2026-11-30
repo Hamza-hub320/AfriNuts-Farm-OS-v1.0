@@ -115,7 +115,7 @@ public class IntegrityFindingDetailPaneFragment extends Fragment {
             if (item.openable) { row.setClickable(true); row.setFocusable(true); row.setOnClickListener(v -> openRecord(item)); }
             records.addView(row); divider(records);
         }
-        records.addView(text("Tap a record to open it.", 15, MUTED, false));
+        if (this.records.stream().anyMatch(item -> item.openable)) records.addView(text("Tap a record to open it.", 15, MUTED, false));
         TextView note = text("No automatic correction. A person resolves this finding with notes — the record is never rewritten by the system.", 16, MUTED, false);
         LinearLayout.LayoutParams noteP = new LinearLayout.LayoutParams(-1, -2); noteP.topMargin = dp(14); root.addView(note, noteP);
         if (creatorBlocked) root.addView(text("You recorded the underlying record. Another authorised person must resolve this finding.", 14, RED, true));
@@ -169,7 +169,7 @@ public class IntegrityFindingDetailPaneFragment extends Fragment {
             MasterBatchTraceabilityEntity master = db.masterTraceabilityDao().getByMasterBatchNumber(target.getEntityId());
             if (master != null) {
                 out.add(new LinkedRecord("Master batch", master.getMasterBatchNumber() + " · " + format(master.getTotalWeightKg(), "kg"), "master", master.getId()));
-                for (BatchTraceabilityEntity child : db.batchTraceabilityDao().getChildrenOfMaster(String.valueOf(master.getId()))) {
+                for (BatchTraceabilityEntity child : db.batchTraceabilityDao().getChildrenOfMaster(master.getMasterBatchNumber())) {
                     QualityBatchEntity batch = db.qualityBatchDao().getBatchByNumber(child.getBatchNumber());
                     out.add(new LinkedRecord("Child batch", child.getBatchNumber() + " · " + format(child.getWeightKg(), "kg"), batch == null ? null : "batch", batch == null ? 0 : batch.getId()));
                 }
@@ -206,7 +206,7 @@ public class IntegrityFindingDetailPaneFragment extends Fragment {
         } else if ("user".equals(target.getEntityType())) {
             long id = parseId(target.getEntityId());
             UserEntity user = db.userDao().getUserById(id);
-            if (user != null) out.add(new LinkedRecord("Worker", safe(user.getName()), "worker", user.getName()));
+            if (user != null) out.add(new LinkedRecord("User", safe(user.getName()), "user", id));
         } else if ("programme".equals(target.getEntityType()) || "certification".equals(target.getEntityType())) {
             out.add(new LinkedRecord("Programme", target.getEntityId(), "programme", target.getEntityId()));
         } else if ("document".equals(target.getEntityType())) {
@@ -259,7 +259,7 @@ public class IntegrityFindingDetailPaneFragment extends Fragment {
                 case "supplier": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.farm.FarmHubActivity.class).putExtra(com.afrinuts.farmos.ui.farm.FarmHubActivity.EXTRA_OPEN_SUPPLIER_ID, r.id); break;
                 case "block": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.farm.FarmHubActivity.class).putExtra(com.afrinuts.farmos.ui.farm.FarmHubActivity.EXTRA_OPEN_BLOCK_ID, r.id); break;
                 case "task": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.farm.FarmHubActivity.class).putExtra(com.afrinuts.farmos.ui.farm.FarmHubActivity.EXTRA_OPEN_TASK_ID, r.id); break;
-                case "worker": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.farm.FarmHubActivity.class).putExtra(com.afrinuts.farmos.ui.farm.FarmHubActivity.EXTRA_OPEN_WORKER_NAME, r.key); break;
+                case "user": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.users.UserDetailActivity.class).putExtra(com.afrinuts.farmos.ui.users.UserDetailActivity.EXTRA_USER_ID, r.id); break;
                 case "revenue": case "expense": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.finance.FinanceHubActivity.class).putExtra(com.afrinuts.farmos.ui.finance.FinanceHubActivity.EXTRA_OPEN_RECORD_TYPE, r.type).putExtra(com.afrinuts.farmos.ui.finance.FinanceHubActivity.EXTRA_OPEN_RECORD_ID, r.id); break;
                 case "programme": case "document": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.class).putExtra(com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.EXTRA_OPEN_RECORD_TYPE, r.type).putExtra(com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.EXTRA_OPEN_RECORD_ID, r.key); break;
                 case "due_audit": case "due_inspection": case "due_document": case "due_certification": intent = new Intent(requireContext(), com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.class).putExtra(com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.EXTRA_OPEN_RECORD_TYPE, r.type).putExtra(com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.EXTRA_OPEN_RECORD_ID, r.key); break;
