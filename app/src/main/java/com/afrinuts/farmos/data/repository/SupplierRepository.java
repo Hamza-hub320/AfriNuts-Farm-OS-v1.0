@@ -55,6 +55,7 @@ public class SupplierRepository {
     public void insertSupplier(SupplierEntity supplier, InsertCallback callback) {
         executor.execute(() -> {
             try {
+                supplier.setUpdatedAt(System.currentTimeMillis());
                 long id = database.supplierDao().insert(supplier);
                 supplier.setId(id);
                 Log.d(TAG, "Supplier saved locally: " + supplier.getName());
@@ -107,6 +108,7 @@ public class SupplierRepository {
     public void updateSupplier(SupplierEntity supplier, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
+                supplier.setUpdatedAt(System.currentTimeMillis());
                 database.supplierDao().update(supplier);
                 Log.d(TAG, "Supplier updated: " + supplier.getName());
 

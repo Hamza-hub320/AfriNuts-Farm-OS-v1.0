@@ -635,6 +635,8 @@ public class LoginActivity extends AppCompatActivity {
             user.setAuthMethod(UserEntity.AuthMethod.valueOf(authMethodStr));
             user.setActive(isActive != null ? isActive : true);
             if (createdAt != null) user.setCreatedAt(createdAt);
+            Long updatedAt = doc.getLong("updatedAt");
+            user.setUpdatedAt(updatedAt != null ? updatedAt : (createdAt != null ? createdAt : 0));
             user.setBio(bio);
             user.setCompany(company);
             user.setTitle(title);
@@ -656,6 +658,7 @@ public class LoginActivity extends AppCompatActivity {
         selectedUser.setLastLoginIp(getIpAddress());
         selectedUser.setLastLoginDevice(getDeviceInfo());
         selectedUser.setEmailVerified(true);
+        selectedUser.setUpdatedAt(System.currentTimeMillis());
 
         // ✅ Save to local database AND Firestore
         databaseExecutor.execute(() -> {

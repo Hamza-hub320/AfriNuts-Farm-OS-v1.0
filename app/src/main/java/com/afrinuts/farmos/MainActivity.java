@@ -680,6 +680,7 @@ public class MainActivity extends AppCompatActivity {
             String authMethodStr = doc.getString("authMethod");
             Boolean isActive = doc.getBoolean("isActive");
             Long createdAt = doc.getLong("createdAt");
+            Long updatedAt = doc.getLong("updatedAt");
             Long localId = doc.getLong("localId");
 
             // ✅ IMPORTANT: Get password hash from Firestore
@@ -733,6 +734,7 @@ public class MainActivity extends AppCompatActivity {
             user.setAuthMethod(UserEntity.AuthMethod.valueOf(authMethodStr));
             user.setActive(isActive != null ? isActive : true);
             if (createdAt != null) user.setCreatedAt(createdAt);
+            user.setUpdatedAt(updatedAt != null ? updatedAt : (createdAt != null ? createdAt : 0));
             if (localId != null && localId > 0) user.setLocalId(localId);
             user.setBio(bio);
             user.setCompany(company);
@@ -935,26 +937,10 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
 
-            syncManager.setSyncCenterContext(farmId, null);
-            try {
-                for (QualityBatchEntity batch : database.qualityBatchDao().getBatchesByFarmId(farmId)) {
-                    try {
-                        batch.setUpdatedAt(System.currentTimeMillis());
-                        database.qualityBatchDao().update(batch);
-                        syncManager.queueForSync("quality_batch", batch.getId(),
-                                com.afrinuts.farmos.data.local.entity.SyncEntity.SyncAction.UPDATE);
-                        Log.i(TAG, "Quality batches split backfill: queued batch " + batch.getBatchNumber()
-                                + " -> " + batch.getProductType());
-                    } catch (Exception e) {
-                        Log.e(TAG, "Quality batches split backfill: failed for batch "
-                                + batch.getBatchNumber(), e);
-                    }
-                }
-            } finally {
-                repairs.edit().putBoolean(doneKey, true).apply();
-                syncManager.triggerAutoSync();
-                runOnUiThread(onComplete);
-            }
+            // Collection routing is already handled by normal batch writes. Do not
+            // re-upload unchanged local rows or rewrite their logical timestamps.
+            repairs.edit().putBoolean(doneKey, true).apply();
+            runOnUiThread(onComplete);
         });
     }
 

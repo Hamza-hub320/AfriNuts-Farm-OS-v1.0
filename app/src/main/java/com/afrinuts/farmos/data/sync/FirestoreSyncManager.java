@@ -2114,7 +2114,7 @@ public class FirestoreSyncManager {
                                             Log.d(TAG, "➕ New assignment synced: " + remoteAssignment.getId() +
                                                     " for task: " + remoteAssignment.getTaskId());
                                         } else {
-                                            if (remoteAssignment.getAssignedAt() > localAssignment.getAssignedAt()) {
+                                            if (remoteAssignment.getUpdatedAt() > localAssignment.getUpdatedAt()) {
                                                 database.taskAssignmentDao().update(remoteAssignment);
                                                 Log.d(TAG, "📝 Updated assignment synced: " + remoteAssignment.getId());
                                             } else {

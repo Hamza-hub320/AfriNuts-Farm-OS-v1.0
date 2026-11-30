@@ -61,13 +61,11 @@ public class TaskAssignmentHistoryEntity {
 
     public void setAssignedAt(long assignedAt) {
         this.assignedAt = assignedAt;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getUnassignedAt() { return unassignedAt; }
     public void setUnassignedAt(Long unassignedAt) {
         this.unassignedAt = unassignedAt;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getCreatedAt() { return createdAt; }
@@ -79,7 +77,6 @@ public class TaskAssignmentHistoryEntity {
     // Helper method to complete assignment
     public void completeAssignment() {
         this.unassignedAt = System.currentTimeMillis();
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public boolean isActive() {

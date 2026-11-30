@@ -140,27 +140,23 @@ public class RevenueEntity {
     public Long getBatchId() { return batchId; }
     public void setBatchId(Long batchId) {
         this.batchId = batchId;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getSupplierId() { return supplierId; }
     public void setSupplierId(Long supplierId) {
         this.supplierId = supplierId;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public double getQuantityKg() { return quantityKg; }
     public void setQuantityKg(double quantityKg) {
         this.quantityKg = quantityKg;
         this.totalAmount = quantityKg * this.pricePerKg;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public double getPricePerKg() { return pricePerKg; }
     public void setPricePerKg(double pricePerKg) {
         this.pricePerKg = pricePerKg;
         this.totalAmount = this.quantityKg * pricePerKg;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public double getTotalAmount() { return totalAmount; }
@@ -169,37 +165,31 @@ public class RevenueEntity {
     public String getBuyer() { return buyer; }
     public void setBuyer(String buyer) {
         this.buyer = buyer;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public QualityGrade getQuality() { return quality; }
     public void setQuality(QualityGrade quality) {
         this.quality = quality;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getNotes() { return notes; }
     public void setNotes(String notes) {
         this.notes = notes;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getBatchNumber() { return batchNumber; }
     public void setBatchNumber(String batchNumber) {
         this.batchNumber = batchNumber;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getSupplierName() { return supplierName; }
     public void setSupplierName(String supplierName) {
         this.supplierName = supplierName;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getInvoiceNumber() { return invoiceNumber; }
     public void setInvoiceNumber(String invoiceNumber) {
         this.invoiceNumber = invoiceNumber;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getCreatedAt() { return createdAt; }

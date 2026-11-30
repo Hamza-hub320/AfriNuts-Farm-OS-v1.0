@@ -331,6 +331,7 @@ public class EditUserDialog extends FarmDialogFragment {
         executor.execute(() -> {
             try {
                 // Update local database
+                existingUser.setUpdatedAt(System.currentTimeMillis());
                 database.userDao().update(existingUser);
                 Log.d(TAG, "✅ User updated in local database");
 

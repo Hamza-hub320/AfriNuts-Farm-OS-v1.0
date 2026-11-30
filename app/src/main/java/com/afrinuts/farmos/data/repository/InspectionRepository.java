@@ -61,6 +61,7 @@ public class InspectionRepository {
                         InspectionIdGenerator.buildInspectionId(programme, next));
 
                 try {
+                    inspection.setUpdatedAt(System.currentTimeMillis());
                     inspectionDao.insertAbort(inspection);
                 } catch (android.database.sqlite.SQLiteConstraintException e) {
                     mainHandler.post(() -> callback.onError(CertificationIdUtils.collisionMessage()));
@@ -105,6 +106,7 @@ public class InspectionRepository {
     public void updateInspection(InspectionEntity inspection, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
+                inspection.setUpdatedAt(System.currentTimeMillis());
                 inspectionDao.update(inspection);
                 Log.d(TAG, "Inspection updated: " + inspection.getInspectionId());
 

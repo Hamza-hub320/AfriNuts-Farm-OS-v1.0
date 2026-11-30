@@ -38,6 +38,7 @@ public class TaskAssignmentRepository extends BaseRepository {
                         ", worker: " + assignment.getAssignedTo());
 
                 // 1. Insert into local database FIRST
+                assignment.setUpdatedAt(System.currentTimeMillis());
                 long id = database.taskAssignmentDao().insert(assignment);
                 assignment.setId(id);
                 Log.d(TAG, "✅ Assignment saved locally with ID: " + id);
@@ -119,6 +120,7 @@ public class TaskAssignmentRepository extends BaseRepository {
         executor.execute(() -> {
             try {
                 assignment.completeAssignment();
+                assignment.setUpdatedAt(System.currentTimeMillis());
                 database.taskAssignmentDao().update(assignment);
                 Log.d(TAG, "✅ Assignment completed locally: " + assignment.getId());
 
@@ -141,6 +143,7 @@ public class TaskAssignmentRepository extends BaseRepository {
     public void updateAssignment(TaskAssignmentHistoryEntity assignment, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
+                assignment.setUpdatedAt(System.currentTimeMillis());
                 database.taskAssignmentDao().update(assignment);
                 Log.d(TAG, "Assignment updated locally: " + assignment.getId());
 
@@ -205,8 +208,7 @@ public class TaskAssignmentRepository extends BaseRepository {
                     database.taskAssignmentDao().insert(assignment);
                     Log.d(TAG, "🔄 Synced new assignment from Firestore: " + assignment.getId());
                 } else {
-                    // Use assignedAt as timestamp for conflict resolution
-                    if (assignment.getAssignedAt() > existing.getAssignedAt()) {
+                    if (assignment.getUpdatedAt() > existing.getUpdatedAt()) {
                         database.taskAssignmentDao().update(assignment);
                         Log.d(TAG, "🔄 Synced updated assignment from Firestore: " + assignment.getId());
                     } else {

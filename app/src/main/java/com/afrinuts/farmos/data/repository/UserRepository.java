@@ -32,6 +32,7 @@ public class UserRepository extends BaseRepository {
     public void insertUser(UserEntity user, InsertCallback callback) {
         executor.execute(() -> {
             try {
+                user.setUpdatedAt(System.currentTimeMillis());
                 long id = database.userDao().insert(user);
                 user.setLocalId(id);
                 Log.d(TAG, "User saved locally with ID: " + id);
@@ -90,6 +91,7 @@ public class UserRepository extends BaseRepository {
     public void updateUser(UserEntity user, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
+                user.setUpdatedAt(System.currentTimeMillis());
                 database.userDao().update(user);
                 Log.d(TAG, "User updated locally: " + user.getLocalId());
 

@@ -62,6 +62,9 @@ public class QualityBatchRepository {
     public void insertBatch(QualityBatchEntity batch, InsertCallback callback) {
         executor.execute(() -> {
             try {
+                if (!firestoreSyncManager.isRemoteUpdate()) {
+                    batch.setUpdatedAt(System.currentTimeMillis());
+                }
 
                 long id = database.qualityBatchDao().insert(batch);
                 batch.setId(id);
@@ -186,6 +189,9 @@ public class QualityBatchRepository {
     public void updateBatch(QualityBatchEntity batch, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
+                if (!firestoreSyncManager.isRemoteUpdate()) {
+                    batch.setUpdatedAt(System.currentTimeMillis());
+                }
                 // ✅ Step 2: recompute grade before persisting
                 applyComputedGrade(batch);
 

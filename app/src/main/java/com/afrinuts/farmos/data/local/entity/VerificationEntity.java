@@ -148,7 +148,6 @@ public class VerificationEntity {
     public String getCertificationId() { return certificationId; }
     public void setCertificationId(String certificationId) {
         this.certificationId = certificationId;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getFarmId() { return farmId; }
@@ -157,55 +156,46 @@ public class VerificationEntity {
     public VerificationType getVerificationType() { return verificationType; }
     public void setVerificationType(VerificationType verificationType) {
         this.verificationType = verificationType;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getVerificationDate() { return verificationDate; }
     public void setVerificationDate(long verificationDate) {
         this.verificationDate = verificationDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getSupersedesId() { return supersedesId; }
     public void setSupersedesId(String supersedesId) {
         this.supersedesId = supersedesId;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getValidatedAt() { return validatedAt; }
     public void setValidatedAt(Long validatedAt) {
         this.validatedAt = validatedAt;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getValidatedBy() { return validatedBy; }
     public void setValidatedBy(String validatedBy) {
         this.validatedBy = validatedBy;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getVerifiedBy() { return verifiedBy; }
     public void setVerifiedBy(String verifiedBy) {
         this.verifiedBy = verifiedBy;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public VerificationStatus getStatus() { return status; }
     public void setStatus(VerificationStatus status) {
         this.status = status;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getEvidenceJson() { return evidenceJson; }
     public void setEvidenceJson(String evidenceJson) {
         this.evidenceJson = evidenceJson;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getComment() { return comment; }
     public void setComment(String comment) {
         this.comment = comment;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getCreatedAt() { return createdAt; }
@@ -236,7 +226,6 @@ public class VerificationEntity {
         } else {
             this.evidenceJson = null;
         }
-        this.updatedAt = System.currentTimeMillis();
     }
 
     // Helper methods

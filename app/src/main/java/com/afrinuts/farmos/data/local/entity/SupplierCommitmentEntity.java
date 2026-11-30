@@ -142,7 +142,6 @@ public class SupplierCommitmentEntity {
     @Ignore
     public void setLinkedBatchIdList(List<Long> ids) {
         this.linkedBatchIds = new Gson().toJson(ids != null ? ids : new ArrayList<Long>());
-        this.updatedAt = System.currentTimeMillis();
     }
 
     // ---- revisions (append-only) ----
@@ -174,7 +173,6 @@ public class SupplierCommitmentEntity {
                 && status != CommitmentStatus.MISSED) {
             this.status = CommitmentStatus.REVISED;
         }
-        this.updatedAt = System.currentTimeMillis();
     }
 
     // ---- getters / setters ----

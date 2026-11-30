@@ -206,6 +206,7 @@ public class SettingsActivity extends BaseActivity {
                                 UserEntity user = database.userDao().getUserById(sessionManager.getUserId());
                                 if (user != null) {
                                     user.setPasswordHash(AuthUtils.hash(newPass));
+                                    user.setUpdatedAt(System.currentTimeMillis());
                                     database.userDao().update(user);
                                 }
                                 runOnUiThread(() -> {

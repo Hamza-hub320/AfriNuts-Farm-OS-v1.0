@@ -170,7 +170,6 @@ public class AuditEntity {
     public String getCertificationId() { return certificationId; }
     public void setCertificationId(String certificationId) {
         this.certificationId = certificationId;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getFarmId() { return farmId; }
@@ -179,49 +178,41 @@ public class AuditEntity {
     public AuditType getAuditType() { return auditType; }
     public void setAuditType(AuditType auditType) {
         this.auditType = auditType;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getSupersedesId() { return supersedesId; }
     public void setSupersedesId(String supersedesId) {
         this.supersedesId = supersedesId;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getValidatedAt() { return validatedAt; }
     public void setValidatedAt(Long validatedAt) {
         this.validatedAt = validatedAt;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getValidatedBy() { return validatedBy; }
     public void setValidatedBy(String validatedBy) {
         this.validatedBy = validatedBy;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getAuditDate() { return auditDate; }
     public void setAuditDate(long auditDate) {
         this.auditDate = auditDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getAuditorName() { return auditorName; }
     public void setAuditorName(String auditorName) {
         this.auditorName = auditorName;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getAuditorBody() { return auditorBody; }
     public void setAuditorBody(String auditorBody) {
         this.auditorBody = auditorBody;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getScope() { return scope; }
     public void setScope(String scope) {
         this.scope = scope;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public List<Finding> getFindings() {
@@ -242,7 +233,6 @@ public class AuditEntity {
         } else {
             this.findingsJson = null;
         }
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getFindingsJson() { return findingsJson; }
@@ -253,13 +243,11 @@ public class AuditEntity {
     public AuditStatus getStatus() { return status; }
     public void setStatus(AuditStatus status) {
         this.status = status;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getReportUrl() { return reportUrl; }
     public void setReportUrl(String reportUrl) {
         this.reportUrl = reportUrl;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getCreatedAt() { return createdAt; }

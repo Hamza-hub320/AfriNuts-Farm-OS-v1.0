@@ -68,6 +68,7 @@ public class CertificationRepository {
                                 certification.getCertificationName(), next));
 
                 try {
+                    certification.setUpdatedAt(System.currentTimeMillis());
                     certificationDao.insertAbort(certification);
                 } catch (android.database.sqlite.SQLiteConstraintException e) {
                     mainHandler.post(() -> callback.onError(CertificationIdUtils.collisionMessage()));
@@ -133,6 +134,7 @@ public class CertificationRepository {
         executor.execute(() -> {
             try {
                 // ✅ Update local database
+                certification.setUpdatedAt(System.currentTimeMillis());
                 certificationDao.update(certification);
                 Log.d(TAG, "Certification updated locally: " + certification.getCertificationId());
 

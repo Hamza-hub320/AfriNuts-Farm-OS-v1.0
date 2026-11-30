@@ -75,6 +75,7 @@ public class DocumentRepository {
                 document.setDocumentId(DocumentIdGenerator.buildDocumentId(programme, next));
 
                 try {
+                    document.setUpdatedAt(System.currentTimeMillis());
                     documentDao.insertAbort(document);
                 } catch (android.database.sqlite.SQLiteConstraintException e) {
                     mainHandler.post(() -> callback.onError(CertificationIdUtils.collisionMessage()));
@@ -138,6 +139,7 @@ public class DocumentRepository {
     public void updateDocument(DocumentEntity document, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
+                document.setUpdatedAt(System.currentTimeMillis());
                 documentDao.update(document);
                 Log.d(TAG, "Document updated: " + document.getDocumentId());
 

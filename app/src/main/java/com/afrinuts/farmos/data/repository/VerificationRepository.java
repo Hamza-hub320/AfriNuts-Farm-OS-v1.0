@@ -66,6 +66,7 @@ public class VerificationRepository {
                         VerificationIdGenerator.buildVerificationId(programme, next));
 
                 try {
+                    verification.setUpdatedAt(System.currentTimeMillis());
                     verificationDao.insertAbort(verification);
                 } catch (android.database.sqlite.SQLiteConstraintException e) {
                     mainHandler.post(() -> callback.onError(CertificationIdUtils.collisionMessage()));
@@ -124,6 +125,7 @@ public class VerificationRepository {
     public void updateVerification(VerificationEntity verification, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
+                verification.setUpdatedAt(System.currentTimeMillis());
                 verificationDao.update(verification);
                 Log.d(TAG, "Verification updated: " + verification.getVerificationId());
 

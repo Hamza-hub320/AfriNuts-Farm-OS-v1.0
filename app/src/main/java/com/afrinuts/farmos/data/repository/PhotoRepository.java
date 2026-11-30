@@ -62,6 +62,7 @@ public class PhotoRepository extends BaseRepository {
                 Log.d(TAG, "Photo file exists, size: " + photoFile.length() + " bytes");
 
                 // 1. Insert into local database first
+                photo.setUpdatedAt(System.currentTimeMillis());
                 long id = database.photoDao().insert(photo);
                 photo.setId(id);
                 Log.d(TAG, "Photo saved locally with ID: " + id);
@@ -198,6 +199,7 @@ public class PhotoRepository extends BaseRepository {
                 }
 
                 photo.setCaption(newCaption.isEmpty() ? null : newCaption);
+                photo.setUpdatedAt(System.currentTimeMillis());
                 database.photoDao().update(photo);
 
                 Log.d(TAG, "Photo caption updated locally: " + photoId);

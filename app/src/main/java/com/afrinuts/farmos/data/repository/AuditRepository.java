@@ -64,6 +64,7 @@ public class AuditRepository {
                 audit.setAuditId(AuditIdGenerator.buildAuditId(programme, next));
 
                 try {
+                    audit.setUpdatedAt(System.currentTimeMillis());
                     auditDao.insertAbort(audit);
                 } catch (android.database.sqlite.SQLiteConstraintException e) {
                     mainHandler.post(() -> callback.onError(CertificationIdUtils.collisionMessage()));
@@ -117,6 +118,7 @@ public class AuditRepository {
     public void updateAudit(AuditEntity audit, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
+                audit.setUpdatedAt(System.currentTimeMillis());
                 auditDao.update(audit);
                 Log.d(TAG, "Audit updated: " + audit.getAuditId());
 

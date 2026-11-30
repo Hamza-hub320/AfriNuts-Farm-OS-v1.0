@@ -71,6 +71,7 @@ public class SupplierDisputeRepository {
                 dispute.setSynced(false);
                 dispute.setCorrectionApplied(false);
 
+                dispute.setUpdatedAt(System.currentTimeMillis());
                 long id = disputeDao.insert(dispute);
                 dispute.setId(id);
 
@@ -158,6 +159,7 @@ public class SupplierDisputeRepository {
                     }
                 }
                 d.setUpdatedBy(reviewedBy);
+                d.setUpdatedAt(System.currentTimeMillis());
                 disputeDao.update(d);
 
                 if (!firestoreSyncManager.isRemoteUpdate()) {
@@ -190,6 +192,7 @@ public class SupplierDisputeRepository {
                 d.setReviewStatus(SupplierDisputeEntity.ReviewStatus.UNDER_REVIEW);
                 d.setReviewedBy(reviewedBy);
                 d.setUpdatedBy(reviewedBy);
+                d.setUpdatedAt(System.currentTimeMillis());
                 disputeDao.update(d);
 
                 if (!firestoreSyncManager.isRemoteUpdate()) {

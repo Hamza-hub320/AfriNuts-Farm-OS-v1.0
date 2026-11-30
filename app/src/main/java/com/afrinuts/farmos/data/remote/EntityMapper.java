@@ -181,7 +181,7 @@ public class EntityMapper {
 
         // Audit timestamps
         map.put("createdAt", user.getCreatedAt());
-        map.put("updatedAt", System.currentTimeMillis());
+        map.put("updatedAt", user.getUpdatedAt());
 
         return map;
     }
@@ -287,6 +287,8 @@ public class EntityMapper {
             } else {
                 user.setTimezone("UTC"); // Default timezone
             }
+            long updatedAt = getLongSafe(doc, "updatedAt");
+            user.setUpdatedAt(updatedAt > 0 ? updatedAt : createdAt);
 
             return user;
         } catch (Exception e) {
@@ -320,7 +322,7 @@ public class EntityMapper {
         map.put("totalHarvestQuantity", block.getTotalHarvestQuantity());
         map.put("harvestCount", block.getHarvestCount());
         map.put("createdAt", block.getCreatedAt());
-        map.put("updatedAt", System.currentTimeMillis());
+        map.put("updatedAt", block.getUpdatedAt());
         return map;
     }
 
@@ -450,7 +452,8 @@ public class EntityMapper {
             }
 
             block.setCreatedAt(getLongSafe(doc, "createdAt"));
-            block.setUpdatedAt(getLongSafe(doc, "updatedAt"));
+            long updatedAt = getLongSafe(doc, "updatedAt");
+            block.setUpdatedAt(updatedAt > 0 ? updatedAt : block.getCreatedAt());
 
             return block;
         } catch (Exception e) {
@@ -503,7 +506,7 @@ public class EntityMapper {
         map.put("receiptPath", expense.getReceiptPath());
         map.put("firestoreId", expense.getFirestoreId());
         map.put("createdAt", expense.getCreatedAt());
-        map.put("updatedAt", System.currentTimeMillis());
+        map.put("updatedAt", expense.getUpdatedAt());
         return map;
     }
 
@@ -542,11 +545,11 @@ public class EntityMapper {
             expense.setReceiptPath(receiptPath);
             expense.setFirestoreId(firestoreId);
             expense.setCreatedAt(createdAt);
-            expense.setUpdatedAt(updatedAt > 0 ? updatedAt : createdAt);
 
             // ✅ Set denormalized fields
             expense.setBatchNumber(batchNumber);
             expense.setSupplierName(supplierName);
+            expense.setUpdatedAt(updatedAt > 0 ? updatedAt : createdAt);
 
             return expense;
         } catch (Exception e) {
@@ -580,7 +583,7 @@ public class EntityMapper {
 
         // createdAt doubles as the sale date (A1: harvestDate collapsed into it).
         map.put("createdAt", revenue.getCreatedAt());
-        map.put("updatedAt", System.currentTimeMillis());
+        map.put("updatedAt", revenue.getUpdatedAt());
 
         // Deliberately absent (migration 40→41, Part A1):
         //   blockId, harvestDate, harvestCycleId, harvestYear, harvestSeason
@@ -631,12 +634,11 @@ public class EntityMapper {
             if (revenue.getCreatedAt() == 0 && updatedAt > 0) {
                 revenue.setCreatedAt(updatedAt);
             }
-            revenue.setUpdatedAt(updatedAt > 0 ? updatedAt : revenue.getCreatedAt());
-
             // Denormalized for display
             revenue.setBatchNumber(batchNumber);
             revenue.setSupplierName(supplierName);
             revenue.setInvoiceNumber(doc.getString("invoiceNumber"));
+            revenue.setUpdatedAt(updatedAt > 0 ? updatedAt : revenue.getCreatedAt());
 
             return revenue;
         } catch (Exception e) {
@@ -662,7 +664,7 @@ public class EntityMapper {
         map.put("completedDate", task.getCompletedDate());
         map.put("startDate", task.getStartDate());
         map.put("createdAt", task.getCreatedAt());
-        map.put("updatedAt", System.currentTimeMillis());
+        map.put("updatedAt", task.getUpdatedAt());
         return map;
     }
 
@@ -698,6 +700,8 @@ public class EntityMapper {
             task.setCompletedDate(completedDate);
             task.setStartDate(getNullableLong(doc, "startDate"));
             task.setCreatedAt(createdAt);
+            long updatedAt = getLongSafe(doc, "updatedAt");
+            task.setUpdatedAt(updatedAt > 0 ? updatedAt : createdAt);
             return task;
         } catch (Exception e) {
             Log.e(TAG, "Error mapping task document", e);
@@ -717,6 +721,8 @@ public class EntityMapper {
         map.put("assignedAt", assignment.getAssignedAt());
         map.put("unassignedAt", assignment.getUnassignedAt());
         map.put("farmId", assignment.getFarmId());
+        map.put("createdAt", assignment.getCreatedAt());
+        map.put("updatedAt", assignment.getUpdatedAt());
         return map;
     }
 
@@ -737,6 +743,9 @@ public class EntityMapper {
             );
             assignment.setId(id);
             assignment.setUnassignedAt(unassignedAt);
+            assignment.setCreatedAt(getLongSafe(doc, "createdAt"));
+            long updatedAt = getLongSafe(doc, "updatedAt");
+            assignment.setUpdatedAt(updatedAt > 0 ? updatedAt : assignedAt);
 
             return assignment;
         } catch (Exception e) {
@@ -764,7 +773,7 @@ public class EntityMapper {
         map.put("longitude", photo.getLongitude());
         map.put("photoType", photo.getPhotoType());
         map.put("createdAt", photo.getCreatedAt());
-        map.put("updatedAt", System.currentTimeMillis());
+        map.put("updatedAt", photo.getUpdatedAt());
         return map;
     }
 
@@ -794,6 +803,8 @@ public class EntityMapper {
             photo.setLongitude(longitude);
             photo.setPhotoType(photoType);
             photo.setCreatedAt(createdAt);
+            long updatedAt = getLongSafe(doc, "updatedAt");
+            photo.setUpdatedAt(updatedAt > 0 ? updatedAt : (createdAt > 0 ? createdAt : takenAt));
             return photo;
         } catch (Exception e) {
             Log.e(TAG, "Error mapping photo document", e);
@@ -938,7 +949,6 @@ public class EntityMapper {
             batch.setTestResults(testResults);
             batch.setQualityScore(qualityScore);
             batch.setCreatedAt(createdAt);
-            batch.setUpdatedAt(updatedAt);
             batch.setVerificationCode(verificationCode);
             batch.setSynced(isSynced);
             batch.setNoChildLabor(noChildLabor);
@@ -977,6 +987,9 @@ public class EntityMapper {
             Long inspectionDateLong = getLongSafe(doc, "inspectionDate");
             batch.setInspectionDate(inspectionDateLong != null ? inspectionDateLong : 0L);
             batch.setInspectedBy(doc.getString("inspectedBy"));
+
+            // Restore Firestore's timestamp after all mapped setters have run.
+            batch.setUpdatedAt(updatedAt);
 
             return batch;
         } catch (Exception e) {
@@ -1195,7 +1208,7 @@ public class EntityMapper {
         map.put("createdBy", c.getCreatedBy());
         map.put("updatedBy", c.getUpdatedBy());
         map.put("createdAt", c.getCreatedAt());
-        map.put("updatedAt", System.currentTimeMillis());
+        map.put("updatedAt", c.getUpdatedAt());
         return map;
     }
 
@@ -1288,7 +1301,7 @@ public class EntityMapper {
         map.put("createdBy", i.getCreatedBy());
         map.put("updatedBy", i.getUpdatedBy());
         map.put("createdAt", i.getCreatedAt());
-        map.put("updatedAt", System.currentTimeMillis());
+        map.put("updatedAt", i.getUpdatedAt());
         return map;
     }
 
@@ -1392,7 +1405,7 @@ public class EntityMapper {
         map.put("createdBy", d.getCreatedBy());
         map.put("updatedBy", d.getUpdatedBy());
         map.put("createdAt", d.getCreatedAt());
-        map.put("updatedAt", System.currentTimeMillis());
+        map.put("updatedAt", d.getUpdatedAt());
         return map;
     }
 

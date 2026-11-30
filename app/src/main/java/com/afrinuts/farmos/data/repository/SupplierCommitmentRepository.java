@@ -60,6 +60,7 @@ public class SupplierCommitmentRepository {
                 commitment.setValidatedAt(null);
                 commitment.setValidatedBy(null);
 
+                commitment.setUpdatedAt(System.currentTimeMillis());
                 long id = commitmentDao.insert(commitment);
                 commitment.setId(id);
 
@@ -94,6 +95,7 @@ public class SupplierCommitmentRepository {
                 // append-only; committedDate + status + revisions updated atomically in one update
                 c.appendRevision(revisedDate, reason, revisedBy);
                 c.setUpdatedBy(revisedBy);
+                c.setUpdatedAt(System.currentTimeMillis());
                 commitmentDao.update(c);
 
                 if (!firestoreSyncManager.isRemoteUpdate()) {
@@ -127,6 +129,7 @@ public class SupplierCommitmentRepository {
                     if (id != null && !current.contains(id)) current.add(id);
                 }
                 c.setLinkedBatchIdList(current);
+                c.setUpdatedAt(System.currentTimeMillis());
                 commitmentDao.update(c);
 
                 if (!firestoreSyncManager.isRemoteUpdate()) {
@@ -153,6 +156,7 @@ public class SupplierCommitmentRepository {
                 List<Long> current = c.getLinkedBatchIdList();
                 current.remove(Long.valueOf(batchId));
                 c.setLinkedBatchIdList(current);
+                c.setUpdatedAt(System.currentTimeMillis());
                 commitmentDao.update(c);
 
                 if (!firestoreSyncManager.isRemoteUpdate()) {
@@ -193,6 +197,7 @@ public class SupplierCommitmentRepository {
                 c.setStatus(outcome);
                 if (delayReason != null) c.setDelayReason(delayReason.name());
                 c.setBuyerRequestedChange(buyerRequestedChange);
+                c.setUpdatedAt(System.currentTimeMillis());
                 commitmentDao.update(c);
 
                 if (!firestoreSyncManager.isRemoteUpdate()) {

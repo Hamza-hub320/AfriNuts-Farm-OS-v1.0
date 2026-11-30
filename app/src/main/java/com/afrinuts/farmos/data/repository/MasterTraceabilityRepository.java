@@ -42,6 +42,7 @@ public class MasterTraceabilityRepository extends BaseRepository {
                     master.setFarmId(farmId);
                 }
 
+                master.setUpdatedAt(System.currentTimeMillis());
                 long id = database.masterTraceabilityDao().insert(master);
                 master.setId(id);
                 Log.d(TAG, "Master traceability saved locally with ID: " + id +
@@ -64,6 +65,7 @@ public class MasterTraceabilityRepository extends BaseRepository {
         if (master.getFarmId() <= 0) {
             master.setFarmId(farmId);
         }
+        master.setUpdatedAt(System.currentTimeMillis());
         long id = database.masterTraceabilityDao().insert(master);
         master.setId(id);
         Log.d(TAG, "Master traceability saved sync with ID: " + id);
@@ -414,6 +416,7 @@ public class MasterTraceabilityRepository extends BaseRepository {
     public void updateMasterTraceability(MasterBatchTraceabilityEntity master, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
+                master.setUpdatedAt(System.currentTimeMillis());
                 database.masterTraceabilityDao().update(master);
                 Log.d(TAG, "Master traceability updated: " + master.getMasterBatchNumber());
 

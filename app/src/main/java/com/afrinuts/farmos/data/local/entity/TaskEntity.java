@@ -117,19 +117,16 @@ public class TaskEntity {
     public Long getBlockId() { return blockId; }
     public void setBlockId(Long blockId) {
         this.blockId = blockId;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getTitle() { return title; }
     public void setTitle(String title) {
         this.title = title;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getDescription() { return description; }
     public void setDescription(String description) {
         this.description = description;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public TaskStatus getStatus() { return status; }
@@ -138,31 +135,26 @@ public class TaskEntity {
         if (status == TaskStatus.COMPLETED && completedDate == null) {
             this.completedDate = System.currentTimeMillis();
         }
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getStartDate() { return startDate; }
     public void setStartDate(Long startDate) {
         this.startDate = startDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public TaskType getType() { return type; }
     public void setType(TaskType type) {
         this.type = type;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getDueDate() { return dueDate; }
     public void setDueDate(long dueDate) {
         this.dueDate = dueDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getCompletedDate() { return completedDate; }
     public void setCompletedDate(Long completedDate) {
         this.completedDate = completedDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getCreatedAt() { return createdAt; }

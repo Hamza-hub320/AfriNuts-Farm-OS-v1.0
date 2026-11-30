@@ -117,7 +117,6 @@ public class DocumentEntity {
     public String getCertificationId() { return certificationId; }
     public void setCertificationId(String certificationId) {
         this.certificationId = certificationId;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getFarmId() { return farmId; }
@@ -126,37 +125,31 @@ public class DocumentEntity {
     public DocumentType getDocumentType() { return documentType; }
     public void setDocumentType(DocumentType documentType) {
         this.documentType = documentType;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getDocumentName() { return documentName; }
     public void setDocumentName(String documentName) {
         this.documentName = documentName;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getIssueDate() { return issueDate; }
     public void setIssueDate(long issueDate) {
         this.issueDate = issueDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getExpiryDate() { return expiryDate; }
     public void setExpiryDate(long expiryDate) {
         this.expiryDate = expiryDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getFileUrl() { return fileUrl; }
     public void setFileUrl(String fileUrl) {
         this.fileUrl = fileUrl;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public DocumentStatus getStatus() { return status; }
     public void setStatus(DocumentStatus status) {
         this.status = status;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getCreatedAt() { return createdAt; }

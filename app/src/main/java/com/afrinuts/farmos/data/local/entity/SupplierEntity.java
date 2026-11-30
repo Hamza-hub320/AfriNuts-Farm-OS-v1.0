@@ -225,13 +225,13 @@ public class SupplierEntity {
 
     // Getters and Setters
     public boolean isDataConsentGiven() { return dataConsentGiven; }
-    public void setDataConsentGiven(boolean v) { this.dataConsentGiven = v; this.updatedAt = System.currentTimeMillis(); }
+    public void setDataConsentGiven(boolean v) { this.dataConsentGiven = v; }
 
     public long getDataConsentDate() { return dataConsentDate; }
-    public void setDataConsentDate(long v) { this.dataConsentDate = v; this.updatedAt = System.currentTimeMillis(); }
+    public void setDataConsentDate(long v) { this.dataConsentDate = v; }
 
     public String getDataConsentSignedBy() { return dataConsentSignedBy; }
-    public void setDataConsentSignedBy(String v) { this.dataConsentSignedBy = v; this.updatedAt = System.currentTimeMillis(); }
+    public void setDataConsentSignedBy(String v) { this.dataConsentSignedBy = v; }
 
     public String getDataConsentVersion() { return dataConsentVersion; }
     public void setDataConsentVersion(String v) { this.dataConsentVersion = v; }
@@ -249,7 +249,6 @@ public class SupplierEntity {
     public String getDataConsentScope() { return dataConsentScope; }
     public void setDataConsentScope(String scopeJson) {
         this.dataConsentScope = scopeJson;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     /** Ergonomic accessor — not persisted. */
@@ -269,7 +268,6 @@ public class SupplierEntity {
     @Ignore
     public void setDataConsentScopes(List<String> scopes) {
         this.dataConsentScope = new Gson().toJson(ConsentScope.normalize(scopes));
-        this.updatedAt = System.currentTimeMillis();
     }
 
     /** Convenience: is this specific scope granted? */
@@ -281,19 +279,16 @@ public class SupplierEntity {
     public String getCooperativeName() { return cooperativeName; }
     public void setCooperativeName(String v) {
         this.cooperativeName = v;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getCooperativeId() { return cooperativeId; }
     public void setCooperativeId(String v) {
         this.cooperativeId = v;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getFarmerIdNumber() { return farmerIdNumber; }
     public void setFarmerIdNumber(String v) {
         this.farmerIdNumber = v;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getId() { return id; }
@@ -373,14 +368,12 @@ public class SupplierEntity {
     public void setLatitude(double latitude) {
         this.latitude = latitude;
         this.hasLocation = true;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public double getLongitude() { return longitude; }
     public void setLongitude(double longitude) {
         this.longitude = longitude;
         this.hasLocation = true;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getPhotoUrl() { return photoUrl; }

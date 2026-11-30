@@ -159,7 +159,6 @@ public class BlockEntity {
         this.lastHarvestDate = lastDate;
         this.lastHarvestQuantity = lastQty;
         this.harvestCount = count;
-        this.updatedAt = System.currentTimeMillis();
 
         return true;
     }
@@ -194,7 +193,6 @@ public class BlockEntity {
         this.lastHarvestDate = lastDate;
         this.lastHarvestQuantity = lastQty;
         this.harvestCount = count;
-        this.updatedAt = System.currentTimeMillis();
 
         return true;
     }
@@ -243,80 +241,67 @@ public class BlockEntity {
     public BlockStatus getStatus() { return status; }
     public void setStatus(BlockStatus status) {
         this.status = status;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getSeedlingDate() { return seedlingDate; }
     public void setSeedlingDate(Long seedlingDate) {
         this.seedlingDate = seedlingDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getClearedDate() { return clearedDate; }
     public void setClearedDate(Long clearedDate) {
         this.clearedDate = clearedDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getPlowedDate() { return plowedDate; }
     public void setPlowedDate(Long plowedDate) {
         this.plowedDate = plowedDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getPlantedDate() { return plantedDate; }
     public void setPlantedDate(Long plantedDate) {
         this.plantedDate = plantedDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public double getSurvivalRate() { return survivalRate; }
     public void setSurvivalRate(double survivalRate) {
         this.survivalRate = survivalRate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public int getReplacementCount() { return replacementCount; }
     public void setReplacementCount(int replacementCount) {
         this.replacementCount = replacementCount;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     // ✅ Harvest Getters and Setters
     public String getHarvestHistory() { return harvestHistory; }
     public void setHarvestHistory(String harvestHistory) {
         this.harvestHistory = harvestHistory;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getLastHarvestDate() { return lastHarvestDate; }
     public void setLastHarvestDate(Long lastHarvestDate) {
         this.lastHarvestDate = lastHarvestDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public double getLastHarvestQuantity() { return lastHarvestQuantity; }
     public void setLastHarvestQuantity(double lastHarvestQuantity) {
         this.lastHarvestQuantity = lastHarvestQuantity;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public double getTotalHarvestQuantity() { return totalHarvestQuantity; }
     public void setTotalHarvestQuantity(double totalHarvestQuantity) {
         this.totalHarvestQuantity = totalHarvestQuantity;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public int getHarvestCount() { return harvestCount; }
     public void setHarvestCount(int harvestCount) {
         this.harvestCount = harvestCount;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getNotes() { return notes; }
     public void setNotes(String notes) {
         this.notes = notes;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getCreatedAt() { return createdAt; }
@@ -346,7 +331,6 @@ public class BlockEntity {
         this.lastHarvestQuantity = record.quantityKg;
         this.totalHarvestQuantity += record.quantityKg;
         this.harvestCount = records.size();
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getFormattedLastHarvestDate() {

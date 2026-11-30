@@ -210,31 +210,26 @@ public class InspectionEntity {
     public String getCertificationId() { return certificationId; }
     public void setCertificationId(String certificationId) {
         this.certificationId = certificationId;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getCertificationName() { return certificationName; }
     public void setCertificationName(String certificationName) {
         this.certificationName = certificationName;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getSupersedesId() { return supersedesId; }
     public void setSupersedesId(String supersedesId) {
         this.supersedesId = supersedesId;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getValidatedAt() { return validatedAt; }
     public void setValidatedAt(Long validatedAt) {
         this.validatedAt = validatedAt;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getValidatedBy() { return validatedBy; }
     public void setValidatedBy(String validatedBy) {
         this.validatedBy = validatedBy;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getFarmId() { return farmId; }
@@ -243,61 +238,51 @@ public class InspectionEntity {
     public RequirementCategory getRequirementCategory() { return requirementCategory; }
     public void setRequirementCategory(RequirementCategory requirementCategory) {
         this.requirementCategory = requirementCategory;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public InspectionType getInspectionType() { return inspectionType; }
     public void setInspectionType(InspectionType inspectionType) {
         this.inspectionType = inspectionType;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getInspectionDate() { return inspectionDate; }
     public void setInspectionDate(long inspectionDate) {
         this.inspectionDate = inspectionDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getInspectorName() { return inspectorName; }
     public void setInspectorName(String inspectorName) {
         this.inspectorName = inspectorName;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getInspectorBody() { return inspectorBody; }
     public void setInspectorBody(String inspectorBody) {
         this.inspectorBody = inspectorBody;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public InspectionStatus getStatus() { return status; }
     public void setStatus(InspectionStatus status) {
         this.status = status;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getRemarks() { return remarks; }
     public void setRemarks(String remarks) {
         this.remarks = remarks;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getCorrectiveActionsJson() { return correctiveActionsJson; }
     public void setCorrectiveActionsJson(String correctiveActionsJson) {
         this.correctiveActionsJson = correctiveActionsJson;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getPhotosJson() { return photosJson; }
     public void setPhotosJson(String photosJson) {
         this.photosJson = photosJson;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getReportUrl() { return reportUrl; }
     public void setReportUrl(String reportUrl) {
         this.reportUrl = reportUrl;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getCreatedAt() { return createdAt; }
@@ -328,7 +313,6 @@ public class InspectionEntity {
         } else {
             this.correctiveActionsJson = null;
         }
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public List<String> getPhotos() {
@@ -349,7 +333,6 @@ public class InspectionEntity {
         } else {
             this.photosJson = null;
         }
-        this.updatedAt = System.currentTimeMillis();
     }
 
     // Helper methods

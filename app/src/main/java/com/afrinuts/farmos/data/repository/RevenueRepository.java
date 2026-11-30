@@ -55,6 +55,7 @@ public class RevenueRepository extends BaseRepository {
                 }
 
                 // 1. Save locally FIRST
+                revenue.setUpdatedAt(System.currentTimeMillis());
                 long id = database.revenueDao().insert(revenue);
                 revenue.setId(id);
                 Log.d(TAG, "Revenue saved locally with ID: " + id);
@@ -104,6 +105,7 @@ public class RevenueRepository extends BaseRepository {
                         return;
                     }
                 }
+                revenue.setUpdatedAt(System.currentTimeMillis());
                 database.revenueDao().update(revenue);
                 Log.d(TAG, "Revenue updated locally: " + revenue.getId());
 

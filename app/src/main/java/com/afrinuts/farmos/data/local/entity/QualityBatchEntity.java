@@ -259,7 +259,6 @@ public class QualityBatchEntity {
     public String getProductType() { return productType; }
     public void setProductType(String productType) {
         this.productType = productType;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getInspectionDate() { return inspectionDate; }

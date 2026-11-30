@@ -209,49 +209,42 @@ public class UserEntity {
     public String getName() { return name; }
     public void setName(String name) {
         this.name = name;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public UserRole getRole() { return role; }
     public void setRole(UserRole role) {
         this.role = role;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public String getPhone() { return phone; }
     public void setPhone(String phone) {
         this.phone = phone;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public String getEmail() { return email; }
     public void setEmail(String email) {
         this.email = email;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public String getPinHash() { return pinHash; }
     public void setPinHash(String pinHash) {
         this.pinHash = pinHash;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public AuthMethod getAuthMethod() { return authMethod; }
     public void setAuthMethod(AuthMethod authMethod) {
         this.authMethod = authMethod;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
@@ -259,63 +252,54 @@ public class UserEntity {
     public long getLastLoginAt() { return lastLoginAt; }
     public void setLastLoginAt(long lastLoginAt) {
         this.lastLoginAt = lastLoginAt;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public String getLastLoginIp() { return lastLoginIp; }
     public void setLastLoginIp(String lastLoginIp) {
         this.lastLoginIp = lastLoginIp;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public String getLastLoginDevice() { return lastLoginDevice; }
     public void setLastLoginDevice(String lastLoginDevice) {
         this.lastLoginDevice = lastLoginDevice;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public boolean isEmailVerified() { return emailVerified; }
     public void setEmailVerified(boolean emailVerified) {
         this.emailVerified = emailVerified;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public long getPasswordChangedAt() { return passwordChangedAt; }
     public void setPasswordChangedAt(long passwordChangedAt) {
         this.passwordChangedAt = passwordChangedAt;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public int getFailedLoginAttempts() { return failedLoginAttempts; }
     public void setFailedLoginAttempts(int failedLoginAttempts) {
         this.failedLoginAttempts = failedLoginAttempts;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public long getLockedUntil() { return lockedUntil; }
     public void setLockedUntil(long lockedUntil) {
         this.lockedUntil = lockedUntil;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public boolean isTwoFactorEnabled() { return twoFactorEnabled; }
     public void setTwoFactorEnabled(boolean twoFactorEnabled) {
         this.twoFactorEnabled = twoFactorEnabled;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public String getTwoFactorSecret() { return twoFactorSecret; }
     public void setTwoFactorSecret(String twoFactorSecret) {
         this.twoFactorSecret = twoFactorSecret;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
@@ -323,27 +307,23 @@ public class UserEntity {
     public long getLastUpdatedAt() { return lastUpdatedAt; }
     public void setLastUpdatedAt(long lastUpdatedAt) {
         this.lastUpdatedAt = lastUpdatedAt;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getDeactivatedAt() { return deactivatedAt; }
     public void setDeactivatedAt(long deactivatedAt) {
         this.deactivatedAt = deactivatedAt;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public String getDeactivatedBy() { return deactivatedBy; }
     public void setDeactivatedBy(String deactivatedBy) {
         this.deactivatedBy = deactivatedBy;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public String getDeactivationReason() { return deactivationReason; }
     public void setDeactivationReason(String deactivationReason) {
         this.deactivationReason = deactivationReason;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
@@ -351,28 +331,24 @@ public class UserEntity {
     public String getBio() { return bio; }
     public void setBio(String bio) {
         this.bio = bio;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public String getCompany() { return company; }
     public void setCompany(String company) {
         this.company = company;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public String getTitle() { return title; }
     public void setTitle(String title) {
         this.title = title;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public String getTimezone() { return timezone; }
     public void setTimezone(String timezone) {
         this.timezone = timezone;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
@@ -386,14 +362,12 @@ public class UserEntity {
     public boolean isActive() { return isActive; }
     public void setActive(boolean active) {
         isActive = active;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 
     public long getFarmId() { return farmId; }
     public void setFarmId(long farmId) {
         this.farmId = farmId;
-        this.updatedAt = System.currentTimeMillis();
         this.lastUpdatedAt = System.currentTimeMillis();
     }
 

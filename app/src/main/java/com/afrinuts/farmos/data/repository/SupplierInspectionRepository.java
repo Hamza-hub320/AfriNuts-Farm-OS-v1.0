@@ -64,6 +64,7 @@ public class SupplierInspectionRepository {
                 inspection.setValidatedBy(null);
                 inspection.setSynced(false);
 
+                inspection.setUpdatedAt(System.currentTimeMillis());
                 long id = inspectionDao.insert(inspection);
                 inspection.setId(id);
 

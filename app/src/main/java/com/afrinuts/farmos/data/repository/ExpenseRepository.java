@@ -34,6 +34,7 @@ public class ExpenseRepository extends BaseRepository {
         executor.execute(() -> {
             try {
                 // 1. Save locally FIRST
+                expense.setUpdatedAt(System.currentTimeMillis());
                 long id = database.expenseDao().insert(expense);
                 expense.setId(id);
 
@@ -102,6 +103,7 @@ public class ExpenseRepository extends BaseRepository {
     public void updateExpense(ExpenseEntity expense, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
+                expense.setUpdatedAt(System.currentTimeMillis());
                 database.expenseDao().update(expense);
                 Log.d(TAG, "Expense updated locally: " + expense.getId());
 

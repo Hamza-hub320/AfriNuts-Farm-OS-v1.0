@@ -33,6 +33,7 @@ public class TaskRepository extends BaseRepository {
     public void insertTask(TaskEntity task, InsertCallback callback) {
         executor.execute(() -> {
             try {
+                task.setUpdatedAt(System.currentTimeMillis());
                 long id = database.taskDao().insertTask(task);
                 task.setId(id);
 
@@ -88,6 +89,7 @@ public class TaskRepository extends BaseRepository {
     public void updateTask(TaskEntity task, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
+                task.setUpdatedAt(System.currentTimeMillis());
                 database.taskDao().updateTask(task);
                 Log.d(TAG, "Task updated locally: " + task.getId());
 

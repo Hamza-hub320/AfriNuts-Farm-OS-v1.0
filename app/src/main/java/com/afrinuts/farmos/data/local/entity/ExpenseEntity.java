@@ -155,55 +155,46 @@ public class ExpenseEntity {
     public Long getBatchId() { return batchId; }
     public void setBatchId(Long batchId) {
         this.batchId = batchId;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public Long getSupplierId() { return supplierId; }
     public void setSupplierId(Long supplierId) {
         this.supplierId = supplierId;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public ExpenseCategory getCategory() { return category; }
     public void setCategory(ExpenseCategory category) {
         this.category = category;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public double getAmount() { return amount; }
     public void setAmount(double amount) {
         this.amount = amount;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getDate() { return date; }
     public void setDate(long date) {
         this.date = date;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getDescription() { return description; }
     public void setDescription(String description) {
         this.description = description;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getReceiptPath() { return receiptPath; }
     public void setReceiptPath(String receiptPath) {
         this.receiptPath = receiptPath;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getBatchNumber() { return batchNumber; }
     public void setBatchNumber(String batchNumber) {
         this.batchNumber = batchNumber;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getSupplierName() { return supplierName; }
     public void setSupplierName(String supplierName) {
         this.supplierName = supplierName;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getFirestoreId() { return firestoreId; }

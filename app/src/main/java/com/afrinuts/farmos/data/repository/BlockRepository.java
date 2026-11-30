@@ -62,6 +62,7 @@ public class BlockRepository {
                 block.setHarvestHistory(new Gson().toJson(new ArrayList<>()));
             }
             // 1. Insert into local Room DB
+            block.setUpdatedAt(System.currentTimeMillis());
             long id = blockDao.insert(block);
             block.setId(id);
             Log.d(TAG, "Block inserted locally with ID: " + id +
@@ -107,6 +108,7 @@ public class BlockRepository {
         return CompletableFuture.runAsync(() -> {
             try {
                 // ✅ Update local database using blockDao
+                block.setUpdatedAt(System.currentTimeMillis());
                 blockDao.update(block);
                 Log.d(TAG, "Block updated locally: " + block.getBlockName() +
                         " harvestCount: " + block.getHarvestCount() +

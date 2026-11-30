@@ -122,7 +122,6 @@ public class SupplierDisputeEntity {
     public void setEvidenceUrlList(List<String> urls) {
         this.evidenceUrls = new Gson().toJson(
                 urls != null ? urls : new ArrayList<String>());
-        this.updatedAt = System.currentTimeMillis();
     }
 
     // ---- getters / setters ----

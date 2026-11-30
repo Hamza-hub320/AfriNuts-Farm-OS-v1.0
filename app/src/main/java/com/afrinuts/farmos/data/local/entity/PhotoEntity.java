@@ -128,43 +128,36 @@ public class PhotoEntity {
     public String getFilePath() { return filePath; }
     public void setFilePath(String filePath) {
         this.filePath = filePath;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getThumbnailPath() { return thumbnailPath; }
     public void setThumbnailPath(String thumbnailPath) {
         this.thumbnailPath = thumbnailPath;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getCaption() { return caption; }
     public void setCaption(String caption) {
         this.caption = caption;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getTakenAt() { return takenAt; }
     public void setTakenAt(long takenAt) {
         this.takenAt = takenAt;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public double getLatitude() { return latitude; }
     public void setLatitude(double latitude) {
         this.latitude = latitude;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public double getLongitude() { return longitude; }
     public void setLongitude(double longitude) {
         this.longitude = longitude;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getPhotoType() { return photoType; }
     public void setPhotoType(String photoType) {
         this.photoType = photoType;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getCreatedAt() { return createdAt; }
@@ -185,7 +178,6 @@ public class PhotoEntity {
         } else {
             this.photoType = TYPE_GENERAL;
         }
-        this.updatedAt = System.currentTimeMillis();
     }
 
     // Helper method to get display name for UI (to be used in adapter)

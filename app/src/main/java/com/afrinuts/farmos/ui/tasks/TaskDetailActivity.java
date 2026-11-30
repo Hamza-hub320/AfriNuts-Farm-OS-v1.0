@@ -725,6 +725,7 @@ public class TaskDetailActivity extends BaseActivity {
 
             if (currentAssignment != null && currentAssignment.isActive()) {
                 currentAssignment.completeAssignment();
+                currentAssignment.setUpdatedAt(System.currentTimeMillis());
                 database.taskAssignmentDao().update(currentAssignment);
 
                 Log.d(TAG, "Completed assignment for task " + taskId +
@@ -1184,6 +1185,7 @@ public class TaskDetailActivity extends BaseActivity {
                 if (a.getUnassignedAt() == null) continue;   // active — skip
                 a.setAssignedAt(assigned);
                 a.setUnassignedAt(newCompleted);
+                a.setUpdatedAt(System.currentTimeMillis());
                 database.taskAssignmentDao().update(a);
                 assignmentRepository.updateAssignment(a,
                         new BaseRepository.RepositoryCallback<Boolean>() {

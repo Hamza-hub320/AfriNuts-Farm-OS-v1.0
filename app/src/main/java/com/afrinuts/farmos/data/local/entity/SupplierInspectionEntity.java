@@ -120,7 +120,6 @@ public class SupplierInspectionEntity {
     public void setEvidenceUrlList(java.util.List<String> urls) {
         this.evidenceUrls = new com.google.gson.Gson().toJson(
                 urls != null ? urls : new java.util.ArrayList<String>());
-        this.updatedAt = System.currentTimeMillis();
     }
 
     // ---- linkedBatchIds ergonomics ----
@@ -141,7 +140,6 @@ public class SupplierInspectionEntity {
     public void setLinkedBatchIdList(java.util.List<Long> ids) {
         this.linkedBatchIds = new com.google.gson.Gson().toJson(
                 ids != null ? ids : new java.util.ArrayList<Long>());
-        this.updatedAt = System.currentTimeMillis();
     }
 
     private static java.util.List<String> jsonList(String json) {

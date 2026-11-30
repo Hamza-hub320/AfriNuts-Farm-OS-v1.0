@@ -207,7 +207,6 @@ public class CertificationEntity {
                 actor, documentId));
         this.statusHistory = events;
         this.statusHistoryJson = statusHistoryListToJson(events);
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public void setStatusHistoryJson(String statusHistoryJson) {
@@ -226,19 +225,16 @@ public class CertificationEntity {
     public String getCertificationName() { return certificationName; }
     public void setCertificationName(String certificationName) {
         this.certificationName = certificationName;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getCertificationBody() { return certificationBody; }
     public void setCertificationBody(String certificationBody) {
         this.certificationBody = certificationBody;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public CertificationStatus getStatus() { return status; }
     public void setStatus(CertificationStatus status) {
         this.status = status;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public static class StatusEvent {
@@ -263,7 +259,6 @@ public class CertificationEntity {
     public String getScope() { return scope; }
     public void setScope(String scope) {
         this.scope = scope;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public List<String> getApplicableStandards() {
@@ -279,7 +274,6 @@ public class CertificationEntity {
     public void setApplicableStandards(List<String> applicableStandards) {
         this.applicableStandards = applicableStandards;
         this.applicableStandardsJson = standardsListToJson(applicableStandards);
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public String getApplicableStandardsJson() { return applicableStandardsJson; }
@@ -294,19 +288,16 @@ public class CertificationEntity {
     public long getTargetDate() { return targetDate; }
     public void setTargetDate(long targetDate) {
         this.targetDate = targetDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getApprovalDate() { return approvalDate; }
     public void setApprovalDate(long approvalDate) {
         this.approvalDate = approvalDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getExpiryDate() { return expiryDate; }
     public void setExpiryDate(long expiryDate) {
         this.expiryDate = expiryDate;
-        this.updatedAt = System.currentTimeMillis();
     }
 
     public long getCreatedAt() { return createdAt; }
