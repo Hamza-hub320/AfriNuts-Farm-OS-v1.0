@@ -96,7 +96,7 @@ public final class IntegrityScanner {
 
         // INT-01: compare a master to linked children. Unsettled findings stay Warning.
         for (MasterBatchTraceabilityEntity m : masters) {
-            List<BatchTraceabilityEntity> children = db.batchTraceabilityDao().getChildrenOfMaster(String.valueOf(m.getId()));
+            List<BatchTraceabilityEntity> children = db.batchTraceabilityDao().getChildrenOfMaster(m.getMasterBatchNumber());
             double sum = 0;
             boolean isSettled = settled("master_traceability", m.getId(), m.isSynced());
             for (BatchTraceabilityEntity c : children) { sum += c.getWeightKg(); isSettled &= settled("batch_traceability", c.getId(), c.isSynced()); }
