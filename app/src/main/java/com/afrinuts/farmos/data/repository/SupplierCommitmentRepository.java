@@ -235,6 +235,15 @@ public class SupplierCommitmentRepository {
         return commitmentDao.getByIdLive(id);
     }
 
+    public CompletableFuture<List<String>> getAllContractIds() {
+        return CompletableFuture.supplyAsync(commitmentDao::getAllContractIds, executor);
+    }
+
+    public CompletableFuture<Boolean> existsByContractId(String contractId) {
+        return CompletableFuture.supplyAsync(
+                () -> commitmentDao.existsByContractId(contractId), executor);
+    }
+
     public CompletableFuture<List<SupplierCommitmentEntity>> getBySupplierId(long supplierId) {
         return CompletableFuture.supplyAsync(() -> commitmentDao.getBySupplierId(supplierId), executor);
     }

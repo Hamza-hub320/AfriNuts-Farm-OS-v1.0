@@ -19,6 +19,7 @@ import androidx.fragment.app.DialogFragment;
 import com.afrinuts.farmos.R;
 import com.afrinuts.farmos.data.local.entity.SupplierCommitmentEntity;
 import com.afrinuts.farmos.data.repository.SupplierCommitmentRepository;
+import com.afrinuts.farmos.utils.CommitmentIdGenerator;
 import com.afrinuts.farmos.utils.SessionManager;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
@@ -26,6 +27,7 @@ import com.google.android.material.textfield.TextInputEditText;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.List;
 import java.util.Locale;
 
 public class RecordCommitmentDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment {
@@ -41,6 +43,8 @@ public class RecordCommitmentDialog extends com.afrinuts.farmos.ui.farm.FarmDial
     private TextInputEditText etContractId, etSeason, etCommittedKg, etCommittedDate;
     private MaterialAutoCompleteTextView etProductType;
     private Button btnCancel, btnSave;
+    private String generatedContractId;
+    private boolean generationFailed;
 
     private Calendar selectedDate = Calendar.getInstance();
     private SupplierCommitmentEntity.ProductType selectedProductType =
@@ -90,6 +94,9 @@ public class RecordCommitmentDialog extends com.afrinuts.farmos.ui.farm.FarmDial
         btnSave = v.findViewById(R.id.btnSave);
 
         setupProductTypeDropdown();
+        etContractId.setEnabled(false);
+        btnSave.setEnabled(false);
+        generateContractId();
         updateDateLabel();
         etCommittedDate.setOnClickListener(x -> showDatePicker());
 
@@ -132,6 +139,25 @@ public class RecordCommitmentDialog extends com.afrinuts.farmos.ui.farm.FarmDial
         etCommittedDate.setText(sdf.format(selectedDate.getTime()));
     }
 
+    private void generateContractId() {
+        repository.getAllContractIds().whenComplete((ids, error) -> {
+            if (getActivity() == null) return;
+            getActivity().runOnUiThread(() -> {
+                if (!isAdded()) return;
+                if (error != null) {
+                    generationFailed = true;
+                    btnSave.setEnabled(false);
+                    Toast.makeText(getContext(), "Could not generate a commitment ID. Please try again.", Toast.LENGTH_LONG).show();
+                    Log.e(TAG, "Could not load commitment IDs", error);
+                    return;
+                }
+                generatedContractId = CommitmentIdGenerator.generateNextCommitmentId(ids);
+                etContractId.setText(generatedContractId);
+                btnSave.setEnabled(true);
+            });
+        });
+    }
+
     private void save(AlertDialog dialog) {
         if (!sessionManager.canOnboardSuppliers()) {
             new MaterialAlertDialogBuilder(requireContext())
@@ -142,7 +168,12 @@ public class RecordCommitmentDialog extends com.afrinuts.farmos.ui.farm.FarmDial
             return;
         }
 
-        String contractId = text(etContractId);
+        String contractId = generatedContractId;
+        if (generationFailed || TextUtils.isEmpty(contractId)) {
+            btnSave.setEnabled(false);
+            Toast.makeText(getContext(), "Could not generate a commitment ID. Please try again.", Toast.LENGTH_LONG).show();
+            return;
+        }
         String season = text(etSeason);
         String kgStr = text(etCommittedKg);
 
@@ -160,7 +191,43 @@ public class RecordCommitmentDialog extends com.afrinuts.farmos.ui.farm.FarmDial
                 selectedProductType, kg, selectedDate.getTimeInMillis());
 
         String createdBy = sessionManager.getUserName();
-        repository.createCommitment(c, createdBy, new SupplierCommitmentRepository.Callback<Long>() {
+        ensureUniqueAndCreate(c, createdBy, false);
+    }
+
+    private void ensureUniqueAndCreate(SupplierCommitmentEntity commitment, String createdBy, boolean retried) {
+        String candidate = commitment.getContractId();
+        repository.existsByContractId(candidate).whenComplete((exists, checkError) -> {
+            if (getActivity() == null) return;
+            if (checkError != null) {
+                getActivity().runOnUiThread(() -> showCommitmentSaveError(
+                        "Could not verify the commitment ID. Please try again."));
+                return;
+            }
+            if (Boolean.TRUE.equals(exists)) {
+                if (retried) {
+                    getActivity().runOnUiThread(() -> showCommitmentSaveError(
+                            "Could not reserve a unique commitment ID. Please try again."));
+                    return;
+                }
+                repository.getAllContractIds().whenComplete((ids, idsError) -> {
+                    if (getActivity() == null) return;
+                    if (idsError != null) {
+                        getActivity().runOnUiThread(() -> showCommitmentSaveError(
+                                "Could not generate a unique commitment ID. Please try again."));
+                        return;
+                    }
+                    String nextId = CommitmentIdGenerator.generateNextCommitmentId(ids);
+                    commitment.setContractId(nextId);
+                    getActivity().runOnUiThread(() -> {
+                        if (!isAdded()) return;
+                        generatedContractId = nextId;
+                        etContractId.setText(nextId);
+                    });
+                    ensureUniqueAndCreate(commitment, createdBy, true);
+                });
+                return;
+            }
+            repository.createCommitment(commitment, createdBy, new SupplierCommitmentRepository.Callback<Long>() {
             @Override public void onSuccess(Long id) {
                 if (getActivity() == null) return;
                 getActivity().runOnUiThread(() -> {
@@ -178,7 +245,15 @@ public class RecordCommitmentDialog extends com.afrinuts.farmos.ui.farm.FarmDial
                     Toast.makeText(getContext(), "Error: " + error, Toast.LENGTH_LONG).show();
                 });
             }
+            });
         });
+    }
+
+    private void showCommitmentSaveError(String message) {
+        if (!isAdded()) return;
+        btnSave.setEnabled(true);
+        btnSave.setText("Save Commitment");
+        Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show();
     }
 
     private String text(TextInputEditText e) {

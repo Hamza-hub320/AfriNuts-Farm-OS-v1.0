@@ -27,6 +27,12 @@ public interface SupplierCommitmentDao {
 
     // ---- reads ----
 
+    @Query("SELECT contractId FROM supplier_commitments")
+    List<String> getAllContractIds();
+
+    @Query("SELECT COUNT(*) FROM supplier_commitments WHERE contractId = :contractId")
+    boolean existsByContractId(String contractId);
+
     @Query("SELECT * FROM supplier_commitments WHERE supplierId = :supplierId " +
             "ORDER BY committedDate DESC")
     List<SupplierCommitmentEntity> getBySupplierId(long supplierId);

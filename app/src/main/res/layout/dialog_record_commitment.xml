@@ -89,7 +89,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="12dp"
                     style="@style/Widget.AfriNuts.EditText"
-                    android:hint="Contract ID (e.g. CNT-2026-014)"
+                    android:hint="Contract ID (generated automatically)"
                     app:boxBackgroundColor="@color/surface"
                     app:boxCornerRadiusBottomEnd="12dp"
                     app:boxCornerRadiusBottomStart="12dp"
