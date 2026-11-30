@@ -236,6 +236,7 @@ public abstract class BaseSyncActivity extends BaseActivity {
             block.setClearedDate(doc.getLong("clearedDate"));
             block.setPlowedDate(doc.getLong("plowedDate"));
             block.setPlantedDate(doc.getLong("plantedDate"));
+            block.setSeedlingDate(doc.getLong("seedlingDate"));
             block.setSurvivalRate(doc.getDouble("survivalRate"));
             block.setReplacementCount(doc.getLong("replacementCount").intValue());
             return block;

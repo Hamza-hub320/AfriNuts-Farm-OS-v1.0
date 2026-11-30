@@ -309,6 +309,7 @@ public class EntityMapper {
         map.put("clearedDate", block.getClearedDate());
         map.put("plowedDate", block.getPlowedDate());
         map.put("plantedDate", block.getPlantedDate());
+        map.put("seedlingDate", block.getSeedlingDate());
         map.put("survivalRate", block.getSurvivalRate());
         map.put("replacementCount", block.getReplacementCount());
         map.put("notes", block.getNotes());
@@ -370,6 +371,7 @@ public class EntityMapper {
             block.setClearedDate(getNullableLong(doc, "clearedDate"));
             block.setPlowedDate(getNullableLong(doc, "plowedDate"));
             block.setPlantedDate(getNullableLong(doc, "plantedDate"));
+            block.setSeedlingDate(getNullableLong(doc, "seedlingDate"));
             block.setSurvivalRate(getDoubleSafe(doc, "survivalRate"));
 
             Long replacementCountValue = getNullableLong(doc, "replacementCount");

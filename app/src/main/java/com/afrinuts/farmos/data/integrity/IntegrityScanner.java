@@ -337,10 +337,13 @@ public final class IntegrityScanner {
 
         // INT-24 — block dates must be ordered and must not be future-dated without notes.
         for (BlockEntity b : blocks) {
+            lifecycleDate(scanId, farmId, now, b, "seedlingDate", b.getSeedlingDate());
             lifecycleDate(scanId, farmId, now, b, "clearedDate", b.getClearedDate());
             lifecycleDate(scanId, farmId, now, b, "plowedDate", b.getPlowedDate());
             lifecycleDate(scanId, farmId, now, b, "plantedDate", b.getPlantedDate());
             lifecycleDate(scanId, farmId, now, b, "lastHarvestDate", b.getLastHarvestDate());
+            if (b.getSeedlingDate() != null && b.getClearedDate() != null && b.getClearedDate() < b.getSeedlingDate())
+                finding(scanId, farmId, "block", b.getId(), "INT-24", "Warning", "Block was cleared before seedlings were planted.", "clearedDate ≥ seedlingDate", b.getClearedDate() + " < " + b.getSeedlingDate(), null, null);
             if (b.getClearedDate() != null && b.getPlowedDate() != null && b.getPlowedDate() < b.getClearedDate())
                 finding(scanId, farmId, "block", b.getId(), "INT-24", "Warning", "Block was plowed before it was cleared.", "plowedDate ≥ clearedDate", b.getPlowedDate() + " < " + b.getClearedDate(), null, null);
             if (b.getPlowedDate() != null && b.getPlantedDate() != null && b.getPlantedDate() < b.getPlowedDate())

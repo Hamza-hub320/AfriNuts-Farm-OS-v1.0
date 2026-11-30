@@ -39,6 +39,7 @@ public class BlockEntity {
     private BlockStatus status;
 
     // Track dates for each operational state
+    private Long seedlingDate;   // null if seedlings not yet planted
     private Long clearedDate;    // null if not yet cleared
     private Long plowedDate;     // null if not yet plowed
     private Long plantedDate;    // null if not yet planted
@@ -63,6 +64,7 @@ public class BlockEntity {
     // Enum for block status
     public enum BlockStatus {
         NOT_CLEARED("Not Cleared", "Land not yet prepared"),
+        SEEDLING("Seedlings", "Seeds planted in nursery bags, not yet transplanted"),
         CLEARED("Cleared", "Land cleared, ready for plowing"),
         PLOWED("Plowed", "Soil prepared, ready for planting"),
         PLANTED("Planted", "Cashew trees planted"),
@@ -206,6 +208,7 @@ public class BlockEntity {
         this.notes = notes;
 
         // Planting details start as null/zero
+        this.seedlingDate = null;
         this.clearedDate = null;
         this.plowedDate = null;
         this.plantedDate = null;
@@ -240,6 +243,12 @@ public class BlockEntity {
     public BlockStatus getStatus() { return status; }
     public void setStatus(BlockStatus status) {
         this.status = status;
+        this.updatedAt = System.currentTimeMillis();
+    }
+
+    public Long getSeedlingDate() { return seedlingDate; }
+    public void setSeedlingDate(Long seedlingDate) {
+        this.seedlingDate = seedlingDate;
         this.updatedAt = System.currentTimeMillis();
     }
 
@@ -358,6 +367,8 @@ public class BlockEntity {
     // Helper method to get the relevant date based on status
     public Long getRelevantDate() {
         switch (status) {
+            case SEEDLING:
+                return seedlingDate;
             case CLEARED:
                 return clearedDate;
             case PLOWED:
@@ -374,6 +385,8 @@ public class BlockEntity {
     // Helper method to get date label based on status
     public String getDateLabel() {
         switch (status) {
+            case SEEDLING:
+                return "Seedlings";
             case CLEARED:
                 return "Cleared";
             case PLOWED:

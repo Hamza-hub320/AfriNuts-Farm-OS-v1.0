@@ -197,6 +197,7 @@ public class BlockRepository {
             Long clearedDate = doc.getLong("clearedDate");
             Long plowedDate = doc.getLong("plowedDate");
             Long plantedDate = doc.getLong("plantedDate");
+            Long seedlingDate = doc.getLong("seedlingDate");
             double survivalRate = doc.getDouble("survivalRate");
             long replacementCount = doc.getLong("replacementCount");
             String notes = doc.getString("notes");
@@ -208,6 +209,7 @@ public class BlockRepository {
             block.setClearedDate(clearedDate);
             block.setPlowedDate(plowedDate);
             block.setPlantedDate(plantedDate);
+            block.setSeedlingDate(seedlingDate);
             block.setSurvivalRate(survivalRate);
             block.setReplacementCount((int) replacementCount);
 
