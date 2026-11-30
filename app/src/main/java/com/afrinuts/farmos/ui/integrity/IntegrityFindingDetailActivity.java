@@ -204,7 +204,7 @@ public class IntegrityFindingDetailActivity extends BaseActivity {
         } else if ("user".equals(f.getEntityType())) {
             long id = parseId(f.getEntityId());
             UserEntity user = db.userDao().getUserById(id);
-            if (user != null) out.add(new LinkedRecord("User", safe(user.getName()), "user", id));
+            if (user != null) out.add(new LinkedRecord("User", safe(user.getName()), AccessMap.canManageUsers(sessionManager.getUserRole()) ? "user" : null, id));
         } else if ("programme".equals(f.getEntityType()) || "certification".equals(f.getEntityType())) {
             out.add(new LinkedRecord("Programme", f.getEntityId(), "programme", -1, f.getEntityId()));
         } else if ("document".equals(f.getEntityType())) {
@@ -255,20 +255,28 @@ public class IntegrityFindingDetailActivity extends BaseActivity {
                 com.afrinuts.farmos.ui.suppliers.SupplierDetailActivity.class).putExtra(com.afrinuts.farmos.ui.suppliers.SupplierDetailActivity.EXTRA_SUPPLIER_ID, item.id));
         else if ("block".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.blocks.BlockDetailActivity.class)
                 .putExtra(com.afrinuts.farmos.ui.blocks.BlockDetailActivity.EXTRA_BLOCK_ID, item.id));
-        else if ("user".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.users.UserDetailActivity.class)
+        else if ("user".equals(item.type) && AccessMap.canManageUsers(sessionManager.getUserRole())) startActivity(new Intent(this, com.afrinuts.farmos.ui.users.UserDetailActivity.class)
                 .putExtra(com.afrinuts.farmos.ui.users.UserDetailActivity.EXTRA_USER_ID, item.id));
-        else if ("revenue".equals(item.type) || "expense".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.finance.FinanceHubActivity.class)
-                .putExtra(com.afrinuts.farmos.ui.finance.FinanceHubActivity.EXTRA_OPEN_RECORD_TYPE, item.type)
-                .putExtra(com.afrinuts.farmos.ui.finance.FinanceHubActivity.EXTRA_OPEN_RECORD_ID, item.id));
-        else if ("task".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.farm.FarmHubActivity.class)
-                .putExtra(com.afrinuts.farmos.ui.farm.FarmHubActivity.EXTRA_OPEN_TASK_ID, item.id));
-        else if ("traceability".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.class)
-                .putExtra(com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.EXTRA_OPEN_TRACEABILITY_ID, item.id));
+        else if ("revenue".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.revenue.RevenueDetailActivity.class)
+                .putExtra(com.afrinuts.farmos.ui.revenue.RevenueDetailActivity.EXTRA_REVENUE_ID, item.id));
+        else if ("expense".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.expenses.ExpenseDetailActivity.class)
+                .putExtra(com.afrinuts.farmos.ui.expenses.ExpenseDetailActivity.EXTRA_EXPENSE_ID, item.id));
+        else if ("task".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.tasks.TaskDetailActivity.class)
+                .putExtra(com.afrinuts.farmos.ui.tasks.TaskDetailActivity.EXTRA_TASK_ID, item.id));
+        else if ("traceability".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.traceability.TraceabilityDetailActivity.class)
+                .putExtra(com.afrinuts.farmos.ui.traceability.TraceabilityDetailActivity.EXTRA_TRACEABILITY_ID, item.id));
+        else if ("document".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.compliance.DocumentDetailActivity.class)
+                .putExtra(com.afrinuts.farmos.ui.compliance.DocumentDetailActivity.EXTRA_DOCUMENT_ID, item.key));
+        else if ("check_audit".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.compliance.AuditDetailActivity.class)
+                .putExtra(com.afrinuts.farmos.ui.compliance.AuditDetailActivity.EXTRA_AUDIT_ID, item.key));
+        else if ("check_inspection".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.compliance.InspectionDetailActivity.class)
+                .putExtra(com.afrinuts.farmos.ui.compliance.InspectionDetailActivity.EXTRA_INSPECTION_ID, item.key));
+        else if ("check_verification".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.compliance.VerificationDetailActivity.class)
+                .putExtra(com.afrinuts.farmos.ui.compliance.VerificationDetailActivity.EXTRA_VERIFICATION_ID, item.key));
+        else if ("programme".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.compliance.CertificationDetailActivity.class)
+                .putExtra(com.afrinuts.farmos.ui.compliance.CertificationDetailActivity.EXTRA_CERTIFICATION_ID, item.key));
         else if ("report".equals(item.type)) startActivity(new Intent(this, com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.class)
                 .putExtra(com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity.EXTRA_OPEN_REPORT_TYPE, item.key));
-        else if ("programme".equals(item.type) || "document".equals(item.type) || item.type.startsWith("check_")) startActivity(new Intent(this, com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.class)
-                .putExtra(com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.EXTRA_OPEN_RECORD_TYPE, item.type.startsWith("check_") ? item.type.substring("check_".length()) : item.type)
-                .putExtra(com.afrinuts.farmos.ui.compliance.ComplianceHubActivity.EXTRA_OPEN_RECORD_ID, item.key));
     }
 
     private void addHistory() {
