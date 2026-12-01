@@ -89,6 +89,8 @@ public class SupplierDetailActivity extends BaseActivity {
     private TextView tvBatchGradeLegendStandard;
     private TextView tvBatchShowing;
     private MaterialButton tvShowAllBatches;
+    private TextView tvCommitmentsShowing;
+    private MaterialButton tvShowAllCommitments;
     private View layoutBatchSummary;
     private View layoutBatchGradeSplit;
     private View viewPremiumBar;
@@ -109,6 +111,7 @@ public class SupplierDetailActivity extends BaseActivity {
 
     private List<QualityBatchEntity> batches = new ArrayList<>();
     private boolean showAllBatches;
+    private boolean showAllCommitments;
 
     private CardView cardCommitments, cardInspections, cardDisputes, cardScoreSnapshot;
     private LinearLayout containerCommitments, containerInspections, containerDisputes;
@@ -216,6 +219,12 @@ public class SupplierDetailActivity extends BaseActivity {
         cardDisputes         = findViewById(R.id.cardDisputes);
         cardScoreSnapshot    = findViewById(R.id.cardScoreSnapshot);
         containerCommitments = findViewById(R.id.containerCommitments);
+        tvCommitmentsShowing = findViewById(R.id.tvCommitmentsShowing);
+        tvShowAllCommitments = findViewById(R.id.tvShowAllCommitments);
+        tvShowAllCommitments.setOnClickListener(v -> {
+            showAllCommitments = !showAllCommitments;
+            loadCommitments();
+        });
         containerInspections = findViewById(R.id.containerInspections);
         containerDisputes    = findViewById(R.id.containerDisputes);
         tvCommitmentsEmpty   = findViewById(R.id.tvCommitmentsEmpty);
@@ -1080,14 +1089,35 @@ public class SupplierDetailActivity extends BaseActivity {
 
         if (list == null || list.isEmpty()) {
             tvCommitmentsEmpty.setVisibility(View.VISIBLE);
+            if (tvCommitmentsShowing != null) tvCommitmentsShowing.setVisibility(View.GONE);
+            if (tvShowAllCommitments != null) tvShowAllCommitments.setVisibility(View.GONE);
             return;
         }
         tvCommitmentsEmpty.setVisibility(View.GONE);
 
-        for (SupplierCommitmentEntity c : list) {
+        int visibleCount = showAllCommitments ? list.size() : Math.min(3, list.size());
+        for (int i = 0; i < visibleCount; i++) {
+            SupplierCommitmentEntity c = list.get(i);
             View row = getLayoutInflater().inflate(R.layout.item_commitment, containerCommitments, false);
             bindCommitmentRow(row, c);
             containerCommitments.addView(row);
+        }
+        if (tvCommitmentsShowing != null) {
+            tvCommitmentsShowing.setVisibility(list.size() > 3 ? View.VISIBLE : View.GONE);
+            tvCommitmentsShowing.setText(showAllCommitments
+                    ? "Showing all " + list.size() + " commitments · newest first"
+                    : "Showing latest 3 of " + list.size() + " · newest first");
+        }
+        if (tvShowAllCommitments != null) {
+            if (list.size() <= 3) {
+                tvShowAllCommitments.setVisibility(View.GONE);
+            } else {
+                tvShowAllCommitments.setVisibility(View.VISIBLE);
+                tvShowAllCommitments.setText(showAllCommitments
+                        ? "Show less — latest 3 only"
+                        : "Show all " + list.size() + " commitments");
+                tvShowAllCommitments.setIconResource(showAllCommitments ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
+            }
         }
     }
 
@@ -1102,6 +1132,12 @@ public class SupplierDetailActivity extends BaseActivity {
         View btnLink        = row.findViewById(R.id.btnLinkBatches);
         View btnClose       = row.findViewById(R.id.btnCloseCommitment);
         View btnDispute     = row.findViewById(R.id.btnDisputeCommitment);
+        if (!sessionManager.canEditData()) {
+            btnRev.setVisibility(View.GONE);
+            btnLink.setVisibility(View.GONE);
+            btnClose.setVisibility(View.GONE);
+            btnDispute.setVisibility(View.GONE);
+        }
 
         String contract = (c.getContractId() == null || c.getContractId().isEmpty())
                 ? "No contract" : c.getContractId();

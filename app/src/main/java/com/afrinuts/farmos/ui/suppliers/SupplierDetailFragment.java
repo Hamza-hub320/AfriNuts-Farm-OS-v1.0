@@ -71,6 +71,7 @@ public class SupplierDetailFragment extends Fragment {
     private SupplierBatchAdapter batchAdapter;
     private final java.util.List<QualityBatchEntity> batches = new java.util.ArrayList<>();
     private boolean showAllBatches;
+    private boolean showAllCommitments;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("MMM dd, yyyy", Locale.getDefault());
     private LinearLayout commitmentRows, inspectionRows, disputeRows, scoreRows;
@@ -105,6 +106,11 @@ public class SupplierDetailFragment extends Fragment {
         tvShowAllBatches.setOnClickListener(v -> {
             showAllBatches = !showAllBatches;
             updateBatchList();
+        });
+        MaterialButton tvShowAllCommitments = root.findViewById(R.id.tvPaneShowAllCommitments);
+        tvShowAllCommitments.setOnClickListener(v -> {
+            showAllCommitments = !showAllCommitments;
+            loadTrustSections();
         });
         root.findViewById(R.id.btnPaneEditBatch).setOnClickListener(v -> editBatch());
 
@@ -359,10 +365,100 @@ public class SupplierDetailFragment extends Fragment {
     }
 
     private void loadTrustSections() {
-        commitmentRepository.getBySupplierId(supplierId).thenAccept(rows -> onUi(() -> renderSimpleRows(commitmentRows, commitmentsEmpty, rows, "No commitments yet.")));
+        commitmentRepository.getBySupplierId(supplierId).thenAccept(rows -> onUi(() -> renderCommitments(rows)));
         inspectionRepository.getBySupplierId(supplierId).thenAccept(rows -> onUi(() -> renderSimpleRows(inspectionRows, inspectionsEmpty, rows, "No inspections yet.")));
         disputeRepository.getBySupplierId(supplierId).thenAccept(rows -> onUi(() -> renderSimpleRows(disputeRows, disputesEmpty, rows, "No disputes.")));
         scoreRepository.getLatestLive(supplierId).observe(getViewLifecycleOwner(), this::renderScore);
+    }
+
+    private void renderCommitments(java.util.List<SupplierCommitmentEntity> rows) {
+        if (commitmentRows == null || commitmentsEmpty == null || root == null) return;
+        commitmentRows.removeAllViews();
+        boolean hasCommitments = rows != null && !rows.isEmpty();
+        commitmentsEmpty.setVisibility(hasCommitments ? View.GONE : View.VISIBLE);
+        TextView showing = root.findViewById(R.id.tvPaneCommitmentsShowing);
+        MaterialButton toggle = root.findViewById(R.id.tvPaneShowAllCommitments);
+        if (!hasCommitments) {
+            if (showing != null) showing.setVisibility(View.GONE);
+            if (toggle != null) toggle.setVisibility(View.GONE);
+            return;
+        }
+
+        int visibleCount = showAllCommitments ? rows.size() : Math.min(3, rows.size());
+        for (int i = 0; i < visibleCount; i++) {
+            SupplierCommitmentEntity commitment = rows.get(i);
+            View row = LayoutInflater.from(requireContext()).inflate(R.layout.item_commitment, commitmentRows, false);
+            bindCommitmentRow(row, commitment);
+            commitmentRows.addView(row);
+        }
+        if (showing != null) {
+            showing.setVisibility(rows.size() > 3 ? View.VISIBLE : View.GONE);
+            showing.setText(showAllCommitments
+                    ? "Showing all " + rows.size() + " commitments · newest first"
+                    : "Showing latest 3 of " + rows.size() + " · newest first");
+        }
+        if (toggle != null) {
+            if (rows.size() <= 3) {
+                toggle.setVisibility(View.GONE);
+            } else {
+                toggle.setVisibility(View.VISIBLE);
+                toggle.setText(showAllCommitments
+                        ? "Show less — latest 3 only"
+                        : "Show all " + rows.size() + " commitments");
+                toggle.setIconResource(showAllCommitments ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
+            }
+        }
+    }
+
+    private void bindCommitmentRow(View row, SupplierCommitmentEntity commitment) {
+        TextView contract = row.findViewById(R.id.tvContract);
+        TextView season = row.findViewById(R.id.tvSeason);
+        TextView committed = row.findViewById(R.id.tvCommitted);
+        TextView delivered = row.findViewById(R.id.tvDelivered);
+        TextView status = row.findViewById(R.id.tvStatus);
+        TextView date = row.findViewById(R.id.tvDate);
+        View revise = row.findViewById(R.id.btnAppendRevision);
+        View linkBatches = row.findViewById(R.id.btnLinkBatches);
+        View close = row.findViewById(R.id.btnCloseCommitment);
+        View dispute = row.findViewById(R.id.btnDisputeCommitment);
+
+        contract.setText(or(commitment.getContractId(), "No contract"));
+        season.setText("Season " + commitment.getSeason());
+        committed.setText(String.format(Locale.getDefault(), "Committed: %,.0f kg", commitment.getCommittedKg()));
+        status.setText(commitment.getStatus() == null ? "—" : commitment.getStatus().name());
+        date.setText(dateFormat.format(new Date(commitment.getCommittedDate())));
+        commitmentRepository.getDeliveredKg(commitment.getId()).thenAccept(kg -> onUi(() ->
+                delivered.setText(String.format(Locale.getDefault(), "Delivered: %,.0f kg", kg))));
+
+        boolean canEdit = new SessionManager(requireContext()).canEditData();
+        if (!canEdit) {
+            revise.setVisibility(View.GONE);
+            linkBatches.setVisibility(View.GONE);
+            close.setVisibility(View.GONE);
+            dispute.setVisibility(View.GONE);
+        }
+        revise.setOnClickListener(v -> {
+            AppendRevisionDialog dialog = AppendRevisionDialog.newInstance(commitment.getId(), farmId);
+            dialog.setOnRevisionAppendedListener(this::loadTrustSections);
+            dialog.show(getParentFragmentManager(), "AppendRevisionDialog");
+        });
+        linkBatches.setOnClickListener(v -> {
+            LinkBatchesDialog dialog = LinkBatchesDialog.newInstance(commitment.getId(), supplierId, farmId);
+            dialog.setOnBatchesLinkedListener(this::loadTrustSections);
+            dialog.show(getParentFragmentManager(), "LinkBatchesDialog");
+        });
+        close.setOnClickListener(v -> {
+            CloseCommitmentDialog dialog = CloseCommitmentDialog.newInstance(commitment.getId(), farmId);
+            dialog.setOnClosedListener(this::loadTrustSections);
+            dialog.show(getParentFragmentManager(), "CloseCommitmentDialog");
+        });
+        dispute.setOnClickListener(v -> {
+            RaiseDisputeDialog dialog = RaiseDisputeDialog.newInstance(
+                    supplierId, farmId, SupplierDisputeEntity.TargetEntity.COMMITMENT,
+                    commitment.getId(), commitment.getContractId());
+            dialog.setOnDisputeRaisedListener(id -> loadTrustSections());
+            dialog.show(getParentFragmentManager(), "RaiseCommitmentDisputeDialog");
+        });
     }
 
     private void renderSimpleRows(LinearLayout container, TextView empty, java.util.List<?> rows, String message) {

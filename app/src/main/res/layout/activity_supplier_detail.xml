@@ -748,6 +748,24 @@
                         android:layout_height="wrap_content"
                         android:orientation="vertical" />
 
+                    <TextView android:id="@+id/tvCommitmentsShowing" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center" android:textColor="#6B675F" android:textSize="12sp" android:fontFamily="@font/manrope_bold" android:visibility="gone" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/tvShowAllCommitments"
+                        style="@style/Widget.AfriNuts.Button.Secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="8dp"
+                        android:text="Show all commitments"
+                        android:textColor="#0A5530"
+                        android:textSize="13.5sp"
+                        android:fontFamily="@font/manrope_extrabold"
+                        android:textAllCaps="false"
+                        android:visibility="gone"
+                        app:backgroundTint="#E3F0E7"
+                        app:icon="@drawable/ic_expand_more"
+                        app:iconTint="#0A5530"
+                        app:iconGravity="textEnd"
+                        app:cornerRadius="999dp" />
                     <TextView
                         android:id="@+id/tvCommitmentsEmpty"
                         android:layout_width="match_parent"
