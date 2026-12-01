@@ -64,7 +64,7 @@ public class QualityMetricsFragment extends Fragment {
     private List<QualityBatchEntity> allBatches = new ArrayList<>();
     private List<QualityBatchEntity> filteredBatches = new ArrayList<>();
 
-    private String currentFilter = "ALL"; // ALL, PREMIUM, STANDARD, REJECT
+    private String currentFilter = "ALL"; // ALL, PREMIUM, STANDARD, REJECT, REGRADED
 
     // Flag to track if fragment is destroyed
     private boolean isDestroyed = false;
@@ -150,6 +150,7 @@ public class QualityMetricsFragment extends Fragment {
         Chip chipPremium = getView().findViewById(R.id.chipPremium);
         Chip chipStandard = getView().findViewById(R.id.chipStandard);
         Chip chipReject = getView().findViewById(R.id.chipReject);
+        Chip chipRegraded = getView().findViewById(R.id.chipRegraded);
 
         if (chipAll != null) {
             chipAll.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -182,6 +183,15 @@ public class QualityMetricsFragment extends Fragment {
             chipReject.setOnCheckedChangeListener((buttonView, isChecked) -> {
                 if (isChecked) {
                     currentFilter = "REJECT";
+                    applyFilter();
+                }
+            });
+        }
+
+        if (chipRegraded != null) {
+            chipRegraded.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (isChecked) {
+                    currentFilter = "REGRADED";
                     applyFilter();
                 }
             });
@@ -333,6 +343,11 @@ public class QualityMetricsFragment extends Fragment {
                     break;
                 case "REJECT":
                     if (batch.getQualityGrade() == QualityBatchEntity.QualityGrade.REJECT) {
+                        filteredBatches.add(batch);
+                    }
+                    break;
+                case "REGRADED":
+                    if (batch.getRegradeGrade() != null) {
                         filteredBatches.add(batch);
                     }
                     break;

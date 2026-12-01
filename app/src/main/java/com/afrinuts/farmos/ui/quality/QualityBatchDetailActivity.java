@@ -59,6 +59,7 @@ public class QualityBatchDetailActivity extends BaseActivity {
     // UI Elements - Header
     private TextView tvBatchNumber;
     private TextView tvBatchDate;
+    private TextView tvRegradeDetail;
     private TextView tvGrade;
     private TextView tvQualityScore;
     private CircularProgressIndicator qualityProgress;
@@ -151,6 +152,7 @@ public class QualityBatchDetailActivity extends BaseActivity {
         // Header
         tvBatchNumber = findViewById(R.id.tvBatchNumber);
         tvBatchDate = findViewById(R.id.tvBatchDate);
+        tvRegradeDetail = findViewById(R.id.tvRegradeDetail);
         tvGrade = findViewById(R.id.tvGrade);
         tvQualityScore = findViewById(R.id.tvQualityScore);
         qualityProgress = findViewById(R.id.qualityProgress);
@@ -296,6 +298,7 @@ public class QualityBatchDetailActivity extends BaseActivity {
             subtitle.append(dateText);
         }
         tvBatchDate.setText(subtitle.length() == 0 ? dateText : subtitle.toString());
+        tvRegradeDetail.setVisibility(View.GONE);
         if (batch.getRegradeGrade() != null) {
             String regradeDate = batch.getRegradeDate() == null ? "" : dateFormat.format(new java.util.Date(batch.getRegradeDate()));
             String detail = "Intake: " + (batch.getIntakeGrade() == null ? "—" : batch.getIntakeGrade().getDisplayName())
@@ -303,7 +306,8 @@ public class QualityBatchDetailActivity extends BaseActivity {
                     + (regradeDate.isEmpty() ? "" : ", " + regradeDate)
                     + (batch.getRegradeBy() == null || batch.getRegradeBy().isEmpty() ? "" : ", by " + batch.getRegradeBy())
                     + (batch.getRegradeNote() == null || batch.getRegradeNote().trim().isEmpty() ? "" : " — " + batch.getRegradeNote().trim());
-            tvBatchDate.setText(tvBatchDate.getText() + "\n" + detail);
+            tvRegradeDetail.setText(detail);
+            tvRegradeDetail.setVisibility(View.VISIBLE);
         }
         tvGrade.setText(batch.getQualityGrade().getDisplayName());
         tvBatchType.setText(batch.isRcn() ? "RCN batch" : "Kernel batch");
