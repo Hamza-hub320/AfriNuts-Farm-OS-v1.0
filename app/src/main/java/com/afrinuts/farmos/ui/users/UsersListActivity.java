@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class UsersListActivity extends BaseActivity implements UserDetailFragment.Listener {   // ← BaseActivity, not BaseHubActivity
+    public static final String EXTRA_OPEN_USER_ID = "open_user_id";
 
     private RecyclerView recyclerView;
     private RecyclerView.Adapter<?> adapter;
@@ -44,6 +45,8 @@ public class UsersListActivity extends BaseActivity implements UserDetailFragmen
     private TextView detailEmptyState;
     private boolean tablet;
     private boolean keepDetailEmptyAfterDelete;
+    private boolean hasPendingOpenUserId;
+    private long pendingOpenUserId = -1;
     private long selectedUserId = -1;
 
     private AppDatabase database;
@@ -70,6 +73,10 @@ public class UsersListActivity extends BaseActivity implements UserDetailFragmen
         initViews();
         setupFilters();
         setupFab();
+        if (tablet && getIntent().hasExtra(EXTRA_OPEN_USER_ID)) {
+            pendingOpenUserId = getIntent().getLongExtra(EXTRA_OPEN_USER_ID, -1);
+            hasPendingOpenUserId = true;
+        }
         loadData();
     }
 
@@ -181,6 +188,19 @@ public class UsersListActivity extends BaseActivity implements UserDetailFragmen
 
             runOnUiThread(() -> {
                 showLoading(false);
+
+                if (tablet && hasPendingOpenUserId) {
+                    hasPendingOpenUserId = false;
+                    boolean requestedUserExists = false;
+                    for (UserEntity user : allUsers) {
+                        if (user.getLocalId() == pendingOpenUserId) {
+                            requestedUserExists = true;
+                            break;
+                        }
+                    }
+                    selectedUserId = requestedUserExists ? pendingOpenUserId : -1;
+                    keepDetailEmptyAfterDelete = !requestedUserExists;
+                }
 
                 if (allUsers.isEmpty()) {
                     showEmpty(true);
