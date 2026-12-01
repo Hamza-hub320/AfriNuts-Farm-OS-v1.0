@@ -227,7 +227,9 @@ public class RcnEditDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
         etRegradeNote.setHint("e.g. sorted + dried 2 days");
         etRegradeNote.setMinLines(2);
         etRegradeNote.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        field.addView(etRegradeNote, new android.view.ViewGroup.LayoutParams(-1, -2));
+        field.addView(etRegradeNote, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
         group.addView(field, index + 1);
     }
 
