@@ -324,6 +324,21 @@
                     app:backgroundTint="#F3EAD8"
                     app:cornerRadius="999dp" />
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnRegrade"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:minWidth="0dp"
+                    android:insetLeft="0dp" android:insetRight="0dp"
+                    android:paddingStart="0dp" android:paddingEnd="0dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp" android:layout_marginEnd="6dp"
+                    android:text="Re-grade"
+                    android:textColor="#1C1B1A"
+                    android:textSize="14sp"
+                    android:fontFamily="@font/manrope_extrabold"
+                    app:backgroundTint="#F3EAD8"
+                    app:cornerRadius="999dp" />
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnGenerateTraceability"
                     android:layout_width="0dp"
                     android:layout_height="52dp"

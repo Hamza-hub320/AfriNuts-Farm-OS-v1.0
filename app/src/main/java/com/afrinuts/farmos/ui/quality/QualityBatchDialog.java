@@ -181,6 +181,7 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         loadSuppliersForDropdown();
 
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(isEditMode ? "Correct QC" : "Quality check")
                 .setView(view)
                 .setCancelable(false);
 
@@ -627,6 +628,12 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     }
 
     private void updateBatch() {
+        if (!new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditData()) {
+            new MaterialAlertDialogBuilder(requireContext()).setTitle("Cannot perform this action")
+                    .setMessage("Only Owners, Managers and the CEO can correct QC.")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
         if (!validateInputs()) return;
 
         try {
@@ -667,6 +674,13 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                     etNotes.getText().toString().trim()
             );
             updatedBatch.setId(batchId);
+            updatedBatch.setIntakeGrade(existingBatch.getIntakeGrade());
+            updatedBatch.setIntakeRcnQualityScore(existingBatch.getIntakeRcnQualityScore());
+            updatedBatch.setRegradeGrade(existingBatch.getRegradeGrade());
+            updatedBatch.setRegradeRcnQualityScore(existingBatch.getRegradeRcnQualityScore());
+            updatedBatch.setRegradeDate(existingBatch.getRegradeDate());
+            updatedBatch.setRegradeBy(existingBatch.getRegradeBy());
+            updatedBatch.setRegradeNote(existingBatch.getRegradeNote());
             updatedBatch.setProductType("KERNEL");
             updatedBatch.setKernelOutputKg(outputKg);
             updatedBatch.setKernelMoistureContent(moisture);
@@ -700,7 +714,7 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             updatedBatch.setSustainableHarvesting(existingBatch.isSustainableHarvesting());
             updatedBatch.setVerifiedAt(existingBatch.getVerifiedAt());
 
-            qualityBatchRepository.updateBatch(updatedBatch, new QualityBatchRepository.RepositoryCallback<Boolean>() {
+            qualityBatchRepository.updateBatch(updatedBatch, QualityBatchRepository.GradeUpdateMode.CORRECTION, null, null, new QualityBatchRepository.RepositoryCallback<Boolean>() {
                 @Override
                 public void onSuccess(Boolean result) {
                     if (getActivity() != null) {

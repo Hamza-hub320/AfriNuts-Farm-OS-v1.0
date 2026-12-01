@@ -59,6 +59,13 @@ public class QualityBatchEntity {
     private double weightKg;
 
     private QualityGrade qualityGrade;
+    private QualityGrade intakeGrade;
+    private double intakeRcnQualityScore;
+    private QualityGrade regradeGrade;
+    private double regradeRcnQualityScore;
+    private Long regradeDate;
+    private String regradeBy;
+    private String regradeNote;
     private String testResults;
     private double qualityScore;
     private String notes;
@@ -462,6 +469,20 @@ public class QualityBatchEntity {
 
     public QualityGrade getQualityGrade() { return qualityGrade; }
     public void setQualityGrade(QualityGrade qualityGrade) { this.qualityGrade = qualityGrade; }
+    public QualityGrade getIntakeGrade() { return intakeGrade; }
+    public void setIntakeGrade(QualityGrade intakeGrade) { this.intakeGrade = intakeGrade; }
+    public double getIntakeRcnQualityScore() { return intakeRcnQualityScore; }
+    public void setIntakeRcnQualityScore(double score) { this.intakeRcnQualityScore = score; }
+    public QualityGrade getRegradeGrade() { return regradeGrade; }
+    public void setRegradeGrade(QualityGrade regradeGrade) { this.regradeGrade = regradeGrade; }
+    public double getRegradeRcnQualityScore() { return regradeRcnQualityScore; }
+    public void setRegradeRcnQualityScore(double score) { this.regradeRcnQualityScore = score; }
+    public Long getRegradeDate() { return regradeDate; }
+    public void setRegradeDate(Long regradeDate) { this.regradeDate = regradeDate; }
+    public String getRegradeBy() { return regradeBy; }
+    public void setRegradeBy(String regradeBy) { this.regradeBy = regradeBy; }
+    public String getRegradeNote() { return regradeNote; }
+    public void setRegradeNote(String regradeNote) { this.regradeNote = regradeNote; }
 
     public String getTestResults() { return testResults; }
     public void setTestResults(String testResults) { this.testResults = testResults; }

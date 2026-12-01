@@ -841,6 +841,13 @@ public class EntityMapper {
         map.put("kernelDefectiveRate", batch.getKernelDefectiveRate());
         map.put("weightKg", batch.getWeightKg());
         map.put("qualityGrade", batch.getQualityGrade().name());
+        map.put("intakeGrade", batch.getIntakeGrade() != null ? batch.getIntakeGrade().name() : null);
+        map.put("intakeRcnQualityScore", batch.getIntakeRcnQualityScore());
+        map.put("regradeGrade", batch.getRegradeGrade() != null ? batch.getRegradeGrade().name() : null);
+        map.put("regradeRcnQualityScore", batch.getRegradeRcnQualityScore());
+        map.put("regradeDate", batch.getRegradeDate());
+        map.put("regradeBy", batch.getRegradeBy());
+        map.put("regradeNote", batch.getRegradeNote());
         map.put("testResults", batch.getTestResults());
         map.put("qualityScore", batch.getQualityScore());
         map.put("notes", batch.getNotes());
@@ -971,6 +978,16 @@ public class EntityMapper {
             batch.setForeignMatter(getDoubleSafe(doc, "foreignMatter"));
             batch.setDryingMethod(doc.getString("dryingMethod"));
             batch.setRcnQualityScore(getDoubleSafe(doc, "rcnQualityScore"));
+            String intakeGrade = doc.getString("intakeGrade");
+            batch.setIntakeGrade(intakeGrade == null ? grade : QualityBatchEntity.QualityGrade.valueOf(intakeGrade));
+            batch.setIntakeRcnQualityScore(doc.contains("intakeRcnQualityScore")
+                    ? getDoubleSafe(doc, "intakeRcnQualityScore") : getDoubleSafe(doc, "rcnQualityScore"));
+            String regradeGrade = doc.getString("regradeGrade");
+            batch.setRegradeGrade(regradeGrade == null ? null : QualityBatchEntity.QualityGrade.valueOf(regradeGrade));
+            batch.setRegradeRcnQualityScore(getDoubleSafe(doc, "regradeRcnQualityScore"));
+            batch.setRegradeDate(getLongSafe(doc, "regradeDate"));
+            batch.setRegradeBy(doc.getString("regradeBy"));
+            batch.setRegradeNote(doc.getString("regradeNote"));
             batch.setBrokenKernels(getDoubleSafe(doc, "brokenKernels"));
             batch.setAflatoxinPpb(getDoubleSafe(doc, "aflatoxinPpb"));
             batch.setAflatoxinB1Ppb(getDoubleSafe(doc, "aflatoxinB1Ppb"));

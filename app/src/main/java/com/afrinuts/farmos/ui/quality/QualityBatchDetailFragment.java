@@ -61,7 +61,7 @@ public class QualityBatchDetailFragment extends Fragment {
     private TextView tvInsectDamaged, tvShrivelled, tvTotalDefective, tvForeignMatter, tvDryingMethod;
     private TextView tvSustainabilityScore, tvVerifiedDate, tvNoChildLabor, tvFarmOs, tvFirebreak, tvSustainable;
     private CardView cardKernel, cardRcn, cardTests, cardNotes, cardSustainability;
-    private MaterialButton btnEdit, btnTrace;
+    private MaterialButton btnEdit, btnTrace, btnRegrade;
     private int supplierBatchCount;
     private boolean tablet;
     private boolean tabletHeaderInline;
@@ -135,6 +135,8 @@ public class QualityBatchDetailFragment extends Fragment {
         cardNotes = view.findViewById(R.id.cardNotes);
         cardSustainability = view.findViewById(R.id.layoutSustainability);
         btnEdit = view.findViewById(R.id.btnEdit);
+        btnRegrade = view.findViewById(R.id.btnRegrade);
+        btnRegrade.setVisibility(View.GONE);
         btnTrace = view.findViewById(R.id.btnGenerateTraceability);
     }
 
@@ -152,7 +154,9 @@ public class QualityBatchDetailFragment extends Fragment {
     }
 
     private void setupActions() {
-        btnEdit.setOnClickListener(v -> showEditDialog());
+        btnEdit.setText("Correct QC");
+        btnEdit.setOnClickListener(v -> showEditDialog(false));
+        btnRegrade.setOnClickListener(v -> showEditDialog(true));
         btnTrace.setVisibility(View.GONE);
         btnTrace.setOnClickListener(v -> {
             if (batch != null && btnTrace.getText().toString().equalsIgnoreCase("View trace")) openTraceability();
@@ -205,6 +209,15 @@ public class QualityBatchDetailFragment extends Fragment {
         if (!coop.isEmpty()) { if (subtitle.length() > 0) subtitle.append(" · "); subtitle.append(coop); }
         if (!dateText.equals("—")) { if (subtitle.length() > 0) subtitle.append(" · "); subtitle.append(dateText); }
         tvBatchDate.setText(subtitle.length() == 0 ? dateText : subtitle.toString());
+        if (batch.getRegradeGrade() != null) {
+            String regradeDate = batch.getRegradeDate() == null ? "" : dateFormat.format(new java.util.Date(batch.getRegradeDate()));
+            String detail = "Intake: " + (batch.getIntakeGrade() == null ? "—" : batch.getIntakeGrade().getDisplayName())
+                    + " · Re-graded: " + batch.getRegradeGrade().getDisplayName()
+                    + (regradeDate.isEmpty() ? "" : ", " + regradeDate)
+                    + (batch.getRegradeBy() == null || batch.getRegradeBy().isEmpty() ? "" : ", by " + batch.getRegradeBy())
+                    + (batch.getRegradeNote() == null || batch.getRegradeNote().trim().isEmpty() ? "" : " — " + batch.getRegradeNote().trim());
+            tvBatchDate.setText(tvBatchDate.getText() + "\n" + detail);
+        }
         tvGrade.setText(batch.getQualityGrade().getDisplayName());
         int gradeColor = batch.getQualityGrade() == QualityBatchEntity.QualityGrade.PREMIUM ? 0xFF0A5530
                 : batch.getQualityGrade() == QualityBatchEntity.QualityGrade.STANDARD ? 0xFF7A5F22 : 0xFFB3402A;
@@ -238,6 +251,7 @@ public class QualityBatchDetailFragment extends Fragment {
         btnTrace.setVisibility(hasTrace || session.canEditData() ? View.VISIBLE : View.GONE);
         btnTrace.setText(hasTrace ? "View trace" : "Generate traceability");
         if (!session.canEditData()) btnEdit.setVisibility(View.GONE);
+        btnRegrade.setVisibility(batch != null && batch.isRcn() && session.canEditData() ? View.VISIBLE : View.GONE);
 
         cardKernel.setVisibility(View.VISIBLE);
         tvMoisture.setText(String.format(Locale.getDefault(), "%.1f", batch.getMoistureContent()));
@@ -323,6 +337,14 @@ public class QualityBatchDetailFragment extends Fragment {
         addMetric(sections, "Aflatoxin", testResultText(tvAflatoxin));
         addMetric(sections, "Pesticide", testResultText(tvPesticide));
         addMetric(sections, "Cadmium", testResultText(tvHeavyMetals));
+        if (batch.getRegradeGrade() != null) {
+            addSectionTitle(sections, "Grades");
+            addMetric(sections, "Intake", batch.getIntakeGrade() == null ? "—" : batch.getIntakeGrade().getDisplayName());
+            String when = batch.getRegradeDate() == null ? "" : new java.text.SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(new java.util.Date(batch.getRegradeDate()));
+            String who = batch.getRegradeBy() == null ? "" : batch.getRegradeBy();
+            String note = batch.getRegradeNote() == null || batch.getRegradeNote().trim().isEmpty() ? "" : " — " + batch.getRegradeNote().trim();
+            addMetric(sections, "Re-graded", batch.getRegradeGrade().getDisplayName() + (when.isEmpty() ? "" : ", " + when) + (who.isEmpty() ? "" : ", by " + who) + note);
+        }
 
         addSectionTitle(sections, "KOR audit");
         addMetric(sections, "Cut-test sample", String.format(Locale.getDefault(), "%.0f g", batch.getKorSampleGrams()));
@@ -442,7 +464,11 @@ public class QualityBatchDetailFragment extends Fragment {
         MaterialButton export = actionButton("Export QR", 0xFFFFFFFF, 0xFF1C1B1A, true);
         MaterialButton trace = actionButton("Generate Traceability", 0xFFFFFFFF, 0xFF1C1B1A, true);
         MaterialButton share = actionButton("Share", 0xFFFFFFFF, 0xFF1C1B1A, true);
-        addWeightedAction(topRow, edit, 0.8f);
+        edit.setText("Correct QC");
+        MaterialButton regrade = actionButton("Re-grade", 0xFFF3EAD8, 0xFF1C1B1A, false);
+        regrade.setVisibility(batch != null && batch.isRcn() && session.canEditData() ? View.VISIBLE : View.GONE);
+        addWeightedAction(topRow, edit, 1f);
+        addWeightedAction(topRow, regrade, 1f);
         addWeightedAction(topRow, export, 1.15f);
         addWeightedAction(topRow, trace, 1.8f);
         addWeightedAction(topRow, share, 0.9f);
@@ -466,7 +492,8 @@ public class QualityBatchDetailFragment extends Fragment {
         } else {
             trace.setOnClickListener(v -> generateTraceability());
         }
-        edit.setOnClickListener(v -> showEditDialog());
+        edit.setOnClickListener(v -> showEditDialog(false));
+        regrade.setOnClickListener(v -> showEditDialog(true));
         export.setOnClickListener(v -> exportQRCode());
         share.setOnClickListener(v -> shareTraceability());
         delete.setOnClickListener(v -> confirmDelete());
@@ -621,10 +648,10 @@ public class QualityBatchDetailFragment extends Fragment {
 
     private void setYesNo(TextView view, boolean yes) { view.setText(yes ? "Yes" : "No"); view.setTextColor(yes ? 0xFF0E6B3C : 0xFFB3402A); }
 
-    private void showEditDialog() {
+    private void showEditDialog(boolean regrade) {
         if (batch == null || !session.canEditData()) return;
         if (batch.isRcn() || batch.getKorPercent() > 0) {
-            RcnEditDialog d = RcnEditDialog.newInstance(farmId, batchId);
+            RcnEditDialog d = RcnEditDialog.newInstance(farmId, batchId, regrade);
             d.setOnUpdatedListener(this::loadBatch);
             d.show(getParentFragmentManager(), "RcnEditDialog");
         } else {

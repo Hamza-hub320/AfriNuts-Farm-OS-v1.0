@@ -40,6 +40,7 @@ public class RcnEditDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
     private static final String TAG = "RcnEditDialog";
     private static final String ARG_FARM_ID = "farm_id";
     private static final String ARG_BATCH_ID = "batch_id";
+    private static final String ARG_REGRADE = "regrade";
 
     private long farmId;
     private long batchId;
@@ -75,6 +76,8 @@ public class RcnEditDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
     private MaterialAutoCompleteTextView etSourceTypeDisplay;
     private MaterialAutoCompleteTextView etBatchTypeDisplay;
     private TextInputEditText etNotes;
+    private TextInputEditText etRegradeNote;
+    private boolean regradeMode;
 
     private final Calendar selectedDate = Calendar.getInstance();
     private Calendar selectedHarvestDate;
@@ -83,10 +86,15 @@ public class RcnEditDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
     private OnUpdatedListener listener;
 
     public static RcnEditDialog newInstance(long farmId, long batchId) {
+        return newInstance(farmId, batchId, false);
+    }
+
+    public static RcnEditDialog newInstance(long farmId, long batchId, boolean regrade) {
         RcnEditDialog d = new RcnEditDialog();
         Bundle b = new Bundle();
         b.putLong(ARG_FARM_ID, farmId);
         b.putLong(ARG_BATCH_ID, batchId);
+        b.putBoolean(ARG_REGRADE, regrade);
         d.setArguments(b);
         return d;
     }
@@ -99,6 +107,7 @@ public class RcnEditDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
         if (getArguments() != null) {
             farmId = getArguments().getLong(ARG_FARM_ID);
             batchId = getArguments().getLong(ARG_BATCH_ID);
+            regradeMode = getArguments().getBoolean(ARG_REGRADE, false);
         }
         repo = new QualityBatchRepository(requireContext(), farmId);
         supplierRepo = new SupplierRepository(requireContext(), farmId);
@@ -109,9 +118,11 @@ public class RcnEditDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
         View v = LayoutInflater.from(getContext()).inflate(R.layout.dialog_rcn_intake, null);
         initViews(v);
+        if (regradeMode) addRegradeNoteField(v);
         loadSuppliersThenPopulate();
 
         MaterialAlertDialogBuilder b = new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(regradeMode ? "Re-grade after conditioning" : "Correct QC")
                 .setView(v).setCancelable(false);
         AlertDialog d = b.create();
         d.setOnShowListener(x -> {
@@ -202,6 +213,22 @@ public class RcnEditDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
         ((Button) v.findViewById(R.id.btnCancel)).setOnClickListener(x -> dismiss());
         ((Button) v.findViewById(R.id.btnSave)).setText("Update Intake");
         ((Button) v.findViewById(R.id.btnSave)).setOnClickListener(x -> save());
+    }
+
+    private void addRegradeNoteField(View root) {
+        android.view.ViewParent fieldParent = etNotes.getParent();
+        if (!(fieldParent instanceof android.view.View) || !(fieldParent.getParent() instanceof android.view.ViewGroup)) return;
+        android.view.View fieldView = (android.view.View) fieldParent;
+        android.view.ViewGroup group = (android.view.ViewGroup) fieldParent.getParent();
+        int index = group.indexOfChild(fieldView);
+        com.google.android.material.textfield.TextInputLayout field = new com.google.android.material.textfield.TextInputLayout(requireContext());
+        field.setHint("What was done (optional)");
+        etRegradeNote = new TextInputEditText(requireContext());
+        etRegradeNote.setHint("e.g. sorted + dried 2 days");
+        etRegradeNote.setMinLines(2);
+        etRegradeNote.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        field.addView(etRegradeNote, new android.view.ViewGroup.LayoutParams(-1, -2));
+        group.addView(field, index + 1);
     }
 
     private void showDatePicker() {
@@ -407,6 +434,13 @@ public class RcnEditDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
                 etNotes.getText() == null ? "" : etNotes.getText().toString().trim()
         );
         b.setId(existing.getId());
+        b.setIntakeGrade(existing.getIntakeGrade());
+        b.setIntakeRcnQualityScore(existing.getIntakeRcnQualityScore());
+        b.setRegradeGrade(existing.getRegradeGrade());
+        b.setRegradeRcnQualityScore(existing.getRegradeRcnQualityScore());
+        b.setRegradeDate(existing.getRegradeDate());
+        b.setRegradeBy(existing.getRegradeBy());
+        b.setRegradeNote(existing.getRegradeNote());
         b.setProductType("RCN");
         b.setHarvestDate(selectedHarvestDate == null ? 0L : selectedHarvestDate.getTimeInMillis());
 
@@ -448,6 +482,12 @@ public class RcnEditDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
      * unchanged from before; it just lives in continueSave() now.
      */
     private void save() {
+        if (!new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditData()) {
+            new MaterialAlertDialogBuilder(requireContext()).setTitle("Cannot perform this action")
+                    .setMessage("Only Owners, Managers and the CEO can correct or re-grade QC.")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
         if (existing == null) {
             Toast.makeText(getContext(), "Batch not loaded", Toast.LENGTH_SHORT).show();
             return;
@@ -532,11 +572,15 @@ public class RcnEditDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
             return;
         }
 
-        repo.updateBatch(updated, new QualityBatchRepository.RepositoryCallback<Boolean>() {
+        String regradeBy = new com.afrinuts.farmos.utils.SessionManager(requireContext()).getUserName();
+        repo.updateBatch(updated,
+                regradeMode ? QualityBatchRepository.GradeUpdateMode.REGRADE : QualityBatchRepository.GradeUpdateMode.CORRECTION,
+                regradeMode && etRegradeNote != null && etRegradeNote.getText() != null ? etRegradeNote.getText().toString().trim() : null,
+                regradeBy, new QualityBatchRepository.RepositoryCallback<Boolean>() {
             @Override public void onSuccess(Boolean r) {
                 if (getActivity() == null) return;
                 getActivity().runOnUiThread(() -> {
-                    Toast.makeText(getContext(), "RCN intake updated", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(getContext(), regradeMode ? "RCN batch re-graded" : "RCN intake corrected", Toast.LENGTH_SHORT).show();
                     if (listener != null) listener.onUpdated();
                     dismiss();
                 });

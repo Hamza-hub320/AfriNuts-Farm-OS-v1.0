@@ -26,6 +26,7 @@ import java.util.concurrent.Executors;
 
 public class QualityBatchRepository {
     private static final String TAG = "QualityBatchRepo";
+    public enum GradeUpdateMode { CORRECTION, REGRADE }
 
     private final AppDatabase database;
     private final SyncManager syncManager;
@@ -64,6 +65,10 @@ public class QualityBatchRepository {
             try {
                 if (!firestoreSyncManager.isRemoteUpdate()) {
                     batch.setUpdatedAt(System.currentTimeMillis());
+                }
+                if (!batch.isKernel() && batch.getIntakeGrade() == null) {
+                    batch.setIntakeGrade(batch.getQualityGrade());
+                    batch.setIntakeRcnQualityScore(batch.getRcnQualityScore());
                 }
 
                 long id = database.qualityBatchDao().insert(batch);
@@ -122,8 +127,8 @@ public class QualityBatchRepository {
         double total = 0;
         int count = 0;
         for (QualityBatchEntity batch : batches) {
-            if (batch.getRcnQualityScore() <= 0) continue;
-            total += batch.getRcnQualityScore();
+            if (batch.getIntakeRcnQualityScore() <= 0) continue;
+            total += batch.getIntakeRcnQualityScore();
             count++;
         }
         return count == 0 ? 0 : total / count;
@@ -187,13 +192,18 @@ public class QualityBatchRepository {
     // ========================================
 
     public void updateBatch(QualityBatchEntity batch, RepositoryCallback<Boolean> callback) {
+        updateBatch(batch, GradeUpdateMode.CORRECTION, null, null, callback);
+    }
+
+    public void updateBatch(QualityBatchEntity batch, GradeUpdateMode mode, String regradeNote,
+                            String regradeBy, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
                 if (!firestoreSyncManager.isRemoteUpdate()) {
                     batch.setUpdatedAt(System.currentTimeMillis());
                 }
                 // ✅ Step 2: recompute grade before persisting
-                applyComputedGrade(batch);
+                applyComputedGrade(batch, mode, regradeNote, regradeBy);
 
                 database.qualityBatchDao().update(batch);
                 Log.d(TAG, "Quality batch updated locally: " + batch.getId()
@@ -228,11 +238,11 @@ public class QualityBatchRepository {
     }
 
 
-    private void applyComputedGrade(QualityBatchEntity batch) {
+    private void applyComputedGrade(QualityBatchEntity batch, GradeUpdateMode mode,
+                                    String regradeNote, String regradeBy) {
         // Existing grade + score computation
-        batch.setQualityGrade(
-                QualityGradeCalculator.toEntityGrade(QualityGradeCalculator.grade(batch))
-        );
+        QualityBatchEntity.QualityGrade computedGrade = QualityGradeCalculator.toEntityGrade(QualityGradeCalculator.grade(batch));
+        batch.setQualityGrade(computedGrade);
 
         if (batch.isKernel()) {
             batch.setKernelQualityScore(QualityGradeCalculator.kernelScore(batch));
@@ -240,6 +250,16 @@ public class QualityBatchRepository {
         } else {
             batch.setRcnQualityScore(QualityGradeCalculator.rcnScore(batch));
             batch.setQualityScore(batch.getRcnQualityScore());
+            if (mode == GradeUpdateMode.REGRADE) {
+                batch.setRegradeGrade(computedGrade);
+                batch.setRegradeRcnQualityScore(batch.getRcnQualityScore());
+                batch.setRegradeDate(System.currentTimeMillis());
+                batch.setRegradeBy(regradeBy);
+                batch.setRegradeNote(regradeNote);
+            } else {
+                batch.setIntakeGrade(computedGrade);
+                batch.setIntakeRcnQualityScore(batch.getRcnQualityScore());
+            }
 
             // ✅ Derive kernelRatio for RCN from korGPerKg so the field is never
             // a stale zero sitting next to a real KOR. 280 g/kg → 28%.

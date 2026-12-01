@@ -100,6 +100,7 @@ public class QualityBatchDetailActivity extends BaseActivity {
 
     // UI Elements - Buttons
     private MaterialButton btnEdit;
+    private MaterialButton btnRegrade;
     private MaterialButton btnDelete;
     private MaterialButton btnGenerateTraceability;
     private MaterialButton btnExportQR;
@@ -204,6 +205,8 @@ public class QualityBatchDetailActivity extends BaseActivity {
 
         // Buttons
         btnEdit = findViewById(R.id.btnEdit);
+        btnRegrade = findViewById(R.id.btnRegrade);
+        btnRegrade.setVisibility(View.GONE);
         btnDelete = findViewById(R.id.btnDelete);
         btnGenerateTraceability = findViewById(R.id.btnGenerateTraceability);
         btnExportQR = findViewById(R.id.btnExportQR);
@@ -211,7 +214,9 @@ public class QualityBatchDetailActivity extends BaseActivity {
 
         findViewById(R.id.tvSupplierSeeAll).setOnClickListener(v -> viewSupplier());
 
-        btnEdit.setOnClickListener(v -> showEditDialog());
+        btnEdit.setText("Correct QC");
+        btnEdit.setOnClickListener(v -> showEditDialog(false));
+        btnRegrade.setOnClickListener(v -> showEditDialog(true));
         btnDelete.setOnClickListener(v -> confirmDelete());
 
         if (btnGenerateTraceability != null) {
@@ -291,6 +296,15 @@ public class QualityBatchDetailActivity extends BaseActivity {
             subtitle.append(dateText);
         }
         tvBatchDate.setText(subtitle.length() == 0 ? dateText : subtitle.toString());
+        if (batch.getRegradeGrade() != null) {
+            String regradeDate = batch.getRegradeDate() == null ? "" : dateFormat.format(new java.util.Date(batch.getRegradeDate()));
+            String detail = "Intake: " + (batch.getIntakeGrade() == null ? "—" : batch.getIntakeGrade().getDisplayName())
+                    + " · Re-graded: " + batch.getRegradeGrade().getDisplayName()
+                    + (regradeDate.isEmpty() ? "" : ", " + regradeDate)
+                    + (batch.getRegradeBy() == null || batch.getRegradeBy().isEmpty() ? "" : ", by " + batch.getRegradeBy())
+                    + (batch.getRegradeNote() == null || batch.getRegradeNote().trim().isEmpty() ? "" : " — " + batch.getRegradeNote().trim());
+            tvBatchDate.setText(tvBatchDate.getText() + "\n" + detail);
+        }
         tvGrade.setText(batch.getQualityGrade().getDisplayName());
         tvBatchType.setText(batch.isRcn() ? "RCN batch" : "Kernel batch");
         TextView deliveryBatch = findViewById(R.id.tvDeliveryBatch);
@@ -429,12 +443,14 @@ public class QualityBatchDetailActivity extends BaseActivity {
 
         if (!sessionManager.canEditData()) {
             btnEdit.setVisibility(View.GONE);
+            btnRegrade.setVisibility(View.GONE);
             btnDelete.setVisibility(View.GONE);
             View headerEdit = findViewById(R.id.farmDetailEdit);
             if (headerEdit != null) headerEdit.setVisibility(View.GONE);
             if (btnExportQR != null) btnExportQR.setVisibility(View.GONE);
             if (btnShare != null) btnShare.setVisibility(View.GONE);
         }
+        if (btnRegrade != null) btnRegrade.setVisibility(batch != null && batch.isRcn() && sessionManager.canEditData() ? View.VISIBLE : View.GONE);
 
         // Guard against mixed records
         if (hasRcnData && batch.getKernelQualityScore() > 0) {
@@ -809,11 +825,11 @@ public class QualityBatchDetailActivity extends BaseActivity {
         }
     }
 
-    private void showEditDialog() {
+    private void showEditDialog(boolean regrade) {
         if (batch == null) return;
 
         if (batch.isRcn() || batch.getKorPercent() > 0) {
-            RcnEditDialog d = RcnEditDialog.newInstance(farmId, batchId);
+            RcnEditDialog d = RcnEditDialog.newInstance(farmId, batchId, regrade);
             d.setOnUpdatedListener(() -> {
                 loadBatchData();
                 Toast.makeText(this, "RCN intake updated!", Toast.LENGTH_SHORT).show();

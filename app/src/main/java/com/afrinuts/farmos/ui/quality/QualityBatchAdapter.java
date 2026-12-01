@@ -73,6 +73,7 @@ public class QualityBatchAdapter extends RecyclerView.Adapter<QualityBatchAdapte
         private TextView tvSourceType;
         private TextView tvBatchNumber;
         private TextView tvGrade;
+        private TextView tvRegradedMarker;
         private TextView tvQualityScore;
         private TextView tvMoisture;
         private TextView tvDefectiveRate;
@@ -97,6 +98,7 @@ public class QualityBatchAdapter extends RecyclerView.Adapter<QualityBatchAdapte
             tvSourceType = itemView.findViewById(R.id.tvSourceType);
             tvBatchNumber = itemView.findViewById(R.id.tvBatchNumber);
             tvGrade = itemView.findViewById(R.id.tvGrade);
+            tvRegradedMarker = itemView.findViewById(R.id.tvRegradedMarker);
             tvQualityScore = itemView.findViewById(R.id.tvQualityScore);
             tvMoisture = itemView.findViewById(R.id.tvMoisture);
             tvDefectiveRate = itemView.findViewById(R.id.tvDefectiveRate);
@@ -192,6 +194,7 @@ public class QualityBatchAdapter extends RecyclerView.Adapter<QualityBatchAdapte
             gradePill.setColor(badgeBackground);
             gradePill.setCornerRadius(itemView.getResources().getDisplayMetrics().density * 999f);
             tvGrade.setBackground(gradePill);
+            if (tvRegradedMarker != null) tvRegradedMarker.setVisibility(batch.getRegradeGrade() != null ? View.VISIBLE : View.GONE);
             if (ivGradeIcon != null) ivGradeIcon.setVisibility(View.GONE);
 
             // --- Score: use the correct score for the product type ---
