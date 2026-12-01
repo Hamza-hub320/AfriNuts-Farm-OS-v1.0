@@ -35,7 +35,8 @@ service cloud.firestore {
     }
 
     function hasNoValidationStamps() {
-      return !(request.resource.data.get('validatedAt', 0) > 0)
+      return (request.resource.data.get('validatedAt', null) == null
+          || request.resource.data.get('validatedAt', 0) <= 0)
         && request.resource.data.get('validatedBy', null) == null;
     }
 
