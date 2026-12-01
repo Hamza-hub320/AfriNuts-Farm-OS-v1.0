@@ -194,7 +194,13 @@ public class QualityBatchAdapter extends RecyclerView.Adapter<QualityBatchAdapte
             gradePill.setColor(badgeBackground);
             gradePill.setCornerRadius(itemView.getResources().getDisplayMetrics().density * 999f);
             tvGrade.setBackground(gradePill);
-            if (tvRegradedMarker != null) tvRegradedMarker.setVisibility(batch.getRegradeGrade() != null ? View.VISIBLE : View.GONE);
+            if (tvRegradedMarker != null) {
+                GradientDrawable regradedPill = new GradientDrawable();
+                regradedPill.setColor(Color.rgb(243, 234, 216));
+                regradedPill.setCornerRadius(itemView.getResources().getDisplayMetrics().density * 999f);
+                tvRegradedMarker.setBackground(regradedPill);
+                tvRegradedMarker.setVisibility(batch.getRegradeGrade() != null ? View.VISIBLE : View.GONE);
+            }
             if (ivGradeIcon != null) ivGradeIcon.setVisibility(View.GONE);
 
             // --- Score: use the correct score for the product type ---
