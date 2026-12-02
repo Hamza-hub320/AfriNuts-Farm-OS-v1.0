@@ -245,7 +245,7 @@ public class CertificationDetailActivity extends BaseActivity {
     }
 
     private boolean isOrganicProgramme() {
-        return "CERT-ORG-2026-001".equals(certificationId);
+        return "ORG".equals(CertificationIdUtils.programmeCodeFromCertificationId(certificationId));
     }
     private void loadOrganicInputs() {
         boolean organic = isOrganicProgramme();

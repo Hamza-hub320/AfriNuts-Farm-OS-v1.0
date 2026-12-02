@@ -331,7 +331,7 @@ public class CertificationDetailFragment extends Fragment {
     }
 
     private boolean isOrganicProgramme() {
-        return "CERT-ORG-2026-001".equals(certificationId);
+        return "ORG".equals(CertificationIdUtils.programmeCodeFromCertificationId(certificationId));
     }
     private void loadOrganicInputs() {
         if (!isAdded()) return;
