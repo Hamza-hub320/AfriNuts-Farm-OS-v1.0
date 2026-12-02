@@ -14,7 +14,18 @@
         <com.google.android.material.textfield.TextInputLayout android:id="@+id/tilQuantity" style="@style/Widget.AfriNuts.EditText" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Quantity (optional)"><com.google.android.material.textfield.TextInputEditText android:id="@+id/etQuantity" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="numberDecimal" /></com.google.android.material.textfield.TextInputLayout>
         <com.google.android.material.textfield.TextInputLayout style="@style/Widget.AfriNuts.EditText" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Unit (e.g. kg, L)"><com.google.android.material.textfield.TextInputEditText android:id="@+id/etUnit" android:layout_width="match_parent" android:layout_height="wrap_content" /></com.google.android.material.textfield.TextInputLayout>
         <com.google.android.material.textfield.TextInputLayout style="@style/Widget.AfriNuts.EditText" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Operator (name or ID)"><com.google.android.material.textfield.TextInputEditText android:id="@+id/etOperator" android:layout_width="match_parent" android:layout_height="wrap_content" /></com.google.android.material.textfield.TextInputLayout>
-        <com.google.android.material.checkbox.MaterialCheckBox android:id="@+id/cbCompliance" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Allowed under ECOCERT" />
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/cbCompliance"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="start"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            android:background="@null"
+            android:backgroundTint="@android:color/transparent"
+            android:gravity="center_vertical"
+            android:text="Allowed under ECOCERT"
+            app:buttonTint="@color/primary" />
         <com.google.android.material.textfield.TextInputLayout style="@style/Widget.AfriNuts.EditText" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Approval date (optional)"><com.google.android.material.textfield.TextInputEditText android:id="@+id/etApprovalDate" android:layout_width="match_parent" android:layout_height="wrap_content" android:focusable="false" /></com.google.android.material.textfield.TextInputLayout>
         <com.google.android.material.textfield.TextInputLayout style="@style/Widget.AfriNuts.EditText" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Documentation link (optional)"><com.google.android.material.textfield.TextInputEditText android:id="@+id/etDocumentUrl" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textUri" /></com.google.android.material.textfield.TextInputLayout>
         <LinearLayout android:id="@+id/dialogActionRow" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="end" android:orientation="horizontal" android:layout_marginTop="8dp">
