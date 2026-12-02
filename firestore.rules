@@ -149,6 +149,10 @@ service cloud.firestore {
       match /documents/{documentId} {
         allow read, write: if isInternal();
       }
+
+      match /organic_inputs/{inputId} {
+        allow read, write: if isInternal();
+      }
     }
 
     match /users/{uid} {
