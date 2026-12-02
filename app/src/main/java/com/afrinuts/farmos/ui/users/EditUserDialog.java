@@ -22,6 +22,7 @@ import com.afrinuts.farmos.utils.AuthUtils;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.gms.tasks.Task;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.SetOptions;
@@ -335,19 +336,24 @@ public class EditUserDialog extends FarmDialogFragment {
                 database.userDao().update(existingUser);
                 Log.d(TAG, "✅ User updated in local database");
 
-                // Update Firestore
-                updateUserInFirestore(existingUser);
+                // Report success only after Firestore confirms the merged profile write.
+                updateUserInFirestore(existingUser)
+                        .addOnSuccessListener(unused -> requireActivity().runOnUiThread(() -> {
+                            btnSave.setEnabled(true);
+                            btnSave.setText("Save changes");
 
-                requireActivity().runOnUiThread(() -> {
-                    btnSave.setEnabled(true);
-                    btnSave.setText("Save changes");
-
-                    Toast.makeText(getContext(), "User updated successfully!", Toast.LENGTH_SHORT).show();
-                    if (listener != null) {
-                        listener.onUserUpdated();
-                    }
-                    dismiss();
-                });
+                            Toast.makeText(getContext(), "User updated successfully!", Toast.LENGTH_SHORT).show();
+                            if (listener != null) {
+                                listener.onUserUpdated();
+                            }
+                            dismiss();
+                        }))
+                        .addOnFailureListener(error -> requireActivity().runOnUiThread(() -> {
+                            btnSave.setEnabled(true);
+                            btnSave.setText("Save changes");
+                            Toast.makeText(getContext(), "User updated on this device but NOT saved — "
+                                    + error.getMessage(), Toast.LENGTH_LONG).show();
+                        }));
             } catch (Exception e) {
                 Log.e(TAG, "❌ Error saving user", e);
                 requireActivity().runOnUiThread(() -> {
@@ -359,7 +365,7 @@ public class EditUserDialog extends FarmDialogFragment {
         });
     }
 
-    private void updateUserInFirestore(UserEntity user) {
+    private Task<Void> updateUserInFirestore(UserEntity user) {
         FirebaseFirestore db = FirebaseFirestore.getInstance();
 
         Map<String, Object> userMap = new HashMap<>();
@@ -387,15 +393,9 @@ public class EditUserDialog extends FarmDialogFragment {
         Log.d(TAG, "📤 Updating Firestore with fields: " + userMap.keySet());
 
         // Use set() with merge to add new fields without overwriting existing ones
-        db.collection("users")
+        return db.collection("users")
                 .document(user.getUid())
-                .set(userMap, SetOptions.merge())
-                .addOnSuccessListener(aVoid -> {
-                    Log.d(TAG, "✅ User updated in Firestore successfully");
-                })
-                .addOnFailureListener(e -> {
-                    Log.e(TAG, "❌ Error updating user in Firestore", e);
-                });
+                .set(userMap, SetOptions.merge());
     }
 
     @Override
