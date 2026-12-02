@@ -2,14 +2,16 @@ package com.afrinuts.farmos.ui.users;
 
 import android.app.Dialog;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -35,6 +37,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -59,14 +64,13 @@ public class AddUserDialog extends FarmDialogFragment {
     private LinearLayout layoutPin;
     private TextInputEditText etPin;
     private TextInputEditText etConfirmPin;
-    private CheckBox checkBusinessCfo;
-    private CheckBox checkBusinessCoo;
-    private CheckBox checkBusinessFarmDirector;
-    private CheckBox checkBusinessCommercialDirector;
-    private CheckBox checkBusinessCto;
-    private CheckBox checkBusinessComplianceOfficer;
-    private CheckBox checkBusinessOwner;
-    private CheckBox checkBusinessCeo;
+    private TextInputEditText etBusinessRoles;
+    private TextView tvBusinessRolesWarning;
+
+    private static final Set<String> KNOWN_BUSINESS_ROLES = new HashSet<>(java.util.Arrays.asList(
+            "CFO", "COO", "FARM_DIRECTOR", "COMMERCIAL_DIRECTOR", "CTO",
+            "COMPLIANCE_OFFICER", "OWNER", "CEO"
+    ));
 
     // ✅ New Profile Fields
     private TextInputEditText etBio;
@@ -164,14 +168,25 @@ public class AddUserDialog extends FarmDialogFragment {
         layoutPin = view.findViewById(R.id.layoutPin);
         etPin = view.findViewById(R.id.etPin);
         etConfirmPin = view.findViewById(R.id.etConfirmPin);
-        checkBusinessCfo = view.findViewById(R.id.checkBusinessCfo);
-        checkBusinessCoo = view.findViewById(R.id.checkBusinessCoo);
-        checkBusinessFarmDirector = view.findViewById(R.id.checkBusinessFarmDirector);
-        checkBusinessCommercialDirector = view.findViewById(R.id.checkBusinessCommercialDirector);
-        checkBusinessCto = view.findViewById(R.id.checkBusinessCto);
-        checkBusinessComplianceOfficer = view.findViewById(R.id.checkBusinessComplianceOfficer);
-        checkBusinessOwner = view.findViewById(R.id.checkBusinessOwner);
-        checkBusinessCeo = view.findViewById(R.id.checkBusinessCeo);
+        etBusinessRoles = view.findViewById(R.id.etBusinessRoles);
+        tvBusinessRolesWarning = view.findViewById(R.id.tvBusinessRolesWarning);
+        etBusinessRoles.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                List<String> unknownRoles = new ArrayList<>();
+                for (String businessRole : parseBusinessRoles(s == null ? "" : s.toString())) {
+                    if (!KNOWN_BUSINESS_ROLES.contains(businessRole)) unknownRoles.add(businessRole);
+                }
+                if (unknownRoles.isEmpty()) {
+                    tvBusinessRolesWarning.setVisibility(View.GONE);
+                } else {
+                    tvBusinessRolesWarning.setText("Unknown role(s): " + TextUtils.join(", ", unknownRoles)
+                            + " — check the spelling, or save anyway for a new role.");
+                    tvBusinessRolesWarning.setVisibility(View.VISIBLE);
+                }
+            }
+            @Override public void afterTextChanged(Editable s) { }
+        });
 
         // ✅ New Profile Fields
         etBio = view.findViewById(R.id.etBio);
@@ -363,7 +378,7 @@ public class AddUserDialog extends FarmDialogFragment {
 
             // Create in Firebase FIRST
             createFirebaseUser(name, phone, email, password, bio, company, title, deactivationReason,
-                    getSelectedBusinessRoles());
+                    parseBusinessRoles(etBusinessRoles.getText() == null ? "" : etBusinessRoles.getText().toString()));
         }
     }
 
@@ -555,17 +570,15 @@ public class AddUserDialog extends FarmDialogFragment {
         });
     }
 
-    private List<String> getSelectedBusinessRoles() {
-        List<String> selectedRoles = new ArrayList<>();
-        if (checkBusinessCfo.isChecked()) selectedRoles.add("CFO");
-        if (checkBusinessCoo.isChecked()) selectedRoles.add("COO");
-        if (checkBusinessFarmDirector.isChecked()) selectedRoles.add("FARM_DIRECTOR");
-        if (checkBusinessCommercialDirector.isChecked()) selectedRoles.add("COMMERCIAL_DIRECTOR");
-        if (checkBusinessCto.isChecked()) selectedRoles.add("CTO");
-        if (checkBusinessComplianceOfficer.isChecked()) selectedRoles.add("COMPLIANCE_OFFICER");
-        if (checkBusinessOwner.isChecked()) selectedRoles.add("OWNER");
-        if (checkBusinessCeo.isChecked()) selectedRoles.add("CEO");
-        return selectedRoles;
+    private List<String> parseBusinessRoles(String value) {
+        List<String> roles = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        if (value == null || value.trim().isEmpty()) return roles;
+        for (String part : value.split(",")) {
+            String role = part.trim().toUpperCase(Locale.ROOT).replaceAll("[ -]+", "_");
+            if (!role.isEmpty() && seen.add(role)) roles.add(role);
+        }
+        return roles;
     }
 
     private Task<Void> saveUserToFirestore(UserEntity user, String firebaseUid, List<String> selectedBusinessRoles) {

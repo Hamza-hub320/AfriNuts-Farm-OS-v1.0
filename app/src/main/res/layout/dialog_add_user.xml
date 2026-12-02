@@ -82,60 +82,27 @@
                 android:inputType="none" />
         </com.google.android.material.textfield.TextInputLayout>
 
-        <LinearLayout
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.AfriNuts.EditText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etBusinessRoles"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Business roles (optional) — comma-separated, e.g. CFO, COO"
+                android:inputType="textCapSentences" />
+        </com.google.android.material.textfield.TextInputLayout>
+        <TextView
+            android:id="@+id/tvBusinessRolesWarning"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            android:orientation="vertical">
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="4dp"
-                android:text="Business roles (optional)"
-                android:textColor="#59544C"
-                android:textSize="14sp"
-                android:fontFamily="@font/manrope_bold" />
-            <CheckBox
-                android:id="@+id/checkBusinessCfo"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="CFO" />
-            <CheckBox
-                android:id="@+id/checkBusinessCoo"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="COO" />
-            <CheckBox
-                android:id="@+id/checkBusinessFarmDirector"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Farm Director" />
-            <CheckBox
-                android:id="@+id/checkBusinessCommercialDirector"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Commercial Director" />
-            <CheckBox
-                android:id="@+id/checkBusinessCto"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="CTO" />
-            <CheckBox
-                android:id="@+id/checkBusinessComplianceOfficer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Compliance Officer" />
-            <CheckBox
-                android:id="@+id/checkBusinessOwner"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Owner" />
-            <CheckBox
-                android:id="@+id/checkBusinessCeo"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="CEO" />
-        </LinearLayout>
+            android:textColor="#9A6700"
+            android:textSize="12sp"
+            android:fontFamily="@font/manrope"
+            android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/layoutInvestorTier"
