@@ -26,10 +26,15 @@ import com.afrinuts.farmos.data.local.entity.CertificationEntity;
 import com.afrinuts.farmos.data.local.entity.AuditEntity;
 import com.afrinuts.farmos.data.local.entity.InspectionEntity;
 import com.afrinuts.farmos.data.local.entity.VerificationEntity;
+import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
 import com.afrinuts.farmos.data.repository.AuditRepository;
 import com.afrinuts.farmos.data.repository.CertificationRepository;
 import com.afrinuts.farmos.data.repository.InspectionRepository;
 import com.afrinuts.farmos.ui.BaseActivity;
+import com.afrinuts.farmos.utils.AccessMap;
+import com.afrinuts.farmos.utils.CertificationIdUtils;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 import androidx.core.content.res.ResourcesCompat;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -83,6 +88,11 @@ public class CertificationDetailActivity extends BaseActivity {
     private View btnDelete;
     private MaterialButton btnChangeStatus;
     private MaterialButton btnAddAudit;
+    private MaterialButton btnAddInput;
+    private View cardOrganicInputs;
+    private TextView tvOrganicInputCount, tvOrganicInputsEmpty;
+    private RecyclerView rvOrganicInputs;
+    private OrganicInputAdapter organicInputAdapter;
     private LinearLayout statusHistoryRows;
 
     private SimpleDateFormat dateFormat = new SimpleDateFormat("MMM dd, yyyy", Locale.getDefault());
@@ -138,6 +148,15 @@ public class CertificationDetailActivity extends BaseActivity {
         btnEdit = findViewById(R.id.btnEdit);
         btnDelete = findViewById(R.id.btnDelete);
         btnAddAudit = findViewById(R.id.btnAddAudit);
+        btnAddInput = findViewById(R.id.btnAddInput);
+        cardOrganicInputs = findViewById(R.id.cardOrganicInputs);
+        tvOrganicInputCount = findViewById(R.id.tvOrganicInputCount);
+        tvOrganicInputsEmpty = findViewById(R.id.tvOrganicInputsEmpty);
+        rvOrganicInputs = findViewById(R.id.rvOrganicInputs);
+        organicInputAdapter = new OrganicInputAdapter(this::editOrganicInput);
+        rvOrganicInputs.setLayoutManager(new LinearLayoutManager(this));
+        rvOrganicInputs.setAdapter(organicInputAdapter);
+        btnAddInput.setOnClickListener(v -> showAddOrganicInputDialog());
         btnChangeStatus = findViewById(R.id.btnChangeStatus);
         btnChangeStatus.setOnClickListener(v -> showChangeStatusDialog());
 
@@ -206,6 +225,7 @@ public class CertificationDetailActivity extends BaseActivity {
                     tvAuditCount.setText(String.valueOf(auditCount));
                     tvInspectionCount.setText(String.valueOf(inspectionCount));
                     tvDocumentCount.setText(String.valueOf(documentCount));
+                    loadOrganicInputs();
 
                     // Log for debugging
                     Log.d(TAG, "Related counts - Audits: " + auditCount +
@@ -222,6 +242,43 @@ public class CertificationDetailActivity extends BaseActivity {
                 });
             }
         });
+    }
+
+    private boolean isOrganicProgramme() {
+        return "CERT-ORG-2026-001".equals(certificationId);
+    }
+    private void loadOrganicInputs() {
+        boolean organic = isOrganicProgramme();
+        cardOrganicInputs.setVisibility(organic ? View.VISIBLE : View.GONE);
+        btnAddInput.setVisibility(organic && AccessMap.canEditOrganicInputs(sessionManager.getUserRole()) ? View.VISIBLE : View.GONE);
+        if (!organic) return;
+        executor.execute(() -> {
+            List<OrganicInputEntity> rows = database.organicInputDao().getInputsByCertificationId(certificationId);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                organicInputAdapter.setItems(rows);
+                int count = rows == null ? 0 : rows.size();
+                tvOrganicInputCount.setText("Organic inputs (" + count + ")");
+                tvOrganicInputsEmpty.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
+            });
+        });
+    }
+    private void showAddOrganicInputDialog() {
+        AddOrganicInputDialog dialog = AddOrganicInputDialog.newInstance(farmId, certificationId);
+        dialog.setOnOrganicInputAddedListener(() -> {
+            loadOrganicInputs();
+            Toast.makeText(this, "Input added for Organic (ECOCERT)", Toast.LENGTH_SHORT).show();
+        });
+        dialog.show(getSupportFragmentManager(), "add_organic_input");
+    }
+    private void editOrganicInput(OrganicInputEntity input) {
+        if (!AccessMap.canEditOrganicInputs(sessionManager.getUserRole())) return;
+        EditOrganicInputDialog dialog = EditOrganicInputDialog.newInstance(input.getInputId());
+        dialog.setOnOrganicInputUpdatedListener(() -> {
+            loadOrganicInputs();
+            Toast.makeText(this, "Input updated!", Toast.LENGTH_SHORT).show();
+        });
+        dialog.show(getSupportFragmentManager(), "edit_organic_input");
     }
 
     private void showAddAuditDialog() {

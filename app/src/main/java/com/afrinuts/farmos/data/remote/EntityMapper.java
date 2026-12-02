@@ -11,6 +11,7 @@ import com.afrinuts.farmos.data.local.entity.CertificationEntity;
 import com.afrinuts.farmos.data.local.entity.DocumentEntity;
 import com.afrinuts.farmos.data.local.entity.ExpenseEntity;
 import com.afrinuts.farmos.data.local.entity.InspectionEntity;
+import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
 import com.afrinuts.farmos.data.local.entity.IntegrityFindingEntity;
 import com.afrinuts.farmos.data.local.entity.MasterBatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
@@ -2057,6 +2058,75 @@ public class EntityMapper {
             return null;
         }
     }
+
+    public static Map<String, Object> organicInputToMap(OrganicInputEntity input) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("inputId", input.getInputId());
+        map.put("certificationId", input.getCertificationId());
+        map.put("certificationName", input.getCertificationName());
+        map.put("inputType", input.getInputType() == null ? null : input.getInputType().name());
+        map.put("inputName", input.getInputName());
+        map.put("inputSource", input.getInputSource());
+        map.put("applicationDate", input.getApplicationDate());
+        map.put("blockId", input.getBlockId());
+        map.put("quantity", input.getQuantity());
+        map.put("unit", input.getUnit());
+        map.put("operatorId", input.getOperatorId());
+        map.put("certificationCompliance", input.isCertificationCompliance());
+        map.put("approvalDate", input.getApprovalDate());
+        map.put("documentUrl", input.getDocumentUrl());
+        map.put("farmId", input.getFarmId());
+        map.put("createdAt", input.getCreatedAt());
+        map.put("updatedAt", input.getUpdatedAt());
+        map.put("isSynced", input.isSynced());
+        return map;
+    }
+
+    public static OrganicInputEntity mapToOrganicInput(DocumentSnapshot doc) {
+        try {
+            String inputId = doc.getId();
+            String certificationId = doc.getString("certificationId");
+            Long farmId = doc.getLong("farmId");
+            if (inputId == null || inputId.isEmpty() || certificationId == null || farmId == null) {
+                Log.w(TAG, "Organic input missing inputId, certificationId or farmId; skipping");
+                return null;
+            }
+            OrganicInputEntity input = new OrganicInputEntity();
+            input.setInputId(inputId);
+            input.setCertificationId(certificationId);
+            input.setCertificationName(doc.getString("certificationName"));
+            String type = doc.getString("inputType");
+            try { input.setInputType(type == null ? OrganicInputEntity.InputType.FERTILIZER
+                    : OrganicInputEntity.InputType.valueOf(type)); }
+            catch (IllegalArgumentException e) {
+                Log.w(TAG, "Unknown organic input type " + type + "; defaulting to FERTILIZER");
+                input.setInputType(OrganicInputEntity.InputType.FERTILIZER);
+            }
+            String inputName = doc.getString("inputName");
+            input.setInputName(inputName == null ? "" : inputName);
+            input.setInputSource(doc.getString("inputSource"));
+            input.setApplicationDate(valueOrZero(doc.getLong("applicationDate")));
+            input.setBlockId(doc.getString("blockId"));
+            input.setQuantity(doc.getDouble("quantity"));
+            input.setUnit(doc.getString("unit"));
+            input.setOperatorId(doc.getString("operatorId"));
+            Boolean compliant = doc.getBoolean("certificationCompliance");
+            input.setCertificationCompliance(compliant != null && compliant);
+            input.setApprovalDate(valueOrZero(doc.getLong("approvalDate")));
+            input.setDocumentUrl(doc.getString("documentUrl"));
+            input.setFarmId(farmId);
+            input.setCreatedAt(valueOrZero(doc.getLong("createdAt")));
+            input.setUpdatedAt(valueOrZero(doc.getLong("updatedAt")));
+            Boolean synced = doc.getBoolean("isSynced");
+            input.setSynced(synced != null && synced);
+            return input;
+        } catch (Exception e) {
+            Log.e(TAG, "Error mapping organic input", e);
+            return null;
+        }
+    }
+
+    private static long valueOrZero(Long value) { return value == null ? 0L : value; }
 
     // ========================================
     // INSPECTION MAPPING

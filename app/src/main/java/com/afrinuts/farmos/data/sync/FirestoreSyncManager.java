@@ -10,6 +10,7 @@ import androidx.annotation.NonNull;
 
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.AuditEntity;
+import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.CertificationEntity;
 import com.afrinuts.farmos.data.local.entity.DocumentEntity;
@@ -33,6 +34,7 @@ import com.afrinuts.farmos.data.local.entity.TaskEntity;
 import com.afrinuts.farmos.data.local.entity.UserEntity;
 import com.afrinuts.farmos.data.local.entity.VerificationEntity;
 import com.afrinuts.farmos.data.remote.EntityMapper;
+import com.afrinuts.farmos.data.remote.FirebaseManager;
 import com.google.firebase.firestore.DocumentChange;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -78,6 +80,7 @@ public class FirestoreSyncManager {
     private ListenerRegistration masterTraceabilityListener;
     private ListenerRegistration certificationsListener;
     private ListenerRegistration auditsListener;
+    private ListenerRegistration organicInputsListener;
     private ListenerRegistration inspectionsListener;
     private ListenerRegistration verificationsListener;
     private ListenerRegistration documentsListener;
@@ -144,6 +147,7 @@ public class FirestoreSyncManager {
         listenToBatchTraceability();
         listenToCertifications();
         listenToAudits();
+        listenToOrganicInputs();
         listenToInspections();
         listenToVerifications();
         listenToDocuments();
@@ -172,6 +176,7 @@ public class FirestoreSyncManager {
         if (masterTraceabilityListener != null) masterTraceabilityListener.remove();
         if (certificationsListener != null) certificationsListener.remove();
         if (auditsListener != null) auditsListener.remove();
+        if (organicInputsListener != null) organicInputsListener.remove();
         if (inspectionsListener != null) inspectionsListener.remove();
         if (verificationsListener != null) verificationsListener.remove();
         if (documentsListener != null) documentsListener.remove();
@@ -1719,6 +1724,30 @@ public class FirestoreSyncManager {
                     });
                 });
         Log.d(TAG, "👂 Audits listener registered");
+    }
+
+    private void listenToOrganicInputs() {
+        organicInputsListener = db.collection("farms").document(farmId)
+                .collection(FirebaseManager.SUBCOLLECTION_ORGANIC_INPUTS)
+                .addSnapshotListener((snapshots, error) -> {
+                    if (error != null) { Log.e(TAG, "Organic inputs listener failed", error); return; }
+                    if (snapshots == null) return;
+                    executor.execute(() -> {
+                        for (DocumentChange change : snapshots.getDocumentChanges()) {
+                            if (change.getType() == DocumentChange.Type.REMOVED) continue;
+                            OrganicInputEntity remote = EntityMapper.mapToOrganicInput(change.getDocument());
+                            if (remote == null) continue;
+                            try {
+                                isApplyingRemoteUpdate = true;
+                                OrganicInputEntity local = database.organicInputDao().getInputById(remote.getInputId());
+                                if (local == null) database.organicInputDao().insert(remote);
+                                else if (remote.getUpdatedAt() > local.getUpdatedAt()) database.organicInputDao().update(remote);
+                            } catch (Exception e) {
+                                Log.e(TAG, "Failed applying organic input update " + remote.getInputId(), e);
+                            } finally { isApplyingRemoteUpdate = false; }
+                        }
+                    });
+                });
     }
 
     private void listenToVerifications() {

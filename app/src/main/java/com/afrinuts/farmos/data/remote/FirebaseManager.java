@@ -7,6 +7,7 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 
 import com.afrinuts.farmos.data.local.entity.AuditEntity;
+import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.BlockEntity;
 import com.afrinuts.farmos.data.local.entity.CertificationEntity;
@@ -1009,6 +1010,30 @@ public class FirebaseManager {
 // ========================================
 
     private static final String SUBCOLLECTION_AUDITS = "audits";
+    public static final String SUBCOLLECTION_ORGANIC_INPUTS = "organic_inputs";
+
+    public void saveOrganicInput(OrganicInputEntity input, String farmId) throws Exception {
+        Map<String, Object> data = EntityMapper.organicInputToMap(input);
+        try {
+            Tasks.await(db.collection(COLLECTION_FARMS).document(farmId)
+                    .collection(SUBCOLLECTION_ORGANIC_INPUTS).document(input.getInputId()).set(data));
+            Log.d(TAG, "Organic input saved to Firestore: " + input.getInputId());
+        } catch (ExecutionException | InterruptedException e) {
+            Log.e(TAG, "Error saving organic input", e);
+            throw new Exception("Failed to save organic input to Firestore", e);
+        }
+    }
+
+    public void deleteOrganicInput(String farmId, String inputId) throws Exception {
+        try {
+            Tasks.await(db.collection(COLLECTION_FARMS).document(farmId)
+                    .collection(SUBCOLLECTION_ORGANIC_INPUTS).document(inputId).delete());
+            Log.d(TAG, "Organic input deleted from Firestore: " + inputId);
+        } catch (ExecutionException | InterruptedException e) {
+            Log.e(TAG, "Error deleting organic input", e);
+            throw new Exception("Failed to delete organic input from Firestore", e);
+        }
+    }
 
     public void saveAudit(AuditEntity audit, String farmId) throws Exception {
         Map<String, Object> data = EntityMapper.auditToMap(audit);

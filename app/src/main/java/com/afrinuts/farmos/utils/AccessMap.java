@@ -19,9 +19,11 @@ public final class AccessMap {
             case "IntegrityFindingDetailActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
                         || role == UserRole.COMPLIANCE_OFFICER;
-            case "ComplianceHubActivity":
             case "FinanceHubActivity":
                 return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
+            case "ComplianceHubActivity":
+                return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
+                        || role == UserRole.COMPLIANCE_OFFICER;
             case "UsersListActivity":
             case "UserDetailActivity":
                 return role == UserRole.OWNER;
@@ -83,7 +85,8 @@ public final class AccessMap {
                     || role == UserRole.FIELD_OFFICER || role == UserRole.CEO;
             case 2: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
             case 3: return canViewAnalytics(role);
-            case 4: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
+            case 4: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
+                    || role == UserRole.COMPLIANCE_OFFICER;
             default: return false;
         }
     }
@@ -92,7 +95,7 @@ public final class AccessMap {
         switch (hub) {
             case 1: return "Farm operations are only accessible to Owners, Managers, CEO, Workers, and Field Officers";
             case 2: return "Expenses are only accessible to Owners, Managers and CEO";
-            case 4: return "Compliance is only accessible to Owners, Managers and CEO";
+            case 4: return "Compliance is only accessible to Owners, Managers, CEO and Compliance Officers";
             default: return "You don't have permission to access this section";
         }
     }
@@ -140,5 +143,10 @@ public final class AccessMap {
             default:
                 return false;
         }
+    }
+
+    public static boolean canEditOrganicInputs(UserRole role) {
+        return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
+                || role == UserRole.MANAGER;
     }
 }

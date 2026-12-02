@@ -13,6 +13,7 @@ import androidx.work.Data;
 
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.AuditEntity;
+import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.BlockEntity;
 import com.afrinuts.farmos.data.local.entity.CertificationEntity;
@@ -195,6 +196,10 @@ public class AutoSyncWorker extends Worker {
                     case "audits":
                         syncAudit(syncItem);
                         break;
+                    case "organic_input":
+                    case "organic_inputs":
+                        syncOrganicInput(syncItem);
+                        break;
                     case "inspection":
                     case "inspections":
                         syncInspection(syncItem);
@@ -362,6 +367,21 @@ public class AutoSyncWorker extends Worker {
                     Log.e(TAG, "Failed to delete audit from Firestore", e);
                     throw e;
                 }
+                break;
+        }
+    }
+
+    private void syncOrganicInput(SyncEntity syncItem) throws Exception {
+        String inputId = syncItem.getEntityStringId();
+        switch (syncItem.getAction()) {
+            case CREATE:
+            case UPDATE:
+                OrganicInputEntity input = database.organicInputDao().getInputById(inputId);
+                if (input == null) throw new IllegalStateException("Local record not found");
+                firebaseManager.saveOrganicInput(input, farmId);
+                break;
+            case DELETE:
+                firebaseManager.deleteOrganicInput(farmId, inputId);
                 break;
         }
     }

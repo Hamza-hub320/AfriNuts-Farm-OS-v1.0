@@ -13,6 +13,7 @@ import com.afrinuts.farmos.data.local.entity.AuditEntity;
 import com.afrinuts.farmos.data.local.entity.CertificationEntity;
 import com.afrinuts.farmos.data.local.entity.DocumentEntity;
 import com.afrinuts.farmos.data.local.entity.InspectionEntity;
+import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
 import com.afrinuts.farmos.data.local.entity.SyncEntity;
 import com.afrinuts.farmos.data.local.entity.VerificationEntity;
 import com.afrinuts.farmos.data.sync.FirestoreSyncManager;
@@ -169,6 +170,8 @@ public class CertificationRepository {
                 List<InspectionEntity> inspections = database.inspectionDao().getInspectionsByCertificationId(certificationId);
                 List<VerificationEntity> verifications = database.verificationDao().getVerificationsByCertificationId(certificationId);
                 List<DocumentEntity> documents = database.documentDao().getDocumentsByCertificationId(certificationId);
+                List<OrganicInputEntity> organicInputs = database.organicInputDao()
+                        .getInputsByCertificationId(certificationId);
 
                 Log.d(TAG, "Deleting certification " + certificationId + " with " +
                         audits.size() + " audits, " +
@@ -207,6 +210,13 @@ public class CertificationRepository {
                         syncManager.queueForSync("documents", document.getDocumentId(), SyncEntity.SyncAction.DELETE);
                     }
                     Log.d(TAG, "🗑️ Deleted document: " + document.getDocumentId());
+                }
+
+                for (OrganicInputEntity input : organicInputs) {
+                    database.organicInputDao().delete(input);
+                    if (!firestoreSyncManager.isRemoteUpdate()) {
+                        syncManager.queueForSync("organic_inputs", input.getInputId(), SyncEntity.SyncAction.DELETE);
+                    }
                 }
 
                 // ✅ 3. Delete the certification itself
