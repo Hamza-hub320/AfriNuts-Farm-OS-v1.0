@@ -29,6 +29,7 @@ import com.afrinuts.farmos.data.local.entity.UserEntity;
 import com.afrinuts.farmos.data.local.entity.VerificationEntity;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.FirebaseApp;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.CollectionReference;
@@ -114,6 +115,40 @@ public class FirebaseManager {
                 })
                 .addOnFailureListener(e -> {
                     callback.onError(e.getMessage());
+                });
+    }
+
+    public void signUpWithSecondaryApp(String email, String password, AuthCallback callback) {
+        final FirebaseApp secondaryApp;
+        try {
+            FirebaseApp defaultApp = FirebaseApp.getInstance();
+            secondaryApp = FirebaseApp.initializeApp(
+                    defaultApp.getApplicationContext(),
+                    defaultApp.getOptions(),
+                    "secondary");
+            if (secondaryApp == null) {
+                callback.onError("Unable to initialize secondary Firebase app");
+                return;
+            }
+        } catch (Exception e) {
+            callback.onError(e.getMessage() == null ? "Unable to initialize secondary Firebase app" : e.getMessage());
+            return;
+        }
+
+        FirebaseAuth.getInstance(secondaryApp)
+                .createUserWithEmailAndPassword(email, password)
+                .addOnCompleteListener(task -> {
+                    try {
+                        if (task.isSuccessful() && task.getResult() != null && task.getResult().getUser() != null) {
+                            callback.onSuccess(task.getResult().getUser());
+                        } else {
+                            Exception error = task.getException();
+                            callback.onError(error == null || error.getMessage() == null
+                                    ? "Firebase user creation failed" : error.getMessage());
+                        }
+                    } finally {
+                        secondaryApp.delete();
+                    }
                 });
     }
 

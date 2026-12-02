@@ -8,6 +8,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
@@ -28,6 +29,7 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.android.gms.tasks.Task;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -57,6 +59,14 @@ public class AddUserDialog extends FarmDialogFragment {
     private LinearLayout layoutPin;
     private TextInputEditText etPin;
     private TextInputEditText etConfirmPin;
+    private CheckBox checkBusinessCfo;
+    private CheckBox checkBusinessCoo;
+    private CheckBox checkBusinessFarmDirector;
+    private CheckBox checkBusinessCommercialDirector;
+    private CheckBox checkBusinessCto;
+    private CheckBox checkBusinessComplianceOfficer;
+    private CheckBox checkBusinessOwner;
+    private CheckBox checkBusinessCeo;
 
     // ✅ New Profile Fields
     private TextInputEditText etBio;
@@ -154,6 +164,14 @@ public class AddUserDialog extends FarmDialogFragment {
         layoutPin = view.findViewById(R.id.layoutPin);
         etPin = view.findViewById(R.id.etPin);
         etConfirmPin = view.findViewById(R.id.etConfirmPin);
+        checkBusinessCfo = view.findViewById(R.id.checkBusinessCfo);
+        checkBusinessCoo = view.findViewById(R.id.checkBusinessCoo);
+        checkBusinessFarmDirector = view.findViewById(R.id.checkBusinessFarmDirector);
+        checkBusinessCommercialDirector = view.findViewById(R.id.checkBusinessCommercialDirector);
+        checkBusinessCto = view.findViewById(R.id.checkBusinessCto);
+        checkBusinessComplianceOfficer = view.findViewById(R.id.checkBusinessComplianceOfficer);
+        checkBusinessOwner = view.findViewById(R.id.checkBusinessOwner);
+        checkBusinessCeo = view.findViewById(R.id.checkBusinessCeo);
 
         // ✅ New Profile Fields
         etBio = view.findViewById(R.id.etBio);
@@ -344,7 +362,8 @@ public class AddUserDialog extends FarmDialogFragment {
             }
 
             // Create in Firebase FIRST
-            createFirebaseUser(name, phone, email, password, bio, company, title, deactivationReason);
+            createFirebaseUser(name, phone, email, password, bio, company, title, deactivationReason,
+                    getSelectedBusinessRoles());
         }
     }
 
@@ -416,20 +435,20 @@ public class AddUserDialog extends FarmDialogFragment {
 
     private void createFirebaseUser(String name, String phone, String email, String password,
                                     String bio, String company, String title,
-                                    String deactivationReason) {
+                                    String deactivationReason, List<String> selectedBusinessRoles) {
         Toast.makeText(getContext(), "Creating user in Firebase...", Toast.LENGTH_SHORT).show();
 
         btnSave.setEnabled(false);
         btnSave.setText("Creating...");
 
-        firebaseManager.signUpWithEmail(email, password, new FirebaseManager.AuthCallback() {
+        firebaseManager.signUpWithSecondaryApp(email, password, new FirebaseManager.AuthCallback() {
             @Override
             public void onSuccess(FirebaseUser firebaseUser) {
                 Log.d(TAG, "Firebase user created: " + firebaseUser.getUid());
 
                 // Now create in local database
                 createLocalUser(name, phone, email, password, firebaseUser.getUid(),
-                        bio, company, title, deactivationReason);
+                        bio, company, title, deactivationReason, selectedBusinessRoles);
             }
 
             @Override
@@ -459,7 +478,7 @@ public class AddUserDialog extends FarmDialogFragment {
 
     private void createLocalUser(String name, String phone, String email, String password,
                                  String firebaseUid, String bio, String company, String title,
-                                 String deactivationReason) {
+                                 String deactivationReason, List<String> selectedBusinessRoles) {
         executor.execute(() -> {
             long now = System.currentTimeMillis();
 
@@ -498,31 +517,58 @@ public class AddUserDialog extends FarmDialogFragment {
             );
 
             long id = database.userDao().insert(user);
+            if (id <= 0) {
+                requireActivity().runOnUiThread(() -> {
+                    btnSave.setEnabled(true);
+                    btnSave.setText("Create user");
+                    Toast.makeText(getContext(),
+                            "Error adding team member to local database", Toast.LENGTH_LONG).show();
+                });
+                return;
+            }
             user.setLocalId(id);
 
-            // Save to Firestore
-            saveUserToFirestore(user, firebaseUid);
-
-            requireActivity().runOnUiThread(() -> {
-                btnSave.setEnabled(true);
-                btnSave.setText("Create user");
-
-                if (id > 0) {
-                    Toast.makeText(getContext(),
-                            "Team member added successfully!", Toast.LENGTH_SHORT).show();
-                    if (listener != null) {
-                        listener.onUserAdded();
-                    }
-                    dismiss();
-                } else {
-                    Toast.makeText(getContext(),
-                            "Error adding team member to local database", Toast.LENGTH_SHORT).show();
-                }
-            });
+            saveUserToFirestore(user, firebaseUid, selectedBusinessRoles)
+                    .addOnSuccessListener(aVoid -> {
+                        if (!isAdded()) return;
+                        btnSave.setEnabled(true);
+                        btnSave.setText("Create user");
+                        if (id > 0) {
+                            Toast.makeText(getContext(),
+                                    "Team member added successfully!", Toast.LENGTH_SHORT).show();
+                            if (listener != null) {
+                                listener.onUserAdded();
+                            }
+                            dismiss();
+                        }
+                    })
+                    .addOnFailureListener(error -> {
+                        Log.e(TAG, "Error saving user to Firestore", error);
+                        if (!isAdded()) return;
+                        btnSave.setEnabled(true);
+                        btnSave.setText("Create user");
+                        String message = error.getMessage() == null ? "unknown Firestore error" : error.getMessage();
+                        Toast.makeText(getContext(),
+                                "User created in login but NOT saved — " + message,
+                                Toast.LENGTH_LONG).show();
+                    });
         });
     }
 
-    private void saveUserToFirestore(UserEntity user, String firebaseUid) {
+    private List<String> getSelectedBusinessRoles() {
+        List<String> selectedRoles = new ArrayList<>();
+        if (checkBusinessCfo.isChecked()) selectedRoles.add("CFO");
+        if (checkBusinessCoo.isChecked()) selectedRoles.add("COO");
+        if (checkBusinessFarmDirector.isChecked()) selectedRoles.add("FARM_DIRECTOR");
+        if (checkBusinessCommercialDirector.isChecked()) selectedRoles.add("COMMERCIAL_DIRECTOR");
+        if (checkBusinessCto.isChecked()) selectedRoles.add("CTO");
+        if (checkBusinessComplianceOfficer.isChecked()) selectedRoles.add("COMPLIANCE_OFFICER");
+        if (checkBusinessOwner.isChecked()) selectedRoles.add("OWNER");
+        if (checkBusinessCeo.isChecked()) selectedRoles.add("CEO");
+        return selectedRoles;
+    }
+
+    private Task<Void> saveUserToFirestore(UserEntity user, String firebaseUid, List<String> selectedBusinessRoles) {
         FirebaseFirestore db = FirebaseFirestore.getInstance();
 
         Map<String, Object> userMap = new HashMap<>();
@@ -566,15 +612,13 @@ public class AddUserDialog extends FarmDialogFragment {
         // Audit
         userMap.put("updatedAt", System.currentTimeMillis());
 
-        db.collection("users")
+        if (selectedBusinessRoles != null && !selectedBusinessRoles.isEmpty()) {
+            userMap.put("businessRoles", new ArrayList<>(selectedBusinessRoles));
+        }
+
+        return db.collection("users")
                 .document(firebaseUid)
-                .set(userMap)
-                .addOnSuccessListener(aVoid -> {
-                    Log.d(TAG, "User saved to Firestore with all fields");
-                })
-                .addOnFailureListener(e -> {
-                    Log.e(TAG, "Error saving user to Firestore", e);
-                });
+                .set(userMap);
     }
 
     @Override
