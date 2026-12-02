@@ -27,6 +27,7 @@ import com.afrinuts.farmos.data.local.entity.CertificationEntity;
 import com.afrinuts.farmos.data.local.entity.DocumentEntity;
 import com.afrinuts.farmos.data.local.entity.FarmEntity;
 import com.afrinuts.farmos.data.local.entity.InspectionEntity;
+import com.afrinuts.farmos.data.local.entity.IntegrityFindingEntity;
 import com.afrinuts.farmos.data.local.entity.SyncEntity;
 import com.afrinuts.farmos.ui.BaseActivity;
 import com.afrinuts.farmos.ui.compliance.AuditDetailActivity;
@@ -36,6 +37,7 @@ import com.afrinuts.farmos.ui.compliance.DocumentDetailActivity;
 import com.afrinuts.farmos.ui.compliance.DueAlertRules;
 import com.afrinuts.farmos.ui.compliance.DueExpiringAdapter;
 import com.afrinuts.farmos.ui.compliance.InspectionDetailActivity;
+import com.afrinuts.farmos.ui.integrity.IntegrityFindingDetailActivity;
 import com.afrinuts.farmos.ui.sync.SyncCenterActivity;
 import com.google.android.material.snackbar.Snackbar;
 
@@ -59,10 +61,13 @@ public class NotificationsActivity extends BaseActivity {
     private final List<Alert> visibleAlerts = new ArrayList<>();
     private LinearLayout dueRows;
     private LinearLayout syncRows;
+    private LinearLayout assignedRows;
+    private TextView assignedHeader;
     private TextView emptyView;
     private TextView markAllRead;
     private List<DueExpiringAdapter.Row> dueItems = new ArrayList<>();
     private List<Alert> syncAlerts = new ArrayList<>();
+    private List<Alert> assignedFindingAlerts = new ArrayList<>();
     private AppDatabase database;
     private boolean fieldOfficer;
 
@@ -75,6 +80,16 @@ public class NotificationsActivity extends BaseActivity {
         database = AppDatabase.getInstance(getApplicationContext());
         dueRows = findViewById(R.id.dueRows);
         syncRows = findViewById(R.id.syncRows);
+        LinearLayout notificationContent = (LinearLayout) dueRows.getParent();
+        assignedHeader = text("ASSIGNED TO YOU", 13, GREEN, true);
+        assignedHeader.setLetterSpacing(0.12f);
+        assignedRows = new LinearLayout(this);
+        assignedRows.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams assignedRowsParams = new LinearLayout.LayoutParams(-1, -2);
+        assignedRowsParams.topMargin = dp(8);
+        assignedRowsParams.bottomMargin = dp(20);
+        notificationContent.addView(assignedHeader, 0);
+        notificationContent.addView(assignedRows, 1, assignedRowsParams);
         emptyView = findViewById(R.id.emptyNotifications);
         markAllRead = findViewById(R.id.markAllRead);
         ((ImageButton) findViewById(R.id.toolbarBack)).setOnClickListener(v -> finish());
@@ -98,6 +113,19 @@ public class NotificationsActivity extends BaseActivity {
         docs.observe(this, rows -> { latestDocs = rows; rebuildDue(); });
         audits.observe(this, rows -> { latestAudits = rows; rebuildDue(); });
         inspections.observe(this, rows -> { latestInspections = rows; rebuildDue(); });
+        database.integrityFindingDao().listByFarm(farmId).observe(this, rows -> {
+            List<Alert> latest = new ArrayList<>();
+            String currentUid = sessionManager.getUserUid();
+            if (rows != null && currentUid != null) {
+                for (IntegrityFindingEntity finding : rows) {
+                    if (!currentUid.equals(finding.getOwnerId())) continue;
+                    if (!"OPEN".equals(finding.getStatus()) && !"UNDER_REVIEW".equals(finding.getStatus())) continue;
+                    latest.add(Alert.forIntegrity(finding));
+                }
+            }
+            assignedFindingAlerts = latest;
+            render();
+        });
         database.syncDao().getPendingSyncItemsLiveData().observe(this, rows -> {
             List<SyncEntity> failed = new ArrayList<>();
             if (rows != null) for (SyncEntity row : rows) if (row.getStatus() == SyncEntity.SyncStatus.FAILED) failed.add(row);
@@ -149,9 +177,15 @@ public class NotificationsActivity extends BaseActivity {
         if (dueRows == null) return;
         dueRows.removeAllViews();
         syncRows.removeAllViews();
+        assignedRows.removeAllViews();
         visibleAlerts.clear();
         Set<String> renderedKeys = new HashSet<>();
         if (!fieldOfficer) {
+            for (Alert alert : assignedFindingAlerts) {
+                if (!renderedKeys.add(alert.key)) continue;
+                visibleAlerts.add(alert);
+                assignedRows.addView(makeAlertCard(alert));
+            }
             for (DueExpiringAdapter.Row row : dueItems) {
                 if (row.alertKey == null || !renderedKeys.add(row.alertKey)) continue;
                 Alert alert = Alert.forDue(row);
@@ -164,6 +198,9 @@ public class NotificationsActivity extends BaseActivity {
                 syncRows.addView(makeAlertCard(alert));
             }
         }
+        boolean showAssigned = !assignedFindingAlerts.isEmpty() && !fieldOfficer;
+        assignedHeader.setVisibility(showAssigned ? View.VISIBLE : View.GONE);
+        assignedRows.setVisibility(showAssigned ? View.VISIBLE : View.GONE);
         emptyView.setVisibility(visibleAlerts.isEmpty() ? View.VISIBLE : View.GONE);
         markAllRead.setVisibility(visibleAlerts.isEmpty() ? View.GONE : View.VISIBLE);
         boolean allRead = !visibleAlerts.isEmpty();
@@ -295,7 +332,10 @@ public class NotificationsActivity extends BaseActivity {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(NotificationBell.readKey(alert.key), true).commit();
         render();
         Intent intent;
-        if (alert.sync == null && getResources().getConfiguration().screenWidthDp >= 600) {
+        if (alert.integrity != null) {
+            intent = new Intent(this, IntegrityFindingDetailActivity.class)
+                    .putExtra(IntegrityFindingDetailActivity.EXTRA_FINDING_ID, alert.integrity.getId());
+        } else if (alert.sync == null && getResources().getConfiguration().screenWidthDp >= 600) {
             intent = new Intent(this, ComplianceHubActivity.class);
             intent.putExtra(ComplianceHubActivity.EXTRA_OPEN_RECORD_TYPE, alert.due.recordType);
             intent.putExtra(ComplianceHubActivity.EXTRA_OPEN_RECORD_ID, alert.due.recordId);
@@ -397,22 +437,30 @@ public class NotificationsActivity extends BaseActivity {
     @Override protected void onDestroy() { io.shutdown(); super.onDestroy(); }
 
     private static final class Alert {
-        final String key, title, body; final DueExpiringAdapter.Row due; final SyncEntity sync; final int groupCount;
-        private Alert(String key, String title, String body, DueExpiringAdapter.Row due, SyncEntity sync, int groupCount) {
-            this.key = key; this.title = title; this.body = body; this.due = due; this.sync = sync; this.groupCount = groupCount;
+        final String key, title, body; final DueExpiringAdapter.Row due; final SyncEntity sync; final int groupCount; final IntegrityFindingEntity integrity;
+        private Alert(String key, String title, String body, DueExpiringAdapter.Row due, SyncEntity sync, int groupCount, IntegrityFindingEntity integrity) {
+            this.key = key; this.title = title; this.body = body; this.due = due; this.sync = sync; this.groupCount = groupCount; this.integrity = integrity;
         }
         static Alert forDue(DueExpiringAdapter.Row row) {
-            return new Alert(row.alertKey, row.title, row.subtitle + " · " + row.dateText + " · " + row.daysText, row, null, 1);
+            return new Alert(row.alertKey, row.title, row.subtitle + " · " + row.dateText + " · " + row.daysText, row, null, 1, null);
         }
         static Alert forSync(SyncEntity item, String resolvedLabel) {
             String key = NotificationBell.syncKey(item);
             String title = resolvedLabel;
             String reason = TextUtils.isEmpty(item.getErrorMessage()) ? "Upload failed" : item.getErrorMessage();
             String attention = item.getAttemptCount() >= 7 ? "Needs attention" : "Failed";
-            return new Alert(key, title, attention + " · Attempt " + item.getAttemptCount() + " · " + reason, null, item, 1);
+            return new Alert(key, title, attention + " · Attempt " + item.getAttemptCount() + " · " + reason, null, item, 1, null);
         }
         static Alert forSyncGroup(SyncEntity item, String title, String body, String key, int groupCount) {
-            return new Alert(key, title, body, null, item, groupCount);
+            return new Alert(key, title, body, null, item, groupCount, null);
+        }
+        static Alert forIntegrity(IntegrityFindingEntity finding) {
+            long assignedAt = finding.getAssignedAt() == null ? 0L : finding.getAssignedAt();
+            String key = "integrity_assigned_" + finding.getId() + "_" + assignedAt;
+            String title = finding.getRuleCode() == null ? "Integrity finding" : finding.getRuleCode();
+            String body = (finding.getDescription() == null ? "Finding assigned to you" : finding.getDescription())
+                    + " · " + finding.getSeverity() + " · " + finding.getStatus();
+            return new Alert(key, title, body, null, null, 1, finding);
         }
     }
 }

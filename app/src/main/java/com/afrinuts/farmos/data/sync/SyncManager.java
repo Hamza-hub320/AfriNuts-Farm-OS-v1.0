@@ -390,6 +390,20 @@ public class SyncManager {
                 dueCheckWork);
         Log.d(TAG, "Certification due check scheduled every 24 hours");
 
+        Data assignmentInput = new Data.Builder()
+                .putLong(IntegrityAssignmentCheckWorker.KEY_FARM_ID, currentFarmId)
+                .build();
+        PeriodicWorkRequest assignmentCheckWork = new PeriodicWorkRequest.Builder(
+                IntegrityAssignmentCheckWorker.class, 24, TimeUnit.HOURS)
+                .setConstraints(constraints)
+                .setInputData(assignmentInput)
+                .build();
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                IntegrityAssignmentCheckWorker.PERIODIC_WORK_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                assignmentCheckWork);
+        Log.d(TAG, "Integrity assignment check scheduled every 24 hours");
+
         Data integrityInput = new Data.Builder()
                 .putLong(IntegrityScanWorker.KEY_FARM_ID, currentFarmId)
                 .putString(IntegrityScanWorker.KEY_TRIGGER, "scheduled")

@@ -61,6 +61,7 @@ public class IntegrityFindingDetailActivity extends BaseActivity {
     private TextView resolveButton, rejectButton, underReviewButton;
     private boolean notesAllowed;
     private boolean creatorBlocked;
+    private String assignedByDisplayName;
 
     @Override protected boolean checkRoleAccess() {
         return AccessMap.canOpenScreen("IntegrityFindingDetailActivity", sessionManager.getUserRole());
@@ -80,7 +81,10 @@ public class IntegrityFindingDetailActivity extends BaseActivity {
             if (loaded == null) { runOnUiThread(this::finish); return; }
             List<LinkedRecord> records = loadLinkedRecords(loaded);
             boolean isCreator = currentUserCreatedSource(loaded);
-            runOnUiThread(() -> { finding = loaded; farmId = loaded.getFarmId(); creatorBlocked = isCreator; linkedRecords.clear(); linkedRecords.addAll(records); render(); });
+            UserEntity assigner = loaded.getAssignedBy() == null ? null : db.userDao().getUserByUid(loaded.getAssignedBy());
+            String assignerName = assigner != null && assigner.getName() != null && !assigner.getName().trim().isEmpty()
+                    ? assigner.getName() : loaded.getAssignedBy();
+            runOnUiThread(() -> { finding = loaded; farmId = loaded.getFarmId(); creatorBlocked = isCreator; assignedByDisplayName = assignerName; linkedRecords.clear(); linkedRecords.addAll(records); render(); });
         });
     }
 
@@ -151,6 +155,10 @@ public class IntegrityFindingDetailActivity extends BaseActivity {
         row(c, "Difference", difference);
         row(c, "Status", finding.getStatus().replace('_', ' '));
         row(c, "Detected", dateTime(finding.getDetectedAt()));
+        row(c, "Owner", finding.getOwnerName() == null || finding.getOwnerName().trim().isEmpty() ? "Unassigned" : finding.getOwnerName());
+        if (finding.getAssignedBy() != null && !finding.getAssignedBy().trim().isEmpty()) {
+            row(c, "Assigned by", safe(assignedByDisplayName) + " · " + date(finding.getAssignedAt() == null ? 0 : finding.getAssignedAt()));
+        }
         addSectionCard(c);
     }
 

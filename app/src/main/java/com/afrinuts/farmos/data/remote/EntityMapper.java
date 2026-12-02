@@ -2473,6 +2473,10 @@ public class EntityMapper {
             f.setResolutionNotes(getStringSafe(doc, "resolutionNotes")); f.setSynced(true);
             Long updated = getLongSafe(doc, "updatedAt"); f.setUpdatedAt(updated == null ? f.getDetectedAt() : updated);
             f.setHistoryJson(getStringSafe(doc, "historyJson"));
+            f.setOwnerId(getStringSafe(doc, "ownerId"));
+            f.setOwnerName(getStringSafe(doc, "ownerName"));
+            f.setAssignedBy(getStringSafe(doc, "assignedBy"));
+            f.setAssignedAt(getNullableLong(doc, "assignedAt"));
             return f;
         } catch (Exception e) {
             Log.e(TAG, "Unable to map integrity finding " + doc.getId(), e);

@@ -64,6 +64,7 @@ public class IntegrityFindingDetailPaneFragment extends Fragment {
     private EditText notes;
     private TextView resolve, reject, review;
     private boolean creatorBlocked;
+    private String assignedByDisplayName;
 
     public static IntegrityFindingDetailPaneFragment newInstance(long id) {
         IntegrityFindingDetailPaneFragment f = new IntegrityFindingDetailPaneFragment();
@@ -86,6 +87,9 @@ public class IntegrityFindingDetailPaneFragment extends Fragment {
             IntegrityFindingEntity loaded = db.integrityFindingDao().getById(findingId);
             boolean blocked = loaded != null && currentUserCreatedSource(loaded);
             List<LinkedRecord> loadedRecords = loaded == null ? new ArrayList<>() : loadLinkedRecords(loaded);
+            UserEntity assigner = loaded == null || loaded.getAssignedBy() == null ? null : db.userDao().getUserByUid(loaded.getAssignedBy());
+            String assignerName = assigner != null && assigner.getName() != null && !assigner.getName().trim().isEmpty()
+                    ? assigner.getName() : loaded == null ? null : loaded.getAssignedBy();
             android.app.Activity host = getActivity();
             if (host == null) return;
             host.runOnUiThread(() -> {
@@ -93,7 +97,7 @@ public class IntegrityFindingDetailPaneFragment extends Fragment {
                 // The background load may finish after that replacement has detached us.
                 if (!isAdded() || getView() == null || root == null) return;
                 if (loaded == null) { root.addView(text("Finding is no longer available.", 16, MUTED, false)); return; }
-                finding = loaded; creatorBlocked = blocked; records = loadedRecords; render();
+                finding = loaded; creatorBlocked = blocked; records = loadedRecords; assignedByDisplayName = assignerName; render();
             });
         });
     }
@@ -108,6 +112,10 @@ public class IntegrityFindingDetailPaneFragment extends Fragment {
                 ? format(Math.abs(finding.getExpectedNumeric() - finding.getActualNumeric()), finding.getExpectedValue()) : "—";
         addRow(evidence, "Difference", difference); addRow(evidence, "Status", displayStatus(finding.getStatus()));
         addRow(evidence, "Detected", dateTime(finding.getDetectedAt()));
+        addRow(evidence, "Owner", finding.getOwnerName() == null || finding.getOwnerName().trim().isEmpty() ? "Unassigned" : finding.getOwnerName());
+        if (finding.getAssignedBy() != null && !finding.getAssignedBy().trim().isEmpty()) {
+            addRow(evidence, "Assigned by", safe(assignedByDisplayName) + " · " + date(finding.getAssignedAt() == null ? 0 : finding.getAssignedAt()));
+        }
 
         LinearLayout records = sectionCard("Records behind this finding", true);
         for (LinkedRecord item : this.records) {

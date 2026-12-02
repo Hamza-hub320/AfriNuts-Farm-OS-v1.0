@@ -27,6 +27,10 @@ public class IntegrityFindingEntity {
     private boolean isSynced;
     private long updatedAt;
     private String historyJson;
+    private String ownerId;
+    private String ownerName;
+    private String assignedBy;
+    private Long assignedAt;
 
     public long getId() { return id; }
     public void setId(long id) { this.id = id; }
@@ -68,4 +72,12 @@ public class IntegrityFindingEntity {
     public void setUpdatedAt(long updatedAt) { this.updatedAt = updatedAt; }
     public String getHistoryJson() { return historyJson; }
     public void setHistoryJson(String historyJson) { this.historyJson = historyJson; }
+    public String getOwnerId() { return ownerId; }
+    public void setOwnerId(String ownerId) { this.ownerId = ownerId; }
+    public String getOwnerName() { return ownerName; }
+    public void setOwnerName(String ownerName) { this.ownerName = ownerName; }
+    public String getAssignedBy() { return assignedBy; }
+    public void setAssignedBy(String assignedBy) { this.assignedBy = assignedBy; }
+    public Long getAssignedAt() { return assignedAt; }
+    public void setAssignedAt(Long assignedAt) { this.assignedAt = assignedAt; }
 }
