@@ -97,8 +97,11 @@ public class CertificationDetailFragment extends Fragment {
     private MaterialButton btnAddInput;
     private View cardOrganicInputs;
     private TextView tvOrganicInputCount, tvOrganicInputsEmpty;
+    private TextView tvOrganicInputsShowing;
+    private MaterialButton tvShowAllOrganicInputs;
     private RecyclerView rvOrganicInputs;
     private OrganicInputAdapter organicInputAdapter;
+    private boolean showAllOrganicInputs;
 
     @Nullable
     @Override
@@ -155,10 +158,16 @@ public class CertificationDetailFragment extends Fragment {
         cardOrganicInputs = view.findViewById(R.id.cardOrganicInputs);
         tvOrganicInputCount = view.findViewById(R.id.tvOrganicInputCount);
         tvOrganicInputsEmpty = view.findViewById(R.id.tvOrganicInputsEmpty);
+        tvOrganicInputsShowing = view.findViewById(R.id.tvOrganicInputsShowing);
+        tvShowAllOrganicInputs = view.findViewById(R.id.tvShowAllOrganicInputs);
         rvOrganicInputs = view.findViewById(R.id.rvOrganicInputs);
         organicInputAdapter = new OrganicInputAdapter(this::editOrganicInput);
         rvOrganicInputs.setLayoutManager(new LinearLayoutManager(requireContext()));
         rvOrganicInputs.setAdapter(organicInputAdapter);
+        tvShowAllOrganicInputs.setOnClickListener(v -> {
+            showAllOrganicInputs = !showAllOrganicInputs;
+            loadOrganicInputs();
+        });
         btnAddInput.setOnClickListener(v -> showAddOrganicInputDialog());
 
         btnBack.setVisibility(View.GONE);
@@ -344,10 +353,25 @@ public class CertificationDetailFragment extends Fragment {
             if (!isAdded()) return;
             requireActivity().runOnUiThread(() -> {
                 if (!isAdded()) return;
-                organicInputAdapter.setItems(rows);
-                int count = rows == null ? 0 : rows.size();
-                tvOrganicInputCount.setText("Organic inputs (" + count + ")");
-                tvOrganicInputsEmpty.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
+                int total = rows == null ? 0 : rows.size();
+                int visibleCount = showAllOrganicInputs ? total : Math.min(3, total);
+                organicInputAdapter.setItems(rows == null ? null : new ArrayList<>(rows.subList(0, visibleCount)));
+                tvOrganicInputCount.setText("Organic inputs (" + total + ")");
+                tvOrganicInputsEmpty.setVisibility(total == 0 ? View.VISIBLE : View.GONE);
+                tvOrganicInputsShowing.setVisibility(total > 3 ? View.VISIBLE : View.GONE);
+                tvOrganicInputsShowing.setText(showAllOrganicInputs
+                        ? "Showing all " + total + " inputs · newest first"
+                        : "Showing latest 3 of " + total + " · newest first");
+                if (total <= 3) {
+                    tvShowAllOrganicInputs.setVisibility(View.GONE);
+                } else {
+                    tvShowAllOrganicInputs.setVisibility(View.VISIBLE);
+                    tvShowAllOrganicInputs.setText(showAllOrganicInputs
+                            ? "Show less — latest 3 only"
+                            : "Show all " + total + " inputs");
+                    tvShowAllOrganicInputs.setIconResource(showAllOrganicInputs
+                            ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
+                }
             });
         });
     }
