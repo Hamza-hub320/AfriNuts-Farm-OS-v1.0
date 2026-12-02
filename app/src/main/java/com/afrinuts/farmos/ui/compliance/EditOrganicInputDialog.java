@@ -71,7 +71,7 @@ public class EditOrganicInputDialog extends FarmDialogFragment {
         return dialog;
     }
     private void bind(){
-        name=form.findViewById(R.id.etInputName);source=form.findViewById(R.id.etInputSource);applicationDate=form.findViewById(R.id.etApplicationDate);quantity=form.findViewById(R.id.etQuantity);unit=form.findViewById(R.id.etUnit);operator=form.findViewById(R.id.etOperator);approvalDate=form.findViewById(R.id.etApprovalDate);url=form.findViewById(R.id.etDocumentUrl);type=form.findViewById(R.id.etInputType);block=form.findViewById(R.id.etBlock);compliance=form.findViewById(R.id.cbCompliance);save=form.findViewById(R.id.btnSave);nameLayout=(TextInputLayout)name.getParent();applicationLayout=(TextInputLayout)applicationDate.getParent();quantityLayout=(TextInputLayout)quantity.getParent();
+        name=form.findViewById(R.id.etInputName);source=form.findViewById(R.id.etInputSource);applicationDate=form.findViewById(R.id.etApplicationDate);quantity=form.findViewById(R.id.etQuantity);unit=form.findViewById(R.id.etUnit);operator=form.findViewById(R.id.etOperator);approvalDate=form.findViewById(R.id.etApprovalDate);url=form.findViewById(R.id.etDocumentUrl);type=form.findViewById(R.id.etInputType);block=form.findViewById(R.id.etBlock);compliance=form.findViewById(R.id.cbCompliance);save=form.findViewById(R.id.btnSave);nameLayout=form.findViewById(R.id.tilInputName);applicationLayout=form.findViewById(R.id.tilApplicationDate);quantityLayout=form.findViewById(R.id.tilQuantity);
     }
     private void populate(List<String> blockNames){
         ((TextView)form.findViewById(R.id.tvProgramme)).setText(inputId+" · Organic (ECOCERT)");

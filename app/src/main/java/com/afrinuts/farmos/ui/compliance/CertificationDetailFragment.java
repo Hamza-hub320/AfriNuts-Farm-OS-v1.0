@@ -194,10 +194,14 @@ public class CertificationDetailFragment extends Fragment {
         LinearLayout actionRow = (LinearLayout) addAudit.getParent();
         actionRow.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         MaterialButton changeStatus = actionRow.findViewById(R.id.btnChangeStatus);
+        MaterialButton addInput = actionRow.findViewById(R.id.btnAddInput);
 
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(128), dp(58));
         addParams.rightMargin = dp(8);
         addAudit.setLayoutParams(addParams);
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(dp(128), dp(58));
+        inputParams.rightMargin = dp(8);
+        addInput.setLayoutParams(inputParams);
         addAudit.setBackgroundTintList(ColorStateList.valueOf(Color.WHITE));
         addAudit.setStrokeColor(ColorStateList.valueOf(0xFFE9E1CF));
         addAudit.setStrokeWidth(dp(2));
