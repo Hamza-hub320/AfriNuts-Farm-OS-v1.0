@@ -12,6 +12,7 @@ import android.widget.TextView;
 
 import com.afrinuts.farmos.R;
 import com.afrinuts.farmos.data.local.database.AppDatabase;
+import com.afrinuts.farmos.data.local.entity.IntegrityFindingEntity;
 import com.afrinuts.farmos.data.local.entity.SyncEntity;
 import com.afrinuts.farmos.ui.compliance.DueAlertRules;
 import com.afrinuts.farmos.ui.compliance.DueExpiringAdapter;
@@ -93,7 +94,8 @@ public final class NotificationBell {
         com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = session.getUserRole();
         if (role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OWNER
                 && role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.CEO
-                && role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER) return 0;
+                && role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER
+                && role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.COMPLIANCE_OFFICER) return 0;
         try {
             AppDatabase db = AppDatabase.getInstance(activity.getApplicationContext());
             com.afrinuts.farmos.data.local.entity.FarmEntity farm = db.farmDao().getFirstFarm();
@@ -120,6 +122,15 @@ public final class NotificationBell {
                     SyncEntity first = group.get(0);
                     activeKeys.add(group.size() == 1 ? syncKey(first)
                             : syncGroupKey(first.getEntityType(), shortError(first.getErrorMessage())));
+                }
+            }
+            String currentUid = session.getUserUid();
+            if (currentUid != null) {
+                for (IntegrityFindingEntity finding : db.integrityFindingDao().listByFarmSync(farm.getId())) {
+                    if (!currentUid.equals(finding.getOwnerId())) continue;
+                    if (!"OPEN".equals(finding.getStatus()) && !"UNDER_REVIEW".equals(finding.getStatus())) continue;
+                    long assignedAt = finding.getAssignedAt() == null ? 0L : finding.getAssignedAt();
+                    activeKeys.add("integrity_assigned_" + finding.getId() + "_" + assignedAt);
                 }
             }
             for (String key : activeKeys) if (!prefs.getBoolean(readKey(key), false)) count++;
