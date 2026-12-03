@@ -352,6 +352,8 @@ public class CertificationDetailActivity extends BaseActivity {
         if (!sessionManager.canEditData()) {
             btnEdit.setVisibility(View.GONE);
             btnDelete.setVisibility(View.GONE);
+        }
+        if (!sessionManager.canChangeCertificationStatus()) {
             btnChangeStatus.setVisibility(View.GONE);
         }
     }
