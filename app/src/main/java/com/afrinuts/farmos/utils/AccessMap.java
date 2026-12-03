@@ -32,7 +32,8 @@ public final class AccessMap {
                         || role == UserRole.FIELD_OFFICER || role == UserRole.CEO;
             case "FarmHubActivity":
                 return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.WORKER
-                        || role == UserRole.FIELD_OFFICER || role == UserRole.CEO;
+                        || role == UserRole.FIELD_OFFICER || role == UserRole.CEO
+                        || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR;
             case "AnalyticsHubActivity":
                 return role != UserRole.FIELD_OFFICER;
             case "BlocksActivity":
@@ -65,6 +66,14 @@ public final class AccessMap {
     public static boolean canEditData(UserRole role) {
         return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
     }
+    public static boolean canRecordAttendance(UserRole role) {
+        return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
+                || role == UserRole.SUPERVISOR;
+    }
+    public static boolean canDoQualityControl(UserRole role) {
+        return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
+                || role == UserRole.QC_OFFICER;
+    }
     public static boolean canOnboardSuppliers(UserRole role) {
         return role == UserRole.OWNER || role == UserRole.MANAGER
                 || role == UserRole.FIELD_OFFICER || role == UserRole.CEO;
@@ -82,7 +91,8 @@ public final class AccessMap {
         switch (hub) {
             case 0: return role != null;
             case 1: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.WORKER
-                    || role == UserRole.FIELD_OFFICER || role == UserRole.CEO;
+                    || role == UserRole.FIELD_OFFICER || role == UserRole.CEO
+                    || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR;
             case 2: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
             case 3: return canViewAnalytics(role);
             case 4: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
@@ -101,8 +111,9 @@ public final class AccessMap {
     }
 
     public static String[] farmTabs(UserRole role) {
-        if (role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO) {
-            return new String[]{"BLOCKS", "SUPPLIERS", "TASKS", "WORKERS"};
+        if (role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
+                || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR) {
+            return new String[]{"BLOCKS", "SUPPLIERS", "TASKS", "WORKERS", "WORKFORCE"};
         }
         if (role == UserRole.WORKER) return new String[]{"TASKS"};
         if (role == UserRole.FIELD_OFFICER) return new String[]{"SUPPLIERS"};

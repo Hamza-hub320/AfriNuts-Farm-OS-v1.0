@@ -11,6 +11,8 @@ import androidx.annotation.NonNull;
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.AuditEntity;
 import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
+import com.afrinuts.farmos.data.local.entity.EmployeeEntity;
+import com.afrinuts.farmos.data.local.entity.AttendanceEntity;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.CertificationEntity;
 import com.afrinuts.farmos.data.local.entity.DocumentEntity;
@@ -81,6 +83,8 @@ public class FirestoreSyncManager {
     private ListenerRegistration certificationsListener;
     private ListenerRegistration auditsListener;
     private ListenerRegistration organicInputsListener;
+    private ListenerRegistration employeesListener;
+    private ListenerRegistration attendanceListener;
     private ListenerRegistration inspectionsListener;
     private ListenerRegistration verificationsListener;
     private ListenerRegistration documentsListener;
@@ -148,6 +152,8 @@ public class FirestoreSyncManager {
         listenToCertifications();
         listenToAudits();
         listenToOrganicInputs();
+        listenToEmployees();
+        listenToAttendance();
         listenToInspections();
         listenToVerifications();
         listenToDocuments();
@@ -177,6 +183,8 @@ public class FirestoreSyncManager {
         if (certificationsListener != null) certificationsListener.remove();
         if (auditsListener != null) auditsListener.remove();
         if (organicInputsListener != null) organicInputsListener.remove();
+        if (employeesListener != null) employeesListener.remove();
+        if (attendanceListener != null) attendanceListener.remove();
         if (inspectionsListener != null) inspectionsListener.remove();
         if (verificationsListener != null) verificationsListener.remove();
         if (documentsListener != null) documentsListener.remove();
@@ -1744,6 +1752,61 @@ public class FirestoreSyncManager {
                                 else if (remote.getUpdatedAt() > local.getUpdatedAt()) database.organicInputDao().update(remote);
                             } catch (Exception e) {
                                 Log.e(TAG, "Failed applying organic input update " + remote.getInputId(), e);
+                            } finally { isApplyingRemoteUpdate = false; }
+                        }
+                    });
+                });
+    }
+
+    private void listenToEmployees() {
+        employeesListener = db.collection("farms").document(farmId).collection("employees")
+                .addSnapshotListener((snapshots, error) -> {
+                    if (error != null) { Log.e(TAG, "Employees listener failed", error); return; }
+                    if (snapshots == null) return;
+                    executor.execute(() -> {
+                        long localFarmId;
+                        try { localFarmId = Long.parseLong(farmId); } catch (NumberFormatException e) { localFarmId = 1; }
+                        for (DocumentChange change : snapshots.getDocumentChanges()) {
+                            String employeeId = change.getDocument().getId();
+                            isApplyingRemoteUpdate = true;
+                            try {
+                                if (change.getType() == DocumentChange.Type.REMOVED) {
+                                    database.employeeDao().deleteById(employeeId);
+                                    continue;
+                                }
+                                EmployeeEntity remote = EntityMapper.mapToEmployee(change.getDocument(), localFarmId);
+                                if (remote == null || remote.getName().trim().isEmpty()) continue;
+                                EmployeeEntity local = database.employeeDao().getById(employeeId);
+                                if (local == null) database.employeeDao().insert(remote);
+                                else if (remote.getUpdatedAt() >= local.getUpdatedAt()) database.employeeDao().update(remote);
+                            } catch (Exception e) {
+                                Log.e(TAG, "Failed applying employee update " + employeeId, e);
+                            } finally { isApplyingRemoteUpdate = false; }
+                        }
+                    });
+                });
+    }
+
+    private void listenToAttendance() {
+        attendanceListener = db.collection("farms").document(farmId).collection("attendance")
+                .addSnapshotListener((snapshots, error) -> {
+                    if (error != null) { Log.e(TAG, "Attendance listener failed", error); return; }
+                    if (snapshots == null) return;
+                    executor.execute(() -> {
+                        long localFarmId;
+                        try { localFarmId = Long.parseLong(farmId); } catch (NumberFormatException e) { localFarmId = 1; }
+                        for (DocumentChange change : snapshots.getDocumentChanges()) {
+                            AttendanceEntity remote = EntityMapper.mapToAttendance(change.getDocument(), localFarmId);
+                            if (remote == null) continue;
+                            isApplyingRemoteUpdate = true;
+                            try {
+                                if (change.getType() == DocumentChange.Type.REMOVED) continue;
+                                if (database.employeeDao().getById(remote.getEmployeeId()) == null) continue;
+                                AttendanceEntity local = database.attendanceDao().getById(remote.getAttendanceId());
+                                if (local == null) database.attendanceDao().insert(remote);
+                                else if (remote.getUpdatedAt() >= local.getUpdatedAt()) database.attendanceDao().update(remote);
+                            } catch (Exception e) {
+                                Log.e(TAG, "Failed applying attendance update " + remote.getAttendanceId(), e);
                             } finally { isApplyingRemoteUpdate = false; }
                         }
                     });

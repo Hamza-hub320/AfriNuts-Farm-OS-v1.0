@@ -37,6 +37,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".ui.workforce.EmployeeDetailActivity" android:exported="false" />
+
         <!-- Main Activity -->
         <activity
             android:name=".MainActivity"

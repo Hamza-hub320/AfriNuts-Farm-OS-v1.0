@@ -8,6 +8,7 @@ import androidx.annotation.NonNull;
 
 import com.afrinuts.farmos.data.local.entity.AuditEntity;
 import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
+import com.afrinuts.farmos.data.local.entity.AttendanceEntity;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.BlockEntity;
 import com.afrinuts.farmos.data.local.entity.CertificationEntity;
@@ -1033,6 +1034,12 @@ public class FirebaseManager {
             Log.e(TAG, "Error deleting organic input", e);
             throw new Exception("Failed to delete organic input from Firestore", e);
         }
+    }
+
+    public void saveAttendance(AttendanceEntity attendance, String farmId) throws Exception {
+        Tasks.await(db.collection(COLLECTION_FARMS).document(farmId)
+                .collection("attendance").document(attendance.getAttendanceId())
+                .set(EntityMapper.attendanceToMap(attendance)));
     }
 
     public void saveAudit(AuditEntity audit, String farmId) throws Exception {

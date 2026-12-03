@@ -57,6 +57,8 @@ public class UserEntity {
         CEO("CEO", "Executive authority; approves certification status changes", 90),
         COMPLIANCE_OFFICER("Compliance Officer", "Certification compliance; approves status changes and validations", 85),
         MANAGER("Manager", "Manage operations, no deletion", 80),
+        SUPERVISOR("Supervisor", "Records attendance; app-based; no Manager privileges", 60),
+        QC_OFFICER("QC Officer", "Records RCN intake QC and kernel QC; Quality tab only", 60),
         FIELD_OFFICER("Field Officer", "Supplier onboarding: profiles, commitments, inspections", 50),
         WORKER("Worker", "View and update assigned tasks", 30),
         INVESTOR("Investor", "View-only reports and analytics", 10);

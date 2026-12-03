@@ -13,6 +13,8 @@ import com.afrinuts.farmos.data.local.dao.BatchTraceabilityDao;
 import com.afrinuts.farmos.data.local.dao.BlockDao;
 import com.afrinuts.farmos.data.local.dao.CertificationDao;
 import com.afrinuts.farmos.data.local.dao.DocumentDao;
+import com.afrinuts.farmos.data.local.dao.EmployeeDao;
+import com.afrinuts.farmos.data.local.dao.AttendanceDao;
 import com.afrinuts.farmos.data.local.dao.ExpenseDao;
 import com.afrinuts.farmos.data.local.dao.FarmDao;
 import com.afrinuts.farmos.data.local.dao.InspectionDao;
@@ -43,6 +45,8 @@ import com.afrinuts.farmos.data.local.entity.ExpenseEntity;
 import com.afrinuts.farmos.data.local.entity.FarmEntity;
 import com.afrinuts.farmos.data.local.entity.InspectionEntity;
 import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
+import com.afrinuts.farmos.data.local.entity.EmployeeEntity;
+import com.afrinuts.farmos.data.local.entity.AttendanceEntity;
 import com.afrinuts.farmos.data.local.entity.IntegrityFindingEntity;
 import com.afrinuts.farmos.data.local.entity.IntegrityScanRunEntity;
 import com.afrinuts.farmos.data.local.entity.MasterBatchTraceabilityEntity;
@@ -86,6 +90,8 @@ import com.afrinuts.farmos.data.local.entity.WeatherCacheEntity;
                 VerificationEntity.class,
                 DocumentEntity.class,
                 OrganicInputEntity.class,
+                EmployeeEntity.class,
+                AttendanceEntity.class,
                 // HalalInputEntity.class,  // Add when implemented
                 // HACCPPlanEntity.class,  // Add when implemented
                 // PRPEntity.class,  // Add when implemented
@@ -100,7 +106,7 @@ import com.afrinuts.farmos.data.local.entity.WeatherCacheEntity;
                 IntegrityFindingEntity.class,
 
         },
-        version = 58,
+        version = 59,
         exportSchema = true
 )
 @TypeConverters({Converters.class})
@@ -138,6 +144,8 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract VerificationDao verificationDao();
     public abstract DocumentDao documentDao();
     public abstract OrganicInputDao organicInputDao();
+    public abstract EmployeeDao employeeDao();
+    public abstract AttendanceDao attendanceDao();
     public abstract SupplierCommitmentDao supplierCommitmentDao();
     public abstract SupplierInspectionDao supplierInspectionDao();
     public abstract SupplierDisputeDao supplierDisputeDao();
@@ -213,7 +221,8 @@ public abstract class AppDatabase extends RoomDatabase {
                                     new Migration54To55(),
                                     new Migration55To56(),
                                     new Migration56To57(),
-                                    new Migration57To58()
+                                    new Migration57To58(),
+                                    new Migration58To59()
 
                             )
                             .build();

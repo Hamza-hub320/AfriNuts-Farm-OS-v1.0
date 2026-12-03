@@ -153,6 +153,17 @@ service cloud.firestore {
       match /organic_inputs/{inputId} {
         allow read, write: if isInternal();
       }
+
+      match /employees/{employeeId} {
+        allow read: if isInternal() || hasRole('SUPERVISOR');
+        allow write: if isInternal();
+      }
+
+      match /attendance/{attendanceId} {
+        allow read: if isInternal() || hasRole('SUPERVISOR');
+        allow create, update: if isOwner() || hasRole('CEO') || isManager() || hasRole('SUPERVISOR');
+        allow delete: if false;
+      }
     }
 
     match /users/{uid} {

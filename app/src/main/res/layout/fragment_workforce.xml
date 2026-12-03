@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/background">
+
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/workforceRefresh" android:layout_width="match_parent" android:layout_height="match_parent">
+        <ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:clipToPadding="false">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="136dp">
+                <com.google.android.material.textfield.TextInputLayout android:id="@+id/workforceSearchLayout" style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginBottom="14dp" app:boxBackgroundColor="#FFFFFF" app:boxCornerRadiusTopStart="24dp" app:boxCornerRadiusTopEnd="24dp" app:boxCornerRadiusBottomStart="24dp" app:boxCornerRadiusBottomEnd="24dp" app:boxStrokeColor="#E9E1CF" app:boxStrokeWidth="1dp" app:boxStrokeWidthFocused="1dp" app:hintEnabled="false" app:startIconDrawable="@drawable/ic_search" app:startIconTint="#6B675F">
+                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/workforceSearch" android:layout_width="match_parent" android:layout_height="match_parent" android:hint="Search employee" android:singleLine="true" android:textColor="#1C1B1A" android:textColorHint="#59544C" android:textSize="14sp" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="14dp">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="112dp" android:layout_weight="1.15" android:layout_marginEnd="6dp" android:orientation="vertical" android:padding="16dp" android:background="@drawable/bg_farm_summary_green">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Total employees" android:textColor="#D2FFFFFF" android:textSize="13sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/workforceTotal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#FFFFFF" android:textSize="30sp" android:fontFamily="@font/manrope_extrabold" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Across all sites" android:textColor="#BFFFFFFF" android:textSize="12sp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="112dp" android:layout_weight="1" android:layout_marginStart="6dp" android:orientation="vertical" android:padding="16dp" android:background="@drawable/bg_farm_summary_white">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="On site today" android:textColor="#59544C" android:textSize="13sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/workforceOnSite" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#1C1B1A" android:textSize="30sp" android:fontFamily="@font/manrope_extrabold" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Checked in this morning" android:textColor="#59544C" android:textSize="12sp" />
+                    </LinearLayout>
+                </LinearLayout>
+                <com.google.android.material.chip.ChipGroup android:id="@+id/workforceFilters" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:layout_marginBottom="8dp" app:singleLine="false" app:singleSelection="true" app:selectionRequired="true">
+                        <com.google.android.material.chip.Chip android:id="@+id/filterAll" style="@style/Widget.AfriNuts.Chip.Workforce" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:text="All 0" />
+                        <com.google.android.material.chip.Chip android:id="@+id/filterOnSite" style="@style/Widget.AfriNuts.Chip.Workforce" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="On site 0" />
+                        <com.google.android.material.chip.Chip android:id="@+id/filterOff" style="@style/Widget.AfriNuts.Chip.Workforce" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Off today 0" />
+                        <com.google.android.material.chip.Chip android:id="@+id/filterLeave" style="@style/Widget.AfriNuts.Chip.Workforce" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="On leave 0" />
+                </com.google.android.material.chip.ChipGroup>
+                <TextView android:id="@+id/workforceEmpty" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="32dp" android:text="No employee records yet. Employees are added in the portal." android:textColor="#59544C" android:textSize="14sp" android:visibility="gone" />
+                <androidx.recyclerview.widget.RecyclerView android:id="@+id/workforceList" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
+            </LinearLayout>
+        </ScrollView>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+    <com.google.android.material.button.MaterialButton android:id="@+id/recordAttendanceButton" android:layout_width="wrap_content" android:layout_height="58dp" android:minHeight="58dp" android:insetTop="0dp" android:insetBottom="0dp" android:layout_gravity="bottom|end" android:layout_marginEnd="20dp" android:layout_marginBottom="16dp" android:backgroundTint="#0E6B3C" android:text="Record attendance" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="14.5sp" android:fontFamily="@font/manrope_extrabold" app:cornerRadius="999dp" app:icon="@drawable/ic_attendance_check" app:iconTint="#FFFFFF" app:iconSize="20dp" app:iconPadding="10dp" app:iconGravity="textStart" android:elevation="10dp" />
+</FrameLayout>

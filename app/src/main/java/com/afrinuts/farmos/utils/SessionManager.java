@@ -85,6 +85,8 @@ public class SessionManager {
     public boolean isCEO() { return getUserRole() == UserEntity.UserRole.CEO; }
     public boolean isComplianceOfficer() { return getUserRole() == UserEntity.UserRole.COMPLIANCE_OFFICER; }
     public boolean isFieldOfficer() { return getUserRole() == UserEntity.UserRole.FIELD_OFFICER; }
+    public boolean isSupervisor() { return getUserRole() == UserEntity.UserRole.SUPERVISOR; }
+    public boolean isQCOfficer() { return getUserRole() == UserEntity.UserRole.QC_OFFICER; }
     public boolean canManageUsers() { return AccessMap.canManageUsers(getUserRole()); }
 
     public boolean canEditData() { return AccessMap.canEditData(getUserRole()); }

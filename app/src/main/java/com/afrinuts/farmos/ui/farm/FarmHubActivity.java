@@ -24,6 +24,8 @@ import com.afrinuts.farmos.ui.BaseHubActivity;
 import com.afrinuts.farmos.ui.blocks.BlocksFragment;
 import com.afrinuts.farmos.ui.tasks.TasksFragment;
 import com.afrinuts.farmos.ui.workers.WorkerDashboardFragment;
+import com.afrinuts.farmos.ui.workforce.WorkforceFragment;
+import com.afrinuts.farmos.data.local.entity.EmployeeEntity;
 import com.afrinuts.farmos.ui.suppliers.SuppliersFragment;
 import com.afrinuts.farmos.data.remote.WeatherResponse;
 import com.afrinuts.farmos.data.repository.WeatherRepository;
@@ -50,12 +52,14 @@ public class FarmHubActivity extends BaseHubActivity implements
         com.afrinuts.farmos.ui.suppliers.SupplierDetailFragment.Listener,
         com.afrinuts.farmos.ui.tasks.TasksFragment.TaskSelectionListener,
         com.afrinuts.farmos.ui.tasks.TaskDetailFragment.Listener,
-        com.afrinuts.farmos.ui.workers.WorkerDashboardFragment.WorkerSelectionListener {
+        com.afrinuts.farmos.ui.workers.WorkerDashboardFragment.WorkerSelectionListener,
+        WorkforceFragment.EmployeeSelectionListener {
 
     public static final String EXTRA_OPEN_SUPPLIER_ID = "farm_open_supplier_id";
     public static final String EXTRA_OPEN_BLOCK_ID = "farm_open_block_id";
     public static final String EXTRA_OPEN_TASK_ID = "farm_open_task_id";
     public static final String EXTRA_OPEN_WORKER_NAME = "farm_open_worker_name";
+    public static final String EXTRA_OPEN_EMPLOYEE_ID = "farm_open_employee_id";
 
     private ViewPager2 viewPager;
     private TabLayout tabLayout;
@@ -79,8 +83,8 @@ public class FarmHubActivity extends BaseHubActivity implements
 
     @Override
     protected void onHubCreate(Bundle savedInstanceState) {
-        determineVisibleTabs();
         initViews();
+        determineVisibleTabs();
         setupViewPager();
         setupFab();
         setupFarmHeader();
@@ -88,6 +92,7 @@ public class FarmHubActivity extends BaseHubActivity implements
         openRequestedBlock();
         openRequestedTask();
         openRequestedWorker();
+        openRequestedEmployee();
     }
 
     private void openRequestedBlock() {
@@ -143,6 +148,19 @@ public class FarmHubActivity extends BaseHubActivity implements
             viewPager.setCurrentItem(i, false);
             getSupportFragmentManager().beginTransaction()
                     .replace(R.id.detailContainer, com.afrinuts.farmos.ui.workers.WorkerDetailFragment.newInstance(name), "tablet-worker-detail")
+                    .commit();
+            return;
+        }
+    }
+
+    private void openRequestedEmployee() {
+        if (getIntent() == null) return;
+        String id = getIntent().getStringExtra(EXTRA_OPEN_EMPLOYEE_ID);
+        if (id == null || id.trim().isEmpty()) return;
+        for (int i = 0; i < visibleTabs.size(); i++) if (visibleTabs.get(i).type == TabType.WORKFORCE) {
+            viewPager.setCurrentItem(i, false);
+            getSupportFragmentManager().beginTransaction()
+                    .replace(R.id.detailContainer, com.afrinuts.farmos.ui.workforce.EmployeeDetailFragment.newInstance(id), "tablet-employee-detail")
                     .commit();
             return;
         }
@@ -270,9 +288,10 @@ public class FarmHubActivity extends BaseHubActivity implements
         for (String key : com.afrinuts.farmos.utils.AccessMap.farmTabs(sessionManager.getUserRole())) {
             switch (key) {
                 case "BLOCKS": visibleTabs.add(new TabItem("Blocks", R.drawable.ic_view_list, TabType.BLOCKS)); break;
-                case "SUPPLIERS": visibleTabs.add(new TabItem("Suppliers", R.drawable.ic_people, TabType.SUPPLIERS)); break;
+                case "SUPPLIERS": visibleTabs.add(new TabItem(detailContainer == null ? "Sup." : "Suppliers", R.drawable.ic_people, TabType.SUPPLIERS)); break;
                 case "TASKS": visibleTabs.add(new TabItem("Tasks", R.drawable.ic_task, TabType.TASKS)); break;
-                case "WORKERS": visibleTabs.add(new TabItem("Workers", R.drawable.ic_people, TabType.WORKERS)); break;
+                case "WORKERS": visibleTabs.add(new TabItem(detailContainer == null ? "Crew" : "Workers", R.drawable.ic_people, TabType.WORKERS)); break;
+                case "WORKFORCE": visibleTabs.add(new TabItem(detailContainer == null ? "Staff" : "Workforce", R.drawable.ic_people, TabType.WORKFORCE)); break;
                 default: throw new IllegalStateException("Unknown Farm tab: " + key);
             }
         }
@@ -332,6 +351,8 @@ public class FarmHubActivity extends BaseHubActivity implements
                         ((TasksFragment) current).showSelectedTabletDetail();
                     } else if (visibleTabs.get(position).type == TabType.WORKERS && current instanceof WorkerDashboardFragment) {
                         ((WorkerDashboardFragment) current).showSelectedTabletDetail();
+                    } else if (visibleTabs.get(position).type == TabType.WORKFORCE) {
+                        showDetailPlaceholder();
                     }
                 }
             }
@@ -398,6 +419,21 @@ public class FarmHubActivity extends BaseHubActivity implements
         return true;
     }
 
+    @Override public boolean onEmployeeSelected(EmployeeEntity employee) {
+        if (employee == null) return false;
+        if (detailContainer == null) {
+            Intent intent = new Intent(this, com.afrinuts.farmos.ui.workforce.EmployeeDetailActivity.class);
+            intent.putExtra(com.afrinuts.farmos.ui.workforce.EmployeeDetailActivity.EXTRA_EMPLOYEE_ID, employee.getEmployeeId());
+            startActivity(intent);
+            return true;
+        }
+        if (!isCurrentTabletTab(TabType.WORKFORCE)) return true;
+        getSupportFragmentManager().beginTransaction()
+                .replace(R.id.detailContainer, com.afrinuts.farmos.ui.workforce.EmployeeDetailFragment.newInstance(employee.getEmployeeId()), "tablet-employee-detail")
+                .commitNow();
+        return true;
+    }
+
     private void showDetailPlaceholder() {
         if (detailContainer == null) return;
         getSupportFragmentManager().beginTransaction()
@@ -405,13 +441,16 @@ public class FarmHubActivity extends BaseHubActivity implements
                 .commitNow();
     }
 
-    public static class DetailPlaceholderFragment extends Fragment {
+    public class DetailPlaceholderFragment extends Fragment {
         @Override public View onCreateView(@NonNull android.view.LayoutInflater inflater,
                 android.view.ViewGroup container, Bundle state) {
             TextView empty = new TextView(requireContext());
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(32), dp(32), dp(32), dp(32));
-            empty.setText("Choose a supplier, block, or task to view its details.");
+            empty.setText(currentPosition >= 0 && currentPosition < visibleTabs.size()
+                    && visibleTabs.get(currentPosition).type == TabType.WORKFORCE
+                    ? "Choose an employee to view their details."
+                    : "Choose a supplier, block, or task to view its details.");
             empty.setTextColor(0xFF59544C);
             empty.setTextSize(18);
             return empty;
@@ -508,7 +547,7 @@ public class FarmHubActivity extends BaseHubActivity implements
 
     // Tab types
     private enum TabType {
-        BLOCKS, TASKS, WORKERS, SUPPLIERS
+        BLOCKS, TASKS, WORKERS, WORKFORCE, SUPPLIERS
     }
 
     // Tab item class
@@ -531,6 +570,7 @@ public class FarmHubActivity extends BaseHubActivity implements
         private final BlocksFragment blocksFragment;
         private final TasksFragment tasksFragment;
         private final WorkerDashboardFragment workerFragment;
+        private final WorkforceFragment workforceFragment;
         private final SuppliersFragment suppliersFragment; // Add SuppliersFragment
 
         public FarmPagerAdapter(FarmHubActivity activity, List<TabItem> tabs) {
@@ -541,6 +581,7 @@ public class FarmHubActivity extends BaseHubActivity implements
             this.blocksFragment = new BlocksFragment();
             this.tasksFragment = new TasksFragment();
             this.workerFragment = new WorkerDashboardFragment();
+            this.workforceFragment = new WorkforceFragment();
             this.suppliersFragment = new SuppliersFragment(); // Initialize SuppliersFragment
         }
 
@@ -555,6 +596,8 @@ public class FarmHubActivity extends BaseHubActivity implements
                     return tasksFragment;
                 case WORKERS:
                     return workerFragment;
+                case WORKFORCE:
+                    return workforceFragment;
                 case SUPPLIERS:
                     return suppliersFragment;
                 default:
@@ -576,6 +619,8 @@ public class FarmHubActivity extends BaseHubActivity implements
                     return tasksFragment;
                 case WORKERS:
                     return workerFragment;
+                case WORKFORCE:
+                    return workforceFragment;
                 case SUPPLIERS:
                     return suppliersFragment;
                 default:

@@ -14,6 +14,7 @@ import androidx.work.Data;
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.AuditEntity;
 import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
+import com.afrinuts.farmos.data.local.entity.AttendanceEntity;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.BlockEntity;
 import com.afrinuts.farmos.data.local.entity.CertificationEntity;
@@ -200,6 +201,9 @@ public class AutoSyncWorker extends Worker {
                     case "organic_inputs":
                         syncOrganicInput(syncItem);
                         break;
+                    case "attendance":
+                        syncAttendance(syncItem);
+                        break;
                     case "inspection":
                     case "inspections":
                         syncInspection(syncItem);
@@ -384,6 +388,16 @@ public class AutoSyncWorker extends Worker {
                 firebaseManager.deleteOrganicInput(farmId, inputId);
                 break;
         }
+    }
+
+    private void syncAttendance(SyncEntity syncItem) throws Exception {
+        String attendanceId = syncItem.getEntityStringId();
+        if (syncItem.getAction() == SyncEntity.SyncAction.DELETE) {
+            throw new IllegalStateException("Attendance records are retained for audit; deletion is not supported");
+        }
+        AttendanceEntity attendance = database.attendanceDao().getById(attendanceId);
+        if (attendance == null) throw new IllegalStateException("Attendance record not found in local DB");
+        firebaseManager.saveAttendance(attendance, farmId);
     }
 
     private void syncCertification(SyncEntity syncItem) throws Exception {

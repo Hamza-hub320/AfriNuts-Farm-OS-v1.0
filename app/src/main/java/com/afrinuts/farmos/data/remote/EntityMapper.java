@@ -12,6 +12,8 @@ import com.afrinuts.farmos.data.local.entity.DocumentEntity;
 import com.afrinuts.farmos.data.local.entity.ExpenseEntity;
 import com.afrinuts.farmos.data.local.entity.InspectionEntity;
 import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
+import com.afrinuts.farmos.data.local.entity.EmployeeEntity;
+import com.afrinuts.farmos.data.local.entity.AttendanceEntity;
 import com.afrinuts.farmos.data.local.entity.IntegrityFindingEntity;
 import com.afrinuts.farmos.data.local.entity.MasterBatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
@@ -2552,5 +2554,62 @@ public class EntityMapper {
             Log.e(TAG, "Unable to map integrity finding " + doc.getId(), e);
             return null;
         }
+    }
+
+    public static EmployeeEntity mapToEmployee(DocumentSnapshot doc, long farmId) {
+        if (doc == null || !doc.exists()) return null;
+        EmployeeEntity employee = new EmployeeEntity();
+        employee.setEmployeeId(doc.getId());
+        employee.setName(firstNonEmpty(getStringSafe(doc, "name"), getStringSafe(doc, "fullName")));
+        employee.setRole(firstNonEmpty(getStringSafe(doc, "role"), getStringSafe(doc, "jobTitle")));
+        employee.setSite(firstNonEmpty(getStringSafe(doc, "site"), getStringSafe(doc, "siteName")));
+        employee.setFixedDays(getStringSafe(doc, "fixedDays"));
+        Object start = doc.get("startDate");
+        employee.setStartDate(start instanceof com.google.firebase.Timestamp ? ((com.google.firebase.Timestamp) start).toDate().getTime() : (getLongSafe(doc, "startDate") == null ? 0 : getLongSafe(doc, "startDate")));
+        String status = getStringSafe(doc, "status");
+        employee.setStatus(status.isEmpty() ? "ACTIVE" : status.toUpperCase(java.util.Locale.ROOT));
+        Long entitlement = getLongSafe(doc, "leaveEntitlementDays");
+        employee.setLeaveEntitlementDays(entitlement == null ? 0 : entitlement.intValue());
+        employee.setFarmId(farmId);
+        Long created = getLongSafe(doc, "createdAt");
+        Long updated = getLongSafe(doc, "updatedAt");
+        employee.setCreatedAt(created == null ? 0 : created);
+        employee.setUpdatedAt(updated == null ? 0 : updated);
+        employee.setSynced(true);
+        return employee;
+    }
+
+    public static AttendanceEntity mapToAttendance(DocumentSnapshot doc, long farmId) {
+        if (doc == null || !doc.exists()) return null;
+        AttendanceEntity attendance = new AttendanceEntity();
+        attendance.setAttendanceId(doc.getId());
+        attendance.setEmployeeId(getStringSafe(doc, "employeeId"));
+        Long date = getLongSafe(doc, "date"); attendance.setDate(date == null ? 0 : date);
+        attendance.setStatus(getStringSafe(doc, "status"));
+        attendance.setRecordedBy(getStringSafe(doc, "recordedBy"));
+        Long recorded = getLongSafe(doc, "recordedAt"); attendance.setRecordedAt(recorded == null ? 0 : recorded);
+        attendance.setFarmId(farmId);
+        Long created = getLongSafe(doc, "createdAt"); attendance.setCreatedAt(created == null ? 0 : created);
+        Long updated = getLongSafe(doc, "updatedAt"); attendance.setUpdatedAt(updated == null ? 0 : updated);
+        attendance.setSynced(true);
+        return attendance;
+    }
+
+    public static Map<String, Object> attendanceToMap(AttendanceEntity attendance) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("attendanceId", attendance.getAttendanceId());
+        data.put("employeeId", attendance.getEmployeeId());
+        data.put("date", attendance.getDate());
+        data.put("status", attendance.getStatus());
+        data.put("recordedBy", attendance.getRecordedBy());
+        data.put("recordedAt", attendance.getRecordedAt());
+        data.put("farmId", attendance.getFarmId());
+        data.put("createdAt", attendance.getCreatedAt());
+        data.put("updatedAt", attendance.getUpdatedAt());
+        return data;
+    }
+
+    private static String firstNonEmpty(String first, String second) {
+        return first == null || first.trim().isEmpty() ? second : first;
     }
 }

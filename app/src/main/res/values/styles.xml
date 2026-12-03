@@ -344,6 +344,14 @@
         <item name="chipSurfaceColor">@android:color/transparent</item>
     </style>
 
+    <style name="Widget.AfriNuts.Chip.Workforce" parent="Widget.AfriNuts.Chip">
+        <item name="android:textSize">14sp</item>
+        <item name="chipBackgroundColor">@color/workforce_filter_chip_background</item>
+        <item name="chipStrokeColor">@color/workforce_filter_chip_stroke</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="chipMinHeight">44dp</item>
+    </style>
+
     <!-- EditText Style -->
     <style name="Widget.AfriNuts.EditText" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
         <item name="boxStrokeColor">@color/primary</item>
