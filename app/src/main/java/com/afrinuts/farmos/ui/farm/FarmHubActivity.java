@@ -436,19 +436,31 @@ public class FarmHubActivity extends BaseHubActivity implements
 
     private void showDetailPlaceholder() {
         if (detailContainer == null) return;
+        boolean isWorkforce = currentPosition >= 0 && currentPosition < visibleTabs.size()
+                && visibleTabs.get(currentPosition).type == TabType.WORKFORCE;
         getSupportFragmentManager().beginTransaction()
-                .replace(R.id.detailContainer, new DetailPlaceholderFragment())
+                .replace(R.id.detailContainer, DetailPlaceholderFragment.newInstance(isWorkforce))
                 .commitNow();
     }
 
-    public class DetailPlaceholderFragment extends Fragment {
+    public static class DetailPlaceholderFragment extends Fragment {
+        private static final String ARG_IS_WORKFORCE = "isWorkforce";
+
+        public static DetailPlaceholderFragment newInstance(boolean isWorkforce) {
+            Bundle args = new Bundle();
+            args.putBoolean(ARG_IS_WORKFORCE, isWorkforce);
+            DetailPlaceholderFragment fragment = new DetailPlaceholderFragment();
+            fragment.setArguments(args);
+            return fragment;
+        }
+
         @Override public View onCreateView(@NonNull android.view.LayoutInflater inflater,
                 android.view.ViewGroup container, Bundle state) {
             TextView empty = new TextView(requireContext());
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(32), dp(32), dp(32), dp(32));
-            empty.setText(currentPosition >= 0 && currentPosition < visibleTabs.size()
-                    && visibleTabs.get(currentPosition).type == TabType.WORKFORCE
+            Bundle args = getArguments();
+            empty.setText(args != null && args.getBoolean(ARG_IS_WORKFORCE, false)
                     ? "Choose an employee to view their details."
                     : "Choose a supplier, block, or task to view its details.");
             empty.setTextColor(0xFF59544C);
