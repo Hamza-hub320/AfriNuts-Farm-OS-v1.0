@@ -191,14 +191,19 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
     }
 
     private void updateFabForTab(int position) {
-        if (!com.afrinuts.farmos.utils.AccessMap.canUseFab("ANALYTICS_EDIT", sessionManager.getUserRole())) {
+        boolean qualityTab = "QUALITY".equals(pagerAdapter.getTabKey(position));
+        boolean canEditAnalytics = com.afrinuts.farmos.utils.AccessMap.canUseFab(
+                "ANALYTICS_EDIT", sessionManager.getUserRole());
+        boolean canRecordQuality = qualityTab && com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(
+                sessionManager.getUserRole());
+        if (!canEditAnalytics && !canRecordQuality) {
             fabAction.hide();
             fabAction.setOnClickListener(null);
             fabAction.setOnLongClickListener(null);
             return;
         }
         int fabTint = findViewById(R.id.detailContainer) == null ? R.color.primary : R.color.accent;
-        if ("QUALITY".equals(pagerAdapter.getTabKey(position))) {
+        if (qualityTab) {
             // Quality tab — kernel batch on tap, RCN intake on long-press
             fabAction.show();
             fabAction.setBackgroundTintList(android.content.res.ColorStateList.valueOf(

@@ -111,8 +111,11 @@ public final class AccessMap {
     }
 
     public static String[] farmTabs(UserRole role) {
+        if (role == UserRole.SUPERVISOR) {
+            return new String[]{"TASKS", "WORKERS", "WORKFORCE"};
+        }
         if (role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
-                || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR) {
+                || role == UserRole.COMPLIANCE_OFFICER) {
             return new String[]{"BLOCKS", "SUPPLIERS", "TASKS", "WORKERS", "WORKFORCE"};
         }
         if (role == UserRole.WORKER) return new String[]{"TASKS"};

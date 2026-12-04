@@ -484,9 +484,15 @@ public class RcnEditDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
      * unchanged from before; it just lives in continueSave() now.
      */
     private void save() {
-        if (!new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditData()) {
+        com.afrinuts.farmos.utils.SessionManager session =
+                new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        boolean allowed = regradeMode ? session.canEditData()
+                : com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(session.getUserRole());
+        if (!allowed) {
             new MaterialAlertDialogBuilder(requireContext()).setTitle("Cannot perform this action")
-                    .setMessage("Only Owners, Managers and the CEO can correct or re-grade QC.")
+                    .setMessage(regradeMode
+                            ? "Only Owners, Managers and the CEO can re-grade QC."
+                            : "Only Owners, Managers, the CEO and the QC Officer can correct QC.")
                     .setPositiveButton("OK", null).show();
             return;
         }

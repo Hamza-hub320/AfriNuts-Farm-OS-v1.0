@@ -628,9 +628,10 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     }
 
     private void updateBatch() {
-        if (!new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditData()) {
+        if (!com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(
+                new com.afrinuts.farmos.utils.SessionManager(requireContext()).getUserRole())) {
             new MaterialAlertDialogBuilder(requireContext()).setTitle("Cannot perform this action")
-                    .setMessage("Only Owners, Managers and the CEO can correct QC.")
+                    .setMessage("Only Owners, Managers, the CEO and the QC Officer can correct QC.")
                     .setPositiveButton("OK", null).show();
             return;
         }

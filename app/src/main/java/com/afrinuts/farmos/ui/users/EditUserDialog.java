@@ -171,6 +171,21 @@ public class EditUserDialog extends FarmDialogFragment {
                 R.drawable.ic_assignment
         ));
         roleItems.add(new RoleItem(
+                UserEntity.UserRole.SUPERVISOR,
+                "Supervisor",
+                R.drawable.ic_assignment
+        ));
+        roleItems.add(new RoleItem(
+                UserEntity.UserRole.QC_OFFICER,
+                "QC Officer",
+                R.drawable.ic_assignment
+        ));
+        roleItems.add(new RoleItem(
+                UserEntity.UserRole.FIELD_OFFICER,
+                "Field Officer",
+                R.drawable.ic_farmer
+        ));
+        roleItems.add(new RoleItem(
                 UserEntity.UserRole.WORKER,
                 "Worker",
                 R.drawable.ic_person
@@ -179,11 +194,6 @@ public class EditUserDialog extends FarmDialogFragment {
                 UserEntity.UserRole.INVESTOR,
                 "Investor",
                 R.drawable.ic_trending_up
-        ));
-        roleItems.add(new RoleItem(
-                UserEntity.UserRole.FIELD_OFFICER,
-                "Field Officer",
-                R.drawable.ic_farmer
         ));
 
         RoleAdapter adapter = new RoleAdapter(requireContext(), roleItems);

@@ -250,7 +250,9 @@ public class QualityBatchDetailFragment extends Fragment {
         root.<TextView>findViewById(R.id.tvQualityScoreLab).setText(String.format(Locale.getDefault(), "%.0f / 100", score));
         btnTrace.setVisibility(hasTrace || session.canEditData() ? View.VISIBLE : View.GONE);
         btnTrace.setText(hasTrace ? "View trace" : "Generate traceability");
-        if (!session.canEditData()) btnEdit.setVisibility(View.GONE);
+        if (!com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(session.getUserRole())) {
+            btnEdit.setVisibility(View.GONE);
+        }
         btnRegrade.setVisibility(batch != null && batch.isRcn() && session.canEditData() ? View.VISIBLE : View.GONE);
 
         cardKernel.setVisibility(View.VISIBLE);
@@ -480,7 +482,8 @@ public class QualityBatchDetailFragment extends Fragment {
         actions.addView(delete, deleteParams);
 
         boolean canEdit = session.canEditData();
-        edit.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        boolean canCorrectQc = com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(session.getUserRole());
+        edit.setVisibility(canCorrectQc ? View.VISIBLE : View.GONE);
         delete.setVisibility(canEdit ? View.VISIBLE : View.GONE);
         boolean canSell = batch != null && batch.isSaleable();
         export.setEnabled(canSell); export.setAlpha(canSell ? 1f : 0.4f);
@@ -649,7 +652,9 @@ public class QualityBatchDetailFragment extends Fragment {
     private void setYesNo(TextView view, boolean yes) { view.setText(yes ? "Yes" : "No"); view.setTextColor(yes ? 0xFF0E6B3C : 0xFFB3402A); }
 
     private void showEditDialog(boolean regrade) {
-        if (batch == null || !session.canEditData()) return;
+        boolean allowed = regrade ? session.canEditData()
+                : com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(session.getUserRole());
+        if (batch == null || !allowed) return;
         if (batch.isRcn() || batch.getKorPercent() > 0) {
             RcnEditDialog d = RcnEditDialog.newInstance(farmId, batchId, regrade);
             d.setOnUpdatedListener(this::loadBatch);

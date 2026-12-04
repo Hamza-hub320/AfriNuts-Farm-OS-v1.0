@@ -238,14 +238,24 @@ public class AddUserDialog extends FarmDialogFragment {
                 R.drawable.ic_shield
         ));
         roleItems.add(new RoleItem(
-                UserEntity.UserRole.FIELD_OFFICER,
-                "Field Officer",
-                R.drawable.ic_farmer
-        ));
-        roleItems.add(new RoleItem(
                 UserEntity.UserRole.MANAGER,
                 "Manager",
                 R.drawable.ic_assignment
+        ));
+        roleItems.add(new RoleItem(
+                UserEntity.UserRole.SUPERVISOR,
+                "Supervisor",
+                R.drawable.ic_assignment
+        ));
+        roleItems.add(new RoleItem(
+                UserEntity.UserRole.QC_OFFICER,
+                "QC Officer",
+                R.drawable.ic_assignment
+        ));
+        roleItems.add(new RoleItem(
+                UserEntity.UserRole.FIELD_OFFICER,
+                "Field Officer",
+                R.drawable.ic_farmer
         ));
         roleItems.add(new RoleItem(
                 UserEntity.UserRole.WORKER,
@@ -261,7 +271,12 @@ public class AddUserDialog extends FarmDialogFragment {
         RoleAdapter adapter = new RoleAdapter(requireContext(), roleItems);
         etRole.setAdapter(adapter);
 
-        etRole.setText(roleItems.get(5).getDisplayName(), false);
+        for (RoleItem item : roleItems) {
+            if (item.getRole() == UserEntity.UserRole.WORKER) {
+                etRole.setText(item.getDisplayName(), false);
+                break;
+            }
+        }
 
         etRole.setOnItemClickListener((parent, view, position, id) -> {
             RoleItem selectedItem = (RoleItem) parent.getItemAtPosition(position);
