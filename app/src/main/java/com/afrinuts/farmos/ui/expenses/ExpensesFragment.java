@@ -106,8 +106,6 @@ public class ExpensesFragment extends Fragment {
             view.setPadding(dp(10), dp(10), dp(10), dp(10));
             View summary = view.findViewById(R.id.expensesSummaryRow);
             if (summary != null) summary.setVisibility(View.GONE);
-            View chipScroller = (View) filterChipGroup.getParent();
-            if (chipScroller != null) chipScroller.setVisibility(View.GONE);
         }
 
         recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));

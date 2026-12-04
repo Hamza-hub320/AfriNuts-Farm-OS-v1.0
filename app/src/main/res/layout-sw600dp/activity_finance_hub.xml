@@ -18,7 +18,7 @@
         android:paddingStart="12dp"
         android:paddingTop="12dp"
         android:paddingEnd="0dp"
-        android:paddingBottom="72dp">
+        android:paddingBottom="0dp">
 
         <!-- Tab Layout - Compact -->
         <com.google.android.material.tabs.TabLayout
@@ -56,13 +56,13 @@
             android:paddingTop="0dp"
             android:paddingEnd="0dp"
             android:clipToPadding="false"
-            android:paddingBottom="40dp"
+            android:paddingBottom="0dp"
             android:visibility="visible" />
 
         <!-- Spacer for bottom navigation -->
         <View
             android:layout_width="match_parent"
-            android:layout_height="80dp" />
+            android:layout_height="104dp" />
 
     </LinearLayout>
 

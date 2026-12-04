@@ -66,7 +66,8 @@ public class DocumentListFragment extends Fragment {
             view.setBackground(pane);
             view.setClipToOutline(true);
             int inset = dp(16);
-            recyclerView.setPadding(inset, dp(12), inset, dp(16));
+            recyclerView.setPadding(inset, dp(12), inset, dp(96));
+            recyclerView.setClipToPadding(false);
         }
         setupRecyclerView();
         Bundle args = getArguments();

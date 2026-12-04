@@ -351,8 +351,6 @@ public class FarmHubActivity extends BaseHubActivity implements
                         ((TasksFragment) current).showSelectedTabletDetail();
                     } else if (visibleTabs.get(position).type == TabType.WORKERS && current instanceof WorkerDashboardFragment) {
                         ((WorkerDashboardFragment) current).showSelectedTabletDetail();
-                    } else if (visibleTabs.get(position).type == TabType.WORKFORCE) {
-                        showDetailPlaceholder();
                     }
                 }
             }
@@ -460,9 +458,14 @@ public class FarmHubActivity extends BaseHubActivity implements
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(32), dp(32), dp(32), dp(32));
             Bundle args = getArguments();
-            empty.setText(args != null && args.getBoolean(ARG_IS_WORKFORCE, false)
+            boolean workforce = args != null && args.getBoolean(ARG_IS_WORKFORCE, false);
+            empty.setText(workforce
                     ? "Choose an employee to view their details."
                     : "Choose a supplier, block, or task to view its details.");
+            if (workforce) empty.setBackgroundResource(R.drawable.bg_workforce_tablet_pane);
+            empty.setSingleLine(true);
+            empty.setTextSize(15.5f);
+            empty.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
             empty.setTextColor(0xFF59544C);
             empty.setTextSize(18);
             return empty;

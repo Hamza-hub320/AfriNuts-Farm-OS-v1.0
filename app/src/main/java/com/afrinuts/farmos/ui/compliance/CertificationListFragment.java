@@ -70,9 +70,10 @@ public class CertificationListFragment extends Fragment {
             view.setClipToOutline(true);
             int inset = Math.round(10 * getResources().getDisplayMetrics().density);
             view.setPadding(inset, inset, inset, inset);
-            int listBottomPadding = Math.round(12 * getResources().getDisplayMetrics().density);
+            int listBottomPadding = Math.round(96 * getResources().getDisplayMetrics().density);
             recyclerView.setPadding(recyclerView.getPaddingLeft(), recyclerView.getPaddingTop(),
                     recyclerView.getPaddingRight(), listBottomPadding);
+            recyclerView.setClipToPadding(false);
         }
 
         // ✅ Get farm ID on background thread

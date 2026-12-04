@@ -122,18 +122,16 @@ public class TasksFragment extends Fragment {
         filterChipGroup = view.findViewById(R.id.filterChipGroup);
         searchInput = view.findViewById(R.id.etTaskSearch);
         if (tablet) {
-            View searchLayout = view.findViewById(R.id.layoutTaskSearch);
-            if (searchLayout != null) searchLayout.setVisibility(View.GONE);
             View summaryRow = pendingTasksValue.getParent() == null ? null : (View) pendingTasksValue.getParent().getParent();
             if (summaryRow != null) summaryRow.setVisibility(View.GONE);
-            View filterScroller = (View) filterChipGroup.getParent();
-            if (filterScroller != null) filterScroller.setVisibility(View.GONE);
-            android.graphics.drawable.GradientDrawable listCard = new android.graphics.drawable.GradientDrawable();
-            listCard.setColor(android.graphics.Color.WHITE);
-            listCard.setCornerRadius(dp(28));
-            recyclerView.setBackground(listCard);
-            recyclerView.setClipToOutline(true);
-            recyclerView.setPadding(dp(12), dp(12), dp(12), dp(100));
+            android.graphics.drawable.GradientDrawable pane = new android.graphics.drawable.GradientDrawable();
+            pane.setColor(android.graphics.Color.WHITE);
+            pane.setCornerRadius(dp(28));
+            view.setBackground(pane);
+            view.setPadding(dp(18), dp(18), dp(18), dp(18));
+            recyclerView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            recyclerView.setClipToOutline(false);
+            recyclerView.setPadding(dp(4), dp(8), dp(4), dp(8));
             recyclerView.addItemDecoration(new androidx.recyclerview.widget.DividerItemDecoration(
                     requireContext(), androidx.recyclerview.widget.DividerItemDecoration.VERTICAL));
         }

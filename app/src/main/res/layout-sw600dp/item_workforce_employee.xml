@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp"
+    android:background="?android:attr/selectableItemBackground"
+    android:clickable="true"
+    android:focusable="true">
+
+    <TextView android:id="@+id/employeeAvatar" android:layout_width="46dp" android:layout_height="46dp" android:gravity="center" android:textColor="#FF0A5530" android:textSize="14sp" android:fontFamily="@font/manrope_extrabold" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="10dp">
+        <TextView android:id="@+id/employeeName" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FF1C1B1A" android:textSize="15sp" android:fontFamily="@font/manrope_extrabold" />
+        <TextView android:id="@+id/employeeSubline" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="#FF59544C" android:textSize="12.5sp" android:fontFamily="@font/manrope_medium" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="end|center_vertical" android:layout_marginStart="6dp">
+        <TextView android:id="@+id/employeeTodayValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:paddingStart="9dp" android:paddingEnd="9dp" android:paddingTop="3dp" android:paddingBottom="3dp" android:textColor="#FF6B675F" android:textSize="10.5sp" android:fontFamily="@font/manrope_extrabold" />
+        <TextView android:id="@+id/employeeTodayCaption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:textColor="#FF59544C" android:textSize="10.5sp" android:fontFamily="@font/manrope_bold" />
+    </LinearLayout>
+</LinearLayout>

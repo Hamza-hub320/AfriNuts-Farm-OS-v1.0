@@ -93,6 +93,10 @@ public class ChecksFragment extends Fragment {
         root.addView(filters, new LinearLayout.LayoutParams(-1, -2));
         RecyclerView list = new RecyclerView(requireContext());
         list.setLayoutManager(new LinearLayoutManager(requireContext()));
+        if (getResources().getConfiguration().screenWidthDp >= 600) {
+            list.setPadding(0, 0, 0, dp(96));
+            list.setClipToPadding(false);
+        }
         adapter = new CheckAdapter(visibleEntries);
         list.setAdapter(adapter);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
@@ -111,14 +115,6 @@ public class ChecksFragment extends Fragment {
         if (args != null) {
             selectedCheckType = args.getInt(ARG_SELECTED_CHECK_TYPE, TYPE_NONE);
             selectedCheckId = args.getString(ARG_SELECTED_CHECK_ID);
-        }
-        if (getResources().getConfiguration().screenWidthDp >= 600) {
-            ViewGroup host = requireActivity().findViewById(R.id.checkFiltersHost);
-            if (host != null && filters.getParent() instanceof ViewGroup) {
-                ((ViewGroup) filters.getParent()).removeView(filters);
-                filters.setSingleLine(true);
-                host.addView(filters, new LinearLayout.LayoutParams(-1, -2));
-            }
         }
         executor.execute(() -> {
             try {

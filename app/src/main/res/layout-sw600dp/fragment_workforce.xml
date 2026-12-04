@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/background">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="18dp"
+        android:background="@drawable/bg_workforce_tablet_pane">
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/workforceSearchLayout"
+            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginBottom="10dp"
+            app:boxBackgroundColor="#FFFAF7F0"
+            app:boxCornerRadiusTopStart="24dp"
+            app:boxCornerRadiusTopEnd="24dp"
+            app:boxCornerRadiusBottomStart="24dp"
+            app:boxCornerRadiusBottomEnd="24dp"
+            app:boxStrokeColor="#FFE9E1CF"
+            app:boxStrokeWidth="1dp"
+            app:boxStrokeWidthFocused="1dp"
+            app:hintEnabled="false"
+            app:startIconDrawable="@drawable/ic_search"
+            app:startIconTint="#FF6B675F">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/workforceSearch"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:hint="Search employee"
+                android:singleLine="true"
+                android:gravity="center_vertical"
+                android:includeFontPadding="true"
+                android:textColor="#FF1C1B1A"
+                android:textColorHint="#FF59544C"
+                android:textSize="14sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/workforceFilters"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            app:singleLine="false"
+            app:singleSelection="true"
+            app:selectionRequired="true">
+            <com.google.android.material.chip.Chip android:id="@+id/filterAll" style="@style/Widget.AfriNuts.Chip.Workforce" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:text="All 0" android:textSize="13sp" app:chipMinHeight="38dp" />
+            <com.google.android.material.chip.Chip android:id="@+id/filterOnSite" style="@style/Widget.AfriNuts.Chip.Workforce" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="On site 0" android:textSize="13sp" app:chipMinHeight="38dp" />
+            <com.google.android.material.chip.Chip android:id="@+id/filterOff" style="@style/Widget.AfriNuts.Chip.Workforce" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Off today 0" android:textSize="13sp" app:chipMinHeight="38dp" />
+            <com.google.android.material.chip.Chip android:id="@+id/filterLeave" style="@style/Widget.AfriNuts.Chip.Workforce" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="On leave 0" android:textSize="13sp" app:chipMinHeight="38dp" />
+        </com.google.android.material.chip.ChipGroup>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+            <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+                android:id="@+id/workforceRefresh"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/workforceList"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:paddingBottom="8dp" />
+            </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+            <TextView
+                android:id="@+id/workforceEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top"
+                android:gravity="center"
+                android:padding="28dp"
+                android:text="No employee records yet. Employees are added in the portal."
+                android:textColor="#FF59544C"
+                android:textSize="14sp"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/recordAttendanceButton"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="8dp"
+            android:fontFamily="@font/manrope_extrabold"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="52dp"
+            android:text="Record attendance"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="14.5sp"
+            android:backgroundTint="#FF0E6B3C"
+            app:cornerRadius="999dp"
+            app:icon="@drawable/ic_attendance_check"
+            app:iconGravity="textStart"
+            app:iconPadding="10dp"
+            app:iconSize="20dp"
+            app:iconTint="#FFFFFFFF" />
+    </LinearLayout>
+</FrameLayout>

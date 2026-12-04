@@ -29,7 +29,11 @@ public class WorkforceListAdapter extends RecyclerView.Adapter<WorkforceListAdap
     }
     private final Listener listener;
     private final List<Row> rows = new ArrayList<>();
-    public WorkforceListAdapter(Listener listener) { this.listener = listener; }
+    private final boolean tablet;
+    private String selectedEmployeeId;
+    public WorkforceListAdapter(Listener listener) { this(listener, false); }
+    public WorkforceListAdapter(Listener listener, boolean tablet) { this.listener = listener; this.tablet = tablet; }
+    public void setSelectedEmployeeId(String id) { selectedEmployeeId = id; if (tablet) notifyDataSetChanged(); }
     public void submit(List<Row> items) { rows.clear(); rows.addAll(items); notifyDataSetChanged(); }
     @NonNull @Override public Holder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
         return new Holder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_workforce_employee, parent, false));
@@ -50,9 +54,29 @@ public class WorkforceListAdapter extends RecyclerView.Adapter<WorkforceListAdap
         else if ("OFF".equals(row.state) || "ABSENT_UNAUTHORISED".equals(row.state)) { statusText = "off today"; dotColor = 0xFFC9C2B4; }
         else { statusText = "scheduled"; dotColor = 0xFFC9C2B4; }
         String role = e.getRole() == null || e.getRole().trim().isEmpty() ? "Employee" : e.getRole();
-        h.subline.setText(role + " · " + statusText);
-        GradientDrawable dot = new GradientDrawable(); dot.setColor(dotColor); dot.setShape(GradientDrawable.OVAL); h.dot.setBackground(dot);
-        if ("PRESENT".equals(row.state) && row.attendance != null && row.attendance.getRecordedAt() > 0) {
+        h.subline.setText(tablet ? role : role + " · " + statusText);
+        if (h.dot != null) {
+            GradientDrawable dot = new GradientDrawable(); dot.setColor(dotColor); dot.setShape(GradientDrawable.OVAL); h.dot.setBackground(dot);
+            h.dot.setVisibility(tablet ? View.GONE : View.VISIBLE);
+        }
+        if (tablet) {
+            boolean onSite = "PRESENT".equals(row.state);
+            h.value.setText(onSite ? "ON SITE" : "OFF TODAY");
+            h.value.setTextColor(onSite ? 0xFF0A5530 : 0xFF6B675F);
+            GradientDrawable tag = new GradientDrawable();
+            tag.setColor(onSite ? 0xFFE3F0E7 : 0xFFEFEAE0);
+            tag.setCornerRadius(h.itemView.getResources().getDisplayMetrics().density * 999);
+            h.value.setBackground(tag);
+            h.caption.setText(onSite
+                    ? row.attendance != null && row.attendance.getRecordedAt() > 0
+                    ? "Checked in at " + new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(row.attendance.getRecordedAt()))
+                    : "Checked in"
+                    : "No check-in yet today");
+            GradientDrawable selection = new GradientDrawable();
+            selection.setColor(e.getEmployeeId().equals(selectedEmployeeId) ? 0xFFE3F0E7 : Color.TRANSPARENT);
+            selection.setCornerRadius(h.itemView.getResources().getDisplayMetrics().density * 16);
+            h.itemView.setBackground(selection);
+        } else if ("PRESENT".equals(row.state) && row.attendance != null && row.attendance.getRecordedAt() > 0) {
             h.value.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(row.attendance.getRecordedAt())));
             h.caption.setText("Checked in");
         } else if ("ABSENT_LEAVE".equals(row.state)) {
@@ -62,7 +86,7 @@ public class WorkforceListAdapter extends RecyclerView.Adapter<WorkforceListAdap
         } else {
             h.value.setText("—"); h.caption.setText("Not recorded");
         }
-        h.itemView.setOnClickListener(v -> { if (listener != null) listener.onEmployeeSelected(e); });
+        h.itemView.setOnClickListener(v -> { if (tablet) setSelectedEmployeeId(e.getEmployeeId()); if (listener != null) listener.onEmployeeSelected(e); });
     }
     @Override public int getItemCount() { return rows.size(); }
     private static String initials(String name) {

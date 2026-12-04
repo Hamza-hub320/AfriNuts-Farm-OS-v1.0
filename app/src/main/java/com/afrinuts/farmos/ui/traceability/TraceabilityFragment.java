@@ -87,14 +87,20 @@ public class TraceabilityFragment extends Fragment {
         tablet = getResources().getConfiguration().screenWidthDp >= 600;
         if (tablet) {
             ViewGroup root = (ViewGroup) view;
+            android.graphics.drawable.GradientDrawable paneSurface = new android.graphics.drawable.GradientDrawable();
+            paneSurface.setColor(android.graphics.Color.WHITE);
+            paneSurface.setCornerRadius(getResources().getDisplayMetrics().density * 26f);
+            view.setBackground(paneSurface);
+            view.setPadding(dp(10), dp(10), dp(10), dp(10));
             if (root.getChildCount() > 0) root.getChildAt(0).setVisibility(View.GONE);
-            if (filterChipGroup != null) filterChipGroup.setVisibility(View.GONE);
+            if (filterChipGroup != null) {
+                filterChipGroup.setVisibility(View.VISIBLE);
+                filterChipGroup.setSingleLine(false);
+                filterChipGroup.setChipSpacingVertical(dp(6));
+            }
             if (fabAdd != null) fabAdd.setVisibility(View.GONE);
-            android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
-            surface.setColor(android.graphics.Color.WHITE);
-            surface.setCornerRadius(getResources().getDisplayMetrics().density * 26f);
-            recyclerView.setBackground(surface);
-            recyclerView.setClipToOutline(true);
+            recyclerView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            recyclerView.setClipToOutline(false);
             recyclerView.setPadding(dp(8), dp(8), dp(8), dp(20));
         }
         setupRecyclerView();

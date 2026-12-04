@@ -117,15 +117,16 @@ public class SuppliersFragment extends Fragment {
         tvAvgRating = view.findViewById(R.id.tvAvgRating);
         filterChipGroup = view.findViewById(R.id.filterChipGroup);
         if (tablet) {
-            View searchCard = view.findViewById(R.id.layoutSearch);
-            if (searchCard != null) searchCard.setVisibility(View.GONE);
             View summaryRow = tvTotalSuppliers.getParent() == null ? null : (View) tvTotalSuppliers.getParent().getParent();
             if (summaryRow != null) summaryRow.setVisibility(View.GONE);
-            View filterScroller = (View) filterChipGroup.getParent();
-            if (filterScroller != null) filterScroller.setVisibility(View.GONE);
-            recyclerView.setBackground(makeTabletListCard());
-            recyclerView.setClipToOutline(true);
-            recyclerView.setPadding(dp(12), dp(12), dp(12), dp(104));
+            android.graphics.drawable.GradientDrawable pane = new android.graphics.drawable.GradientDrawable();
+            pane.setColor(android.graphics.Color.WHITE);
+            pane.setCornerRadius(dp(28));
+            view.setBackground(pane);
+            view.setPadding(dp(18), dp(18), dp(18), dp(18));
+            recyclerView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            recyclerView.setClipToOutline(false);
+            recyclerView.setPadding(dp(4), dp(8), dp(4), dp(8));
         }
 
         // 3.3: search box. Filter runs on the in-memory Room list —
@@ -161,12 +162,6 @@ public class SuppliersFragment extends Fragment {
                 requireContext(), androidx.recyclerview.widget.DividerItemDecoration.VERTICAL));
     }
 
-    private android.graphics.drawable.GradientDrawable makeTabletListCard() {
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(android.graphics.Color.WHITE);
-        bg.setCornerRadius(dp(28));
-        return bg;
-    }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     private void showTabletSupplierDetail(SupplierEntity supplier) {

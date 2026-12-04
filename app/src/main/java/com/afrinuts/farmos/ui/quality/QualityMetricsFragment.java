@@ -100,17 +100,31 @@ public class QualityMetricsFragment extends Fragment {
         initViews(view);
         tablet = getResources().getConfiguration().screenWidthDp >= 600;
         if (tablet) {
+            GradientDrawable paneSurface = new GradientDrawable();
+            paneSurface.setColor(Color.WHITE);
+            paneSurface.setCornerRadius(getResources().getDisplayMetrics().density * 26f);
+            view.setBackground(paneSurface);
+            view.setPadding(dp(10), dp(10), dp(10), dp(10));
             View kpiRow = ((ViewGroup) view).getChildAt(0);
             if (kpiRow != null) kpiRow.setVisibility(View.GONE);
-            if (filterChipGroup != null && filterChipGroup.getParent() instanceof View) {
-                ((View) filterChipGroup.getParent()).setVisibility(View.GONE);
+            if (filterChipGroup != null) {
+                View chipContainer = (View) filterChipGroup.getParent();
+                if (chipContainer instanceof android.widget.HorizontalScrollView
+                        && chipContainer.getParent() instanceof ViewGroup) {
+                    ViewGroup parent = (ViewGroup) chipContainer.getParent();
+                    int index = parent.indexOfChild(chipContainer);
+                    ((ViewGroup) chipContainer).removeView(filterChipGroup);
+                    parent.removeView(chipContainer);
+                    LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    parent.addView(filterChipGroup, index, chipParams);
+                }
+                filterChipGroup.setSingleLine(false);
+                filterChipGroup.setChipSpacingVertical(dp(6));
             }
-            GradientDrawable listSurface = new GradientDrawable();
-            listSurface.setColor(Color.WHITE);
-            listSurface.setCornerRadius(getResources().getDisplayMetrics().density * 26f);
-            recyclerView.setBackground(listSurface);
+            recyclerView.setBackgroundColor(Color.TRANSPARENT);
             recyclerView.setPadding(dp(8), dp(8), dp(8), dp(20));
-            recyclerView.setClipToOutline(true);
+            recyclerView.setClipToOutline(false);
         }
         setupRecyclerView();
         setupFilters();

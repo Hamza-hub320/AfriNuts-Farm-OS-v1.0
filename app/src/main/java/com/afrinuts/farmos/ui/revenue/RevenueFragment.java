@@ -98,8 +98,6 @@ public class RevenueFragment extends Fragment {
             view.setPadding(dp(10), dp(10), dp(10), dp(10));
             View summary = view.findViewById(R.id.revenueSummaryRow);
             if (summary != null) summary.setVisibility(View.GONE);
-            View chipScroller = (View) filterChipGroup.getParent();
-            if (chipScroller != null) chipScroller.setVisibility(View.GONE);
         }
 
         recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));

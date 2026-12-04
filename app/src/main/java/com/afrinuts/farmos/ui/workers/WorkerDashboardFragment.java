@@ -105,18 +105,7 @@ public class WorkerDashboardFragment extends Fragment {
         avgTaskTimeValue = view.findViewById(R.id.avgTaskTimeValue);
         workerCardsContainer = view.findViewById(R.id.workerCardsContainer);
         if (tablet) {
-            View search = view.findViewById(R.id.layoutWorkerSearch);
-            if (search != null) search.setVisibility(View.GONE);
-            View summaryRow = totalWorkersValue.getParent() == null ? null : (View) totalWorkersValue.getParent().getParent();
-            if (summaryRow != null) summaryRow.setVisibility(View.GONE);
-            View filterScroller = (View) view.findViewById(R.id.workerFilterGroup).getParent();
-            if (filterScroller != null) filterScroller.setVisibility(View.GONE);
-            android.graphics.drawable.GradientDrawable listBackground = new android.graphics.drawable.GradientDrawable();
-            listBackground.setColor(android.graphics.Color.WHITE);
-            listBackground.setCornerRadius(dp(32));
-            workerCardsContainer.setBackground(listBackground);
-            workerCardsContainer.setClipToOutline(true);
-            workerCardsContainer.setPadding(dp(12), dp(12), dp(12), dp(100));
+            workerCardsContainer.setPadding(0, 0, 0, dp(8));
         }
         progressBar = view.findViewById(R.id.progressBar);
         emptyLayout = view.findViewById(R.id.emptyView);

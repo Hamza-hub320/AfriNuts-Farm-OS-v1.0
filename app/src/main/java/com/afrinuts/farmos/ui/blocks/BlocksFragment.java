@@ -88,13 +88,14 @@ public class BlocksFragment extends Fragment {
         searchInput = view.findViewById(R.id.etBlockSearch);
         blockFilterGroup = view.findViewById(R.id.blockFilterGroup);
         if (requireActivity().findViewById(R.id.detailContainer) != null) {
-            View searchCard = view.findViewById(R.id.layoutBlockSearch);
-            if (searchCard != null) searchCard.setVisibility(View.GONE);
             View summaryRow = totalBlocksSummary.getParent() == null ? null
                     : (View) totalBlocksSummary.getParent().getParent();
             if (summaryRow != null) summaryRow.setVisibility(View.GONE);
-            View filterScroller = (View) blockFilterGroup.getParent();
-            if (filterScroller != null) filterScroller.setVisibility(View.GONE);
+            android.graphics.drawable.GradientDrawable pane = new android.graphics.drawable.GradientDrawable();
+            pane.setColor(android.graphics.Color.WHITE);
+            pane.setCornerRadius(dp(28));
+            view.setBackground(pane);
+            view.setPadding(dp(18), dp(18), dp(18), dp(18));
         }
         searchInput.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
@@ -109,13 +110,9 @@ public class BlocksFragment extends Fragment {
         recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
         recyclerView.setHasFixedSize(true);
         if (requireActivity().findViewById(R.id.detailContainer) != null) {
-            android.graphics.drawable.GradientDrawable listCard = new android.graphics.drawable.GradientDrawable();
-            listCard.setColor(android.graphics.Color.WHITE);
-            listCard.setCornerRadius(32 * getResources().getDisplayMetrics().density);
-            recyclerView.setBackground(listCard);
-            recyclerView.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
-            recyclerView.setClipToOutline(true);
-            recyclerView.setPadding(dp(12), dp(12), dp(12), dp(100));
+            recyclerView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            recyclerView.setClipToOutline(false);
+            recyclerView.setPadding(dp(4), dp(8), dp(4), dp(8));
         }
     }
 
@@ -123,7 +120,7 @@ public class BlocksFragment extends Fragment {
 
     private void setupBlockFilters() {
         int[] ids = {R.id.chipBlockAll, R.id.chipBlockPlanted, R.id.chipBlockNotPlanted, R.id.chipBlockAttention};
-        String[] filters = {"ALL", "PLANTED", "NOT_PLANTED", "ATTENTION"};
+        String[] filters = {"ALL", "PLANTED", "SEEDLINGS", "ATTENTION"};
         for (int i = 0; i < ids.length; i++) {
             final String filter = filters[i];
             Chip chip = blockFilterGroup.findViewById(ids[i]);
@@ -172,7 +169,7 @@ public class BlocksFragment extends Fragment {
             String name = block.getBlockName() == null ? "" : block.getBlockName().trim();
             boolean matchesFilter = "ALL".equals(blockFilter)
                     || ("PLANTED".equals(blockFilter) && block.isPlanted())
-                    || ("NOT_PLANTED".equals(blockFilter) && !block.isPlanted())
+                    || ("SEEDLINGS".equals(blockFilter) && block.getStatus() == BlockEntity.BlockStatus.SEEDLING)
                     || ("ATTENTION".equals(blockFilter) && block.isPlanted() && block.getSurvivalRate() < 70);
             if (!matchesFilter || (!searchQuery.isEmpty() && !name.toLowerCase(Locale.ROOT).contains(searchQuery))) continue;
             visibleBlocks.add(block);
@@ -323,7 +320,8 @@ public class BlocksFragment extends Fragment {
         averageSurvivalSummary.setText(plantedBlocks == 0 ? "—%" : String.format(Locale.getDefault(), "%.0f%%", average));
         ((Chip) blockFilterGroup.findViewById(R.id.chipBlockAll)).setText("All · " + totalBlocks);
         ((Chip) blockFilterGroup.findViewById(R.id.chipBlockPlanted)).setText("Planted · " + plantedBlocks);
-        ((Chip) blockFilterGroup.findViewById(R.id.chipBlockNotPlanted)).setText("Not planted · " + (totalBlocks - plantedBlocks));
+        long seedlings = allBlocks.stream().filter(b -> b.getStatus() == BlockEntity.BlockStatus.SEEDLING).count();
+        ((Chip) blockFilterGroup.findViewById(R.id.chipBlockNotPlanted)).setText("Seedlings · " + seedlings);
         long attention = allBlocks.stream().filter(b -> b.isPlanted() && b.getSurvivalRate() < 70).count();
         ((Chip) blockFilterGroup.findViewById(R.id.chipBlockAttention)).setText("Attention · " + attention);
     }

@@ -329,8 +329,10 @@ public class IntegrityCenterActivity extends BaseActivity {
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         boolean critical = "Critical".equalsIgnoreCase(f.getSeverity());
         titleRow.addView(pill(critical ? "CRITICAL" : "WARNING", critical ? PALE_RED : PALE_GOLD, critical ? RED : GOLD, 10, 800));
+        View status = pill(f.getStatus().replace('_', ' '), statusBg(f.getStatus()), statusColor(f.getStatus()), 10, 800);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2); sp.leftMargin = dp(6); titleRow.addView(status, sp);
         row.addView(titleRow);
-        TextView detail = text("Expected " + safe(f.getExpectedValue()) + " · Actual " + safe(f.getActualValue()) + " · " + f.getStatus().replace('_', ' '), 12, MUTED, false);
+        TextView detail = text("Expected " + safe(f.getExpectedValue()) + " · Actual " + safe(f.getActualValue()), 12, MUTED, false);
         row.addView(detail);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.bottomMargin = dp(6); row.setLayoutParams(p);
         row.setOnClickListener(v -> { selectedFindingId = f.getId(); renderTabletFindings(tabletRows); });

@@ -317,22 +317,22 @@ public class ComplianceHubActivity extends BaseHubActivity
     }
 
     private void updateCheckFiltersLayout(int position) {
-        if (checkFiltersHost == null || position >= tabs.size()) return;
-        boolean checksSelected = tabs.get(position).type == TabType.CHECKS;
-        checkFiltersHost.setVisibility(checksSelected ? View.VISIBLE : View.GONE);
+        if (position >= tabs.size()) return;
+        if (checkFiltersHost != null) checkFiltersHost.setVisibility(View.GONE);
+        if (detailContainer == null) return;
 
         ViewGroup.LayoutParams pagerRawParams = viewPager.getLayoutParams();
         if (pagerRawParams instanceof android.widget.LinearLayout.LayoutParams) {
             android.widget.LinearLayout.LayoutParams pagerParams =
                     (android.widget.LinearLayout.LayoutParams) pagerRawParams;
-            pagerParams.topMargin = dp(checksSelected ? 56 : 0);
+            pagerParams.topMargin = 0;
             viewPager.setLayoutParams(pagerParams);
         }
         ViewGroup.LayoutParams detailRawParams = detailContainer.getLayoutParams();
         if (detailRawParams instanceof android.widget.FrameLayout.LayoutParams) {
             android.widget.FrameLayout.LayoutParams detailParams =
                     (android.widget.FrameLayout.LayoutParams) detailRawParams;
-            detailParams.topMargin = dp(checksSelected ? 256 : 200);
+            detailParams.topMargin = dp(200);
             detailContainer.setLayoutParams(detailParams);
         }
     }
@@ -507,10 +507,8 @@ public class ComplianceHubActivity extends BaseHubActivity
         if (rawParams instanceof android.widget.FrameLayout.LayoutParams) {
             android.widget.FrameLayout.LayoutParams fabParams =
                     (android.widget.FrameLayout.LayoutParams) rawParams;
-            int bottomMargin = tabItem.type == TabType.DOCUMENTS ? 92 : 126;
-            // Keep the tablet Checks FAB below the list card so it cannot cover an audit row.
-            if (detailContainer != null && (tabItem.type == TabType.CHECKS
-                    || tabItem.type == TabType.PROGRAMMES)) bottomMargin = 92;
+            int bottomMargin = detailContainer != null ? 126
+                    : (tabItem.type == TabType.DOCUMENTS ? 92 : 126);
             fabParams.bottomMargin = dp(bottomMargin);
             fabAdd.setLayoutParams(fabParams);
         }
