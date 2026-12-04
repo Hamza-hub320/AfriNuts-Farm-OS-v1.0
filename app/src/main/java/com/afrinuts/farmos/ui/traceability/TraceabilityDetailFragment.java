@@ -251,7 +251,7 @@ public class TraceabilityDetailFragment extends Fragment {
         actions.setOrientation(LinearLayout.VERTICAL);
         actions.setPadding(0, dp(8), 0, dp(8));
         LinearLayout footerRow = new LinearLayout(requireContext());
-        addAction(footerRow, "Share", () -> shareTraceability(), false);
+        if (session.canEditData()) addAction(footerRow, "Share", () -> shareTraceability(), false);
         addAction(footerRow, "View Batch", () -> viewBatch(), false);
         actions.addView(footerRow);
         MaterialButton delete = makeButton("Delete", false, true);
@@ -294,11 +294,17 @@ public class TraceabilityDetailFragment extends Fragment {
         View back = view.findViewById(R.id.btnHeaderBack);
         if (back != null) back.setVisibility(View.GONE);
         View share = view.findViewById(R.id.btnHeaderShare);
-        if (share != null) share.setOnClickListener(v -> shareTraceability());
+        if (share != null) {
+            share.setOnClickListener(v -> shareTraceability());
+            share.setVisibility(session.canEditData() ? View.VISIBLE : View.GONE);
+        }
         View edit = view.findViewById(R.id.btnHeaderEdit);
         if (edit != null) edit.setOnClickListener(v -> showEditDialog());
         View generate = view.findViewById(R.id.btnGenerateDocuments);
-        if (generate != null) generate.setOnClickListener(v -> showGenerateDialog());
+        if (generate != null) {
+            generate.setOnClickListener(v -> showGenerateDialog());
+            generate.setVisibility(session.canEditData() ? View.VISIBLE : View.GONE);
+        }
         View copy = view.findViewById(R.id.ivCopyCode);
         if (copy != null) copy.setOnClickListener(v -> Toast.makeText(requireContext(), "Verification code copied", Toast.LENGTH_SHORT).show());
     }

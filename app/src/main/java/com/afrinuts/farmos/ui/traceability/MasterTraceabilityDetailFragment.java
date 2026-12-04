@@ -96,7 +96,11 @@ public class MasterTraceabilityDetailFragment extends Fragment {
         btnShare.setOnClickListener(v -> shareMasterTraceability());
         btnDelete.setOnClickListener(v -> confirmDelete());
         btnGenerateQRBottom.setOnClickListener(v -> generateQRCode());
-        if (!sessionManager.canEditData()) btnDelete.setVisibility(View.GONE);
+        if (!sessionManager.canEditData()) {
+            btnDelete.setVisibility(View.GONE);
+            btnShare.setVisibility(View.GONE);
+            btnGenerateQRBottom.setVisibility(View.GONE);
+        }
     }
 
     private void loadData() {

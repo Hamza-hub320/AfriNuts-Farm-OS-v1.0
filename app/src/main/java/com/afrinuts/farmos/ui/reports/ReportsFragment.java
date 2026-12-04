@@ -32,6 +32,7 @@ import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.MasterBatchTraceabilityEntity;
 import com.afrinuts.farmos.utils.PdfReportGenerator;
+import com.afrinuts.farmos.utils.SessionManager;
 import com.google.android.material.datepicker.MaterialDatePicker;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
@@ -51,6 +52,7 @@ public class ReportsFragment extends Fragment {
     public interface OnReportSelectedListener { void onReportSelected(String reportType); }
     private OnReportSelectedListener reportSelectedListener;
     private boolean tabletMode;
+    private boolean qcOfficer;
 
     private AppDatabase database;
     private FarmEntity currentFarm;
@@ -87,6 +89,7 @@ public class ReportsFragment extends Fragment {
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
         tabletMode = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        qcOfficer = new SessionManager(requireContext()).isQCOfficer();
         View view = inflater.inflate(R.layout.fragment_reports, container, false);
 
         database = AppDatabase.getInstance(requireContext());
@@ -121,7 +124,11 @@ public class ReportsFragment extends Fragment {
         cardFinancialStatement.setOnClickListener(v -> selectTabletReport("FINANCIAL", cardFinancialStatement));
         cardQualityReport.setOnClickListener(v -> selectTabletReport("QUALITY", cardQualityReport));
         cardTraceabilityReport.setOnClickListener(v -> selectTabletReport("TRACEABILITY", cardTraceabilityReport));
-        selectTabletReport("SUMMARY", cardFarmSummary);
+        if (qcOfficer) {
+            selectTabletReport("QUALITY", cardQualityReport);
+        } else {
+            selectTabletReport("SUMMARY", cardFarmSummary);
+        }
     }
 
     private void selectTabletReport(String type, CardView selected) {
@@ -142,6 +149,11 @@ public class ReportsFragment extends Fragment {
         cardFinancialStatement = view.findViewById(R.id.cardFinancialStatement);
         cardQualityReport = view.findViewById(R.id.cardQualityReport);
         cardTraceabilityReport = view.findViewById(R.id.cardTraceabilityReport);
+        if (qcOfficer) {
+            cardFarmSummary.setVisibility(View.GONE);
+            cardFinancialStatement.setVisibility(View.GONE);
+            cardTraceabilityReport.setVisibility(View.GONE);
+        }
         toggleDateRange = view.findViewById(R.id.toggleDateRange);
         etStartDate = view.findViewById(R.id.etStartDate);
         etEndDate = view.findViewById(R.id.etEndDate);

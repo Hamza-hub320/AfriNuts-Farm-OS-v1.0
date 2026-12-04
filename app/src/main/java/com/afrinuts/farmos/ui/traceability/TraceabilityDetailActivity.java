@@ -251,10 +251,16 @@ public class TraceabilityDetailActivity extends BaseActivity {
         btnShareTraceability = findViewById(R.id.btnShareTraceability);
         btnDelete = findViewById(R.id.btnDelete);
         findViewById(R.id.btnHeaderBack).setOnClickListener(v -> finish());
-        findViewById(R.id.btnHeaderShare).setOnClickListener(v -> shareTraceability());
+        View headerShare = findViewById(R.id.btnHeaderShare);
+        headerShare.setOnClickListener(v -> shareTraceability());
         findViewById(R.id.btnHeaderEdit).setOnClickListener(v -> showEditShippingDialog());
         btnGenerateDocuments = findViewById(R.id.btnGenerateDocuments);
         btnGenerateDocuments.setOnClickListener(v -> showDocumentGenerationDialog());
+
+        boolean canEdit = sessionManager.canEditData();
+        headerShare.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        btnShareTraceability.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        btnGenerateDocuments.setVisibility(canEdit ? View.VISIBLE : View.GONE);
 
         btnViewBatch.setOnClickListener(v -> viewBatch());
         btnShareTraceability.setOnClickListener(v -> shareTraceability());

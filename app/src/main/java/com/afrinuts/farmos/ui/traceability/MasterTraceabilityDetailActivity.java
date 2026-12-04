@@ -96,12 +96,19 @@ public class MasterTraceabilityDetailActivity extends BaseActivity {
         btnGenerateQRBottom = findViewById(R.id.btnGenerateQRBottom);
 
         findViewById(R.id.btnHeaderBack).setOnClickListener(v -> finish());
-        findViewById(R.id.btnHeaderShare).setOnClickListener(v -> shareMasterTraceability());
+        View headerShare = findViewById(R.id.btnHeaderShare);
+        headerShare.setOnClickListener(v -> shareMasterTraceability());
 
         btnShare.setOnClickListener(v -> shareMasterTraceability());
         btnDelete.setOnClickListener(v -> confirmDelete());
         btnGenerateQR.setOnClickListener(v -> generateQRCode());
         btnGenerateQRBottom.setOnClickListener(v -> generateQRCode());
+        if (!sessionManager.canEditData()) {
+            headerShare.setVisibility(View.GONE);
+            btnShare.setVisibility(View.GONE);
+            btnGenerateQR.setVisibility(View.GONE);
+            btnGenerateQRBottom.setVisibility(View.GONE);
+        }
     }
 
     private void loadData() {
