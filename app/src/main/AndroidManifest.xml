@@ -30,127 +30,155 @@
         <activity
             android:name=".ui.auth.LoginActivity"
             android:exported="true"
-            android:theme="@style/Theme.AfriNutsFarmOS">
+            android:theme="@style/Theme.AfriNutsFarmOS"
+            android:windowSoftInputMode="adjustPan">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <activity android:name=".ui.workforce.EmployeeDetailActivity" android:exported="false" />
+        <activity android:name=".ui.workforce.EmployeeDetailActivity" android:exported="false"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- Main Activity -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:windowSoftInputMode="adjustPan">
         </activity>
 
         <!-- Blocks -->
         <activity
             android:name=".ui.blocks.BlocksActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.blocks.BlockDetailActivity"
-            android:parentActivityName=".ui.blocks.BlocksActivity" />
+            android:parentActivityName=".ui.blocks.BlocksActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- Expenses -->
         <activity
             android:name=".ui.expenses.ExpensesListActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.expenses.ExpenseDetailActivity"
-            android:parentActivityName=".ui.expenses.ExpensesListActivity" />
+            android:parentActivityName=".ui.expenses.ExpensesListActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.expenses.ExpenseChartsActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- Revenue -->
         <activity
             android:name=".ui.revenue.RevenuesListActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.revenue.RevenueDetailActivity"
-            android:parentActivityName=".ui.revenue.RevenuesListActivity" />
+            android:parentActivityName=".ui.revenue.RevenuesListActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- Tasks -->
         <activity
             android:name=".ui.tasks.TasksListActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.tasks.TaskDetailActivity"
             android:parentActivityName=".ui.tasks.TasksListActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- Workers -->
         <activity
             android:name=".ui.workers.WorkerDashboardActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.workers.WorkerDetailActivity"
-            android:parentActivityName=".ui.workers.WorkerDashboardActivity" />
+            android:parentActivityName=".ui.workers.WorkerDashboardActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- Users -->
         <activity
             android:name=".ui.users.UsersListActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.users.UserDetailActivity"
-            android:parentActivityName=".ui.users.UsersListActivity" />
+            android:parentActivityName=".ui.users.UsersListActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- Hubs -->
         <activity
             android:name=".ui.farm.FarmHubActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
         <activity
             android:name=".ui.sync.SyncCenterActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
         <activity
             android:name=".ui.integrity.IntegrityCenterActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
         <activity
             android:name=".ui.integrity.IntegrityFindingDetailActivity"
-            android:parentActivityName=".ui.integrity.IntegrityCenterActivity" />
+            android:parentActivityName=".ui.integrity.IntegrityCenterActivity"
+            android:windowSoftInputMode="adjustPan" />
         <activity
             android:name=".ui.notifications.NotificationsActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.finance.FinanceHubActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.analytics.AnalyticsHubActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.compliance.ComplianceHubActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.compliance.CertificationDetailActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- Photos -->
         <activity
             android:name=".ui.photos.PhotoGalleryActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.photos.PhotoDetailActivity"
-            android:parentActivityName=".ui.photos.PhotoGalleryActivity" />
+            android:parentActivityName=".ui.photos.PhotoGalleryActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- Reports -->
         <activity
             android:name=".ui.reports.ReportsActivity"
             android:parentActivityName=".MainActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- <activity
             android:name=".ui.analytics.AnalyticsDashboardActivity"
@@ -159,39 +187,46 @@
         <!-- Settings -->
         <activity
             android:name=".ui.settings.SettingsActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- Weather -->
         <activity
             android:name=".ui.weather.WeatherActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- Quality -->
         <activity
             android:name=".ui.quality.QualityBatchDetailActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- Suppliers -->
         <activity
             android:name=".ui.suppliers.SupplierDetailActivity"
             android:parentActivityName=".MainActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- ✅ Traceability Activities (Fixed) -->
         <activity
             android:name=".ui.traceability.TraceabilityDetailActivity"
             android:parentActivityName=".MainActivity"
-            android:theme="@style/Theme.AfriNutsFarmOS" />
+            android:theme="@style/Theme.AfriNutsFarmOS"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.traceability.QRScannerActivity"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.AfriNutsFarmOS" />
+            android:theme="@style/Theme.AfriNutsFarmOS"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.traceability.MasterTraceabilityDetailActivity"
             android:parentActivityName=".MainActivity"
-            android:theme="@style/Theme.AfriNutsFarmOS" />
+            android:theme="@style/Theme.AfriNutsFarmOS"
+            android:windowSoftInputMode="adjustPan" />
 
         <!-- File Provider -->
         <provider
@@ -229,19 +264,23 @@
 
         <activity
             android:name=".ui.compliance.AuditDetailActivity"
-            android:parentActivityName=".ui.compliance.ComplianceHubActivity" />
+            android:parentActivityName=".ui.compliance.ComplianceHubActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.compliance.InspectionDetailActivity"
-            android:parentActivityName=".ui.compliance.ComplianceHubActivity" />
+            android:parentActivityName=".ui.compliance.ComplianceHubActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.compliance.VerificationDetailActivity"
-            android:parentActivityName=".ui.compliance.ComplianceHubActivity" />
+            android:parentActivityName=".ui.compliance.ComplianceHubActivity"
+            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.compliance.DocumentDetailActivity"
-            android:parentActivityName=".ui.compliance.ComplianceHubActivity" />
+            android:parentActivityName=".ui.compliance.ComplianceHubActivity"
+            android:windowSoftInputMode="adjustPan" />
 
     </application>
 
