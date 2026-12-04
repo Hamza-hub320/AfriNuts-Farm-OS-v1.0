@@ -58,7 +58,7 @@ public class WorkforceFragment extends Fragment {
         if (onSiteCard != null) onSiteCard.setText(String.valueOf(onsite));
         adapter.submit(shown); adapter.setSelectedEmployeeId(selectedEmployeeId); root.findViewById(R.id.workforceEmpty).setVisibility(total==0?View.VISIBLE:View.GONE);
     }
-    private boolean isScheduled(EmployeeEntity e){String d=new java.text.SimpleDateFormat("EEE",Locale.US).format(new Date());String fixed=e.getFixedDays();return fixed!=null&&!fixed.trim().isEmpty()&&fixed.toLowerCase(Locale.ROOT).contains(d.toLowerCase(Locale.ROOT));}
-    static long today(){Calendar c=Calendar.getInstance();c.set(Calendar.HOUR_OF_DAY,0);c.set(Calendar.MINUTE,0);c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0);return c.getTimeInMillis();}
+    private boolean isScheduled(EmployeeEntity e){java.text.SimpleDateFormat formatter=new java.text.SimpleDateFormat("EEE",Locale.US);formatter.setTimeZone(java.util.TimeZone.getTimeZone("Africa/Abidjan"));String d=formatter.format(new Date());String fixed=e.getFixedDays();return fixed!=null&&!fixed.trim().isEmpty()&&fixed.toLowerCase(Locale.ROOT).contains(d.toLowerCase(Locale.ROOT));}
+    static long today(){Calendar c=Calendar.getInstance(java.util.TimeZone.getTimeZone("Africa/Abidjan"));c.set(Calendar.HOUR_OF_DAY,0);c.set(Calendar.MINUTE,0);c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0);return c.getTimeInMillis();}
     @Override public void onResume(){super.onResume();if(root!=null)load();}
 }
