@@ -52,6 +52,10 @@ public class WorkforceFragment extends Fragment {
         boolean match="ALL".equals(filter)||("PRESENT".equals(filter)&&"PRESENT".equals(s))||("LEAVE".equals(filter)&&"ABSENT_LEAVE".equals(s))||("OFF".equals(filter)&&("OFF".equals(s)||"ABSENT_UNAUTHORISED".equals(s)));
         String hay=(r.employee.getName()+" "+r.employee.getRole()).toLowerCase(Locale.ROOT); if(match&&(query.isEmpty()||hay.contains(query)))shown.add(r); }
         ((Chip)root.findViewById(R.id.filterAll)).setText("All "+total);((Chip)root.findViewById(R.id.filterOnSite)).setText("On site "+onsite);((Chip)root.findViewById(R.id.filterOff)).setText("Off today "+off);((Chip)root.findViewById(R.id.filterLeave)).setText("On leave "+leave);
+        TextView totalCard = root.findViewById(R.id.workforceTotal);
+        if (totalCard != null) totalCard.setText(String.valueOf(total));
+        TextView onSiteCard = root.findViewById(R.id.workforceOnSite);
+        if (onSiteCard != null) onSiteCard.setText(String.valueOf(onsite));
         adapter.submit(shown); adapter.setSelectedEmployeeId(selectedEmployeeId); root.findViewById(R.id.workforceEmpty).setVisibility(total==0?View.VISIBLE:View.GONE);
     }
     private boolean isScheduled(EmployeeEntity e){String d=new java.text.SimpleDateFormat("EEE",Locale.US).format(new Date());String fixed=e.getFixedDays();return fixed!=null&&!fixed.trim().isEmpty()&&fixed.toLowerCase(Locale.ROOT).contains(d.toLowerCase(Locale.ROOT));}
