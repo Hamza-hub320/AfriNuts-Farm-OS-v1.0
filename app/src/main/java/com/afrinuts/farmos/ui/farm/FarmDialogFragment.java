@@ -2,12 +2,15 @@ package com.afrinuts.farmos.ui.farm;
 
 import android.app.Dialog;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -22,6 +25,9 @@ import com.google.android.material.textfield.TextInputLayout;
 
 /** Shared white sheet styling for dialogs launched from Farm workflows. */
 public abstract class FarmDialogFragment extends DialogFragment {
+    private View imeRootView;
+    private ViewTreeObserver.OnGlobalLayoutListener imeLayoutListener;
+
     @Override public void onStart() {
         super.onStart();
         Dialog dialog = getDialog();
@@ -35,15 +41,29 @@ public abstract class FarmDialogFragment extends DialogFragment {
         params.dimAmount = .48f;
         params.gravity = Gravity.BOTTOM;
         params.y = Math.round(16 * density);
-        window.setAttributes(params);
         int screenWidth = requireContext().getResources().getDisplayMetrics().widthPixels;
-        window.setLayout(screenWidth - Math.round(32 * density), ViewGroup.LayoutParams.WRAP_CONTENT);
+        ViewGroup customSlot = dialog.findViewById(androidx.appcompat.R.id.custom);
+        View content = customSlot != null && customSlot.getChildCount() > 0
+                ? customSlot.getChildAt(0) : null;
+        boolean tablet = requireActivity().findViewById(R.id.detailContainer) != null;
+        if (tablet) {
+            int width = Math.min(Math.round(620 * density), screenWidth - Math.round(48 * density));
+            boolean hasTextInput = containsTextInput(content);
+            params.gravity = hasTextInput ? Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL : Gravity.CENTER;
+            params.y = hasTextInput ? Math.round(16 * density) : 0;
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            window.setAttributes(params);
+            window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        } else {
+            window.setAttributes(params);
+            window.setLayout(screenWidth - Math.round(32 * density), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         View titlePanel = dialog.findViewById(androidx.appcompat.R.id.topPanel);
         if (titlePanel != null) titlePanel.setVisibility(View.GONE);
-        ViewGroup customSlot = dialog.findViewById(androidx.appcompat.R.id.custom);
         if (customSlot != null && customSlot.getChildCount() > 0) {
             customSlot.setPadding(0, 0, 0, 0);
-            View content = customSlot.getChildAt(0);
+            content = customSlot.getChildAt(0);
             removeGlassDecor(content, density);
             styleCardSurfaces(content, density);
             styleInputs(content, density);
@@ -67,6 +87,21 @@ public abstract class FarmDialogFragment extends DialogFragment {
         Button primary = dialog.findViewById(android.R.id.button1);
         styleAction(cancel, false, density, false);
         styleAction(primary, true, density, false);
+    }
+
+    private boolean containsTextInput(View view) {
+        if (view instanceof EditText) return true;
+        if (!(view instanceof ViewGroup)) return false;
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            if (containsTextInput(group.getChildAt(i))) return true;
+        }
+        return false;
+    }
+
+    @Override public void onStop() {
+        removeImeLayoutListener();
+        super.onStop();
     }
 
     private void wrapAsSheet(Dialog dialog, ViewGroup slot, View content, float density) {
@@ -95,19 +130,25 @@ public abstract class FarmDialogFragment extends DialogFragment {
         FrameLayout.LayoutParams bodyParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sheet.addView(body, bodyParams);
+        int screenHeight = requireContext().getResources().getDisplayMetrics().heightPixels;
+        int maxScrollHeight = Math.max(Math.round(300 * density),
+                Math.min(Math.round(440 * density), screenHeight - Math.round(280 * density)));
+        android.widget.ScrollView scrollContent;
         if (content instanceof android.widget.ScrollView) {
-            int screenHeight = requireContext().getResources().getDisplayMetrics().heightPixels;
-            int maxScrollHeight = Math.max(Math.round(300 * density),
-                    Math.min(Math.round(440 * density), screenHeight - Math.round(280 * density)));
-            int scrollHeight = maxScrollHeight;
-            body.addView(content, new android.widget.LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, scrollHeight));
-            ((android.widget.ScrollView) content).setFillViewport(false);
-            content.setScrollY(0);
+            scrollContent = (android.widget.ScrollView) content;
         } else {
-            body.addView(content, new android.widget.LinearLayout.LayoutParams(
+            scrollContent = new android.widget.ScrollView(requireContext());
+            scrollContent.setFillViewport(false);
+            scrollContent.setVerticalScrollBarEnabled(false);
+            scrollContent.addView(content, new android.widget.ScrollView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
+        scrollContent.setFillViewport(false);
+        scrollContent.setVerticalScrollBarEnabled(false);
+        scrollContent.setScrollY(0);
+        body.addView(scrollContent, new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, maxScrollHeight));
+        installImeAwareScrollHeight(scrollContent, maxScrollHeight, screenHeight, density);
         if (actionRow != null) {
             android.widget.LinearLayout.LayoutParams actions = new android.widget.LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, Math.round(60 * density));
@@ -127,6 +168,54 @@ public abstract class FarmDialogFragment extends DialogFragment {
         sheet.addView(close, closeParams);
         sheet.bringChildToFront(close);
         close.setOnClickListener(v -> dialog.dismiss());
+    }
+
+    private void installImeAwareScrollHeight(android.widget.ScrollView scrollView,
+                                             int maxScrollHeight, int screenHeight, float density) {
+        removeImeLayoutListener();
+        // Read IME insets from the dialog window. Its IME inset is independent of
+        // the dialog's measured height, unlike its visible frame, so resizing the
+        // scroll viewport cannot feed back into the next measurement.
+        imeRootView = getDialog() == null || getDialog().getWindow() == null
+                ? null : getDialog().getWindow().getDecorView();
+        if (imeRootView == null) return;
+        imeLayoutListener = () -> {
+            int imeHeight = 0;
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                WindowInsets insets = imeRootView.getRootWindowInsets();
+                if (insets != null) {
+                    imeHeight = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                }
+            } else {
+                Rect visibleFrame = new Rect();
+                View activityRoot = requireActivity().getWindow().getDecorView();
+                activityRoot.getWindowVisibleDisplayFrame(visibleFrame);
+                imeHeight = Math.max(0, screenHeight - visibleFrame.bottom);
+            }
+            // 60dp actions + 24dp action spacing + 48dp sheet padding.
+            int availableScrollHeight = screenHeight - imeHeight - Math.round(132 * density);
+            int contentHeight = scrollView.getChildCount() == 0
+                    ? maxScrollHeight : scrollView.getChildAt(0).getMeasuredHeight();
+            if (contentHeight <= 0) contentHeight = maxScrollHeight;
+            int scrollHeight = Math.max(Math.round(120 * density),
+                    Math.min(Math.min(maxScrollHeight, contentHeight), availableScrollHeight));
+            ViewGroup.LayoutParams params = scrollView.getLayoutParams();
+            if (params != null && params.height != scrollHeight) {
+                params.height = scrollHeight;
+                scrollView.setLayoutParams(params);
+            }
+        };
+        imeRootView.getViewTreeObserver().addOnGlobalLayoutListener(imeLayoutListener);
+        imeRootView.post(imeLayoutListener::onGlobalLayout);
+    }
+
+    private void removeImeLayoutListener() {
+        if (imeRootView != null && imeLayoutListener != null) {
+            ViewTreeObserver observer = imeRootView.getViewTreeObserver();
+            if (observer.isAlive()) observer.removeOnGlobalLayoutListener(imeLayoutListener);
+        }
+        imeRootView = null;
+        imeLayoutListener = null;
     }
 
     private ViewGroup findActionRow(View view) {
