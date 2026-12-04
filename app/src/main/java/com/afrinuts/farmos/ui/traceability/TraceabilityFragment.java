@@ -151,9 +151,13 @@ public class TraceabilityFragment extends Fragment {
         });
         dialog.setOnShowListener(ignored -> {
             if (dialog.getWindow() != null) {
-                dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-                int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
-                dialog.getWindow().setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                android.view.Window window = dialog.getWindow();
+                window.setBackgroundDrawableResource(android.R.color.transparent);
+                android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+                int width = tablet
+                        ? Math.min(dp(620), metrics.widthPixels - dp(48))
+                        : (int) (metrics.widthPixels * 0.92f);
+                window.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
             }
         });
         dialog.show();

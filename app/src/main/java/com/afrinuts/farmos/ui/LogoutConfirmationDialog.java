@@ -104,15 +104,22 @@ public final class LogoutConfirmationDialog {
             params.dimAmount = .48f;
             params.gravity = Gravity.CENTER;
             window.setAttributes(params);
-            int width = context.getResources().getDisplayMetrics().widthPixels - dp(density, 40);
-            window.setLayout(Math.max(dp(density, 280), width), WindowManager.LayoutParams.WRAP_CONTENT);
+            window.setLayout(dialogWidth(context, density), WindowManager.LayoutParams.WRAP_CONTENT);
         }
         dialog.setCanceledOnTouchOutside(true);
         dialog.show();
         if (window != null) {
-            int width = context.getResources().getDisplayMetrics().widthPixels - dp(density, 40);
-            window.setLayout(Math.max(dp(density, 280), width), WindowManager.LayoutParams.WRAP_CONTENT);
+            window.setLayout(dialogWidth(context, density), WindowManager.LayoutParams.WRAP_CONTENT);
         }
+    }
+
+    private static int dialogWidth(Context context, float density) {
+        android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+        boolean tablet = context.getResources().getConfiguration().screenWidthDp >= 600;
+        if (tablet) {
+            return Math.min(dp(density, 620), metrics.widthPixels - dp(density, 48));
+        }
+        return Math.max(dp(density, 280), metrics.widthPixels - dp(density, 40));
     }
 
     private static TextView actionButton(Context context, String label, int textColor, int fill, float density) {
