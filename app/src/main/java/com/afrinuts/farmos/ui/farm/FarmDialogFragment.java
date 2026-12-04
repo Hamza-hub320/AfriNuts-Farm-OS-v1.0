@@ -2,13 +2,11 @@ package com.afrinuts.farmos.ui.farm;
 
 import android.app.Dialog;
 import android.graphics.Color;
-import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -24,9 +22,6 @@ import com.google.android.material.textfield.TextInputLayout;
 
 /** Shared white sheet styling for dialogs launched from Farm workflows. */
 public abstract class FarmDialogFragment extends DialogFragment {
-    private View imeRootView;
-    private ViewTreeObserver.OnGlobalLayoutListener imeLayoutListener;
-
     @Override public void onStart() {
         super.onStart();
         Dialog dialog = getDialog();
@@ -98,11 +93,6 @@ public abstract class FarmDialogFragment extends DialogFragment {
         return false;
     }
 
-    @Override public void onStop() {
-        removeImeLayoutListener();
-        super.onStop();
-    }
-
     private void wrapAsSheet(Dialog dialog, ViewGroup slot, View content, float density) {
         ViewGroup actionRow = findActionRow(content);
         if (actionRow != null && actionRow.getParent() instanceof ViewGroup) {
@@ -132,13 +122,18 @@ public abstract class FarmDialogFragment extends DialogFragment {
         int screenHeight = requireContext().getResources().getDisplayMetrics().heightPixels;
         int maxScrollHeight = Math.max(Math.round(300 * density),
                 Math.min(Math.round(440 * density), screenHeight - Math.round(280 * density)));
-        android.widget.ScrollView scrollContent;
+        // One scrolling container, capped at maxScrollHeight, flexible (weight 1) so it
+        // shrinks when the window shrinks for the keyboard — no listener, no inset reading.
+        MaxHeightScrollView scrollContent = new MaxHeightScrollView(requireContext(), maxScrollHeight);
         if (content instanceof android.widget.ScrollView) {
-            scrollContent = (android.widget.ScrollView) content;
+            android.widget.ScrollView old = (android.widget.ScrollView) content;
+            View inner = old.getChildCount() == 0 ? null : old.getChildAt(0);
+            if (inner != null) {
+                old.removeView(inner);
+                scrollContent.addView(inner, new android.widget.ScrollView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
         } else {
-            scrollContent = new android.widget.ScrollView(requireContext());
-            scrollContent.setFillViewport(false);
-            scrollContent.setVerticalScrollBarEnabled(false);
             scrollContent.addView(content, new android.widget.ScrollView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
@@ -146,8 +141,7 @@ public abstract class FarmDialogFragment extends DialogFragment {
         scrollContent.setVerticalScrollBarEnabled(false);
         scrollContent.setScrollY(0);
         body.addView(scrollContent, new android.widget.LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, maxScrollHeight));
-        installImeAwareScrollHeight(scrollContent, maxScrollHeight, screenHeight, density);
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         if (actionRow != null) {
             android.widget.LinearLayout.LayoutParams actions = new android.widget.LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, Math.round(60 * density));
@@ -169,44 +163,23 @@ public abstract class FarmDialogFragment extends DialogFragment {
         close.setOnClickListener(v -> dialog.dismiss());
     }
 
-    private void installImeAwareScrollHeight(android.widget.ScrollView scrollView,
-                                             int maxScrollHeight, int screenHeight, float density) {
-        removeImeLayoutListener();
-        // Read IME insets from the dialog window. Its IME inset is independent of
-        // the dialog's measured height, unlike its visible frame, so resizing the
-        // scroll viewport cannot feed back into the next measurement.
-        imeRootView = getDialog() == null || getDialog().getWindow() == null
-                ? null : getDialog().getWindow().getDecorView();
-        if (imeRootView == null) return;
-        imeLayoutListener = () -> {
-            Rect visibleFrame = new Rect();
-            View activityRoot = requireActivity().getWindow().getDecorView();
-            activityRoot.getWindowVisibleDisplayFrame(visibleFrame);
-            int imeHeight = Math.max(0, screenHeight - visibleFrame.bottom);
-            // 60dp actions + 24dp action spacing + 48dp sheet padding.
-            int availableScrollHeight = screenHeight - imeHeight - Math.round(132 * density);
-            int contentHeight = scrollView.getChildCount() == 0
-                    ? maxScrollHeight : scrollView.getChildAt(0).getMeasuredHeight();
-            if (contentHeight <= 0) contentHeight = maxScrollHeight;
-            int scrollHeight = Math.max(Math.round(120 * density),
-                    Math.min(Math.min(maxScrollHeight, contentHeight), availableScrollHeight));
-            ViewGroup.LayoutParams params = scrollView.getLayoutParams();
-            if (params != null && params.height != scrollHeight) {
-                params.height = scrollHeight;
-                scrollView.setLayoutParams(params);
-            }
-        };
-        imeRootView.getViewTreeObserver().addOnGlobalLayoutListener(imeLayoutListener);
-        imeRootView.post(imeLayoutListener::onGlobalLayout);
-    }
+    /** A ScrollView that never measures taller than its cap, but shrinks freely when
+        the window shrinks (for example when the keyboard opens). Lets the layout
+        system resize the dialog for the keyboard instead of a layout listener. */
+    private static class MaxHeightScrollView extends android.widget.ScrollView {
+        private final int maxHeightPx;
 
-    private void removeImeLayoutListener() {
-        if (imeRootView != null && imeLayoutListener != null) {
-            ViewTreeObserver observer = imeRootView.getViewTreeObserver();
-            if (observer.isAlive()) observer.removeOnGlobalLayoutListener(imeLayoutListener);
+        MaxHeightScrollView(android.content.Context context, int maxHeightPx) {
+            super(context);
+            this.maxHeightPx = maxHeightPx;
         }
-        imeRootView = null;
-        imeLayoutListener = null;
+
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int cappedHeightSpec = View.MeasureSpec.makeMeasureSpec(
+                    Math.min(View.MeasureSpec.getSize(heightMeasureSpec), maxHeightPx),
+                    View.MeasureSpec.AT_MOST);
+            super.onMeasure(widthMeasureSpec, cappedHeightSpec);
+        }
     }
 
     private ViewGroup findActionRow(View view) {
