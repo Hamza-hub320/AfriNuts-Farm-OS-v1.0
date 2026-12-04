@@ -10,7 +10,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
-import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -180,18 +179,10 @@ public abstract class FarmDialogFragment extends DialogFragment {
                 ? null : getDialog().getWindow().getDecorView();
         if (imeRootView == null) return;
         imeLayoutListener = () -> {
-            int imeHeight = 0;
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                WindowInsets insets = imeRootView.getRootWindowInsets();
-                if (insets != null) {
-                    imeHeight = insets.getInsets(WindowInsets.Type.ime()).bottom;
-                }
-            } else {
-                Rect visibleFrame = new Rect();
-                View activityRoot = requireActivity().getWindow().getDecorView();
-                activityRoot.getWindowVisibleDisplayFrame(visibleFrame);
-                imeHeight = Math.max(0, screenHeight - visibleFrame.bottom);
-            }
+            Rect visibleFrame = new Rect();
+            View activityRoot = requireActivity().getWindow().getDecorView();
+            activityRoot.getWindowVisibleDisplayFrame(visibleFrame);
+            int imeHeight = Math.max(0, screenHeight - visibleFrame.bottom);
             // 60dp actions + 24dp action spacing + 48dp sheet padding.
             int availableScrollHeight = screenHeight - imeHeight - Math.round(132 * density);
             int contentHeight = scrollView.getChildCount() == 0
