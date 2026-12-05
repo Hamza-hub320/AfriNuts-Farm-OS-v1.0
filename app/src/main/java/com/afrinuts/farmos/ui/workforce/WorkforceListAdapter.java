@@ -23,8 +23,10 @@ public class WorkforceListAdapter extends RecyclerView.Adapter<WorkforceListAdap
         public final EmployeeEntity employee;
         public final AttendanceEntity attendance;
         public final String state;
-        public Row(EmployeeEntity employee, AttendanceEntity attendance, String state) {
+        public final boolean hasApprovedLeave;
+        public Row(EmployeeEntity employee, AttendanceEntity attendance, String state, boolean hasApprovedLeave) {
             this.employee = employee; this.attendance = attendance; this.state = state;
+            this.hasApprovedLeave = hasApprovedLeave;
         }
     }
     private final Listener listener;
@@ -61,16 +63,18 @@ public class WorkforceListAdapter extends RecyclerView.Adapter<WorkforceListAdap
         }
         if (tablet) {
             boolean onSite = "PRESENT".equals(row.state);
-            h.value.setText(onSite ? "ON SITE" : "OFF TODAY");
+            boolean onLeave = "ABSENT_LEAVE".equals(row.state);
+            h.value.setText(onSite ? "ON SITE" : onLeave ? "ON LEAVE" : "OFF TODAY");
             h.value.setTextColor(onSite ? 0xFF0A5530 : 0xFF6B675F);
             GradientDrawable tag = new GradientDrawable();
-            tag.setColor(onSite ? 0xFFE3F0E7 : 0xFFEFEAE0);
+            tag.setColor(onSite ? 0xFFE3F0E7 : onLeave ? 0xFFF3EAD8 : 0xFFEFEAE0);
             tag.setCornerRadius(h.itemView.getResources().getDisplayMetrics().density * 999);
             h.value.setBackground(tag);
             h.caption.setText(onSite
                     ? row.attendance != null && row.attendance.getRecordedAt() > 0
                     ? "Checked in at " + new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(row.attendance.getRecordedAt()))
                     : "Checked in"
+                    : onLeave ? row.hasApprovedLeave ? "Approved leave" : "On leave"
                     : "No check-in yet today");
             GradientDrawable selection = new GradientDrawable();
             selection.setColor(e.getEmployeeId().equals(selectedEmployeeId) ? 0xFFE3F0E7 : Color.TRANSPARENT);
@@ -80,7 +84,7 @@ public class WorkforceListAdapter extends RecyclerView.Adapter<WorkforceListAdap
             h.value.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(row.attendance.getRecordedAt())));
             h.caption.setText("Checked in");
         } else if ("ABSENT_LEAVE".equals(row.state)) {
-            h.value.setText("Leave"); h.caption.setText("Approved leave");
+            h.value.setText("Leave"); h.caption.setText(row.hasApprovedLeave ? "Approved leave" : "On leave");
         } else if ("OFF".equals(row.state) || "ABSENT_UNAUTHORISED".equals(row.state)) {
             h.value.setText("Off"); h.caption.setText("ABSENT_UNAUTHORISED".equals(row.state) ? "Absent" : "Rest day");
         } else {
