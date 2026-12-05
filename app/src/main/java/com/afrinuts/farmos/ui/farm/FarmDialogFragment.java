@@ -83,6 +83,15 @@ public abstract class FarmDialogFragment extends DialogFragment {
         styleAction(primary, true, density, false);
     }
 
+    /** Allows dialogs with their own bounded scroller to keep the sheet body outside the sheet scroller. */
+    protected boolean shouldScrollSheetBody() { return true; }
+
+    /** Allows a dialog to keep its action row inside its own list scroller. */
+    protected boolean shouldSeparateSheetActions() { return true; }
+
+    /** Bottom inset inside the rounded sheet, in dp. */
+    protected int sheetBottomInsetDp() { return 24; }
+
     private boolean containsTextInput(View view) {
         if (view instanceof EditText) return true;
         if (!(view instanceof ViewGroup)) return false;
@@ -94,7 +103,7 @@ public abstract class FarmDialogFragment extends DialogFragment {
     }
 
     private void wrapAsSheet(Dialog dialog, ViewGroup slot, View content, float density) {
-        ViewGroup actionRow = findActionRow(content);
+        ViewGroup actionRow = shouldSeparateSheetActions() ? findActionRow(content) : null;
         if (actionRow != null && actionRow.getParent() instanceof ViewGroup) {
             ((ViewGroup) actionRow.getParent()).removeView(actionRow);
         } else {
@@ -109,7 +118,7 @@ public abstract class FarmDialogFragment extends DialogFragment {
         sheet.setClipToOutline(true);
         sheet.setElevation(28 * density);
         int pad = Math.round(24 * density);
-        sheet.setPadding(pad, pad, pad, pad);
+        sheet.setPadding(pad, pad, pad, Math.round(sheetBottomInsetDp() * density));
         slot.addView(sheet, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -125,23 +134,28 @@ public abstract class FarmDialogFragment extends DialogFragment {
         // One scrolling container, capped at maxScrollHeight, flexible (weight 1) so it
         // shrinks when the window shrinks for the keyboard — no listener, no inset reading.
         MaxHeightScrollView scrollContent = new MaxHeightScrollView(requireContext(), maxScrollHeight);
-        if (content instanceof android.widget.ScrollView) {
-            android.widget.ScrollView old = (android.widget.ScrollView) content;
-            View inner = old.getChildCount() == 0 ? null : old.getChildAt(0);
-            if (inner != null) {
-                old.removeView(inner);
-                scrollContent.addView(inner, new android.widget.ScrollView.LayoutParams(
+        if (shouldScrollSheetBody()) {
+            if (content instanceof android.widget.ScrollView) {
+                android.widget.ScrollView old = (android.widget.ScrollView) content;
+                View inner = old.getChildCount() == 0 ? null : old.getChildAt(0);
+                if (inner != null) {
+                    old.removeView(inner);
+                    scrollContent.addView(inner, new android.widget.ScrollView.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+            } else {
+                scrollContent.addView(content, new android.widget.ScrollView.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
+            scrollContent.setFillViewport(false);
+            scrollContent.setVerticalScrollBarEnabled(false);
+            scrollContent.setScrollY(0);
+            body.addView(scrollContent, new android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         } else {
-            scrollContent.addView(content, new android.widget.ScrollView.LayoutParams(
+            body.addView(content, new android.widget.LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
-        scrollContent.setFillViewport(false);
-        scrollContent.setVerticalScrollBarEnabled(false);
-        scrollContent.setScrollY(0);
-        body.addView(scrollContent, new android.widget.LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         if (actionRow != null) {
             android.widget.LinearLayout.LayoutParams actions = new android.widget.LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, Math.round(60 * density));
