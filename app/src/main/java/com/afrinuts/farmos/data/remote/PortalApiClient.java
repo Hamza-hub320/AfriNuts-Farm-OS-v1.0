@@ -1,0 +1,179 @@
+package com.afrinuts.farmos.data.remote;
+
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.util.List;
+
+import okhttp3.OkHttpClient;
+import okhttp3.ResponseBody;
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
+import retrofit2.Retrofit;
+import retrofit2.converter.gson.GsonConverterFactory;
+import retrofit2.http.Body;
+import retrofit2.http.Header;
+import retrofit2.http.POST;
+import retrofit2.http.Url;
+
+/** Calls the portal's authenticated admin actions used by Set Export. */
+public class PortalApiClient {
+
+    private static final String FUNCTION_URL =
+            "https://www.afrinutsexport.com/.netlify/functions/buyerPortal";
+    private static final String RETROFIT_BASE_URL = "https://www.afrinutsexport.com/";
+    private static final PortalService SERVICE = new Retrofit.Builder()
+            .baseUrl(RETROFIT_BASE_URL)
+            .client(new OkHttpClient.Builder().build())
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(PortalService.class);
+
+    public interface ResolveBuyerCallback {
+        void onSuccess(String buyerId, boolean created);
+        void onError(String message);
+    }
+
+    public interface AssignBatchesCallback {
+        void onSuccess(String pendingId);
+        void onError(String message);
+    }
+
+    private interface ResponseCallback {
+        void onSuccess(JsonObject body);
+        void onError(String message);
+    }
+
+    private interface PortalService {
+        @POST
+        Call<JsonObject> post(
+                @Url String url,
+                @Header("Authorization") String authorization,
+                @Body JsonObject body
+        );
+    }
+
+    public void resolveBuyer(
+            String email,
+            String companyName,
+            String contactPerson,
+            ResolveBuyerCallback callback
+    ) {
+        JsonObject body = new JsonObject();
+        body.addProperty("email", email);
+        body.addProperty("companyName", companyName);
+        body.addProperty("contactPerson", contactPerson);
+
+        post("admin_resolveBuyer", body, new ResponseCallback() {
+            @Override
+            public void onSuccess(JsonObject response) {
+                String buyerId = stringValue(response, "buyerId");
+                if (buyerId == null) {
+                    callback.onError("The portal did not return a buyer ID.");
+                    return;
+                }
+                callback.onSuccess(buyerId, response.has("created") && response.get("created").getAsBoolean());
+            }
+
+            @Override
+            public void onError(String message) {
+                callback.onError(message);
+            }
+        });
+    }
+
+    public void assignBatches(
+            String buyerId,
+            List<String> batchIds,
+            String mode,
+            String kind,
+            AssignBatchesCallback callback
+    ) {
+        JsonObject body = new JsonObject();
+        body.addProperty("buyerId", buyerId);
+        body.addProperty("mode", mode);
+        body.addProperty("kind", kind);
+        JsonArray ids = new JsonArray();
+        for (String batchId : batchIds) ids.add(batchId);
+        body.add("batchIds", ids);
+
+        post("admin_assignBatches", body, new ResponseCallback() {
+            @Override
+            public void onSuccess(JsonObject response) {
+                String pendingId = stringValue(response, "pendingId");
+                if (pendingId == null) {
+                    callback.onError("The portal did not return a pending request ID.");
+                    return;
+                }
+                callback.onSuccess(pendingId);
+            }
+
+            @Override
+            public void onError(String message) {
+                callback.onError(message);
+            }
+        });
+    }
+
+    private void post(String action, JsonObject body, ResponseCallback callback) {
+        if (FirebaseAuth.getInstance().getCurrentUser() == null) {
+            callback.onError("Sign in again to create the portal prefill.");
+            return;
+        }
+
+        FirebaseAuth.getInstance().getCurrentUser().getIdToken(false)
+                .addOnCompleteListener(tokenTask -> {
+                    if (!tokenTask.isSuccessful() || tokenTask.getResult() == null
+                            || tokenTask.getResult().getToken() == null) {
+                        callback.onError("Could not get your sign-in token. Sign in again and retry.");
+                        return;
+                    }
+
+                    String url = FUNCTION_URL + "?action=" + action;
+                    SERVICE.post(url, "Bearer " + tokenTask.getResult().getToken(), body)
+                            .enqueue(new Callback<JsonObject>() {
+                                @Override
+                                public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
+                                    if (response.isSuccessful() && response.body() != null) {
+                                        callback.onSuccess(response.body());
+                                        return;
+                                    }
+                                    callback.onError(readError(response));
+                                }
+
+                                @Override
+                                public void onFailure(Call<JsonObject> call, Throwable error) {
+                                    String message = error.getLocalizedMessage();
+                                    callback.onError(message == null || message.trim().isEmpty()
+                                            ? "Could not reach the portal. Check your connection and retry."
+                                            : message);
+                                }
+                            });
+                });
+    }
+
+    private static String readError(Response<JsonObject> response) {
+        ResponseBody errorBody = response.errorBody();
+        if (errorBody != null) {
+            try {
+                JsonObject error = JsonParser.parseString(errorBody.string()).getAsJsonObject();
+                String hint = stringValue(error, "hint");
+                if (hint != null) return hint;
+                String message = stringValue(error, "error");
+                if (message != null) return message;
+            } catch (Exception ignored) {
+                // Fall through to the HTTP status when the response is not JSON.
+            }
+        }
+        return "Portal request failed (HTTP " + response.code() + "). Please retry.";
+    }
+
+    private static String stringValue(JsonObject object, String key) {
+        return object.has(key) && !object.get(key).isJsonNull()
+                ? object.get(key).getAsString()
+                : null;
+    }
+}

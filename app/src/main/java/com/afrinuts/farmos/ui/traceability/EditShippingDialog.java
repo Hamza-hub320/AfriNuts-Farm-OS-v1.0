@@ -20,10 +20,12 @@ import com.afrinuts.farmos.data.local.entity.SupplierEntity;
 import com.afrinuts.farmos.data.repository.BatchTraceabilityRepository;
 import com.afrinuts.farmos.data.repository.QualityBatchRepository;
 import com.afrinuts.farmos.data.repository.SupplierRepository;
+import com.afrinuts.farmos.data.remote.PortalApiClient;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 
 import java.text.SimpleDateFormat;
+import java.util.Collections;
 import java.util.Calendar;
 import java.util.Locale;
 
@@ -42,9 +44,13 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     // Shipping fields
     private TextInputEditText etExportDate;
     private TextInputEditText etBuyer;
+    private TextInputEditText etBuyerEmail;
+    private TextInputEditText etBuyerCompanyName;
+    private TextInputEditText etBuyerContactPerson;
     private TextInputEditText etDestination;
     private TextInputEditText etHarvestYear;
     private TextInputEditText etCertifications;
+    private TextView tvPortalStatus;
 
     // ✅ Processing fields
     private TextInputEditText etProcessingLocation;
@@ -145,9 +151,13 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         // Shipping fields
         etExportDate = view.findViewById(R.id.etExportDate);
         etBuyer = view.findViewById(R.id.etBuyer);
+        etBuyerEmail = view.findViewById(R.id.etBuyerEmail);
+        etBuyerCompanyName = view.findViewById(R.id.etBuyerCompanyName);
+        etBuyerContactPerson = view.findViewById(R.id.etBuyerContactPerson);
         etDestination = view.findViewById(R.id.etDestination);
         etHarvestYear = view.findViewById(R.id.etHarvestYear);
         etCertifications = view.findViewById(R.id.etCertifications);
+        tvPortalStatus = view.findViewById(R.id.tvPortalStatus);
 
         // ✅ Processing fields
         etProcessingLocation = view.findViewById(R.id.etProcessingLocation);
@@ -296,6 +306,9 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         // Get shipping values
         long exportDate = selectedDate.getTimeInMillis();
         String buyer = etBuyer.getText().toString().trim();
+        String buyerEmail = etBuyerEmail.getText().toString().trim();
+        String buyerCompanyName = etBuyerCompanyName.getText().toString().trim();
+        String buyerContactPerson = etBuyerContactPerson.getText().toString().trim();
         String destination = etDestination.getText().toString().trim();
         String harvestYearStr = etHarvestYear.getText().toString().trim();
         String certifications = etCertifications.getText().toString().trim();
@@ -306,6 +319,14 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         String processingMethod = etProcessingMethod.getText().toString().trim();
         String shellingMethod = etShellingMethod.getText().toString().trim();
         String gradingMethod = etGradingMethod.getText().toString().trim();
+
+        etBuyerCompanyName.setError(null);
+        etBuyerEmail.setError(null);
+        if (!buyerEmail.isEmpty() && buyerCompanyName.isEmpty()) {
+            etBuyerCompanyName.setError("Company name is required when a buyer email is entered.");
+            etBuyerCompanyName.requestFocus();
+            return;
+        }
 
         double kernelWeight = 0;
         String kernelWeightStr = etKernelWeight.getText().toString().trim();
@@ -348,9 +369,50 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             public void onSuccess(Boolean result) {
                 if (getActivity() != null) {
                     getActivity().runOnUiThread(() -> {
-                        Toast.makeText(getContext(), "✅ Shipping details updated!", Toast.LENGTH_SHORT).show();
                         if (listener != null) listener.onShippingUpdated();
-                        dismiss();
+                        if (buyerEmail.isEmpty()) {
+                            Toast.makeText(getContext(),
+                                    "Shipping details updated. No portal prefill was created because no buyer email was entered.",
+                                    Toast.LENGTH_LONG).show();
+                            dismiss();
+                            return;
+                        }
+
+                        showPortalStatus("Saving export details. Creating buyer and pending portal approval…");
+                        PortalApiClient portalApi = new PortalApiClient();
+                        portalApi.resolveBuyer(buyerEmail, buyerCompanyName, buyerContactPerson,
+                                new PortalApiClient.ResolveBuyerCallback() {
+                                    @Override
+                                    public void onSuccess(String buyerId, boolean created) {
+                                        portalApi.assignBatches(
+                                                buyerId,
+                                                Collections.singletonList(traceability.getBatchNumber()),
+                                                "add",
+                                                "batch",
+                                                new PortalApiClient.AssignBatchesCallback() {
+                                                    @Override
+                                                    public void onSuccess(String pendingId) {
+                                                        if (!isAdded()) return;
+                                                        Toast.makeText(getContext(),
+                                                                "Export set — pending approval in the portal",
+                                                                Toast.LENGTH_LONG).show();
+                                                        dismiss();
+                                                    }
+
+                                                    @Override
+                                                    public void onError(String message) {
+                                                        showPortalStatus(message);
+                                                    }
+                                                }
+                                        );
+                                    }
+
+                                    @Override
+                                    public void onError(String message) {
+                                        showPortalStatus(message);
+                                    }
+                                }
+                        );
                     });
                 }
             }
@@ -364,5 +426,11 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                 }
             }
         });
+    }
+
+    private void showPortalStatus(String message) {
+        if (!isAdded() || getView() == null || tvPortalStatus == null) return;
+        tvPortalStatus.setText(message);
+        tvPortalStatus.setVisibility(View.VISIBLE);
     }
 }
