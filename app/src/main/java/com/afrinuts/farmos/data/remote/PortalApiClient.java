@@ -51,6 +51,7 @@ public class PortalApiClient {
         public final String paymentTerms;
         public final String companyName;
         public final String contactPerson;
+        public final String destination;
 
         public AcceptedOffer(
                 String buyerName,
@@ -59,7 +60,8 @@ public class PortalApiClient {
                 String pricePerKgFcfa,
                 String paymentTerms,
                 String companyName,
-                String contactPerson
+                String contactPerson,
+                String destination
         ) {
             this.buyerName = buyerName;
             this.buyerEmail = buyerEmail;
@@ -68,6 +70,7 @@ public class PortalApiClient {
             this.paymentTerms = paymentTerms;
             this.companyName = companyName;
             this.contactPerson = contactPerson;
+            this.destination = destination;
         }
     }
 
@@ -199,7 +202,9 @@ public class PortalApiClient {
                         stringValue(offer, "pricePerKgFcfa"),
                         stringValue(offer, "paymentTerms"),
                         stringValue(buyer, "companyName"),
-                        stringValue(buyer, "contactPerson")
+                        stringValue(offer, "contactPerson") != null
+                                ? stringValue(offer, "contactPerson") : stringValue(buyer, "contactPerson"),
+                        stringValue(offer, "destination")
                 ));
             }
 

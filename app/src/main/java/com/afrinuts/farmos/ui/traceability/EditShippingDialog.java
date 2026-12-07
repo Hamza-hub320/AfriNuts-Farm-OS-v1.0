@@ -305,7 +305,8 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     private void prefillAcceptedOffer() {
         if (acceptedOfferLookupStarted || traceability == null
                 || etBuyer == null || etBuyerEmail == null
-                || etBuyerCompanyName == null || etBuyerContactPerson == null) return;
+                || etBuyerCompanyName == null || etBuyerContactPerson == null
+                || etDestination == null) return;
 
         String batchNumber = traceability.getBatchNumber();
         if (TextUtils.isEmpty(batchNumber)) return;
@@ -319,6 +320,7 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                 if (!TextUtils.isEmpty(offer.buyerEmail)) etBuyerEmail.setText(offer.buyerEmail);
                 if (!TextUtils.isEmpty(offer.companyName)) etBuyerCompanyName.setText(offer.companyName);
                 if (!TextUtils.isEmpty(offer.contactPerson)) etBuyerContactPerson.setText(offer.contactPerson);
+                if (!TextUtils.isEmpty(offer.destination)) etDestination.setText(offer.destination);
             }
 
             @Override
