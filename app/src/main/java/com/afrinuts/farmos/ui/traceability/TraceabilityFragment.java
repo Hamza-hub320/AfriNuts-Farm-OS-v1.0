@@ -377,7 +377,8 @@ public class TraceabilityFragment extends Fragment {
                     }
                     break;
                 case "SALE_OFFERED":
-                    if (saleOfferByBatch.containsKey(traceability.getBatchNumber())) {
+                    if (!traceability.isExported()
+                            && saleOfferByBatch.containsKey(traceability.getBatchNumber())) {
                         filteredTraceabilities.add(traceability);
                     }
                     break;
