@@ -9,12 +9,18 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.BaseAdapter;
 import android.widget.CheckBox;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -51,11 +57,17 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
     private List<Long> selectedBatchIds = new ArrayList<>();
     private volatile Map<String, Boolean> receivedByBatchNumber = new HashMap<>();
     private final PortalApiClient portalApiClient = new PortalApiClient();
-    private MasterBatchSelectionAdapter activeBatchAdapter;
     private List<MasterBatchCandidate> activeBatchCandidates = new ArrayList<>();
     private String activeBatchBuyerFilter = "";
     private AlertDialog activeBatchDialog;
     private boolean receiptCheckInProgress;
+    private List<Long> batchSelectionBeforePicker = new ArrayList<>();
+    private TextView tvPickerSelectionCount;
+    private MasterBatchSelectionAdapter activeBatchAdapter;
+    private String lastPrefilledBuyer;
+    private String lastPrefilledDestination;
+    private String lastPrefilledExportDate;
+    private boolean exportDateManuallyChosen;
 
     private TextInputEditText etShipmentName;
     private TextInputEditText etBuyer;
@@ -170,6 +182,7 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
                     selectedDate.set(Calendar.YEAR, year);
                     selectedDate.set(Calendar.MONTH, month);
                     selectedDate.set(Calendar.DAY_OF_MONTH, dayOfMonth);
+                    exportDateManuallyChosen = true;
                     updateDateLabel();
                 },
                 selectedDate.get(Calendar.YEAR),
@@ -201,42 +214,180 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
             return;
         }
 
-        ListView batchList = new ListView(requireContext());
-        batchList.setDividerHeight(dp(1));
+        batchSelectionBeforePicker = new ArrayList<>(selectedBatchIds);
+        View pickerView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_master_batch_picker, null, false);
+        ListView batchList = pickerView.findViewById(R.id.listMasterBatchCandidates);
+        tvPickerSelectionCount = pickerView.findViewById(R.id.tvMasterBatchSelectionCount);
+        Button selectAll = pickerView.findViewById(R.id.btnMasterSelectAll);
+        Button clearAll = pickerView.findViewById(R.id.btnMasterClearAll);
+        Button cancel = pickerView.findViewById(R.id.btnMasterPickerCancel);
+        Button done = pickerView.findViewById(R.id.btnMasterPickerDone);
+        Button close = pickerView.findViewById(R.id.btnMasterPickerClose);
+        ImageView headerIcon = pickerView.findViewById(R.id.ivMasterPickerIcon);
+        headerIcon.setImageResource(R.drawable.ic_qr_code);
+        batchList.setDivider(new ColorDrawable(Color.TRANSPARENT));
+        batchList.setDividerHeight(dp(8));
+        batchList.setSelector(android.R.color.transparent);
         batchList.setAdapter(new MasterBatchSelectionAdapter(activeBatchCandidates));
         activeBatchAdapter = (MasterBatchSelectionAdapter) batchList.getAdapter();
+        updatePickerSelectionCount();
         batchList.setOnItemClickListener((parent, row, position, id) -> {
             MasterBatchCandidate candidate = activeBatchCandidates.get(position);
             Long traceabilityId = candidate.traceability.getId();
             if (selectedBatchIds.contains(traceabilityId)) selectedBatchIds.remove(traceabilityId);
             else selectedBatchIds.add(traceabilityId);
             activeBatchAdapter.notifyDataSetChanged();
-            updateSelectedCount();
+            updatePickerSelectionCount();
         });
 
-        int height = Math.min(dp(420), getResources().getDisplayMetrics().heightPixels - dp(240));
-        batchList.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(dp(220), height)));
         activeBatchDialog = new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Select Batches for Master")
-                .setView(batchList)
-                .setPositiveButton("Select All", (dialog, which) -> {
-                    for (MasterBatchCandidate candidate : activeBatchCandidates) {
-                        Long id = candidate.traceability.getId();
-                        if (!selectedBatchIds.contains(id)) selectedBatchIds.add(id);
-                    }
-                    activeBatchAdapter.notifyDataSetChanged();
-                    updateSelectedCount();
-                    Toast.makeText(getContext(), selectedBatchIds.size() + " batches selected", Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("Clear All", (dialog, which) -> {
-                    selectedBatchIds.clear();
-                    activeBatchAdapter.notifyDataSetChanged();
-                    updateSelectedCount();
-                })
-                .setNeutralButton("Done", null)
+                .setView(pickerView, 0, 0, 0, 0)
+                .setCancelable(true)
                 .create();
+        cancel.setOnClickListener(v -> activeBatchDialog.cancel());
+        close.setOnClickListener(v -> activeBatchDialog.cancel());
+        selectAll.setOnClickListener(v -> {
+            for (MasterBatchCandidate candidate : activeBatchCandidates) {
+                Long id = candidate.traceability.getId();
+                if (!selectedBatchIds.contains(id)) selectedBatchIds.add(id);
+            }
+            activeBatchAdapter.notifyDataSetChanged();
+            updatePickerSelectionCount();
+        });
+        clearAll.setOnClickListener(v -> {
+            selectedBatchIds.clear();
+            activeBatchAdapter.notifyDataSetChanged();
+            updatePickerSelectionCount();
+        });
+        done.setOnClickListener(v -> {
+            activeBatchDialog.dismiss();
+            updateSelectedCount();
+            prefillFieldsFromSelectedBatches();
+        });
+        activeBatchDialog.setOnCancelListener(dialog -> {
+            selectedBatchIds = new ArrayList<>(batchSelectionBeforePicker);
+            updateSelectedCount();
+        });
         activeBatchDialog.show();
+        Window window = activeBatchDialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            WindowManager.LayoutParams params = window.getAttributes();
+            int screenWidth = getResources().getDisplayMetrics().widthPixels;
+            boolean tablet = requireActivity().findViewById(R.id.detailContainer) != null;
+            int width = tablet
+                    ? Math.min(dp(620), screenWidth - dp(48))
+                    : screenWidth - dp(32);
+            params.gravity = tablet ? Gravity.CENTER : Gravity.BOTTOM;
+            params.y = tablet ? 0 : dp(16);
+            window.setAttributes(params);
+            window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    private void updatePickerSelectionCount() {
+        if (tvPickerSelectionCount != null) {
+            int visibleSelectedCount = 0;
+            for (MasterBatchCandidate candidate : activeBatchCandidates) {
+                if (selectedBatchIds.contains(candidate.traceability.getId())) visibleSelectedCount++;
+            }
+            tvPickerSelectionCount.setText("Select batches (" + visibleSelectedCount
+                    + "/" + activeBatchCandidates.size() + ")");
+        }
+    }
+
+    private void prefillFieldsFromSelectedBatches() {
+        String sharedBuyer = null;
+        String sharedDestination = null;
+        Long sharedExportDate = null;
+        boolean buyerConsistent = true;
+        boolean destinationConsistent = true;
+        boolean dateConsistent = true;
+        boolean first = true;
+
+        for (Long selectedId : selectedBatchIds) {
+            BatchTraceabilityEntity batch = null;
+            for (MasterBatchCandidate candidate : availableBatches) {
+                if (candidate.traceability.getId() == selectedId) {
+                    batch = candidate.traceability;
+                    break;
+                }
+            }
+            if (batch == null) continue;
+            String batchBuyer = emptyToNull(batch.getBuyer());
+            String batchDestination = emptyToNull(batch.getDestination());
+            Long batchExportDate = batch.getExportDate();
+
+            if (first) {
+                sharedBuyer = batchBuyer;
+                sharedDestination = batchDestination;
+                sharedExportDate = batchExportDate != null && batchExportDate > 0 ? batchExportDate : null;
+                first = false;
+            } else {
+                if (!sameText(sharedBuyer, batchBuyer) || batchBuyer == null) buyerConsistent = false;
+                if (!sameText(sharedDestination, batchDestination) || batchDestination == null) destinationConsistent = false;
+                Long validDate = batchExportDate != null && batchExportDate > 0 ? batchExportDate : null;
+                if (sharedExportDate == null || validDate == null || !sameCalendarDate(sharedExportDate, validDate)) {
+                    dateConsistent = false;
+                }
+            }
+            if (batchBuyer == null) buyerConsistent = false;
+            if (batchDestination == null) destinationConsistent = false;
+            if (batchExportDate == null || batchExportDate <= 0) dateConsistent = false;
+        }
+
+        if (first) {
+            buyerConsistent = false;
+            destinationConsistent = false;
+            dateConsistent = false;
+        }
+        String buyerValue = buyerConsistent ? sharedBuyer : null;
+        String destinationValue = destinationConsistent ? sharedDestination : null;
+        Long dateValue = dateConsistent ? sharedExportDate : null;
+
+        String currentBuyer = textOf(etBuyer);
+        if (TextUtils.isEmpty(currentBuyer) || sameText(currentBuyer, lastPrefilledBuyer)) {
+            etBuyer.setText(buyerValue == null ? "" : buyerValue);
+            lastPrefilledBuyer = buyerValue;
+        }
+        String currentDestination = textOf(etDestination);
+        if (TextUtils.isEmpty(currentDestination) || sameText(currentDestination, lastPrefilledDestination)) {
+            etDestination.setText(destinationValue == null ? "" : destinationValue);
+            lastPrefilledDestination = destinationValue;
+        }
+        String currentDate = textOf(etExportDate);
+        if (!exportDateManuallyChosen
+                && (TextUtils.isEmpty(currentDate) || lastPrefilledExportDate == null
+                || sameText(currentDate, lastPrefilledExportDate))) {
+            if (dateValue != null) {
+                selectedDate.setTimeInMillis(dateValue);
+            } else {
+                selectedDate = Calendar.getInstance();
+            }
+            updateDateLabel();
+            lastPrefilledExportDate = dateValue == null ? null : textOf(etExportDate);
+        }
+    }
+
+    private String textOf(TextInputEditText editText) {
+        return editText.getText() == null ? "" : editText.getText().toString().trim();
+    }
+
+    private String emptyToNull(String value) {
+        return TextUtils.isEmpty(value) ? null : value.trim();
+    }
+
+    private boolean sameText(String first, String second) {
+        return first == null ? second == null : second != null && first.trim().equalsIgnoreCase(second.trim());
+    }
+
+    private boolean sameCalendarDate(long firstMillis, long secondMillis) {
+        Calendar first = Calendar.getInstance();
+        first.setTimeInMillis(firstMillis);
+        Calendar second = Calendar.getInstance();
+        second.setTimeInMillis(secondMillis);
+        return first.get(Calendar.YEAR) == second.get(Calendar.YEAR)
+                && first.get(Calendar.DAY_OF_YEAR) == second.get(Calendar.DAY_OF_YEAR);
     }
 
     private List<MasterBatchCandidate> filterCandidatesForBuyer(String buyerFilter) {
