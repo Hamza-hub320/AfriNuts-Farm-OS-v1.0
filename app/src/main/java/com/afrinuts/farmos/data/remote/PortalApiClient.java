@@ -7,6 +7,8 @@ import com.google.gson.JsonParser;
 
 import java.util.List;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 
 import okhttp3.OkHttpClient;
 import okhttp3.ResponseBody;
@@ -100,6 +102,11 @@ public class PortalApiClient {
 
     public interface SaleOffersCallback {
         void onSuccess(List<SaleOfferBatch> batches);
+        void onError(String message);
+    }
+
+    public interface BatchAvailabilityCallback {
+        void onSuccess(Map<String, Boolean> receivedByBatchNumber);
         void onError(String message);
     }
 
@@ -248,6 +255,34 @@ public class PortalApiClient {
                     }
                 }
                 callback.onSuccess(batches);
+            }
+
+            @Override
+            public void onError(String message) {
+                callback.onError(message);
+            }
+        });
+    }
+
+    public void listBatchReceiptStatus(BatchAvailabilityCallback callback) {
+        post("admin_listBatches", new JsonObject(), new ResponseCallback() {
+            @Override
+            public void onSuccess(JsonObject response) {
+                Map<String, Boolean> receivedByBatchNumber = new HashMap<>();
+                if (response.has("batches") && response.get("batches").isJsonArray()) {
+                    JsonArray batches = response.getAsJsonArray("batches");
+                    for (int i = 0; i < batches.size(); i++) {
+                        if (!batches.get(i).isJsonObject()) continue;
+                        JsonObject batch = batches.get(i).getAsJsonObject();
+                        String batchNumber = stringValue(batch, "batchId");
+                        if (batchNumber != null && !batchNumber.trim().isEmpty()) {
+                            receivedByBatchNumber.put(batchNumber.trim(),
+                                    batch.has("isReceived") && !batch.get("isReceived").isJsonNull()
+                                            && batch.get("isReceived").getAsBoolean());
+                        }
+                    }
+                }
+                callback.onSuccess(receivedByBatchNumber);
             }
 
             @Override

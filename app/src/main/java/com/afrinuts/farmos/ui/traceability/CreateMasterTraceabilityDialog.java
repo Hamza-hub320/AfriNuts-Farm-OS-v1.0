@@ -7,7 +7,13 @@ import android.text.TextUtils;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
+import android.graphics.drawable.GradientDrawable;
 import android.widget.Button;
+import android.widget.BaseAdapter;
+import android.widget.CheckBox;
+import android.widget.ListView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -18,6 +24,8 @@ import com.afrinuts.farmos.R;
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.MasterBatchTraceabilityEntity;
+import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
+import com.afrinuts.farmos.data.remote.PortalApiClient;
 import com.afrinuts.farmos.data.repository.BaseRepository;
 import com.afrinuts.farmos.data.repository.BatchTraceabilityRepository;
 import com.afrinuts.farmos.data.repository.MasterTraceabilityRepository;
@@ -29,6 +37,8 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashMap;
+import java.util.Map;
 
 public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment {
 
@@ -36,9 +46,16 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
     private BatchTraceabilityRepository batchRepository;
     private MasterTraceabilityRepository masterRepository;
 
-    private volatile List<BatchTraceabilityEntity> availableBatches = new ArrayList<>();
+    private volatile List<MasterBatchCandidate> availableBatches = new ArrayList<>();
     private volatile boolean batchesLoaded;
     private List<Long> selectedBatchIds = new ArrayList<>();
+    private volatile Map<String, Boolean> receivedByBatchNumber = new HashMap<>();
+    private final PortalApiClient portalApiClient = new PortalApiClient();
+    private MasterBatchSelectionAdapter activeBatchAdapter;
+    private List<MasterBatchCandidate> activeBatchCandidates = new ArrayList<>();
+    private String activeBatchBuyerFilter = "";
+    private AlertDialog activeBatchDialog;
+    private boolean receiptCheckInProgress;
 
     private TextInputEditText etShipmentName;
     private TextInputEditText etBuyer;
@@ -71,15 +88,27 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
         batchRepository = new BatchTraceabilityRepository(requireContext(), 1);
         masterRepository = new MasterTraceabilityRepository(requireContext(), 1);
 
-        // Load only unassigned, unsold batches on a worker thread.
+        loadReceivedBatchStatus();
+
+        // Load exported, invoiced batches that are not already in a master.
         new Thread(() -> {
-            List<BatchTraceabilityEntity> eligible = new ArrayList<>();
+            List<MasterBatchCandidate> eligible = new ArrayList<>();
             List<BatchTraceabilityEntity> all = batchRepository.getAllTraceabilitiesSync();
             if (all != null) {
                 for (BatchTraceabilityEntity batch : all) {
-                    if (batch != null && batch.getMasterBatchId() == null && !isSold(batch)) {
-                        eligible.add(batch);
+                    if (batch == null || batch.getMasterBatchId() != null
+                            || !batch.isExported() || !isSold(batch)) continue;
+
+                    QualityBatchEntity qualityBatch = batch.getQualityBatchId() == null ? null
+                            : database.qualityBatchDao().getBatchById(batch.getQualityBatchId());
+                    String productType = qualityBatch == null ? null : qualityBatch.getProductType();
+                    String grade = null;
+                    if (qualityBatch != null && qualityBatch.getQualityGrade() != null) {
+                        grade = qualityBatch.getQualityGrade().name();
+                    } else if (!TextUtils.isEmpty(batch.getQualityGrade())) {
+                        grade = batch.getQualityGrade();
                     }
+                    eligible.add(new MasterBatchCandidate(batch, productType, grade));
                 }
             }
             availableBatches = eligible;
@@ -162,43 +191,102 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
             return;
         }
 
-        // Sort by processing date (newest first)
-        availableBatches.sort((b1, b2) -> Long.compare(b2.getProcessingDate(), b1.getProcessingDate()));
-
-        String[] batchNames = new String[availableBatches.size()];
-        boolean[] checkedItems = new boolean[availableBatches.size()];
-
-        for (int i = 0; i < availableBatches.size(); i++) {
-            BatchTraceabilityEntity batch = availableBatches.get(i);
-            batchNames[i] = batch.getBatchNumber() + " - " + batch.getFormattedProcessingDate() +
-                    " (" + batch.getFormattedWeight() + ")";
-            checkedItems[i] = selectedBatchIds.contains(batch.getId());
+        activeBatchBuyerFilter = etBuyer.getText() == null ? "" : etBuyer.getText().toString().trim();
+        activeBatchCandidates = filterCandidatesForBuyer(activeBatchBuyerFilter);
+        filterUnreceived(activeBatchCandidates);
+        activeBatchCandidates.sort((first, second) -> Long.compare(
+                second.traceability.getProcessingDate(), first.traceability.getProcessingDate()));
+        if (activeBatchCandidates.isEmpty()) {
+            Toast.makeText(getContext(), "No eligible exported and invoiced batches for this buyer", Toast.LENGTH_SHORT).show();
+            return;
         }
 
-        new MaterialAlertDialogBuilder(requireContext())
+        ListView batchList = new ListView(requireContext());
+        batchList.setDividerHeight(dp(1));
+        batchList.setAdapter(new MasterBatchSelectionAdapter(activeBatchCandidates));
+        activeBatchAdapter = (MasterBatchSelectionAdapter) batchList.getAdapter();
+        batchList.setOnItemClickListener((parent, row, position, id) -> {
+            MasterBatchCandidate candidate = activeBatchCandidates.get(position);
+            Long traceabilityId = candidate.traceability.getId();
+            if (selectedBatchIds.contains(traceabilityId)) selectedBatchIds.remove(traceabilityId);
+            else selectedBatchIds.add(traceabilityId);
+            activeBatchAdapter.notifyDataSetChanged();
+            updateSelectedCount();
+        });
+
+        int height = Math.min(dp(420), getResources().getDisplayMetrics().heightPixels - dp(240));
+        batchList.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(dp(220), height)));
+        activeBatchDialog = new MaterialAlertDialogBuilder(requireContext())
                 .setTitle("Select Batches for Master")
-                .setMultiChoiceItems(batchNames, checkedItems, (dialog, which, isChecked) -> {
-                    if (isChecked) {
-                        selectedBatchIds.add(availableBatches.get(which).getId());
-                    } else {
-                        selectedBatchIds.remove(availableBatches.get(which).getId());
-                    }
-                    updateSelectedCount();
-                })
+                .setView(batchList)
                 .setPositiveButton("Select All", (dialog, which) -> {
-                    selectedBatchIds.clear();
-                    for (BatchTraceabilityEntity batch : availableBatches) {
-                        selectedBatchIds.add(batch.getId());
+                    for (MasterBatchCandidate candidate : activeBatchCandidates) {
+                        Long id = candidate.traceability.getId();
+                        if (!selectedBatchIds.contains(id)) selectedBatchIds.add(id);
                     }
+                    activeBatchAdapter.notifyDataSetChanged();
                     updateSelectedCount();
                     Toast.makeText(getContext(), selectedBatchIds.size() + " batches selected", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Clear All", (dialog, which) -> {
                     selectedBatchIds.clear();
+                    activeBatchAdapter.notifyDataSetChanged();
                     updateSelectedCount();
                 })
                 .setNeutralButton("Done", null)
-                .show();
+                .create();
+        activeBatchDialog.show();
+    }
+
+    private List<MasterBatchCandidate> filterCandidatesForBuyer(String buyerFilter) {
+        List<MasterBatchCandidate> matching = new ArrayList<>();
+        for (MasterBatchCandidate candidate : availableBatches) {
+            String batchBuyer = candidate.traceability.getBuyer();
+            if (TextUtils.isEmpty(buyerFilter) || TextUtils.isEmpty(batchBuyer)
+                    || buyerFilter.trim().equalsIgnoreCase(batchBuyer.trim())) {
+                matching.add(candidate);
+            }
+        }
+        return matching;
+    }
+
+    private void filterUnreceived(List<MasterBatchCandidate> candidates) {
+        candidates.removeIf(candidate -> Boolean.TRUE.equals(
+                receivedByBatchNumber.get(candidate.traceability.getBatchNumber())));
+    }
+
+    private void loadReceivedBatchStatus() {
+        portalApiClient.listBatchReceiptStatus(new PortalApiClient.BatchAvailabilityCallback() {
+            @Override
+            public void onSuccess(Map<String, Boolean> receivedStatuses) {
+                receivedByBatchNumber = receivedStatuses == null ? new HashMap<>() : receivedStatuses;
+                if (getActivity() == null) return;
+                getActivity().runOnUiThread(() -> {
+                    if (activeBatchDialog == null || !activeBatchDialog.isShowing() || !isAdded()) return;
+                    activeBatchCandidates = filterCandidatesForBuyer(activeBatchBuyerFilter);
+                    filterUnreceived(activeBatchCandidates);
+                    selectedBatchIds.removeIf(id -> {
+                        for (MasterBatchCandidate candidate : availableBatches) {
+                            if (candidate.traceability.getId() == id
+                                    && Boolean.TRUE.equals(receivedByBatchNumber.get(candidate.traceability.getBatchNumber()))) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    });
+                    activeBatchCandidates.sort((first, second) -> Long.compare(
+                            second.traceability.getProcessingDate(), first.traceability.getProcessingDate()));
+                    activeBatchAdapter.replaceItems(activeBatchCandidates);
+                    activeBatchDialog.setTitle("Select Batches for Master");
+                });
+            }
+
+            @Override
+            public void onError(String message) {
+                // Receipt lookup is best-effort; the local eligible batches remain usable.
+            }
+        });
     }
 
     private void updateSelectedCount() {
@@ -216,6 +304,95 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
         List<com.afrinuts.farmos.data.local.entity.RevenueEntity> revenues =
                 database.revenueDao().getRevenuesByBatchId(qualityBatchId);
         return revenues != null && !revenues.isEmpty();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private static class MasterBatchCandidate {
+        final BatchTraceabilityEntity traceability;
+        final String productType;
+        final String grade;
+
+        MasterBatchCandidate(BatchTraceabilityEntity traceability, String productType, String grade) {
+            this.traceability = traceability;
+            this.productType = productType;
+            this.grade = grade;
+        }
+    }
+
+    private class MasterBatchSelectionAdapter extends BaseAdapter {
+        private List<MasterBatchCandidate> items;
+
+        MasterBatchSelectionAdapter(List<MasterBatchCandidate> items) {
+            this.items = new ArrayList<>(items);
+        }
+
+        void replaceItems(List<MasterBatchCandidate> items) {
+            this.items = new ArrayList<>(items);
+            notifyDataSetChanged();
+        }
+
+        @Override
+        public int getCount() { return items.size(); }
+
+        @Override
+        public MasterBatchCandidate getItem(int position) { return items.get(position); }
+
+        @Override
+        public long getItemId(int position) { return items.get(position).traceability.getId(); }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            View row = convertView == null
+                    ? LayoutInflater.from(requireContext()).inflate(R.layout.item_master_batch_selection, parent, false)
+                    : convertView;
+            MasterBatchCandidate candidate = getItem(position);
+            BatchTraceabilityEntity batch = candidate.traceability;
+            CheckBox selected = row.findViewById(R.id.checkBatchSelected);
+            selected.setClickable(false);
+            selected.setFocusable(false);
+            TextView number = row.findViewById(R.id.tvMasterBatchNumber);
+            TextView product = row.findViewById(R.id.tvMasterProductType);
+            TextView grade = row.findViewById(R.id.tvMasterGrade);
+            TextView details = row.findViewById(R.id.tvMasterBatchDetails);
+            TextView buyer = row.findViewById(R.id.tvMasterBuyer);
+
+            selected.setChecked(selectedBatchIds.contains(batch.getId()));
+            number.setText(batch.getBatchNumber());
+            details.setText(batch.getFormattedProcessingDate() + " · " + batch.getFormattedWeight());
+            buyer.setText(TextUtils.isEmpty(batch.getBuyer()) ? "No buyer" : batch.getBuyer());
+
+            if ("KERNEL".equalsIgnoreCase(candidate.productType)) {
+                product.setText("Kernel");
+                product.setTextColor(0xFF855D16);
+                product.setBackground(pillBackground(0xFFF6EBD6));
+                product.setVisibility(View.VISIBLE);
+            } else if ("RCN".equalsIgnoreCase(candidate.productType)) {
+                product.setText("RCN");
+                product.setTextColor(0xFF0A5530);
+                product.setBackground(pillBackground(0xFFE2F0E8));
+                product.setVisibility(View.VISIBLE);
+            } else {
+                product.setVisibility(View.GONE);
+            }
+
+            if (TextUtils.isEmpty(candidate.grade)) {
+                grade.setVisibility(View.GONE);
+            } else {
+                grade.setText(candidate.grade.toUpperCase(Locale.ROOT));
+                grade.setVisibility(View.VISIBLE);
+            }
+            return row;
+        }
+
+        private GradientDrawable pillBackground(int color) {
+            GradientDrawable drawable = new GradientDrawable();
+            drawable.setColor(color);
+            drawable.setCornerRadius(dp(24));
+            return drawable;
+        }
     }
 
     private void rejectCreation(String message) {
@@ -253,11 +430,38 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
             return;
         }
 
-        // Show loading and freeze the selection being validated.
+        if (receiptCheckInProgress) return;
+        receiptCheckInProgress = true;
         btnCreateMaster.setEnabled(false);
-        btnCreateMaster.setText("Creating...");
+        btnCreateMaster.setText("Checking...");
         List<Long> selectedIds = new ArrayList<>(selectedBatchIds);
+        portalApiClient.listBatchReceiptStatus(new PortalApiClient.BatchAvailabilityCallback() {
+            @Override
+            public void onSuccess(Map<String, Boolean> receivedStatuses) {
+                if (getActivity() == null) return;
+                getActivity().runOnUiThread(() -> {
+                    if (!isAdded()) return;
+                    receivedByBatchNumber = receivedStatuses == null ? new HashMap<>() : receivedStatuses;
+                    receiptCheckInProgress = false;
+                    startMasterCreation(shipmentName, buyer, destination, selectedIds);
+                });
+            }
 
+            @Override
+            public void onError(String message) {
+                // Best-effort lookup: retain the last known status and continue.
+                if (getActivity() == null) return;
+                getActivity().runOnUiThread(() -> {
+                    if (!isAdded()) return;
+                    receiptCheckInProgress = false;
+                    startMasterCreation(shipmentName, buyer, destination, selectedIds);
+                });
+            }
+        });
+    }
+
+    private void startMasterCreation(String shipmentName, String buyer, String destination, List<Long> selectedIds) {
+        btnCreateMaster.setText("Creating...");
         new Thread(() -> {
             try {
                 // Re-read and validate every selected batch before creating anything.
@@ -273,9 +477,25 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
                                 + " is already in bulk " + batch.getMasterBatchId());
                         return;
                     }
-                    if (isSold(batch)) {
+                    if (!batch.isExported()) {
                         rejectCreation("Batch " + batch.getBatchNumber()
-                                + " is sold and cannot be added to a bulk");
+                                + " must be exported before it can be added to a bulk");
+                        return;
+                    }
+                    if (!isSold(batch)) {
+                        rejectCreation("Batch " + batch.getBatchNumber()
+                                + " needs a revenue record before it can be added to a bulk");
+                        return;
+                    }
+                    if (Boolean.TRUE.equals(receivedByBatchNumber.get(batch.getBatchNumber()))) {
+                        rejectCreation("Batch " + batch.getBatchNumber()
+                                + " has confirmed receipt and cannot be added to a new bulk");
+                        return;
+                    }
+                    String batchBuyer = batch.getBuyer();
+                    if (!TextUtils.isEmpty(batchBuyer) && !batchBuyer.trim().equalsIgnoreCase(buyer)) {
+                        rejectCreation("Batch " + batch.getBatchNumber()
+                                + " belongs to a different buyer");
                         return;
                     }
                     selectedBatches.add(batch);
