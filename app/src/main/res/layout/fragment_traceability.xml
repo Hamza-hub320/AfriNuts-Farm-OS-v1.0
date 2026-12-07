@@ -87,6 +87,13 @@
             android:layout_height="wrap_content"
             android:text="Processing"
             style="@style/Widget.AfriNuts.Chip" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipSaleOffered"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Sale Offered"
+            style="@style/Widget.AfriNuts.Chip" />
     </com.google.android.material.chip.ChipGroup>
 
     <androidx.recyclerview.widget.RecyclerView

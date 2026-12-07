@@ -20,6 +20,8 @@ import com.afrinuts.farmos.R;
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.FarmEntity;
+import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
+import com.afrinuts.farmos.data.remote.PortalApiClient;
 import com.afrinuts.farmos.data.repository.BatchTraceabilityRepository;
 import com.afrinuts.farmos.ui.analytics.AnalyticsHubActivity;
 import com.afrinuts.farmos.utils.BulkQRGenerator;
@@ -30,8 +32,12 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -56,11 +62,16 @@ public class TraceabilityFragment extends Fragment {
     private FarmEntity currentFarm;
     private long farmId = -1;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final PortalApiClient portalApiClient = new PortalApiClient();
 
     private List<BatchTraceabilityEntity> allTraceabilities = new ArrayList<>();
     private List<BatchTraceabilityEntity> filteredTraceabilities = new ArrayList<>();
+    private Map<String, PortalApiClient.SaleOfferBatch> saleOfferByBatch = new HashMap<>();
+    private Map<String, String> productTypeByBatch = new HashMap<>();
+    private volatile boolean saleOffersLoaded;
+    private volatile boolean saleOffersLoading;
 
-    private String currentFilter = "ALL"; // ALL, EXPORTED, PROCESSING
+    private String currentFilter = "ALL"; // ALL, EXPORTED, PROCESSING, SALE_OFFERED
     private boolean tablet;
     private OnTraceabilitySelectedListener selectionListener;
     private long pendingOpenTraceabilityId = -1;
@@ -218,6 +229,7 @@ public class TraceabilityFragment extends Fragment {
         Chip chipAll = filterChipGroup.findViewById(R.id.chipAll);
         Chip chipExported = filterChipGroup.findViewById(R.id.chipExported);
         Chip chipProcessing = filterChipGroup.findViewById(R.id.chipProcessing);
+        Chip chipSaleOffered = filterChipGroup.findViewById(R.id.chipSaleOffered);
 
         if (chipAll != null) {
             chipAll.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -245,6 +257,15 @@ public class TraceabilityFragment extends Fragment {
                 }
             });
         }
+
+        if (chipSaleOffered != null) {
+            chipSaleOffered.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (isChecked) {
+                    currentFilter = "SALE_OFFERED";
+                    applyFilter();
+                }
+            });
+        }
     }
 
     private void loadFarmData() {
@@ -268,13 +289,30 @@ public class TraceabilityFragment extends Fragment {
 
     private void loadTraceabilities() {
         executor.execute(() -> {
+            loadSaleOffersIfNeeded();
             List<BatchTraceabilityEntity> traceabilities = repository.getAllTraceabilitiesSync();
+            Map<String, String> productTypes = new HashMap<>();
+            if (traceabilities != null) {
+                for (BatchTraceabilityEntity traceability : traceabilities) {
+                    Long qualityBatchId = traceability.getQualityBatchId();
+                    if (qualityBatchId == null) continue;
+                    QualityBatchEntity qualityBatch = database.qualityBatchDao().getBatchById(qualityBatchId);
+                    if (qualityBatch == null) continue;
+                    String productType = qualityBatch.getProductType();
+                    if (productType != null && !productType.trim().isEmpty()) {
+                        productTypes.put(traceability.getBatchNumber(), productType);
+                    }
+                }
+            }
 
             requireActivity().runOnUiThread(() -> {
                 allTraceabilities.clear();
                 if (traceabilities != null) {
                     allTraceabilities.addAll(traceabilities);
                 }
+                productTypeByBatch = productTypes;
+                adapter.setProductTypes(productTypeByBatch);
+                adapter.setSaleOffers(saleOfferByBatch);
 
                 showLoading(false);
 
@@ -286,6 +324,37 @@ public class TraceabilityFragment extends Fragment {
                     applyFilter();
                 }
             });
+        });
+    }
+
+    private void loadSaleOffersIfNeeded() {
+        if (saleOffersLoaded || saleOffersLoading) return;
+        saleOffersLoading = true;
+        portalApiClient.listSaleOffers(new PortalApiClient.SaleOffersCallback() {
+            @Override
+            public void onSuccess(List<PortalApiClient.SaleOfferBatch> batches) {
+                Map<String, PortalApiClient.SaleOfferBatch> offers = new HashMap<>();
+                if (batches != null) {
+                    for (PortalApiClient.SaleOfferBatch batch : batches) {
+                        if (batch.batchId == null) continue;
+                        String key = batch.batchId.trim();
+                        if (!key.isEmpty() && !offers.containsKey(key)) offers.put(key, batch);
+                    }
+                }
+                saleOfferByBatch = offers;
+                saleOffersLoaded = true;
+                saleOffersLoading = false;
+                if (!isAdded() || adapter == null) return;
+                adapter.setSaleOffers(saleOfferByBatch);
+                adapter.setProductTypes(productTypeByBatch);
+                if (!allTraceabilities.isEmpty()) applyFilter();
+            }
+
+            @Override
+            public void onError(String message) {
+                // The trace list remains local and usable; a later list load can retry.
+                saleOffersLoading = false;
+            }
         });
     }
 
@@ -307,9 +376,25 @@ public class TraceabilityFragment extends Fragment {
                         filteredTraceabilities.add(traceability);
                     }
                     break;
+                case "SALE_OFFERED":
+                    if (saleOfferByBatch.containsKey(traceability.getBatchNumber())) {
+                        filteredTraceabilities.add(traceability);
+                    }
+                    break;
             }
         }
 
+        if ("SALE_OFFERED".equals(currentFilter)) {
+            Collections.sort(filteredTraceabilities, Comparator
+                    .comparing((BatchTraceabilityEntity traceability) -> {
+                        PortalApiClient.SaleOfferBatch offer = saleOfferByBatch.get(traceability.getBatchNumber());
+                        return offer == null || offer.buyerName == null ? "" : offer.buyerName;
+                    }, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(traceability -> traceability.getBatchNumber() == null
+                            ? "" : traceability.getBatchNumber(), String.CASE_INSENSITIVE_ORDER));
+        }
+
+        adapter.setCurrentFilter(currentFilter);
         adapter.updateTraceabilities(filteredTraceabilities);
         if (tablet) {
             long selectedId = -1;

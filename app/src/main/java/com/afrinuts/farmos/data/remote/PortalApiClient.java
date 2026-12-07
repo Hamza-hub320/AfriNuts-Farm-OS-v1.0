@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.util.List;
+import java.util.ArrayList;
 
 import okhttp3.OkHttpClient;
 import okhttp3.ResponseBody;
@@ -72,6 +73,30 @@ public class PortalApiClient {
 
     public interface AcceptedOfferCallback {
         void onSuccess(AcceptedOffer offer);
+        void onError(String message);
+    }
+
+    public static class SaleOfferBatch {
+        public final String batchId;
+        public final String productType;
+        public final double saleWeightKg;
+        public final String buyerName;
+        public final String status;
+        public final double pricePerKgFcfa;
+
+        SaleOfferBatch(String batchId, String productType, double saleWeightKg,
+                       String buyerName, String status, double pricePerKgFcfa) {
+            this.batchId = batchId;
+            this.productType = productType;
+            this.saleWeightKg = saleWeightKg;
+            this.buyerName = buyerName;
+            this.status = status;
+            this.pricePerKgFcfa = pricePerKgFcfa;
+        }
+    }
+
+    public interface SaleOffersCallback {
+        void onSuccess(List<SaleOfferBatch> batches);
         void onError(String message);
     }
 
@@ -185,6 +210,48 @@ public class PortalApiClient {
         });
     }
 
+    public void listSaleOffers(SaleOffersCallback callback) {
+        post("admin_listSaleOffers", new JsonObject(), new ResponseCallback() {
+            @Override
+            public void onSuccess(JsonObject response) {
+                List<SaleOfferBatch> batches = new ArrayList<>();
+                if (response.has("offers") && response.get("offers").isJsonArray()) {
+                    JsonArray offers = response.getAsJsonArray("offers");
+                    for (int i = 0; i < offers.size(); i++) {
+                        if (!offers.get(i).isJsonObject()) continue;
+                        JsonObject offer = offers.get(i).getAsJsonObject();
+                        String buyerName = stringValue(offer, "buyerName");
+                        String status = stringValue(offer, "status");
+                        double price = numberValue(offer, "pricePerKgFcfa");
+                        if (!offer.has("batches") || !offer.get("batches").isJsonArray()) continue;
+                        JsonArray offerBatches = offer.getAsJsonArray("batches");
+                        for (int j = 0; j < offerBatches.size(); j++) {
+                            if (!offerBatches.get(j).isJsonObject()) continue;
+                            JsonObject batch = offerBatches.get(j).getAsJsonObject();
+                            String batchId = stringValue(batch, "batchId");
+                            if (batchId == null) batchId = stringValue(batch, "batchNumber");
+                            if (batchId == null) continue;
+                            batches.add(new SaleOfferBatch(
+                                    batchId,
+                                    stringValue(batch, "productType"),
+                                    numberValue(batch, "saleWeightKg"),
+                                    buyerName,
+                                    status,
+                                    price
+                            ));
+                        }
+                    }
+                }
+                callback.onSuccess(batches);
+            }
+
+            @Override
+            public void onError(String message) {
+                callback.onError(message);
+            }
+        });
+    }
+
     private void post(String action, JsonObject body, ResponseCallback callback) {
         if (FirebaseAuth.getInstance().getCurrentUser() == null) {
             callback.onError("Sign in again to create the portal prefill.");
@@ -242,5 +309,14 @@ public class PortalApiClient {
         return object.has(key) && !object.get(key).isJsonNull()
                 ? object.get(key).getAsString()
                 : null;
+    }
+
+    private static double numberValue(JsonObject object, String key) {
+        try {
+            return object.has(key) && !object.get(key).isJsonNull()
+                    ? object.get(key).getAsDouble() : 0;
+        } catch (Exception ignored) {
+            return 0;
+        }
     }
 }
