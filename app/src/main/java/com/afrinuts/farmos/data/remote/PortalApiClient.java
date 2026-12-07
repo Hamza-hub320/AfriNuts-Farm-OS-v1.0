@@ -42,6 +42,39 @@ public class PortalApiClient {
         void onError(String message);
     }
 
+    public static class AcceptedOffer {
+        public final String buyerName;
+        public final String buyerEmail;
+        public final String buyerId;
+        public final String pricePerKgFcfa;
+        public final String paymentTerms;
+        public final String companyName;
+        public final String contactPerson;
+
+        public AcceptedOffer(
+                String buyerName,
+                String buyerEmail,
+                String buyerId,
+                String pricePerKgFcfa,
+                String paymentTerms,
+                String companyName,
+                String contactPerson
+        ) {
+            this.buyerName = buyerName;
+            this.buyerEmail = buyerEmail;
+            this.buyerId = buyerId;
+            this.pricePerKgFcfa = pricePerKgFcfa;
+            this.paymentTerms = paymentTerms;
+            this.companyName = companyName;
+            this.contactPerson = contactPerson;
+        }
+    }
+
+    public interface AcceptedOfferCallback {
+        void onSuccess(AcceptedOffer offer);
+        void onError(String message);
+    }
+
     private interface ResponseCallback {
         void onSuccess(JsonObject body);
         void onError(String message);
@@ -109,6 +142,40 @@ public class PortalApiClient {
                     return;
                 }
                 callback.onSuccess(pendingId);
+            }
+
+            @Override
+            public void onError(String message) {
+                callback.onError(message);
+            }
+        });
+    }
+
+    public void getAcceptedOffer(String batchNumber, AcceptedOfferCallback callback) {
+        JsonObject body = new JsonObject();
+        body.addProperty("batchNumber", batchNumber);
+
+        post("admin_getAcceptedOfferForBatch", body, new ResponseCallback() {
+            @Override
+            public void onSuccess(JsonObject response) {
+                if (!response.has("offer") || response.get("offer").isJsonNull()) {
+                    callback.onSuccess(null);
+                    return;
+                }
+
+                JsonObject offer = response.getAsJsonObject("offer");
+                JsonObject buyer = response.has("buyer") && response.get("buyer").isJsonObject()
+                        ? response.getAsJsonObject("buyer")
+                        : new JsonObject();
+                callback.onSuccess(new AcceptedOffer(
+                        stringValue(offer, "buyerName"),
+                        stringValue(offer, "buyerEmail"),
+                        stringValue(offer, "buyerId"),
+                        stringValue(offer, "pricePerKgFcfa"),
+                        stringValue(offer, "paymentTerms"),
+                        stringValue(buyer, "companyName"),
+                        stringValue(buyer, "contactPerson")
+                ));
             }
 
             @Override

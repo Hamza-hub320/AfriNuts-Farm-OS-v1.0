@@ -60,6 +60,7 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     private TextInputEditText etShellingMethod;
     private TextInputEditText etGradingMethod;
     private TextInputEditText etYieldPercentage;
+    private boolean acceptedOfferLookupStarted;
 
     private Calendar selectedDate = Calendar.getInstance();
 
@@ -174,6 +175,8 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                 calculateYield();
             }
         });
+
+        if (traceability != null) populateFields();
     }
 
     private void setupDatePicker() {
@@ -271,7 +274,7 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     }
 
     private void populateFields() {
-        if (traceability == null) return;
+        if (traceability == null || etBuyer == null) return;
 
         // Shipping fields
         if (traceability.getExportDate() != null && traceability.getExportDate() > 0) {
@@ -290,11 +293,39 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
 
         etCertifications.setText(traceability.getCertificationIds());
 
+        prefillAcceptedOffer();
+
         // Processing fields - already auto-populated
         if (traceability.getKernelWeightKg() > 0) {
             etKernelWeight.setText(String.valueOf(traceability.getKernelWeightKg()));
             calculateYield();
         }
+    }
+
+    private void prefillAcceptedOffer() {
+        if (acceptedOfferLookupStarted || traceability == null
+                || etBuyer == null || etBuyerEmail == null
+                || etBuyerCompanyName == null || etBuyerContactPerson == null) return;
+
+        String batchNumber = traceability.getBatchNumber();
+        if (TextUtils.isEmpty(batchNumber)) return;
+
+        acceptedOfferLookupStarted = true;
+        new PortalApiClient().getAcceptedOffer(batchNumber, new PortalApiClient.AcceptedOfferCallback() {
+            @Override
+            public void onSuccess(PortalApiClient.AcceptedOffer offer) {
+                if (offer == null || !isAdded()) return;
+                if (!TextUtils.isEmpty(offer.buyerName)) etBuyer.setText(offer.buyerName);
+                if (!TextUtils.isEmpty(offer.buyerEmail)) etBuyerEmail.setText(offer.buyerEmail);
+                if (!TextUtils.isEmpty(offer.companyName)) etBuyerCompanyName.setText(offer.companyName);
+                if (!TextUtils.isEmpty(offer.contactPerson)) etBuyerContactPerson.setText(offer.contactPerson);
+            }
+
+            @Override
+            public void onError(String message) {
+                // Offer prefill is best-effort; leave the fields available for manual entry.
+            }
+        });
     }
 
     private void saveShippingDetails() {

@@ -24,6 +24,7 @@ import com.afrinuts.farmos.data.local.entity.RevenueEntity;
 import com.afrinuts.farmos.data.repository.BatchTraceabilityRepository;
 import com.afrinuts.farmos.data.repository.QualityBatchRepository;
 import com.afrinuts.farmos.data.repository.RevenueRepository;
+import com.afrinuts.farmos.data.remote.PortalApiClient;
 import com.afrinuts.farmos.ui.farm.FarmDialogFragment;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
@@ -51,6 +52,7 @@ public class AddRevenueFromTraceabilityDialog extends FarmDialogFragment {
     // ✅ Declare btnSave as a class field
     private Button btnSave;
     private Button btnCancel;
+    private boolean acceptedOfferLookupStarted;
 
     private Calendar selectedDate = Calendar.getInstance();
 
@@ -87,6 +89,9 @@ public class AddRevenueFromTraceabilityDialog extends FarmDialogFragment {
         // Load batch data
         new Thread(() -> {
             batch = qualityBatchRepository.getBatchByIdSync(batchId);
+            if (getActivity() != null) {
+                getActivity().runOnUiThread(this::populateBatchFieldsAndPrefill);
+            }
         }).start();
     }
 
@@ -118,15 +123,41 @@ public class AddRevenueFromTraceabilityDialog extends FarmDialogFragment {
         btnSave = view.findViewById(R.id.btnSave);
         btnCancel = view.findViewById(R.id.btnCancel);
 
-        // Pre-fill quantity from batch
-        if (batch != null) {
-            etQuantity.setText(String.valueOf(batch.getWeightKg()));
-            // Disable quantity editing since it should match the batch
-            etQuantity.setEnabled(false);
-        }
+        populateBatchFieldsAndPrefill();
 
         // Set default date
         updateDateLabel();
+    }
+
+    private void populateBatchFieldsAndPrefill() {
+        if (batch == null) return;
+
+        if (etQuantity != null) {
+            double saleWeightKg = "KERNEL".equals(batch.getProductType()) && batch.getKernelOutputKg() > 0
+                    ? batch.getKernelOutputKg()
+                    : batch.getWeightKg();
+            etQuantity.setText(String.valueOf(saleWeightKg));
+            etQuantity.setEnabled(false);
+        }
+
+        if (acceptedOfferLookupStarted || etPricePerKg == null || etBuyer == null) return;
+        String batchNumber = batch.getBatchNumber();
+        if (TextUtils.isEmpty(batchNumber)) return;
+
+        acceptedOfferLookupStarted = true;
+        new PortalApiClient().getAcceptedOffer(batchNumber, new PortalApiClient.AcceptedOfferCallback() {
+            @Override
+            public void onSuccess(PortalApiClient.AcceptedOffer offer) {
+                if (offer == null || !isAdded()) return;
+                if (!TextUtils.isEmpty(offer.pricePerKgFcfa)) etPricePerKg.setText(offer.pricePerKgFcfa);
+                if (!TextUtils.isEmpty(offer.buyerName)) etBuyer.setText(offer.buyerName);
+            }
+
+            @Override
+            public void onError(String message) {
+                // Offer prefill is best-effort; keep manual entry available.
+            }
+        });
     }
 
     private void setupDatePicker() {
