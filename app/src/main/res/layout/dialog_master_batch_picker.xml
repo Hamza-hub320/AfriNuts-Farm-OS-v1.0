@@ -61,9 +61,9 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnMasterPickerClose"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/bg_icon_sand"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:backgroundTint="@color/primary"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
                 android:padding="0dp"
@@ -71,6 +71,8 @@
                 android:textColor="@color/text_primary"
                 android:textSize="24sp"
                 app:cornerRadius="999dp"
+                android:insetBottom="0dp"
+                android:insetTop="0dp"
                 app:strokeWidth="0dp" />
         </LinearLayout>
 
@@ -93,30 +95,40 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnMasterClearAll"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="44dp"
                 android:layout_marginEnd="6dp"
                 android:backgroundTint="#F3EAD8"
+                android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:paddingHorizontal="12dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="0dp"
                 android:text="Clear all"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
-                android:textSize="12sp"
+                android:textSize="11sp"
+                android:fontFamily="@font/manrope_extrabold"
                 app:cornerRadius="999dp"
+                android:insetBottom="0dp"
+                android:insetTop="0dp"
                 app:strokeWidth="0dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnMasterSelectAll"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="44dp"
                 android:backgroundTint="#F3EAD8"
+                android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:paddingHorizontal="12dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="0dp"
                 android:text="Select all"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
-                android:textSize="12sp"
+                android:textSize="11sp"
+                android:fontFamily="@font/manrope_extrabold"
                 app:cornerRadius="999dp"
+                android:insetBottom="0dp"
+                android:insetTop="0dp"
                 app:strokeWidth="0dp" />
         </LinearLayout>
 
