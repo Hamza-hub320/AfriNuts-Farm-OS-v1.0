@@ -62,7 +62,11 @@ public class WorkforceFragment extends Fragment {
         if(role==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR){
             String area=normalizeWorkArea(currentEmployee.getWorkArea());
             List<EmployeeEntity> scoped=new ArrayList<>();
-            for(EmployeeEntity employee:scheduled)if(!employee.getEmployeeId().equals(currentEmployee.getEmployeeId())&&area.equals(normalizeWorkArea(employee.getWorkArea())))scoped.add(employee);
+            for(EmployeeEntity employee:scheduled){
+                String employeeRole=employee.getRole();
+                boolean isCeo=employeeRole!=null&&"chief executive officer".equals(employeeRole.trim().toLowerCase(Locale.ROOT));
+                if(!employee.getEmployeeId().equals(currentEmployee.getEmployeeId())&&!employee.isSeniorTeam()&&!isCeo&&area.equals(normalizeWorkArea(employee.getWorkArea())))scoped.add(employee);
+            }
             return scoped;
         }
         if(role==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER){
