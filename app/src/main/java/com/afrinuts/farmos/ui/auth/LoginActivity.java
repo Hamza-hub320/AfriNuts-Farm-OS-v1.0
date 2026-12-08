@@ -640,6 +640,18 @@ public class LoginActivity extends AppCompatActivity {
             user.setBio(bio);
             user.setCompany(company);
             user.setTitle(title);
+            String employeeId = doc.getString("employeeId");
+            user.setEmployeeId(employeeId == null ? "" : employeeId);
+            Object businessRolesObj = doc.get("businessRoles");
+            if (businessRolesObj instanceof List<?>) {
+                List<String> roleNames = new ArrayList<>();
+                for (Object businessRole : (List<?>) businessRolesObj) {
+                    if (businessRole instanceof String) roleNames.add(((String) businessRole).trim());
+                }
+                user.setBusinessRoles(TextUtils.join(",", roleNames));
+            } else {
+                user.setBusinessRoles("");
+            }
 
             return user;
         } catch (Exception e) {
