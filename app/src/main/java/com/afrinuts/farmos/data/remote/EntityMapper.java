@@ -225,6 +225,17 @@ public class EntityMapper {
             user.setAuthMethod(UserEntity.AuthMethod.valueOf(authMethodStr));
             user.setActive(isActive);
             user.setCreatedAt(createdAt);
+            user.setEmployeeId(getStringSafe(doc, "employeeId"));
+            Object businessRoles = doc.get("businessRoles");
+            if (businessRoles instanceof List<?>) {
+                List<String> roleNames = new ArrayList<>();
+                for (Object businessRole : (List<?>) businessRoles) {
+                    if (businessRole instanceof String) roleNames.add(((String) businessRole).trim());
+                }
+                user.setBusinessRoles(android.text.TextUtils.join(",", roleNames));
+            } else {
+                user.setBusinessRoles("");
+            }
 
             // Last login info
             Long lastLoginAt = getNullableLong(doc, "lastLoginAt");
@@ -2562,6 +2573,9 @@ public class EntityMapper {
         employee.setEmployeeId(doc.getId());
         employee.setName(firstNonEmpty(getStringSafe(doc, "name"), getStringSafe(doc, "fullName")));
         employee.setRole(firstNonEmpty(getStringSafe(doc, "role"), getStringSafe(doc, "jobTitle")));
+        String workArea = getStringSafe(doc, "workArea");
+        employee.setWorkArea("NDC".equals(workArea) ? "NDC" : "FIELD");
+        employee.setSeniorTeam(getBooleanSafe(doc, "isSeniorTeam"));
         employee.setSite(firstNonEmpty(getStringSafe(doc, "site"), getStringSafe(doc, "siteName")));
         employee.setFixedDays(getStringSafe(doc, "fixedDays"));
         Object start = doc.get("startDate");

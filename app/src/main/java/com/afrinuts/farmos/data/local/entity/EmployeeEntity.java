@@ -1,6 +1,7 @@
 package com.afrinuts.farmos.data.local.entity;
 
 import androidx.annotation.NonNull;
+import androidx.room.ColumnInfo;
 import androidx.room.Entity;
 import androidx.room.ForeignKey;
 import androidx.room.Index;
@@ -13,6 +14,8 @@ public class EmployeeEntity implements java.io.Serializable {
     @NonNull @PrimaryKey private String employeeId = "";
     @NonNull private String name = "";
     private String role;
+    @NonNull @ColumnInfo(defaultValue = "'FIELD'") private String workArea = "FIELD";
+    @ColumnInfo(defaultValue = "0") private boolean isSeniorTeam;
     private String site;
     private String fixedDays;
     private long startDate;
@@ -30,6 +33,10 @@ public class EmployeeEntity implements java.io.Serializable {
     public void setName(@NonNull String value) { name = value; }
     public String getRole() { return role; }
     public void setRole(String value) { role = value; }
+    @NonNull public String getWorkArea() { return workArea; }
+    public void setWorkArea(@NonNull String value) { workArea = value; }
+    public boolean isSeniorTeam() { return isSeniorTeam; }
+    public void setSeniorTeam(boolean value) { isSeniorTeam = value; }
     public String getSite() { return site; }
     public void setSite(String value) { site = value; }
     public String getFixedDays() { return fixedDays; }

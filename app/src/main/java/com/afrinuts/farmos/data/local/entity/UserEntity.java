@@ -2,7 +2,11 @@ package com.afrinuts.farmos.data.local.entity;
 
 import androidx.room.Entity;
 import androidx.room.Ignore;
+import androidx.room.ColumnInfo;
 import androidx.room.PrimaryKey;
+import androidx.annotation.NonNull;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity(tableName = "users")
 public class UserEntity {
@@ -17,6 +21,8 @@ public class UserEntity {
     private UserRole role;
     private String phone;
     private String email;
+    @NonNull @ColumnInfo(defaultValue = "''") private String employeeId = "";
+    @NonNull @ColumnInfo(defaultValue = "''") private String businessRoles = "";
 
     // Authentication fields
     private String passwordHash;
@@ -230,6 +236,21 @@ public class UserEntity {
     public void setEmail(String email) {
         this.email = email;
         this.lastUpdatedAt = System.currentTimeMillis();
+    }
+
+    @NonNull public String getEmployeeId() { return employeeId; }
+    public void setEmployeeId(@NonNull String employeeId) { this.employeeId = employeeId; }
+
+    @NonNull public String getBusinessRoles() { return businessRoles; }
+    public void setBusinessRoles(@NonNull String businessRoles) { this.businessRoles = businessRoles; }
+    public List<String> getBusinessRolesList() {
+        List<String> roles = new ArrayList<>();
+        if (businessRoles == null || businessRoles.trim().isEmpty()) return roles;
+        for (String role : businessRoles.split(",")) {
+            String trimmedRole = role.trim();
+            if (!trimmedRole.isEmpty()) roles.add(trimmedRole);
+        }
+        return roles;
     }
 
     public String getPasswordHash() { return passwordHash; }
