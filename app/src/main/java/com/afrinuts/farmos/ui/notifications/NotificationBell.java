@@ -92,56 +92,62 @@ public final class NotificationBell {
     private static int unreadCount(Activity activity) {
         com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(activity);
         com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = session.getUserRole();
-        if (role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OWNER
-                && role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.CEO
-                && role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER
-                && role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.COMPLIANCE_OFFICER) return 0;
-        try {
+        boolean canReadLocal = role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OWNER
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.CEO
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.COMPLIANCE_OFFICER;
+        int localCount = 0;
+        if (canReadLocal) try {
             AppDatabase db = AppDatabase.getInstance(activity.getApplicationContext());
             com.afrinuts.farmos.data.local.entity.FarmEntity farm = db.farmDao().getFirstFarm();
-            if (farm == null) return 0;
-            android.content.SharedPreferences prefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
-            int count = 0;
-            Set<String> activeKeys = new HashSet<>();
-            for (DueExpiringAdapter.Row row : DueAlertRules.buildRows(
-                    db.certificationDao().getCertificationsByFarmId(farm.getId()),
-                    db.documentDao().getDocumentsByFarmId(farm.getId()),
-                    db.auditDao().getAuditsByFarmId(farm.getId()),
-                    db.inspectionDao().getInspectionsByFarmId(farm.getId()), System.currentTimeMillis())) {
-                if (row.alertKey != null) activeKeys.add(row.alertKey);
-            }
-            List<SyncEntity> queue = db.syncDao().getPendingSyncItems();
-            if (queue != null) {
-                Map<String, List<SyncEntity>> failedGroups = new LinkedHashMap<>();
-                for (SyncEntity item : queue) {
-                    if (item.getStatus() != SyncEntity.SyncStatus.FAILED) continue;
-                    String group = groupIdentity(item.getEntityType(), shortError(item.getErrorMessage()));
-                    failedGroups.computeIfAbsent(group, ignored -> new ArrayList<>()).add(item);
+            if (farm != null) {
+                android.content.SharedPreferences prefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
+                Set<String> activeKeys = new HashSet<>();
+                for (DueExpiringAdapter.Row row : DueAlertRules.buildRows(
+                        db.certificationDao().getCertificationsByFarmId(farm.getId()),
+                        db.documentDao().getDocumentsByFarmId(farm.getId()),
+                        db.auditDao().getAuditsByFarmId(farm.getId()),
+                        db.inspectionDao().getInspectionsByFarmId(farm.getId()), System.currentTimeMillis())) {
+                    if (row.alertKey != null) activeKeys.add(row.alertKey);
                 }
-                for (List<SyncEntity> group : failedGroups.values()) {
-                    SyncEntity first = group.get(0);
-                    activeKeys.add(group.size() == 1 ? syncKey(first)
-                            : syncGroupKey(first.getEntityType(), shortError(first.getErrorMessage())));
+                List<SyncEntity> queue = db.syncDao().getPendingSyncItems();
+                if (queue != null) {
+                    Map<String, List<SyncEntity>> failedGroups = new LinkedHashMap<>();
+                    for (SyncEntity item : queue) {
+                        if (item.getStatus() != SyncEntity.SyncStatus.FAILED) continue;
+                        String group = groupIdentity(item.getEntityType(), shortError(item.getErrorMessage()));
+                        failedGroups.computeIfAbsent(group, ignored -> new ArrayList<>()).add(item);
+                    }
+                    for (List<SyncEntity> group : failedGroups.values()) {
+                        SyncEntity first = group.get(0);
+                        activeKeys.add(group.size() == 1 ? syncKey(first)
+                                : syncGroupKey(first.getEntityType(), shortError(first.getErrorMessage())));
+                    }
                 }
-            }
-            String currentUid = session.getUserUid();
-            if (currentUid != null) {
-                for (IntegrityFindingEntity finding : db.integrityFindingDao().listByFarmSync(farm.getId())) {
-                    if (!currentUid.equals(finding.getOwnerId())) continue;
-                    if (!"OPEN".equals(finding.getStatus()) && !"UNDER_REVIEW".equals(finding.getStatus())) continue;
-                    long assignedAt = finding.getAssignedAt() == null ? 0L : finding.getAssignedAt();
-                    activeKeys.add("integrity_assigned_" + finding.getId() + "_" + assignedAt);
+                String currentUid = session.getUserUid();
+                if (currentUid != null) {
+                    for (IntegrityFindingEntity finding : db.integrityFindingDao().listByFarmSync(farm.getId())) {
+                        if (!currentUid.equals(finding.getOwnerId())) continue;
+                        if (!"OPEN".equals(finding.getStatus()) && !"UNDER_REVIEW".equals(finding.getStatus())) continue;
+                        long assignedAt = finding.getAssignedAt() == null ? 0L : finding.getAssignedAt();
+                        activeKeys.add("integrity_assigned_" + finding.getId() + "_" + assignedAt);
+                    }
                 }
+                for (String key : activeKeys) if (!prefs.getBoolean(readKey(key), false)) localCount++;
+                android.content.SharedPreferences.Editor cleanup = prefs.edit();
+                boolean changed = false;
+                for (String stored : prefs.getAll().keySet()) if (stored.startsWith("read_") && !activeKeys.contains(stored.substring(5))) {
+                    cleanup.remove(stored); changed = true;
+                }
+                if (changed) cleanup.commit();
             }
-            for (String key : activeKeys) if (!prefs.getBoolean(readKey(key), false)) count++;
-            android.content.SharedPreferences.Editor cleanup = prefs.edit();
-            boolean changed = false;
-            for (String stored : prefs.getAll().keySet()) if (stored.startsWith("read_") && !activeKeys.contains(stored.substring(5))) {
-                cleanup.remove(stored); changed = true;
-            }
-            if (changed) cleanup.commit();
-            return count;
-        } catch (Exception ignored) { return 0; }
+        } catch (Exception ignored) { localCount = 0; }
+
+        int leaveCount = 0;
+        for (LeaveNotifications.LeaveNotification notification : LeaveNotifications.fetchOwnBlocking(activity.getApplicationContext())) {
+            if (!notification.read) leaveCount++;
+        }
+        return localCount + leaveCount;
     }
 
     public static String syncKey(SyncEntity item) {

@@ -30,6 +30,7 @@ import com.afrinuts.farmos.data.local.entity.InspectionEntity;
 import com.afrinuts.farmos.data.local.entity.IntegrityFindingEntity;
 import com.afrinuts.farmos.data.local.entity.SyncEntity;
 import com.afrinuts.farmos.ui.BaseActivity;
+import com.afrinuts.farmos.ui.farm.FarmHubActivity;
 import com.afrinuts.farmos.ui.compliance.AuditDetailActivity;
 import com.afrinuts.farmos.ui.compliance.CertificationDetailActivity;
 import com.afrinuts.farmos.ui.compliance.ComplianceHubActivity;
@@ -62,12 +63,15 @@ public class NotificationsActivity extends BaseActivity {
     private LinearLayout dueRows;
     private LinearLayout syncRows;
     private LinearLayout assignedRows;
+    private LinearLayout leaveRows;
+    private TextView leaveHeader;
     private TextView assignedHeader;
     private TextView emptyView;
     private TextView markAllRead;
     private List<DueExpiringAdapter.Row> dueItems = new ArrayList<>();
     private List<Alert> syncAlerts = new ArrayList<>();
     private List<Alert> assignedFindingAlerts = new ArrayList<>();
+    private List<LeaveNotifications.LeaveNotification> leaveNotifications = new ArrayList<>();
     private AppDatabase database;
     private boolean fieldOfficer;
 
@@ -81,6 +85,15 @@ public class NotificationsActivity extends BaseActivity {
         dueRows = findViewById(R.id.dueRows);
         syncRows = findViewById(R.id.syncRows);
         LinearLayout notificationContent = (LinearLayout) dueRows.getParent();
+        leaveHeader = text("LEAVE", 13, GREEN, true);
+        leaveHeader.setLetterSpacing(0.12f);
+        leaveRows = new LinearLayout(this);
+        leaveRows.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams leaveRowsParams = new LinearLayout.LayoutParams(-1, -2);
+        leaveRowsParams.topMargin = dp(8);
+        leaveRowsParams.bottomMargin = dp(20);
+        notificationContent.addView(leaveHeader, 0);
+        notificationContent.addView(leaveRows, 1, leaveRowsParams);
         assignedHeader = text("ASSIGNED TO YOU", 13, GREEN, true);
         assignedHeader.setLetterSpacing(0.12f);
         assignedRows = new LinearLayout(this);
@@ -88,19 +101,33 @@ public class NotificationsActivity extends BaseActivity {
         LinearLayout.LayoutParams assignedRowsParams = new LinearLayout.LayoutParams(-1, -2);
         assignedRowsParams.topMargin = dp(8);
         assignedRowsParams.bottomMargin = dp(20);
-        notificationContent.addView(assignedHeader, 0);
-        notificationContent.addView(assignedRows, 1, assignedRowsParams);
+        notificationContent.addView(assignedHeader, 2);
+        notificationContent.addView(assignedRows, 3, assignedRowsParams);
         emptyView = findViewById(R.id.emptyNotifications);
         markAllRead = findViewById(R.id.markAllRead);
         ((ImageButton) findViewById(R.id.toolbarBack)).setOnClickListener(v -> finish());
         markAllRead.setOnClickListener(v -> markVisibleRead());
         fieldOfficer = sessionManager.isFieldOfficer();
+        loadLeaveNotifications();
         if (fieldOfficer) { render(); return; }
         io.execute(() -> {
             FarmEntity farm = database.farmDao().getFirstFarm();
             if (farm == null) { runOnUiThread(this::render); return; }
             if (isFinishing()) return;
             runOnUiThread(() -> observeFarm(farm.getId()));
+        });
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (leaveRows != null) loadLeaveNotifications();
+    }
+
+    private void loadLeaveNotifications() {
+        LeaveNotifications.fetchOwn(this, notifications -> {
+            if (isFinishing() || isDestroyed()) return;
+            leaveNotifications = notifications == null ? new ArrayList<>() : notifications;
+            render();
         });
     }
 
@@ -178,6 +205,10 @@ public class NotificationsActivity extends BaseActivity {
         dueRows.removeAllViews();
         syncRows.removeAllViews();
         assignedRows.removeAllViews();
+        leaveRows.removeAllViews();
+        for (LeaveNotifications.LeaveNotification notification : leaveNotifications) {
+            leaveRows.addView(makeLeaveCard(notification));
+        }
         visibleAlerts.clear();
         Set<String> renderedKeys = new HashSet<>();
         if (!fieldOfficer) {
@@ -201,8 +232,9 @@ public class NotificationsActivity extends BaseActivity {
         boolean showAssigned = !assignedFindingAlerts.isEmpty() && !fieldOfficer;
         assignedHeader.setVisibility(showAssigned ? View.VISIBLE : View.GONE);
         assignedRows.setVisibility(showAssigned ? View.VISIBLE : View.GONE);
-        emptyView.setVisibility(visibleAlerts.isEmpty() ? View.VISIBLE : View.GONE);
-        markAllRead.setVisibility(visibleAlerts.isEmpty() ? View.GONE : View.VISIBLE);
+        boolean hasNotifications = !visibleAlerts.isEmpty() || !leaveNotifications.isEmpty();
+        emptyView.setVisibility(hasNotifications ? View.GONE : View.VISIBLE);
+        markAllRead.setVisibility(hasNotifications ? View.VISIBLE : View.GONE);
         boolean allRead = !visibleAlerts.isEmpty();
         android.content.SharedPreferences preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         for (Alert alert : visibleAlerts) {
@@ -211,7 +243,47 @@ public class NotificationsActivity extends BaseActivity {
                 break;
             }
         }
+        if (allRead) for (LeaveNotifications.LeaveNotification notification : leaveNotifications) {
+            if (!notification.read) { allRead = false; break; }
+        }
         markAllRead.setText(allRead ? "Mark all unread" : "Mark all read");
+    }
+
+    private View makeLeaveCard(LeaveNotifications.LeaveNotification notification) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
+        cardParams.bottomMargin = dp(8);
+        card.setLayoutParams(cardParams);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.WHITE);
+        background.setCornerRadius(dp(20));
+        background.setStroke(dp(1), 0xFFE9E1CF);
+        card.setBackground(background);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView body = text(LeaveNotifications.displayText(notification), 14.5f, INK, true);
+        header.addView(body, new LinearLayout.LayoutParams(0, -2, 1));
+        boolean read = notification.read;
+        TextView state = text(read ? "Read" : "New", 11.5f, read ? MUTED : GREEN, true);
+        state.setPadding(dp(9), dp(4), dp(9), dp(4));
+        state.setBackground(shape(read ? 0xFFF3EAD8 : 0xFFE3F0E7));
+        header.addView(state);
+        card.addView(header);
+        TextView relativeDate = text(LeaveNotifications.relativeDate(notification.createdAt), 12.5f, MUTED, false);
+        LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(-1, -2);
+        dateParams.topMargin = dp(5);
+        card.addView(relativeDate, dateParams);
+        card.setOnClickListener(v -> {
+            notification.read = true;
+            LeaveNotifications.markRead(this, notification);
+            render();
+            startActivity(new Intent(this, FarmHubActivity.class)
+                    .putExtra(FarmHubActivity.EXTRA_OPEN_EMPLOYEE_ID, notification.employeeId));
+        });
+        return card;
     }
 
     private View makeAlertCard(Alert alert) {
@@ -355,12 +427,15 @@ public class NotificationsActivity extends BaseActivity {
 
     private void markVisibleRead() {
         android.content.SharedPreferences preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
-        boolean allRead = true;
+        boolean allRead = !visibleAlerts.isEmpty();
         for (Alert alert : visibleAlerts) {
             if (!preferences.getBoolean(NotificationBell.readKey(alert.key), false)) {
                 allRead = false;
                 break;
             }
+        }
+        if (allRead) for (LeaveNotifications.LeaveNotification notification : leaveNotifications) {
+            if (!notification.read) { allRead = false; break; }
         }
         if (allRead) {
             android.content.SharedPreferences.Editor unread = preferences.edit();
@@ -378,6 +453,7 @@ public class NotificationsActivity extends BaseActivity {
         android.content.SharedPreferences.Editor edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit();
         for (Alert alert : visibleAlerts) edit.putBoolean(NotificationBell.readKey(alert.key), true);
         edit.commit();
+        LeaveNotifications.markAllRead(this, leaveNotifications, this::loadLeaveNotifications);
         render();
         Snackbar snackbar = Snackbar.make(findViewById(android.R.id.content),
                 "All marked as read", Snackbar.LENGTH_LONG);
