@@ -174,7 +174,7 @@ public final class LeaveNotifications {
         String dates = dateLabel(notification.startDate) + "–" + dateLabel(notification.endDate);
         if ("LEAVE_REQUEST_CREATED".equals(notification.type)) {
             return notification.employeeName + " requested " + leaveType + " leave, " + dates
-                    + " (" + notification.workingDays + " working days).";
+                    + " (" + notification.workingDays + " working days). Approve it in the portal.";
         }
         String decision = "APPROVED".equals(notification.decision) ? "approved" : "rejected";
         String subject = notification.isRequester ? "Your" : notification.employeeName + "'s";

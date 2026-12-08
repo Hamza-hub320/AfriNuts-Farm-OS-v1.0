@@ -159,6 +159,12 @@ public class FarmHubActivity extends BaseHubActivity implements
         if (id == null || id.trim().isEmpty()) return;
         for (int i = 0; i < visibleTabs.size(); i++) if (visibleTabs.get(i).type == TabType.WORKFORCE) {
             viewPager.setCurrentItem(i, false);
+            if (detailContainer == null) {
+                Intent intent = new Intent(this, com.afrinuts.farmos.ui.workforce.EmployeeDetailActivity.class);
+                intent.putExtra(com.afrinuts.farmos.ui.workforce.EmployeeDetailActivity.EXTRA_EMPLOYEE_ID, id);
+                startActivity(intent);
+                return;
+            }
             getSupportFragmentManager().beginTransaction()
                     .replace(R.id.detailContainer, com.afrinuts.farmos.ui.workforce.EmployeeDetailFragment.newInstance(id), "tablet-employee-detail")
                     .commit();
