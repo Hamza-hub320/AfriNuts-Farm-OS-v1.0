@@ -308,6 +308,7 @@ public class PortalApiClient {
         body.addProperty("startDate", startDate);
         body.addProperty("endDate", endDate);
         if (reason != null && !reason.trim().isEmpty()) body.addProperty("reason", reason.trim());
+        body.addProperty("action", "addLeaveRequest");
 
         post(WORKFORCE_FUNCTION_URL, "addLeaveRequest", body, new ResponseCallback() {
             @Override public void onSuccess(JsonObject response) {
