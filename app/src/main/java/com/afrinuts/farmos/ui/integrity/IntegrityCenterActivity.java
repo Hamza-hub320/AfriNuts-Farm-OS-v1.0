@@ -105,8 +105,8 @@ public class IntegrityCenterActivity extends BaseActivity {
         runLabel = text("Run integrity scan", 18, WHITE, true); runLabel.setGravity(Gravity.CENTER);
         run.addView(runLabel); runButton = run;
         runButton.setContentDescription("Run integrity scan");
-        runButton.setEnabled(!fieldOfficer);
-        runButton.setAlpha(fieldOfficer ? .55f : 1f);
+        runButton.setEnabled(!fieldOfficer && !supervisor);
+        runButton.setAlpha((fieldOfficer || supervisor) ? .55f : 1f);
         runButton.setOnClickListener(v -> runScan());
         LinearLayout.LayoutParams runp = new LinearLayout.LayoutParams(-1, dp(64));
         runp.topMargin = dp(18); content.addView(runButton, runp);
@@ -151,7 +151,7 @@ public class IntegrityCenterActivity extends BaseActivity {
         refresh.setImageResource(R.drawable.ic_refresh_due); refresh.setColorFilter(WHITE);
         LinearLayout.LayoutParams iconp = new LinearLayout.LayoutParams(dp(24), dp(24)); iconp.rightMargin = dp(8); run.addView(refresh, iconp);
         runLabel = text("Run integrity scan", 15, WHITE, true); runLabel.setGravity(Gravity.CENTER); run.addView(runLabel);
-        runButton = run; runButton.setEnabled(!fieldOfficer); runButton.setAlpha(fieldOfficer ? .55f : 1f);
+        runButton = run; runButton.setEnabled(!fieldOfficer && !supervisor); runButton.setAlpha((fieldOfficer || supervisor) ? .55f : 1f);
         runButton.setOnClickListener(v -> runScan());
         LinearLayout.LayoutParams runp = new LinearLayout.LayoutParams(-2, dp(52)); runp.leftMargin = dp(16); header.addView(run, runp);
         page.addView(header);
