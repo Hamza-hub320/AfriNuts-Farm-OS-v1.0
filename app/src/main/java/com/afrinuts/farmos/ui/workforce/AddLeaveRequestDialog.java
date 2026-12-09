@@ -432,14 +432,7 @@ public class AddLeaveRequestDialog extends DialogFragment {
             super(requireContext(), R.layout.item_employee_dropdown, options);
         }
         @NonNull @Override public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
-            TextView value = new TextView(requireContext());
-            value.setText(getItem(position).displayName());
-            value.setTextColor(INK);
-            value.setTextSize(15);
-            value.setTypeface(ResourcesCompat.getFont(requireContext(), R.font.manrope_semibold));
-            value.setGravity(Gravity.CENTER_VERTICAL);
-            value.setSingleLine(true);
-            return value;
+            return getDropDownView(position, convertView, parent);
         }
         @NonNull @Override public View getDropDownView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
             View row = convertView;
