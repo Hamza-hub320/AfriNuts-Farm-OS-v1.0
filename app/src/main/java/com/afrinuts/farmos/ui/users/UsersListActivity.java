@@ -54,7 +54,7 @@ public class UsersListActivity extends BaseActivity implements UserDetailFragmen
     private List<UserEntity> allUsers = new ArrayList<>();
     private List<UserEntity> filteredUsers = new ArrayList<>();
 
-    private String currentFilter = "ALL"; // ALL, OWNERS, MANAGERS, WORKERS, INVESTORS
+    private String currentFilter = "ALL"; // ALL, OWNERS, CEO, MANAGERS, COMPLIANCE, SUPERVISORS, QC_OFFICERS, FIELD_OFFICERS, INVESTORS
 
     @Override
     protected boolean checkRoleAccess() {
@@ -109,8 +109,12 @@ public class UsersListActivity extends BaseActivity implements UserDetailFragmen
     private void setupFilters() {
         Chip chipAll = findViewById(R.id.chipAll);
         Chip chipOwners = findViewById(R.id.chipOwners);
+        Chip chipCeo = findViewById(R.id.chipCeo);
         Chip chipManagers = findViewById(R.id.chipManagers);
-        Chip chipWorkers = findViewById(R.id.chipWorkers);
+        Chip chipCompliance = findViewById(R.id.chipCompliance);
+        Chip chipSupervisors = findViewById(R.id.chipSupervisors);
+        Chip chipQcOfficers = findViewById(R.id.chipQcOfficers);
+        Chip chipFieldOfficers = findViewById(R.id.chipFieldOfficers);
         Chip chipInvestors = findViewById(R.id.chipInvestors);
 
         chipAll.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -129,6 +133,14 @@ public class UsersListActivity extends BaseActivity implements UserDetailFragmen
             }
         });
 
+        chipCeo.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isChecked) {
+                currentFilter = "CEO";
+                keepDetailEmptyAfterDelete = false;
+                applyFilter();
+            }
+        });
+
         chipManagers.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (isChecked) {
                 currentFilter = "MANAGERS";
@@ -137,9 +149,33 @@ public class UsersListActivity extends BaseActivity implements UserDetailFragmen
             }
         });
 
-        chipWorkers.setOnCheckedChangeListener((buttonView, isChecked) -> {
+        chipCompliance.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (isChecked) {
-                currentFilter = "WORKERS";
+                currentFilter = "COMPLIANCE";
+                keepDetailEmptyAfterDelete = false;
+                applyFilter();
+            }
+        });
+
+        chipSupervisors.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isChecked) {
+                currentFilter = "SUPERVISORS";
+                keepDetailEmptyAfterDelete = false;
+                applyFilter();
+            }
+        });
+
+        chipQcOfficers.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isChecked) {
+                currentFilter = "QC_OFFICERS";
+                keepDetailEmptyAfterDelete = false;
+                applyFilter();
+            }
+        });
+
+        chipFieldOfficers.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isChecked) {
+                currentFilter = "FIELD_OFFICERS";
                 keepDetailEmptyAfterDelete = false;
                 applyFilter();
             }
@@ -153,7 +189,8 @@ public class UsersListActivity extends BaseActivity implements UserDetailFragmen
             }
         });
 
-        Chip[] chips = {chipAll, chipOwners, chipManagers, chipWorkers, chipInvestors};
+        Chip[] chips = {chipAll, chipOwners, chipCeo, chipManagers, chipCompliance,
+                chipSupervisors, chipQcOfficers, chipFieldOfficers, chipInvestors};
         int[][] checkedStates = {new int[]{android.R.attr.state_checked}, new int[]{}};
         ColorStateList backgrounds = new ColorStateList(checkedStates, new int[]{0xFF0E6B3C, 0xFFF3EAD8});
         ColorStateList textColors = new ColorStateList(checkedStates, new int[]{0xFFFFFFFF, 0xFF59544C});
@@ -229,13 +266,33 @@ public class UsersListActivity extends BaseActivity implements UserDetailFragmen
                         filteredUsers.add(user);
                     }
                     break;
+                case "CEO":
+                    if (user.getRole() == UserEntity.UserRole.CEO) {
+                        filteredUsers.add(user);
+                    }
+                    break;
                 case "MANAGERS":
                     if (user.getRole() == UserEntity.UserRole.MANAGER) {
                         filteredUsers.add(user);
                     }
                     break;
-                case "WORKERS":
-                    if (user.getRole() == UserEntity.UserRole.WORKER) {
+                case "COMPLIANCE":
+                    if (user.getRole() == UserEntity.UserRole.COMPLIANCE_OFFICER) {
+                        filteredUsers.add(user);
+                    }
+                    break;
+                case "SUPERVISORS":
+                    if (user.getRole() == UserEntity.UserRole.SUPERVISOR) {
+                        filteredUsers.add(user);
+                    }
+                    break;
+                case "QC_OFFICERS":
+                    if (user.getRole() == UserEntity.UserRole.QC_OFFICER) {
+                        filteredUsers.add(user);
+                    }
+                    break;
+                case "FIELD_OFFICERS":
+                    if (user.getRole() == UserEntity.UserRole.FIELD_OFFICER) {
                         filteredUsers.add(user);
                     }
                     break;
@@ -384,6 +441,8 @@ public class UsersListActivity extends BaseActivity implements UserDetailFragmen
                 case CEO: return R.drawable.ic_farm;
                 case COMPLIANCE_OFFICER: return R.drawable.ic_nav_shield_check;
                 case MANAGER: return R.drawable.ic_assignment;
+                case SUPERVISOR: return R.drawable.ic_people;
+                case QC_OFFICER: return R.drawable.ic_quality;
                 case FIELD_OFFICER: return R.drawable.ic_nav_sprout;
                 case INVESTOR: return R.drawable.ic_trending_up;
                 case WORKER:

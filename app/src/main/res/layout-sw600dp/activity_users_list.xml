@@ -77,16 +77,40 @@
             android:text="Owners"
             style="@style/Widget.AfriNuts.Chip" />
         <com.google.android.material.chip.Chip
+            android:id="@+id/chipCeo"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:text="CEO"
+            style="@style/Widget.AfriNuts.Chip" />
+        <com.google.android.material.chip.Chip
             android:id="@+id/chipManagers"
             android:layout_width="wrap_content"
             android:layout_height="38dp"
             android:text="Managers"
             style="@style/Widget.AfriNuts.Chip" />
         <com.google.android.material.chip.Chip
-            android:id="@+id/chipWorkers"
+            android:id="@+id/chipCompliance"
             android:layout_width="wrap_content"
             android:layout_height="38dp"
-            android:text="Workers"
+            android:text="Compliance"
+            style="@style/Widget.AfriNuts.Chip" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipSupervisors"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:text="Supervisors"
+            style="@style/Widget.AfriNuts.Chip" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipQcOfficers"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:text="QC Officers"
+            style="@style/Widget.AfriNuts.Chip" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipFieldOfficers"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:text="Field Officers"
             style="@style/Widget.AfriNuts.Chip" />
         <com.google.android.material.chip.Chip
             android:id="@+id/chipInvestors"
