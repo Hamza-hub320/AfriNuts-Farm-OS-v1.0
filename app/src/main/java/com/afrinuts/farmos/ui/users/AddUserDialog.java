@@ -1,6 +1,7 @@
 package com.afrinuts.farmos.ui.users;
 
 import android.app.Dialog;
+import android.content.Context;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextUtils;
@@ -8,6 +9,7 @@ import android.text.TextWatcher;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -355,18 +357,17 @@ public class AddUserDialog extends FarmDialogFragment {
                 if (!isAdded()) return;
                 employeeOptions.clear();
                 employeeOptions.addAll(loadedEmployees);
-                List<String> labels = new ArrayList<>();
-                labels.add(NO_EMPLOYEE_RECORD);
+                List<EmployeeOption> options = new ArrayList<>();
+                options.add(new EmployeeOption(NO_EMPLOYEE_RECORD, ""));
                 for (EmployeeEntity employee : employeeOptions) {
                     String role = employee.getRole() == null || employee.getRole().trim().isEmpty()
                             ? "No role" : employee.getRole().trim();
                     String workArea = employee.getWorkArea() == null ? "" : employee.getWorkArea().trim();
-                    labels.add(employee.getName() + " — " + role + " — " + employee.getEmployeeId()
-                            + " — " + workArea);
+                    options.add(new EmployeeOption(
+                            employee.getName() + " — " + role,
+                            employee.getEmployeeId() + " — " + workArea));
                 }
-                ArrayAdapter<String> adapter = new ArrayAdapter<>(requireContext(),
-                        android.R.layout.simple_dropdown_item_1line, labels);
-                etEmployee.setAdapter(adapter);
+                etEmployee.setAdapter(new EmployeeDropdownAdapter(requireContext(), options));
                 etEmployee.setText(NO_EMPLOYEE_RECORD, false);
                 selectedEmployeeId = "";
             });
@@ -708,6 +709,60 @@ public class AddUserDialog extends FarmDialogFragment {
         return db.collection("users")
                 .document(firebaseUid)
                 .set(userMap);
+    }
+
+    private static class EmployeeOption {
+        final String line1;
+        final String line2;
+
+        EmployeeOption(String line1, String line2) {
+            this.line1 = line1;
+            this.line2 = line2;
+        }
+
+        @Override
+        public String toString() {
+            return line1;
+        }
+    }
+
+    private static class EmployeeDropdownAdapter extends ArrayAdapter<EmployeeOption> {
+        private final LayoutInflater inflater;
+
+        EmployeeDropdownAdapter(@NonNull Context context, @NonNull List<EmployeeOption> options) {
+            super(context, 0, options);
+            this.inflater = LayoutInflater.from(context);
+        }
+
+        @NonNull
+        @Override
+        public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+            return createView(position, convertView, parent);
+        }
+
+        @Override
+        public View getDropDownView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+            return createView(position, convertView, parent);
+        }
+
+        private View createView(int position, View convertView, ViewGroup parent) {
+            if (convertView == null) {
+                convertView = inflater.inflate(R.layout.item_employee_dropdown, parent, false);
+            }
+            EmployeeOption option = getItem(position);
+            TextView line1 = convertView.findViewById(R.id.employeeLine1);
+            TextView line2 = convertView.findViewById(R.id.employeeLine2);
+            if (option != null) {
+                line1.setText(option.line1);
+                if (option.line2 == null || option.line2.isEmpty()) {
+                    line2.setVisibility(View.GONE);
+                } else {
+                    line2.setVisibility(View.VISIBLE);
+                    line2.setText(option.line2);
+                }
+            }
+            return convertView;
+        }
     }
 
     @Override
