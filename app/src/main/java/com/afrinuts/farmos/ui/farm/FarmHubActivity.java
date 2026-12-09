@@ -221,6 +221,21 @@ public class FarmHubActivity extends BaseHubActivity implements
     }
 
     private void showFarmAccountMenu(View anchor) {
+        String uid = sessionManager.getUserUid();
+        new Thread(() -> {
+            com.afrinuts.farmos.data.local.entity.UserEntity currentUser = null;
+            try {
+                if (uid != null) currentUser = com.afrinuts.farmos.data.local.database.AppDatabase
+                        .getInstance(getApplicationContext()).userDao().getUserByUid(uid);
+            } catch (Exception ignored) { }
+            boolean canAddLeave = sessionManager.isCEO() || sessionManager.isOwner()
+                    || (currentUser != null && currentUser.getBusinessRolesList().contains("HR"));
+            runOnUiThread(() -> showFarmAccountMenu(anchor, canAddLeave));
+        }, "account-menu-role-check").start();
+    }
+
+    private void showFarmAccountMenu(View anchor, boolean canAddLeave) {
+        if (isFinishing() || anchor.getWindowToken() == null) return;
         PopupWindow popup = new PopupWindow(this);
         LinearLayout menu = new LinearLayout(this);
         menu.setOrientation(LinearLayout.VERTICAL);
@@ -239,6 +254,9 @@ public class FarmHubActivity extends BaseHubActivity implements
         if (com.afrinuts.farmos.utils.AccessMap.canOpenScreen("IntegrityCenterActivity", sessionManager.getUserRole()))
             addMenuRow(menu, popup, "Integrity Center", R.drawable.ic_security, () ->
                     startActivity(new Intent(this, com.afrinuts.farmos.ui.integrity.IntegrityCenterActivity.class)));
+        if (canAddLeave) addMenuRow(menu, popup, "Add leave request", R.drawable.ic_calendar_add, () ->
+                com.afrinuts.farmos.ui.workforce.AddLeaveRequestDialog.newInstance()
+                        .show(getSupportFragmentManager(), "AddLeaveRequestDialog"));
         View divider = new View(this);
         divider.setBackgroundColor(0xFFE9E1CF);
         menu.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
@@ -251,13 +269,13 @@ public class FarmHubActivity extends BaseHubActivity implements
                     finish();
                 }));
         popup.setContentView(menu);
-        popup.setWidth(dp(196));
+        popup.setWidth(dp(220));
         popup.setHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setFocusable(true);
         popup.setElevation(dp(8));
-        popup.showAsDropDown(anchor, -dp(152), dp(8));
+        popup.showAsDropDown(anchor, -dp(176), dp(8));
     }
 
     private void addMenuRow(LinearLayout menu, PopupWindow popup, String title, int iconRes, Runnable action) {

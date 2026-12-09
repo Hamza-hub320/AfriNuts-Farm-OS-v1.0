@@ -1,6 +1,7 @@
 package com.afrinuts.farmos.data.remote;
 
 import com.google.firebase.auth.FirebaseAuth;
+import androidx.annotation.Nullable;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -27,6 +28,8 @@ public class PortalApiClient {
 
     private static final String FUNCTION_URL =
             "https://www.afrinutsexport.com/.netlify/functions/buyerPortal";
+    private static final String WORKFORCE_FUNCTION_URL =
+            "https://www.afrinutsexport.com/.netlify/functions/workforceData";
     private static final String RETROFIT_BASE_URL = "https://www.afrinutsexport.com/";
     private static final PortalService SERVICE = new Retrofit.Builder()
             .baseUrl(RETROFIT_BASE_URL)
@@ -110,6 +113,11 @@ public class PortalApiClient {
         void onError(String message);
     }
 
+    public interface AddLeaveRequestCallback {
+        void onSuccess(String leaveId, int workingDays);
+        void onError(String message);
+    }
+
     private interface ResponseCallback {
         void onSuccess(JsonObject body);
         void onError(String message);
@@ -135,7 +143,7 @@ public class PortalApiClient {
         body.addProperty("companyName", companyName);
         body.addProperty("contactPerson", contactPerson);
 
-        post("admin_resolveBuyer", body, new ResponseCallback() {
+        post(FUNCTION_URL, "admin_resolveBuyer", body, new ResponseCallback() {
             @Override
             public void onSuccess(JsonObject response) {
                 String buyerId = stringValue(response, "buyerId");
@@ -168,7 +176,7 @@ public class PortalApiClient {
         for (String batchId : batchIds) ids.add(batchId);
         body.add("batchIds", ids);
 
-        post("admin_assignBatches", body, new ResponseCallback() {
+        post(FUNCTION_URL, "admin_assignBatches", body, new ResponseCallback() {
             @Override
             public void onSuccess(JsonObject response) {
                 String pendingId = stringValue(response, "pendingId");
@@ -190,7 +198,7 @@ public class PortalApiClient {
         JsonObject body = new JsonObject();
         body.addProperty("batchNumber", batchNumber);
 
-        post("admin_getAcceptedOfferForBatch", body, new ResponseCallback() {
+        post(FUNCTION_URL, "admin_getAcceptedOfferForBatch", body, new ResponseCallback() {
             @Override
             public void onSuccess(JsonObject response) {
                 if (!response.has("offer") || response.get("offer").isJsonNull()) {
@@ -223,7 +231,7 @@ public class PortalApiClient {
     }
 
     public void listSaleOffers(SaleOffersCallback callback) {
-        post("admin_listSaleOffers", new JsonObject(), new ResponseCallback() {
+        post(FUNCTION_URL, "admin_listSaleOffers", new JsonObject(), new ResponseCallback() {
             @Override
             public void onSuccess(JsonObject response) {
                 List<SaleOfferBatch> batches = new ArrayList<>();
@@ -265,7 +273,7 @@ public class PortalApiClient {
     }
 
     public void listBatchReceiptStatus(BatchAvailabilityCallback callback) {
-        post("admin_listBatches", new JsonObject(), new ResponseCallback() {
+        post(FUNCTION_URL, "admin_listBatches", new JsonObject(), new ResponseCallback() {
             @Override
             public void onSuccess(JsonObject response) {
                 Map<String, Boolean> receivedByBatchNumber = new HashMap<>();
@@ -292,7 +300,35 @@ public class PortalApiClient {
         });
     }
 
-    private void post(String action, JsonObject body, ResponseCallback callback) {
+    public void addLeaveRequest(String employeeId, String type, String startDate, String endDate,
+                                @Nullable String reason, AddLeaveRequestCallback callback) {
+        JsonObject body = new JsonObject();
+        body.addProperty("employeeId", employeeId);
+        body.addProperty("type", type);
+        body.addProperty("startDate", startDate);
+        body.addProperty("endDate", endDate);
+        if (reason != null && !reason.trim().isEmpty()) body.addProperty("reason", reason.trim());
+
+        post(WORKFORCE_FUNCTION_URL, "addLeaveRequest", body, new ResponseCallback() {
+            @Override public void onSuccess(JsonObject response) {
+                if (response.has("error") && !response.get("error").isJsonNull()) {
+                    callback.onError(response.get("error").getAsString());
+                    return;
+                }
+                JsonObject leave = response.has("leaveRequest") && response.get("leaveRequest").isJsonObject()
+                        ? response.getAsJsonObject("leaveRequest") : new JsonObject();
+                String leaveId = stringValue(leave, "leaveId");
+                if (leaveId == null || !leave.has("workingDays") || leave.get("workingDays").isJsonNull()) {
+                    callback.onError("The portal did not return the created leave request.");
+                    return;
+                }
+                callback.onSuccess(leaveId, (int) numberValue(leave, "workingDays"));
+            }
+            @Override public void onError(String message) { callback.onError(message); }
+        });
+    }
+
+    private void post(String functionUrl, String action, JsonObject body, ResponseCallback callback) {
         if (FirebaseAuth.getInstance().getCurrentUser() == null) {
             callback.onError("Sign in again to create the portal prefill.");
             return;
@@ -306,7 +342,7 @@ public class PortalApiClient {
                         return;
                     }
 
-                    String url = FUNCTION_URL + "?action=" + action;
+                    String url = functionUrl + "?action=" + action;
                     SERVICE.post(url, "Bearer " + tokenTask.getResult().getToken(), body)
                             .enqueue(new Callback<JsonObject>() {
                                 @Override

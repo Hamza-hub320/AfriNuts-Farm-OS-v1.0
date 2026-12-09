@@ -450,6 +450,20 @@ public class MainActivity extends AppCompatActivity {
 
     private void showProfileMenu() {
         if (btnProfile == null) return;
+        String uid = sessionManager.getUserUid();
+        new Thread(() -> {
+            com.afrinuts.farmos.data.local.entity.UserEntity currentUser = null;
+            try {
+                if (uid != null) currentUser = database.userDao().getUserByUid(uid);
+            } catch (Exception ignored) { }
+            boolean canAddLeave = sessionManager.isCEO() || sessionManager.isOwner()
+                    || (currentUser != null && currentUser.getBusinessRolesList().contains("HR"));
+            runOnUiThread(() -> showProfileMenu(canAddLeave));
+        }, "account-menu-role-check").start();
+    }
+
+    private void showProfileMenu(boolean canAddLeave) {
+        if (btnProfile == null || isFinishing()) return;
         PopupWindow popup = new PopupWindow(this);
         LinearLayout menu = new LinearLayout(this);
         menu.setOrientation(LinearLayout.VERTICAL);
@@ -476,6 +490,10 @@ public class MainActivity extends AppCompatActivity {
         if (com.afrinuts.farmos.utils.AccessMap.canOpenScreen("IntegrityCenterActivity", sessionManager.getUserRole()))
             addAccountMenuItem(menu, popup, "Integrity Center", R.drawable.ic_security, 0xFF1C1B1A, false,
                     () -> startActivity(new Intent(MainActivity.this, com.afrinuts.farmos.ui.integrity.IntegrityCenterActivity.class)));
+        if (canAddLeave)
+            addAccountMenuItem(menu, popup, "Add leave request", R.drawable.ic_calendar_add, 0xFF1C1B1A, false,
+                    () -> com.afrinuts.farmos.ui.workforce.AddLeaveRequestDialog.newInstance()
+                            .show(getSupportFragmentManager(), "AddLeaveRequestDialog"));
         View divider = new View(this);
         divider.setBackgroundColor(0xFFE9E1CF);
         menu.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
@@ -489,7 +507,7 @@ public class MainActivity extends AppCompatActivity {
         popup.setOutsideTouchable(true);
         popup.setFocusable(true);
         popup.setElevation(dp(8));
-        popup.showAsDropDown(btnProfile, -dp(152), dp(8));
+        popup.showAsDropDown(btnProfile, -dp(172), dp(8));
     }
 
     private void addAccountMenuItem(LinearLayout menu, PopupWindow popup, String title, int iconRes,
