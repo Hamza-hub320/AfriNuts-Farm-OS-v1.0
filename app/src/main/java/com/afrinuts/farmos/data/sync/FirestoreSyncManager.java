@@ -41,6 +41,7 @@ import com.google.firebase.firestore.DocumentChange;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.firestore.Query;
 import com.afrinuts.farmos.data.local.entity.SupplierEntity;
 
 import java.util.ArrayList;
@@ -132,7 +133,7 @@ public class FirestoreSyncManager {
     /**
      * Start listening for all changes for a farm
      */
-    public void startListening(String farmId, boolean isOwner, String currentUserUid) {
+    public void startListening(String farmId, boolean isOwner, String currentUserUid, boolean isSupervisor) {
         this.farmId = farmId;
         Log.d(TAG, "Starting Firestore listeners for farm: " + farmId);
 
@@ -164,7 +165,7 @@ public class FirestoreSyncManager {
         listenToSupplierInspections();
         listenToSupplierDisputes();
         listenToScoreHistory();
-        listenToIntegrityFindings();
+        listenToIntegrityFindings(isSupervisor, currentUserUid);
     }
 
     /**
@@ -1227,10 +1228,13 @@ public class FirestoreSyncManager {
         Log.d(TAG, "👂 Score history listener registered");
     }
 
-    private void listenToIntegrityFindings() {
-        integrityFindingsListener = db.collection(COLLECTION_FARMS).document(farmId)
-                .collection("integrity_findings")
-                .addSnapshotListener((snapshots, error) -> {
+    private void listenToIntegrityFindings(boolean isSupervisor, String currentUserUid) {
+        Query query = db.collection(COLLECTION_FARMS).document(farmId)
+                .collection("integrity_findings");
+        if (isSupervisor && currentUserUid != null && !currentUserUid.isEmpty()) {
+            query = query.whereEqualTo("ownerId", currentUserUid);
+        }
+        integrityFindingsListener = query.addSnapshotListener((snapshots, error) -> {
                     if (error != null) {
                         Log.e(TAG, "Integrity findings listener failed", error);
                         return;

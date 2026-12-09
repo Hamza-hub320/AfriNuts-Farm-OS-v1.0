@@ -76,8 +76,12 @@ service cloud.firestore {
       }
 
       match /integrity_findings/{findingId} {
-        allow read: if isInternal() || isFieldOfficer();
-        allow create, update: if isInternal() || isFieldOfficer();
+        allow read: if isInternal() || isFieldOfficer()
+            || (hasRole('SUPERVISOR') && resource.data.ownerId == request.auth.uid);
+        allow create: if isInternal() || isFieldOfficer();
+        allow update: if isInternal() || isFieldOfficer()
+            || (hasRole('SUPERVISOR') && resource.data.ownerId == request.auth.uid
+                && request.resource.data.ownerId == resource.data.ownerId);
         allow delete: if false;
       }
 

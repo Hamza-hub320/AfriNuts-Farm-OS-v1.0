@@ -815,7 +815,7 @@ public class MainActivity extends AppCompatActivity {
                         runKernelRatioBackfillBeforeListening(farmId, () ->
                                 runQualityBatchesSplitBackfillBeforeListening(farmId, () ->
                                         runSupplierActivationRepairBeforeListening(farmId, () -> {
-                            firestoreSyncManager.startListening(String.valueOf(farmId), sessionManager.isOwner(), sessionManager.getUserUid());
+                            firestoreSyncManager.startListening(String.valueOf(farmId), sessionManager.isOwner(), sessionManager.getUserUid(), sessionManager.isSupervisor());
 
                             loadFarmData();
 
