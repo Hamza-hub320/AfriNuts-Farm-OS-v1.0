@@ -230,11 +230,11 @@ public class AddLeaveRequestDialog extends DialogFragment {
             String value = isoDate(selected.getTime());
             if (choosingStart) {
                 startDate = value;
-                startInput.setText(value);
+                startInput.setText(displayDate(value));
                 startLayout.setError(null);
             } else {
                 endDate = value;
-                endInput.setText(value);
+                endInput.setText(displayDate(value));
                 endLayout.setError(null);
             }
         }, initial.get(Calendar.YEAR), initial.get(Calendar.MONTH), initial.get(Calendar.DAY_OF_MONTH));
@@ -387,7 +387,7 @@ public class AddLeaveRequestDialog extends DialogFragment {
     private String displayDate(String value) {
         Calendar parsed = parseDate(value);
         if (parsed == null) return value;
-        SimpleDateFormat format = new SimpleDateFormat("d MMM yyyy", Locale.US);
+        SimpleDateFormat format = new SimpleDateFormat("EEE d MMM yyyy", Locale.US);
         format.setTimeZone(farmTimeZone());
         return format.format(parsed.getTime());
     }
