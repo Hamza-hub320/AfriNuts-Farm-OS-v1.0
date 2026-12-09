@@ -19,6 +19,7 @@ import java.util.Map;
 /** Shared source of truth for the Due tab and the notifications inbox. */
 public final class DueAlertRules {
     private static final long DAY_MS = 24L * 60L * 60L * 1000L;
+    private static final long PROGRAMME_TARGET_WINDOW_MS = 90L * DAY_MS;
 
     private DueAlertRules() { }
 
@@ -51,11 +52,15 @@ public final class DueAlertRules {
         long target = cert.getTargetDate();
         String status = cert.getEffectiveStatus().name();
         if (target > 0 && "IN_PROGRESS".equals(status)) {
-            addDueRow(overdue, dueSoon, cert.getCertificationName(), "Programme target · " + cert.getEffectiveStatusDisplay(),
-                    target, cert.getCertificationId(), "certification", now, true, true);
+            if (target < now || target - now <= PROGRAMME_TARGET_WINDOW_MS) {
+                addDueRow(overdue, dueSoon, cert.getCertificationName(), "Programme target · " + cert.getEffectiveStatusDisplay(),
+                        target, cert.getCertificationId(), "certification", now, true, true);
+            }
         } else if (target > now && "NOT_STARTED".equals(status)) {
-            addDueRow(overdue, dueSoon, cert.getCertificationName(), "Programme target · " + cert.getEffectiveStatusDisplay(),
-                    target, cert.getCertificationId(), "certification", now, false, true);
+            if (target - now <= PROGRAMME_TARGET_WINDOW_MS) {
+                addDueRow(overdue, dueSoon, cert.getCertificationName(), "Programme target · " + cert.getEffectiveStatusDisplay(),
+                        target, cert.getCertificationId(), "certification", now, false, true);
+            }
         }
         if (cert.getStatus() == CertificationEntity.CertificationStatus.CERTIFIED && cert.getExpiryDate() > 0) {
             addDueRow(overdue, dueSoon, cert.getCertificationName(), "Certification expiry · " + cert.getEffectiveStatusDisplay(),
