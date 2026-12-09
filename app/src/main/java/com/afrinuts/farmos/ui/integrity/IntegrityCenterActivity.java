@@ -49,6 +49,7 @@ public class IntegrityCenterActivity extends BaseActivity {
     private List<IntegrityFindingEntity> tabletRows = new ArrayList<>();
     private long farmId;
     private boolean fieldOfficer;
+    private boolean supervisor;
 
     @Override protected boolean checkRoleAccess() {
         return AccessMap.canOpenScreen("IntegrityCenterActivity", sessionManager.getUserRole());
@@ -59,6 +60,7 @@ public class IntegrityCenterActivity extends BaseActivity {
         super.onCreate(state);
         if (!sessionManager.isLoggedIn() || !checkRoleAccess()) return;
         fieldOfficer = sessionManager.getUserRole() == UserEntity.UserRole.FIELD_OFFICER;
+        supervisor = sessionManager.getUserRole() == UserEntity.UserRole.SUPERVISOR;
         tabletLayout = getResources().getConfiguration().smallestScreenWidthDp >= 600;
         db = AppDatabase.getInstance(this);
         setContentView(tabletLayout ? buildTabletScreen() : buildScreen());
@@ -201,10 +203,18 @@ public class IntegrityCenterActivity extends BaseActivity {
     }
 
     private void observeData() {
-        db.integrityFindingDao().listByFarm(farmId).observe(this, this::renderFindings);
-        db.integrityFindingDao().countOpenCritical(farmId).observe(this, n -> criticalCount.setText(String.valueOf(n == null ? 0 : n)));
-        db.integrityFindingDao().countOpenWarning(farmId).observe(this, n -> warningCount.setText(String.valueOf(n == null ? 0 : n)));
-        db.integrityFindingDao().countResolved(farmId).observe(this, n -> resolvedCount.setText(String.valueOf(n == null ? 0 : n)));
+        if (supervisor) {
+            String uid = sessionManager.getUserUid();
+            db.integrityFindingDao().listByFarmAndOwner(farmId, uid).observe(this, this::renderFindings);
+            db.integrityFindingDao().countOpenCriticalByOwner(farmId, uid).observe(this, n -> criticalCount.setText(String.valueOf(n == null ? 0 : n)));
+            db.integrityFindingDao().countOpenWarningByOwner(farmId, uid).observe(this, n -> warningCount.setText(String.valueOf(n == null ? 0 : n)));
+            db.integrityFindingDao().countResolvedByOwner(farmId, uid).observe(this, n -> resolvedCount.setText(String.valueOf(n == null ? 0 : n)));
+        } else {
+            db.integrityFindingDao().listByFarm(farmId).observe(this, this::renderFindings);
+            db.integrityFindingDao().countOpenCritical(farmId).observe(this, n -> criticalCount.setText(String.valueOf(n == null ? 0 : n)));
+            db.integrityFindingDao().countOpenWarning(farmId).observe(this, n -> warningCount.setText(String.valueOf(n == null ? 0 : n)));
+            db.integrityFindingDao().countResolved(farmId).observe(this, n -> resolvedCount.setText(String.valueOf(n == null ? 0 : n)));
+        }
         db.integrityScanRunDao().latestLive(farmId).observe(this, this::renderLastScan);
     }
 
