@@ -374,6 +374,8 @@ public class LoginActivity extends AppCompatActivity {
             case MANAGER: return R.drawable.ic_assignment;
             case WORKER: return R.drawable.ic_person;
             case INVESTOR: return R.drawable.ic_trending_up;
+            case SUPERVISOR: return R.drawable.ic_people;
+            case QC_OFFICER: return R.drawable.ic_quality;
             default: return R.drawable.ic_person;
         }
     }
