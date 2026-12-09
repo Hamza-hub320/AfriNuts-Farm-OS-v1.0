@@ -20,6 +20,8 @@ import androidx.appcompat.app.AlertDialog;
 
 import com.afrinuts.farmos.R;
 import com.afrinuts.farmos.data.local.database.AppDatabase;
+import com.afrinuts.farmos.data.local.entity.EmployeeEntity;
+import com.afrinuts.farmos.data.local.entity.FarmEntity;
 import com.afrinuts.farmos.data.local.entity.UserEntity;
 import com.afrinuts.farmos.data.remote.FirebaseManager;
 import com.afrinuts.farmos.ui.farm.FarmDialogFragment;
@@ -66,6 +68,11 @@ public class AddUserDialog extends FarmDialogFragment {
     private TextInputEditText etConfirmPin;
     private TextInputEditText etBusinessRoles;
     private TextView tvBusinessRolesWarning;
+    private TextInputLayout layoutEmployee;
+    private MaterialAutoCompleteTextView etEmployee;
+    private final List<EmployeeEntity> employeeOptions = new ArrayList<>();
+    private String selectedEmployeeId = "";
+    private static final String NO_EMPLOYEE_RECORD = "No employee record";
 
     private static final Set<String> KNOWN_BUSINESS_ROLES = new HashSet<>(java.util.Arrays.asList(
             "CFO", "COO", "FARM_DIRECTOR", "COMMERCIAL_DIRECTOR", "CTO",
@@ -76,7 +83,6 @@ public class AddUserDialog extends FarmDialogFragment {
     private TextInputEditText etBio;
     private TextInputEditText etCompany;
     private TextInputEditText etTitle;
-    private TextInputEditText etDeactivationReason;
 
     private long farmId;
 
@@ -131,6 +137,7 @@ public class AddUserDialog extends FarmDialogFragment {
         initViews(view);
         setupRoleDropdown();
         setupInvestorTierDropdown();
+        setupEmployeePicker();
         setupAuthMethodToggle();
 
         // Find custom buttons from layout
@@ -170,6 +177,8 @@ public class AddUserDialog extends FarmDialogFragment {
         etConfirmPin = view.findViewById(R.id.etConfirmPin);
         etBusinessRoles = view.findViewById(R.id.etBusinessRoles);
         tvBusinessRolesWarning = view.findViewById(R.id.tvBusinessRolesWarning);
+        layoutEmployee = view.findViewById(R.id.layoutEmployee);
+        etEmployee = view.findViewById(R.id.etEmployee);
         etBusinessRoles.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -192,7 +201,6 @@ public class AddUserDialog extends FarmDialogFragment {
         etBio = view.findViewById(R.id.etBio);
         etCompany = view.findViewById(R.id.etCompany);
         etTitle = view.findViewById(R.id.etTitle);
-        etDeactivationReason = view.findViewById(R.id.etDeactivationReason);
 
         // Default to PIN for workers
         toggleAuthMethod.check(R.id.btnPin);
@@ -288,12 +296,14 @@ public class AddUserDialog extends FarmDialogFragment {
                 layoutPin.setVisibility(View.VISIBLE);
                 layoutPassword.setVisibility(View.GONE);
                 layoutEmail.setVisibility(View.GONE);
+                layoutEmployee.setVisibility(View.GONE);
                 selectedAuthMethod = UserEntity.AuthMethod.PIN;
             } else {
                 toggleAuthMethod.check(R.id.btnPassword);
                 layoutPassword.setVisibility(View.VISIBLE);
                 layoutPin.setVisibility(View.GONE);
                 layoutEmail.setVisibility(View.VISIBLE);
+                layoutEmployee.setVisibility(View.VISIBLE);
                 selectedAuthMethod = UserEntity.AuthMethod.PASSWORD;
             }
 
@@ -319,6 +329,50 @@ public class AddUserDialog extends FarmDialogFragment {
         });
     }
 
+    private void setupEmployeePicker() {
+        selectedEmployeeId = "";
+        etEmployee.setText(NO_EMPLOYEE_RECORD, false);
+        etEmployee.setOnItemClickListener((parent, view, position, id) -> {
+            selectedEmployeeId = position == 0 || position - 1 >= employeeOptions.size()
+                    ? "" : employeeOptions.get(position - 1).getEmployeeId();
+        });
+
+        executor.execute(() -> {
+            List<EmployeeEntity> activeEmployees = new ArrayList<>();
+            try {
+                long activeFarmId = farmId;
+                FarmEntity farm = database.farmDao().getFirstFarm();
+                if (farm != null) activeFarmId = farm.getId();
+                List<EmployeeEntity> loaded = database.employeeDao().getActive(activeFarmId);
+                if (loaded != null) activeEmployees.addAll(loaded);
+            } catch (Exception error) {
+                Log.w(TAG, "Could not load employee records for the picker", error);
+            }
+            List<EmployeeEntity> loadedEmployees = activeEmployees;
+            android.app.Activity activity = getActivity();
+            if (activity == null || activity.isFinishing()) return;
+            activity.runOnUiThread(() -> {
+                if (!isAdded()) return;
+                employeeOptions.clear();
+                employeeOptions.addAll(loadedEmployees);
+                List<String> labels = new ArrayList<>();
+                labels.add(NO_EMPLOYEE_RECORD);
+                for (EmployeeEntity employee : employeeOptions) {
+                    String role = employee.getRole() == null || employee.getRole().trim().isEmpty()
+                            ? "No role" : employee.getRole().trim();
+                    String workArea = employee.getWorkArea() == null ? "" : employee.getWorkArea().trim();
+                    labels.add(employee.getName() + " — " + role + " — " + employee.getEmployeeId()
+                            + " — " + workArea);
+                }
+                ArrayAdapter<String> adapter = new ArrayAdapter<>(requireContext(),
+                        android.R.layout.simple_dropdown_item_1line, labels);
+                etEmployee.setAdapter(adapter);
+                etEmployee.setText(NO_EMPLOYEE_RECORD, false);
+                selectedEmployeeId = "";
+            });
+        });
+    }
+
     private void setupAuthMethodToggle() {
         toggleAuthMethod.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
             if (isChecked) {
@@ -327,11 +381,13 @@ public class AddUserDialog extends FarmDialogFragment {
                     layoutPin.setVisibility(View.VISIBLE);
                     layoutPassword.setVisibility(View.GONE);
                     layoutEmail.setVisibility(View.GONE);
+                    layoutEmployee.setVisibility(View.GONE);
                 } else {
                     selectedAuthMethod = UserEntity.AuthMethod.PASSWORD;
                     layoutPassword.setVisibility(View.VISIBLE);
                     layoutPin.setVisibility(View.GONE);
                     layoutEmail.setVisibility(View.VISIBLE);
+                    layoutEmployee.setVisibility(View.VISIBLE);
                 }
             }
         });
@@ -356,7 +412,6 @@ public class AddUserDialog extends FarmDialogFragment {
         String bio = etBio.getText().toString().trim();
         String company = etCompany.getText().toString().trim();
         String title = etTitle.getText().toString().trim();
-        String deactivationReason = etDeactivationReason.getText().toString().trim();
 
         if (selectedAuthMethod == UserEntity.AuthMethod.PIN) {
             // Validate PIN
@@ -374,7 +429,7 @@ public class AddUserDialog extends FarmDialogFragment {
             }
 
             // Create PIN user (local only)
-            createLocalPinUser(name, phone, pin, bio, company, title, deactivationReason);
+            createLocalPinUser(name, phone, pin, bio, company, title);
 
         } else {
             // Validate email
@@ -392,14 +447,14 @@ public class AddUserDialog extends FarmDialogFragment {
             }
 
             // Create in Firebase FIRST
-            createFirebaseUser(name, phone, email, password, bio, company, title, deactivationReason,
-                    parseBusinessRoles(etBusinessRoles.getText() == null ? "" : etBusinessRoles.getText().toString()));
+            createFirebaseUser(name, phone, email, password, bio, company, title,
+                    parseBusinessRoles(etBusinessRoles.getText() == null ? "" : etBusinessRoles.getText().toString()),
+                    selectedEmployeeId == null ? "" : selectedEmployeeId);
         }
     }
 
     private void createLocalPinUser(String name, String phone, String pin,
-                                    String bio, String company, String title,
-                                    String deactivationReason) {
+                                    String bio, String company, String title) {
         Toast.makeText(getContext(), "Creating PIN user...", Toast.LENGTH_SHORT).show();
 
         btnSave.setEnabled(false);
@@ -431,7 +486,7 @@ public class AddUserDialog extends FarmDialogFragment {
                     System.currentTimeMillis(), // lastUpdatedAt
                     0, // deactivatedAt
                     null, // deactivatedBy
-                    deactivationReason.isEmpty() ? null : deactivationReason,
+                    null, // deactivationReason (new users are active)
                     bio.isEmpty() ? null : bio,
                     company.isEmpty() ? null : company,
                     title.isEmpty() ? null : title,
@@ -465,7 +520,7 @@ public class AddUserDialog extends FarmDialogFragment {
 
     private void createFirebaseUser(String name, String phone, String email, String password,
                                     String bio, String company, String title,
-                                    String deactivationReason, List<String> selectedBusinessRoles) {
+                                    List<String> selectedBusinessRoles, String selectedEmployeeId) {
         Toast.makeText(getContext(), "Creating user in Firebase...", Toast.LENGTH_SHORT).show();
 
         btnSave.setEnabled(false);
@@ -478,7 +533,7 @@ public class AddUserDialog extends FarmDialogFragment {
 
                 // Now create in local database
                 createLocalUser(name, phone, email, password, firebaseUser.getUid(),
-                        bio, company, title, deactivationReason, selectedBusinessRoles);
+                        bio, company, title, selectedBusinessRoles, selectedEmployeeId);
             }
 
             @Override
@@ -508,7 +563,7 @@ public class AddUserDialog extends FarmDialogFragment {
 
     private void createLocalUser(String name, String phone, String email, String password,
                                  String firebaseUid, String bio, String company, String title,
-                                 String deactivationReason, List<String> selectedBusinessRoles) {
+                                 List<String> selectedBusinessRoles, String selectedEmployeeId) {
         executor.execute(() -> {
             long now = System.currentTimeMillis();
 
@@ -535,7 +590,7 @@ public class AddUserDialog extends FarmDialogFragment {
                     now, // lastUpdatedAt
                     0, // deactivatedAt
                     null, // deactivatedBy
-                    deactivationReason.isEmpty() ? null : deactivationReason,
+                    null, // deactivationReason (new users are active)
                     bio.isEmpty() ? null : bio,
                     company.isEmpty() ? null : company,
                     title.isEmpty() ? null : title,
@@ -545,6 +600,9 @@ public class AddUserDialog extends FarmDialogFragment {
                     true, // isActive
                     farmId
             );
+
+            user.setEmployeeId(selectedEmployeeId == null ? "" : selectedEmployeeId);
+            user.setBusinessRoles(selectedBusinessRoles == null ? "" : TextUtils.join(",", selectedBusinessRoles));
 
             long id = database.userDao().insert(user);
             if (id <= 0) {
@@ -558,7 +616,7 @@ public class AddUserDialog extends FarmDialogFragment {
             }
             user.setLocalId(id);
 
-            saveUserToFirestore(user, firebaseUid, selectedBusinessRoles)
+            saveUserToFirestore(user, firebaseUid, selectedBusinessRoles, selectedEmployeeId)
                     .addOnSuccessListener(aVoid -> {
                         if (!isAdded()) return;
                         btnSave.setEnabled(true);
@@ -596,7 +654,8 @@ public class AddUserDialog extends FarmDialogFragment {
         return roles;
     }
 
-    private Task<Void> saveUserToFirestore(UserEntity user, String firebaseUid, List<String> selectedBusinessRoles) {
+    private Task<Void> saveUserToFirestore(UserEntity user, String firebaseUid,
+                                           List<String> selectedBusinessRoles, String selectedEmployeeId) {
         FirebaseFirestore db = FirebaseFirestore.getInstance();
 
         Map<String, Object> userMap = new HashMap<>();
@@ -614,7 +673,6 @@ public class AddUserDialog extends FarmDialogFragment {
         userMap.put("bio", user.getBio());
         userMap.put("company", user.getCompany());
         userMap.put("title", user.getTitle());
-        userMap.put("deactivationReason", user.getDeactivationReason());
 
         // ✅ Auto-Generated fields
         userMap.put("id", user.getLocalId());
@@ -642,6 +700,9 @@ public class AddUserDialog extends FarmDialogFragment {
 
         if (selectedBusinessRoles != null && !selectedBusinessRoles.isEmpty()) {
             userMap.put("businessRoles", new ArrayList<>(selectedBusinessRoles));
+        }
+        if (selectedEmployeeId != null && !selectedEmployeeId.trim().isEmpty()) {
+            userMap.put("employeeId", selectedEmployeeId);
         }
 
         return db.collection("users")

@@ -104,6 +104,23 @@
             android:fontFamily="@font/manrope"
             android:visibility="gone" />
 
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/layoutEmployee"
+            style="@style/Widget.AfriNuts.EditText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp"
+            android:visibility="gone"
+            app:endIconMode="dropdown_menu"
+            app:endIconDrawable="@drawable/ic_arrow_drop_down">
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                android:id="@+id/etEmployee"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Employee record (optional)"
+                android:inputType="none" />
+        </com.google.android.material.textfield.TextInputLayout>
+
         <LinearLayout
             android:id="@+id/layoutInvestorTier"
             android:layout_width="match_parent"
@@ -254,20 +271,6 @@
                 android:layout_height="wrap_content"
                 android:hint="Title"
                 android:inputType="text" />
-        </com.google.android.material.textfield.TextInputLayout>
-
-        <com.google.android.material.textfield.TextInputLayout
-            style="@style/Widget.AfriNuts.EditText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp">
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etDeactivationReason"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Deactivation reason (optional)"
-                android:inputType="textMultiLine"
-                android:minLines="2" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <LinearLayout
