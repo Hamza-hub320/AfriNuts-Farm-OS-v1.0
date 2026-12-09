@@ -16,8 +16,6 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.ImageButton;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -72,8 +70,6 @@ public class AddLeaveRequestDialog extends DialogFragment {
     private TextInputEditText endInput;
     private TextInputEditText reasonInput;
     private TextView saveButton;
-    private View dialogRoot;
-    private ScrollView fieldsScroll;
     private EmployeeEntity selectedEmployee;
     private String leaveType = "ANNUAL";
     private String startDate = "";
@@ -88,8 +84,6 @@ public class AddLeaveRequestDialog extends DialogFragment {
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
         database = AppDatabase.getInstance(requireContext());
         View view = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_add_leave_request, null, false);
-        dialogRoot = view;
-        fieldsScroll = view.findViewById(R.id.leaveFieldsScroll);
         bindViews(view);
         setupDropdowns();
         setupDates();
@@ -123,18 +117,13 @@ public class AddLeaveRequestDialog extends DialogFragment {
         if (tablet) {
             params.gravity = Gravity.CENTER;
             params.y = 0;
-            if (dialogRoot != null) dialogRoot.setLayoutParams(new ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            if (fieldsScroll != null) fieldsScroll.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             window.setAttributes(params);
             window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
         } else {
             params.gravity = Gravity.BOTTOM;
             params.y = dp(16, density);
             window.setAttributes(params);
-            int availableHeight = requireContext().getResources().getDisplayMetrics().heightPixels - dp(32, density);
-            window.setLayout(width, Math.min(availableHeight, dp(900, density)));
+            window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.setCanceledOnTouchOutside(true);
