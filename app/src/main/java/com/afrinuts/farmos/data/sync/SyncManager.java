@@ -428,8 +428,9 @@ public class SyncManager {
         if (currentFarmId > 0) {
             FirestoreSyncManager firestoreSyncManager = FirestoreSyncManager.getInstance(context);
             firestoreSyncManager.stopListening();
+            SessionManager sessionManager = new SessionManager(context);
             firestoreSyncManager.startListening(String.valueOf(currentFarmId),
-                    new SessionManager(context).isOwner());
+                    sessionManager.isOwner(), sessionManager.getUserUid());
         } else {
             Log.w(TAG, "No farm ID set; skipped Firestore pull listener refresh");
         }

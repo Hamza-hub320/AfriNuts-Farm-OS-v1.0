@@ -74,6 +74,7 @@ public class FirestoreSyncManager {
     private ListenerRegistration tasksListener;
     private ListenerRegistration photosListener;
     private ListenerRegistration usersListener;
+    private ListenerRegistration currentUserListener;
     private ListenerRegistration assignmentsListener;
     private ListenerRegistration qualityBatchesListener;
     private ListenerRegistration kernelQualityBatchesListener;
@@ -131,7 +132,7 @@ public class FirestoreSyncManager {
     /**
      * Start listening for all changes for a farm
      */
-    public void startListening(String farmId, boolean isOwner) {
+    public void startListening(String farmId, boolean isOwner, String currentUserUid) {
         this.farmId = farmId;
         Log.d(TAG, "Starting Firestore listeners for farm: " + farmId);
 
@@ -142,6 +143,8 @@ public class FirestoreSyncManager {
         listenToPhotos();
         if (isOwner) {
             listenToUsers();
+        } else if (currentUserUid != null && !currentUserUid.isEmpty()) {
+            listenToCurrentUser(currentUserUid);
         }
         listenToAssignments();
         qualityBatchesListener = listenToQualityBatches("rcn_quality_batches");
@@ -174,6 +177,7 @@ public class FirestoreSyncManager {
         if (tasksListener != null) tasksListener.remove();
         if (photosListener != null) photosListener.remove();
         if (usersListener != null) usersListener.remove();
+        if (currentUserListener != null) currentUserListener.remove();
         if (assignmentsListener != null) assignmentsListener.remove();
         if (qualityBatchesListener != null) qualityBatchesListener.remove();
         if (kernelQualityBatchesListener != null) kernelQualityBatchesListener.remove();
@@ -678,6 +682,41 @@ public class FirestoreSyncManager {
                                     }
                                     break;
                             }
+                        }
+                    });
+                });
+    }
+
+    private void listenToCurrentUser(String uid) {
+        if (currentUserListener != null) currentUserListener.remove();
+        currentUserListener = db.collection("users")
+                .document(uid)
+                .addSnapshotListener((snapshot, error) -> {
+                    if (error != null) {
+                        Log.e(TAG, "Current user listener failed", error);
+                        return;
+                    }
+                    if (snapshot == null || !snapshot.exists()) {
+                        Log.w(TAG, "Current user document missing: " + uid);
+                        return;
+                    }
+                    executor.execute(() -> {
+                        UserEntity remoteUser = EntityMapper.fromFirestoreUser(snapshot);
+                        if (remoteUser == null) return;
+                        UserEntity existing = database.userDao().getUserByUid(remoteUser.getUid());
+                        if (existing == null) {
+                            Log.w(TAG, "Current user not in local DB, skipping sync: " + remoteUser.getUid());
+                            return;
+                        }
+                        isApplyingRemoteUpdate = true;
+                        try {
+                            remoteUser.setLocalId(existing.getLocalId());
+                            remoteUser.setPasswordHash(existing.getPasswordHash());
+                            remoteUser.setPinHash(existing.getPinHash());
+                            database.userDao().update(remoteUser);
+                            Log.d(TAG, "Updated current user from Firestore: " + remoteUser.getName());
+                        } finally {
+                            isApplyingRemoteUpdate = false;
                         }
                     });
                 });
