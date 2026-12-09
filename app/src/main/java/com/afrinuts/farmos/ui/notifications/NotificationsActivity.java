@@ -66,6 +66,8 @@ public class NotificationsActivity extends BaseActivity {
     private LinearLayout leaveRows;
     private TextView leaveHeader;
     private TextView assignedHeader;
+    private TextView dueHeader;
+    private TextView syncHeader;
     private TextView emptyView;
     private TextView markAllRead;
     private List<DueExpiringAdapter.Row> dueItems = new ArrayList<>();
@@ -84,6 +86,8 @@ public class NotificationsActivity extends BaseActivity {
         database = AppDatabase.getInstance(getApplicationContext());
         dueRows = findViewById(R.id.dueRows);
         syncRows = findViewById(R.id.syncRows);
+        dueHeader = findViewById(R.id.dueHeader);
+        syncHeader = findViewById(R.id.syncHeader);
         LinearLayout notificationContent = (LinearLayout) dueRows.getParent();
         leaveHeader = text("LEAVE", 13, GREEN, true);
         leaveHeader.setLetterSpacing(0.12f);
@@ -232,6 +236,15 @@ public class NotificationsActivity extends BaseActivity {
         boolean showAssigned = !assignedFindingAlerts.isEmpty() && !fieldOfficer;
         assignedHeader.setVisibility(showAssigned ? View.VISIBLE : View.GONE);
         assignedRows.setVisibility(showAssigned ? View.VISIBLE : View.GONE);
+        boolean showLeave = !leaveNotifications.isEmpty();
+        leaveHeader.setVisibility(showLeave ? View.VISIBLE : View.GONE);
+        leaveRows.setVisibility(showLeave ? View.VISIBLE : View.GONE);
+        boolean showDue = !dueItems.isEmpty() && !fieldOfficer;
+        dueHeader.setVisibility(showDue ? View.VISIBLE : View.GONE);
+        dueRows.setVisibility(showDue ? View.VISIBLE : View.GONE);
+        boolean showSync = !syncAlerts.isEmpty() && !fieldOfficer;
+        syncHeader.setVisibility(showSync ? View.VISIBLE : View.GONE);
+        syncRows.setVisibility(showSync ? View.VISIBLE : View.GONE);
         boolean hasNotifications = !visibleAlerts.isEmpty() || !leaveNotifications.isEmpty();
         emptyView.setVisibility(hasNotifications ? View.GONE : View.VISIBLE);
         markAllRead.setVisibility(hasNotifications ? View.VISIBLE : View.GONE);

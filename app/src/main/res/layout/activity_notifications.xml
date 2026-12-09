@@ -21,11 +21,11 @@
         android:clipToPadding="false" android:fillViewport="true" android:scrollbars="none">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingTop="12dp" android:paddingBottom="24dp">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="DUE"
+            <TextView android:id="@+id/dueHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="DUE"
                 android:textColor="#0E6B3C" android:textSize="13sp" android:letterSpacing="0.12" android:fontFamily="@font/manrope_extrabold" />
             <LinearLayout android:id="@+id/dueRows" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:layout_marginTop="8dp" android:layout_marginBottom="20dp" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="SYNC"
+            <TextView android:id="@+id/syncHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="SYNC"
                 android:textColor="#0E6B3C" android:textSize="13sp" android:letterSpacing="0.12" android:fontFamily="@font/manrope_extrabold" />
             <LinearLayout android:id="@+id/syncRows" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:layout_marginTop="8dp" />
