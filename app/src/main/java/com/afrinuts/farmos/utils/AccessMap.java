@@ -15,10 +15,11 @@ public final class AccessMap {
                 return true;
             case "IntegrityCenterActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
-                        || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.FIELD_OFFICER;
+                        || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.FIELD_OFFICER
+                        || role == UserRole.SUPERVISOR;
             case "IntegrityFindingDetailActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
-                        || role == UserRole.COMPLIANCE_OFFICER;
+                        || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR;
             case "FinanceHubActivity":
                 return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
             case "ComplianceHubActivity":
@@ -83,7 +84,7 @@ public final class AccessMap {
     }
     public static boolean canResolveIntegrityFinding(UserRole role) {
         return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
-                || role == UserRole.COMPLIANCE_OFFICER;
+                || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR;
     }
     public static boolean canViewAnalytics(UserRole role) { return role != null && role != UserRole.FIELD_OFFICER; }
 
