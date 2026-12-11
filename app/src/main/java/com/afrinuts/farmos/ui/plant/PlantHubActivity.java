@@ -2,17 +2,25 @@ package com.afrinuts.farmos.ui.plant;
 
 import android.content.Intent;
 import android.graphics.Color;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.StrictMode;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
+import android.widget.PopupWindow;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.widget.PopupMenu;
 import androidx.annotation.NonNull;
+import androidx.core.content.res.ResourcesCompat;
 import androidx.fragment.app.Fragment;
 import androidx.viewpager2.adapter.FragmentStateAdapter;
 import androidx.viewpager2.widget.ViewPager2;
@@ -120,15 +128,19 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 || (sessionManager.getUserRole() == UserEntity.UserRole.MANAGER && hasCfoOrCoo(businessRoles));
         if (management) {
             LinearLayout cards = new LinearLayout(this); cards.setOrientation(LinearLayout.VERTICAL);
-            cards.setPadding(0, dp(14), 0, dp(2));
+            cards.setPadding(0, dp(16), 0, dp(2));
             String[][] data = {{"Packed wholes", "— kg", "Today"}, {"Production KOR", "— g/kg", "Season to date"},
                     {"Capacity utilisation", "—", "Nameplate not set"}, {"RCN cost per kg saleable kernel", "— FCFA", "Season to date"},
                     {"Conversion cost", "— FCFA / kg", "Cost records not yet tracked"}};
             for (int i = 0; i < data.length; i += 2) {
                 LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
-                row.addView(kpi(data[i]), new LinearLayout.LayoutParams(0, dp(92), 1));
-                if (i + 1 < data.length) row.addView(kpi(data[i + 1]), new LinearLayout.LayoutParams(0, dp(92), 1));
-                cards.addView(row); if (i + 2 < data.length) { LinearLayout.LayoutParams gap = (LinearLayout.LayoutParams) row.getLayoutParams(); gap.bottomMargin = dp(8); row.setLayoutParams(gap); }
+                if (i + 1 < data.length) {
+                    row.addView(kpi(data[i]), kpiLayoutParams(0, 1));
+                    row.addView(kpi(data[i + 1]), kpiLayoutParams(0, 1));
+                } else {
+                    row.addView(kpi(data[i]), kpiLayoutParams(-1, 0));
+                }
+                cards.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
             ViewGroup.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); cards.setLayoutParams(lp); host.addView(cards, index++);
         }
@@ -140,9 +152,31 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     }
 
     private View kpi(String[] item) {
-        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(14), dp(12), dp(12), dp(10));
-        card.setBackgroundResource(R.drawable.bg_farm_summary_white); TextView label = text(item[0], 12, 0xFF59544C, true); TextView value = text(item[1], 21, 0xFF1C1B1A, true); if ("Production KOR".equals(item[0])) productionKorValue = value; TextView sub = text(item[2], 11, 0xFF59544C, true);
-        card.addView(label); card.addView(value); card.addView(sub); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(94), 1); p.setMargins(dp(4), dp(4), dp(4), dp(4)); card.setLayoutParams(p); return card;
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(14), dp(13), dp(14), dp(13));
+        card.setBackgroundResource(R.drawable.bg_farm_summary_white);
+        TextView label = text(item[0], 12, 0xFF59544C, true);
+        TextView value = text(item[1], 21, 0xFF1C1B1A, true);
+        value.setTypeface(ResourcesCompat.getFont(this, R.font.manrope_extrabold));
+        setKpiValue(value, item[1]);
+        if ("Production KOR".equals(item[0])) productionKorValue = value;
+        TextView sub = text(item[2], 12, 0xFF59544C, true); sub.setTextSize(11.5f);
+        card.addView(label); card.addView(value); card.addView(sub); return card;
+    }
+
+    private LinearLayout.LayoutParams kpiLayoutParams(int width, float weight) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, -2, weight);
+        params.setMargins(dp(5), dp(5), dp(5), dp(5));
+        return params;
+    }
+
+    private void setKpiValue(TextView view, String value) {
+        int unitStart = value.indexOf(' ');
+        if (unitStart < 0) { view.setText(value); return; }
+        SpannableString styled = new SpannableString(value);
+        styled.setSpan(new RelativeSizeSpan(12.5f / 21f), unitStart, value.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        styled.setSpan(new ForegroundColorSpan(0xFF59544C), unitStart, value.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        styled.setSpan(new StyleSpan(Typeface.BOLD), unitStart, value.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        view.setText(styled);
     }
 
     private TextView text(String value, int size, int color, boolean bold) { TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color); if (bold) t.setTypeface(null, Typeface.BOLD); return t; }
@@ -176,20 +210,89 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             final String kor = issued > 0 && packedKg > 0 ? String.format(Locale.getDefault(), "%.0f g/kg", packedKg / issued * 1000) : "— g/kg";
             runOnUiThread(() -> {
                 if (lineStatusText != null && sessionManager.getUserRole() != UserEntity.UserRole.SUPERVISOR) lineStatusText.setText(status);
-                if (productionKorValue != null) productionKorValue.setText(kor);
+                if (productionKorValue != null) setKpiValue(productionKorValue, kor);
             });
         }).start();
     }
     private void showAccountMenu(View anchor) {
-        PopupMenu menu = new PopupMenu(this, anchor);
-        if (sessionManager.canManageUsers()) menu.getMenu().add("Team").setOnMenuItemClickListener(i -> { startActivity(new Intent(this, com.afrinuts.farmos.ui.users.UsersListActivity.class)); return true; });
-        menu.getMenu().add("Settings").setOnMenuItemClickListener(i -> { startActivity(new Intent(this, com.afrinuts.farmos.ui.settings.SettingsActivity.class)); return true; });
-        if (sessionManager.isOwner() || sessionManager.isCEO() || sessionManager.isManager()) menu.getMenu().add("Sync Center").setOnMenuItemClickListener(i -> { startActivity(new Intent(this, com.afrinuts.farmos.ui.sync.SyncCenterActivity.class)); return true; });
-        if (AccessMap.canOpenScreen("IntegrityCenterActivity", sessionManager.getUserRole())) menu.getMenu().add("Integrity Center").setOnMenuItemClickListener(i -> { startActivity(new Intent(this, com.afrinuts.farmos.ui.integrity.IntegrityCenterActivity.class)); return true; });
-        boolean canLeave = sessionManager.isOwner() || sessionManager.isCEO() || (localUser != null && localUser.getBusinessRolesList().contains("HR"));
-        if (canLeave) menu.getMenu().add("Add leave request").setOnMenuItemClickListener(i -> { com.afrinuts.farmos.ui.workforce.AddLeaveRequestDialog.newInstance().show(getSupportFragmentManager(), "AddLeaveRequestDialog"); return true; });
-        menu.getMenu().add("Logout").setOnMenuItemClickListener(i -> { com.afrinuts.farmos.ui.LogoutConfirmationDialog.show(this, () -> { sessionManager.logout(); com.google.firebase.auth.FirebaseAuth.getInstance().signOut(); Intent login = new Intent(this, com.afrinuts.farmos.ui.auth.LoginActivity.class); login.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK); startActivity(login); finish(); }); return true; });
-        menu.show();
+        String uid = sessionManager.getUserUid();
+        new Thread(() -> {
+            UserEntity currentUser = null;
+            try {
+                if (uid != null) currentUser = AppDatabase.getInstance(getApplicationContext()).userDao().getUserByUid(uid);
+            } catch (Exception ignored) { }
+            boolean canAddLeave = sessionManager.isCEO() || sessionManager.isOwner()
+                    || (currentUser != null && currentUser.getBusinessRolesList().contains("HR"));
+            runOnUiThread(() -> showAccountMenu(anchor, canAddLeave));
+        }, "account-menu-role-check").start();
+    }
+
+    private void showAccountMenu(View anchor, boolean canAddLeave) {
+        if (isFinishing() || anchor.getWindowToken() == null) return;
+        PopupWindow popup = new PopupWindow(this);
+        LinearLayout menu = new LinearLayout(this);
+        menu.setOrientation(LinearLayout.VERTICAL);
+        menu.setPadding(dp(8), dp(8), dp(8), dp(8));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(Color.WHITE);
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), 0xFFE9E1CF);
+        menu.setBackground(bg);
+        if (sessionManager.canManageUsers()) addMenuRow(menu, popup, "Team", R.drawable.ic_person_add, () ->
+                startActivity(new Intent(this, com.afrinuts.farmos.ui.users.UsersListActivity.class)));
+        addMenuRow(menu, popup, "Settings", R.drawable.ic_settings, () ->
+                startActivity(new Intent(this, com.afrinuts.farmos.ui.settings.SettingsActivity.class)));
+        if (sessionManager.isOwner() || sessionManager.isCEO() || sessionManager.isManager())
+            addMenuRow(menu, popup, "Sync Center", R.drawable.ic_sync, () ->
+                    startActivity(new Intent(this, com.afrinuts.farmos.ui.sync.SyncCenterActivity.class)));
+        if (AccessMap.canOpenScreen("IntegrityCenterActivity", sessionManager.getUserRole()))
+            addMenuRow(menu, popup, "Integrity Center", R.drawable.ic_security, () ->
+                    startActivity(new Intent(this, com.afrinuts.farmos.ui.integrity.IntegrityCenterActivity.class)));
+        if (canAddLeave) addMenuRow(menu, popup, "Add leave request", R.drawable.ic_calendar_add, () ->
+                com.afrinuts.farmos.ui.workforce.AddLeaveRequestDialog.newInstance()
+                        .show(getSupportFragmentManager(), "AddLeaveRequestDialog"));
+        View divider = new View(this);
+        divider.setBackgroundColor(0xFFE9E1CF);
+        menu.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        addMenuRow(menu, popup, "Logout", R.drawable.ic_logout, () ->
+                com.afrinuts.farmos.ui.LogoutConfirmationDialog.show(this, () -> {
+                    sessionManager.logout();
+                    com.google.firebase.auth.FirebaseAuth.getInstance().signOut();
+                    Intent intent = new Intent(this, com.afrinuts.farmos.ui.auth.LoginActivity.class);
+                    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    startActivity(intent);
+                    finish();
+                }));
+        popup.setContentView(menu);
+        popup.setWidth(dp(220));
+        popup.setHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
+        popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setFocusable(true);
+        popup.setElevation(dp(8));
+        popup.showAsDropDown(anchor, -dp(176), dp(8));
+    }
+
+    private void addMenuRow(LinearLayout menu, PopupWindow popup, String title, int iconRes, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), 0, dp(12), 0);
+        row.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0xFFEFEAE2), new ColorDrawable(Color.TRANSPARENT), null));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        icon.setColorFilter("Logout".equals(title) ? 0xFFB3402A : 0xFF1C1B1A);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        TextView label = new TextView(this);
+        label.setText(title);
+        label.setTextColor("Logout".equals(title) ? 0xFFB3402A : 0xFF1C1B1A);
+        label.setTextSize(15);
+        label.setTypeface(Typeface.create(ResourcesCompat.getFont(this, R.font.manrope_medium), Typeface.NORMAL));
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -2, 1);
+        labelParams.setMarginStart(dp(12));
+        row.addView(label, labelParams);
+        menu.addView(row, new LinearLayout.LayoutParams(-1, dp(48)));
+        row.setOnClickListener(v -> { popup.dismiss(); action.run(); });
     }
     private boolean hasCfoOrCoo(String roles) { if (roles == null) return false; for (String role : roles.split(",")) if ("CFO".equalsIgnoreCase(role.trim()) || "COO".equalsIgnoreCase(role.trim())) return true; return false; }
     private boolean canStartProcessing() { UserEntity.UserRole r = sessionManager.getUserRole(); return r == UserEntity.UserRole.OWNER || r == UserEntity.UserRole.CEO || r == UserEntity.UserRole.SUPERVISOR || (r == UserEntity.UserRole.MANAGER && hasCfoOrCoo(businessRoles)); }
@@ -244,12 +347,24 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             AppDatabase db = AppDatabase.getInstance(getApplicationContext());
             List<QualityBatchEntity> available = db.qualityBatchDao().getBatchesByFarmId(localUser == null ? 1 : localUser.getFarmId());
             List<StageRecordEntity> inProcess = db.stageRecordDao().getAll();
+            long farmId = localUser == null ? 1 : localUser.getFarmId();
+            java.util.Set<String> masterBatchNumbers = new java.util.HashSet<>();
+            java.util.Set<String> exportedMasterBatchNumbers = new java.util.HashSet<>();
+            for (com.afrinuts.farmos.data.local.entity.MasterBatchTraceabilityEntity master : db.masterTraceabilityDao().getAll()) {
+                if (master.getFarmId() != farmId) continue;
+                for (String number : master.getBatchNumbers()) {
+                    masterBatchNumbers.add(number);
+                    if (master.getExportDate() > 0) exportedMasterBatchNumbers.add(number);
+                }
+            }
             available.removeIf(b -> {
                 if (!"RCN".equalsIgnoreCase(b.getProductType()) || b.getQualityGrade() == QualityBatchEntity.QualityGrade.REJECT) return true;
                 for (StageRecordEntity record : inProcess) if (String.valueOf(b.getId()).equals(record.getBatchId())) return true;
                 if (!db.revenueDao().getRevenuesByBatchId(b.getId()).isEmpty()) return true;
                 com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity trace = db.batchTraceabilityDao().getByQualityBatchId(b.getId());
-                return trace != null && trace.isExported();
+                if (trace != null && trace.isExported()) return true;
+                if (trace == null && !masterBatchNumbers.contains(b.getBatchNumber())) return true;
+                return exportedMasterBatchNumbers.contains(b.getBatchNumber());
             });
             available.sort((a,b) -> Long.compare(a.getProcessingDate(), b.getProcessingDate()));
             new PortalApiClient().listSaleOffers(new PortalApiClient.SaleOffersCallback() {

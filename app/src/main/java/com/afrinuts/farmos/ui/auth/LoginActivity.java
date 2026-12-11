@@ -655,6 +655,9 @@ public class LoginActivity extends AppCompatActivity {
                 user.setBusinessRoles("");
             }
 
+            Long plantStage = doc.getLong("plantStage");
+            if (plantStage != null) user.setPlantStage(plantStage.intValue());
+
             return user;
         } catch (Exception e) {
             Log.e(TAG, "Error converting document to user", e);
