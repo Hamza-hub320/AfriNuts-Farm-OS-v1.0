@@ -96,6 +96,9 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         tabs = findViewById(R.id.tabLayout);
         fab = findViewById(R.id.fabAction);
         detailHost = findViewById(R.id.detailContentContainer);
+        if (getResources().getConfiguration().smallestScreenWidthDp >= 600
+                && getSupportFragmentManager().findFragmentById(R.id.detailContentContainer) == null
+                && detailHost != null && detailHost.getChildCount() == 0) showSelectLotMessage();
         TextView date = findViewById(R.id.plantDateText);
         if (date != null) date.setText(new java.text.SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(new java.util.Date()));
         View profile = findViewById(R.id.plantProfileButton);
@@ -127,11 +130,24 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         adapter = new PlantPagerAdapter(this, keys);
         pager.setAdapter(adapter);
         new TabLayoutMediator(tabs, pager, (tab, position) -> tab.setText(title(keys.get(position)))).attach();
+        if (getResources().getConfiguration().smallestScreenWidthDp >= 600) tabs.post(() -> {
+            if (tabs.getChildCount() == 0 || tabs.getTabCount() == 0) return;
+            ViewGroup indicator = (ViewGroup) tabs.getChildAt(0);
+            int tabWidth = tabs.getWidth() / tabs.getTabCount();
+            for (int i = 0; i < indicator.getChildCount(); i++) {
+                View child = indicator.getChildAt(i);
+                android.view.ViewGroup.LayoutParams params = child.getLayoutParams();
+                params.width = tabWidth;
+                child.setLayoutParams(params);
+            }
+        });
     }
 
     private String title(String key) { return "LINE".equals(key) ? "Line" : "INVENTORY".equals(key) ? "Inventory" : "Machines"; }
 
     private void insertKpisAndLineStatus() {
+        // The tablet Plant wireframe starts the work area directly under the page header.
+        if (getResources().getConfiguration().smallestScreenWidthDp >= 600) return;
         View tab = findViewById(R.id.tabLayout);
         if (!(tab.getParent() instanceof LinearLayout)) return;
         LinearLayout host = (LinearLayout) tab.getParent();
@@ -140,20 +156,25 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 || sessionManager.getUserRole() == UserEntity.UserRole.CEO
                 || (sessionManager.getUserRole() == UserEntity.UserRole.MANAGER && hasCfoOrCoo(businessRoles));
         if (management) {
-            LinearLayout cards = new LinearLayout(this); cards.setOrientation(LinearLayout.VERTICAL);
-            cards.setPadding(0, dp(16), 0, dp(2));
+            boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+            LinearLayout cards = new LinearLayout(this); cards.setOrientation(tablet ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            cards.setPadding(0, dp(8), 0, dp(2));
             String[][] data = {{"Packed wholes", "— kg", "Today"}, {"Production KOR", "— g/kg", "Season to date"},
                     {"Capacity utilisation", "—", "Nameplate not set"}, {"RCN cost per kg saleable kernel", "— FCFA", "Season to date"},
                     {"Conversion cost", "— FCFA / kg", "Cost records not yet tracked"}};
-            for (int i = 0; i < data.length; i += 2) {
-                LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
-                if (i + 1 < data.length) {
-                    row.addView(kpi(data[i], i < 4), kpiLayoutParams(0, 1));
-                    row.addView(kpi(data[i + 1], i + 1 < 4), kpiLayoutParams(0, 1));
-                } else {
-                    row.addView(kpi(data[i], false), kpiLayoutParams(-1, 0));
+            if (tablet) {
+                for (String[] item : data) cards.addView(kpi(item, true), kpiLayoutParams(0, 1));
+            } else {
+                for (int i = 0; i < data.length; i += 2) {
+                    LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
+                    if (i + 1 < data.length) {
+                        row.addView(kpi(data[i], i < 4), kpiLayoutParams(0, 1));
+                        row.addView(kpi(data[i + 1], i + 1 < 4), kpiLayoutParams(0, 1));
+                    } else {
+                        row.addView(kpi(data[i], false), kpiLayoutParams(-1, 0));
+                    }
+                    cards.addView(row, new LinearLayout.LayoutParams(-1, -2));
                 }
-                cards.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
             ViewGroup.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); cards.setLayoutParams(lp); host.addView(cards, index++);
         }
@@ -199,11 +220,14 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private int dp(float n) { return (int)(n * getResources().getDisplayMetrics().density + .5f); }
     private void refreshPlantSummary() {
         final UserEntity user = localUser;
-        if (user == null) return;
+        final String uid = sessionManager.getUserUid();
         new Thread(() -> {
             AppDatabase db = AppDatabase.getInstance(getApplicationContext());
+            UserEntity summaryUser = user;
+            if (summaryUser == null && uid != null) summaryUser = db.userDao().getUserByUid(uid);
+            final long farmId = summaryUser == null ? 1 : summaryUser.getFarmId();
             java.util.Set<String> batchIds = new java.util.HashSet<>();
-            for (QualityBatchEntity batch : db.qualityBatchDao().getBatchesByFarmId(user.getFarmId())) batchIds.add(String.valueOf(batch.getId()));
+            for (QualityBatchEntity batch : db.qualityBatchDao().getBatchesByFarmId(farmId)) batchIds.add(String.valueOf(batch.getId()));
             List<StageRecordEntity> rows = db.stageRecordDao().getAll();
             rows.removeIf(record -> !batchIds.contains(record.getBatchId()));
             java.util.Map<String, StageRecordEntity> latest = new java.util.HashMap<>();
@@ -488,6 +512,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600 && detailHost != null) {
             selectedLotId = batchId;
             if (adapter != null) adapter.line.setSelectedLotId(batchId);
+            if (getSupportFragmentManager().findFragmentById(R.id.detailContentContainer) == null) detailHost.removeAllViews();
             getSupportFragmentManager().beginTransaction().replace(R.id.detailContentContainer, LotDetailFragment.newInstance(batchId)).commit();
         } else {
             Intent intent = new Intent(this, LotDetailActivity.class); intent.putExtra(LotDetailActivity.EXTRA_BATCH_ID, batchId); startActivity(intent);
@@ -500,6 +525,11 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         if (detailHost == null) return;
         androidx.fragment.app.Fragment detail = getSupportFragmentManager().findFragmentById(R.id.detailContentContainer);
         if (detail != null) getSupportFragmentManager().beginTransaction().remove(detail).commitNow();
+        showSelectLotMessage();
+    }
+
+    private void showSelectLotMessage() {
+        if (detailHost == null) return;
         TextView empty = text("Select a lot to view details", 16, 0xFF59544C, true);
         empty.setGravity(Gravity.CENTER);
         empty.setPadding(dp(24), dp(36), dp(24), dp(36));

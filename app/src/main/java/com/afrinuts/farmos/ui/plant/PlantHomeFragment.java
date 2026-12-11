@@ -79,7 +79,7 @@ public class PlantHomeFragment extends Fragment {
                     List<StageRecordEntity> records = entry.getValue();
                     records.sort(Comparator.comparingInt(StageRecordEntity::getStage).thenComparingLong(StageRecordEntity::getDate));
                     int currentStage = records.get(records.size() - 1).getStage();
-                    if (currentStage >= 9) continue;
+                    if (currentStage >= 9 && getResources().getConfiguration().smallestScreenWidthDp < 600) continue;
                     if (role == UserEntity.UserRole.OPERATOR && currentStage + 1 != stage) continue;
                     addLotCard(entry.getKey(), batches.get(entry.getKey()), records);
                 }
@@ -118,13 +118,13 @@ public class PlantHomeFragment extends Fragment {
         row.setBackground(roundDrawable(selected?0xFFE3F0E7:0x00000000,dp(18),0,0));row.setClickable(true);row.setFocusable(true);
         LinearLayout heading=new LinearLayout(requireContext());heading.setGravity(Gravity.CENTER_VERTICAL);
         TextView lot=text(number,16,0xFF1C1B1A,true);lot.setSingleLine(true);lot.setEllipsize(TextUtils.TruncateAt.END);heading.addView(lot,new LinearLayout.LayoutParams(0,-2,1));
-        String status=last.getStage()>=9?"DONE":last.getStage()==8?"AT PACKING":"RUNNING";
+        String status=last.getStage()>=9?"AT PACKING":last.getStage()==8?"DONE":"RUNNING";
         int bg="DONE".equals(status)?0xFFF3EAD8:0xFFE2F1E8;int fg="DONE".equals(status)?0xFF80621E:0xFF0A5530;
         heading.addView(chip(status,bg,fg));row.addView(heading);
         String stage=stageName(last.getStage());String machine=last.getMachine()==null||last.getMachine().trim().isEmpty()?stage:last.getMachine().trim();
         String subtitle=selected&&batch!=null&&batch.getSupplierName()!=null&&!batch.getSupplierName().trim().isEmpty()?batch.getSupplierName().trim()+" · "+stage:stage+" · "+machine;
-        TextView detail=text(subtitle,14,0xFF59544C,false);detail.setMaxLines(2);LinearLayout.LayoutParams detailParams=new LinearLayout.LayoutParams(-1,-2);detailParams.topMargin=dp(5);row.addView(detail,detailParams);
-        TextView stageCount=text("Stage "+last.getStage()+" of 9",13,0xFF59544C,true);LinearLayout.LayoutParams countParams=new LinearLayout.LayoutParams(-1,-2);countParams.topMargin=dp(5);row.addView(stageCount,countParams);
+        LinearLayout info=new LinearLayout(requireContext());info.setGravity(Gravity.TOP);TextView detail=text(subtitle,14,0xFF59544C,false);detail.setMaxLines(2);detail.setEllipsize(TextUtils.TruncateAt.END);info.addView(detail,new LinearLayout.LayoutParams(0,-2,1));
+        TextView stageCount=text("Stage "+last.getStage()+" of 9",13,0xFF59544C,true);stageCount.setGravity(Gravity.END|Gravity.TOP);LinearLayout.LayoutParams countParams=new LinearLayout.LayoutParams(-2,-2);countParams.leftMargin=dp(8);info.addView(stageCount,countParams);LinearLayout.LayoutParams infoParams=new LinearLayout.LayoutParams(-1,-2);infoParams.topMargin=dp(5);row.addView(info,infoParams);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(4);row.setLayoutParams(p);
         row.setOnClickListener(v->{if(getActivity() instanceof Listener)((Listener)getActivity()).onLotSelected(id);});list.addView(row);
         View divider=new View(requireContext());divider.setBackgroundColor(0xFFE9E1CF);LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(-1,dp(1));dividerParams.setMargins(dp(12),dp(2),dp(12),dp(2));list.addView(divider,dividerParams);
