@@ -61,6 +61,12 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private ViewGroup detailHost;
     private TextView productionKorValue;
     private TextView lineStatusText;
+    private String selectedLotId;
+    private final androidx.room.InvalidationTracker.Observer stageRecordsObserver = new androidx.room.InvalidationTracker.Observer("processing_stage_records") {
+        @Override public void onInvalidated(java.util.Set<String> tables) {
+            runOnUiThread(() -> { if (!isFinishing()) { if (adapter != null) adapter.refreshLine(); refreshPlantSummary(); } });
+        }
+    };
 
     @Override protected int getLayoutResourceId() { return R.layout.activity_plant_hub; }
     @Override protected int getCurrentNavItem() { return 5; }
@@ -98,6 +104,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         if (profile != null) profile.setOnClickListener(v -> showAccountMenu(profile));
         insertKpisAndLineStatus();
         setupTabs();
+        AppDatabase.getInstance(this).getInvalidationTracker().addObserver(stageRecordsObserver);
         boolean canRecord = AccessMap.canUseFab("RECORD_STAGE", sessionManager.getUserRole(), businessRoles);
         if (fab != null) {
             fab.setVisibility(canRecord ? View.VISIBLE : View.GONE);
@@ -109,7 +116,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             });
         }
         SyncManager.getInstance(this).init(this, localUser == null ? 1 : localUser.getFarmId(), new SyncManager.SyncListener() {
-            public void onSyncStarted() {} public void onSyncCompleted(int count) {} public void onSyncFailed(String error) {}
+            public void onSyncStarted() {} public void onSyncCompleted(int count) { if (adapter != null) adapter.refreshLine(); refreshPlantSummary(); } public void onSyncFailed(String error) {}
             public void onOfflineMode() {} public void onOnlineMode() {}
         });
     }
@@ -222,6 +229,19 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 if (productionKorValue != null) setKpiValue(productionKorValue, kor);
             });
         }).start();
+    }
+
+    void refreshLineStatus() { refreshPlantSummary(); }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (adapter != null) adapter.refreshLine();
+        refreshPlantSummary();
+    }
+
+    @Override protected void onDestroy() {
+        AppDatabase.getInstance(this).getInvalidationTracker().removeObserver(stageRecordsObserver);
+        super.onDestroy();
     }
     private void showAccountMenu(View anchor) {
         String uid = sessionManager.getUserUid();
@@ -466,17 +486,32 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
     @Override public void onLotSelected(String batchId) {
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600 && detailHost != null) {
+            selectedLotId = batchId;
+            if (adapter != null) adapter.line.setSelectedLotId(batchId);
             getSupportFragmentManager().beginTransaction().replace(R.id.detailContentContainer, LotDetailFragment.newInstance(batchId)).commit();
         } else {
             Intent intent = new Intent(this, LotDetailActivity.class); intent.putExtra(LotDetailActivity.EXTRA_BATCH_ID, batchId); startActivity(intent);
         }
     }
 
+    public void clearLotSelection() {
+        selectedLotId = null;
+        if (adapter != null) adapter.line.setSelectedLotId(null);
+        if (detailHost == null) return;
+        androidx.fragment.app.Fragment detail = getSupportFragmentManager().findFragmentById(R.id.detailContentContainer);
+        if (detail != null) getSupportFragmentManager().beginTransaction().remove(detail).commitNow();
+        TextView empty = text("Select a lot to view details", 16, 0xFF59544C, true);
+        empty.setGravity(Gravity.CENTER);
+        empty.setPadding(dp(24), dp(36), dp(24), dp(36));
+        detailHost.removeAllViews();
+        detailHost.addView(empty, new ViewGroup.LayoutParams(-1, -1));
+    }
+
     @Override public void onSendLotToProcessing() { openSendToProcessing(); }
 
     static class PlantPagerAdapter extends FragmentStateAdapter {
-        final List<String> keys; final PlantHomeFragment line = new PlantHomeFragment(); final List<Fragment> fragments = new ArrayList<>(); PlantPagerAdapter(PlantHubActivity a,List<String> k){super(a);keys=k;for(String key:k)fragments.add("LINE".equals(key)?line:PlantHomeFragment.empty("Nothing here yet."));}
-        void refreshLine(){line.refresh();}
+        final PlantHubActivity host; final List<String> keys; final PlantHomeFragment line = new PlantHomeFragment(); final List<Fragment> fragments = new ArrayList<>(); PlantPagerAdapter(PlantHubActivity a,List<String> k){super(a);host=a;keys=k;for(String key:k)fragments.add("LINE".equals(key)?line:PlantHomeFragment.empty("Nothing here yet."));}
+        void refreshLine(){line.refresh(); host.refreshLineStatus();}
         @NonNull @Override public Fragment createFragment(int p){return fragments.get(p);}
         @Override public int getItemCount(){return keys.size();}
     }
