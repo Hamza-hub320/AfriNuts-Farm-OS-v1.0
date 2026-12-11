@@ -141,10 +141,10 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             for (int i = 0; i < data.length; i += 2) {
                 LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
                 if (i + 1 < data.length) {
-                    row.addView(kpi(data[i]), kpiLayoutParams(0, 1));
-                    row.addView(kpi(data[i + 1]), kpiLayoutParams(0, 1));
+                    row.addView(kpi(data[i], i < 4), kpiLayoutParams(0, 1));
+                    row.addView(kpi(data[i + 1], i + 1 < 4), kpiLayoutParams(0, 1));
                 } else {
-                    row.addView(kpi(data[i]), kpiLayoutParams(-1, 0));
+                    row.addView(kpi(data[i], false), kpiLayoutParams(-1, 0));
                 }
                 cards.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -157,15 +157,18 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         refreshPlantSummary();
     }
 
-    private View kpi(String[] item) {
+    private View kpi(String[] item, boolean equalHeight) {
         LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(14), dp(13), dp(14), dp(13));
         card.setBackgroundResource(R.drawable.bg_farm_summary_white);
-        TextView label = text(item[0], 12, 0xFF59544C, true);
+        if (equalHeight) card.setMinimumHeight(dp(160));
+        TextView label = text(item[0], 15, 0xFF59544C, true);
+        label.setTypeface(ResourcesCompat.getFont(this, R.font.manrope_bold));
         TextView value = text(item[1], 21, 0xFF1C1B1A, true);
         value.setTypeface(ResourcesCompat.getFont(this, R.font.manrope_extrabold));
         setKpiValue(value, item[1]);
         if ("Production KOR".equals(item[0])) productionKorValue = value;
         TextView sub = text(item[2], 12, 0xFF59544C, true); sub.setTextSize(11.5f);
+        sub.setTypeface(ResourcesCompat.getFont(this, R.font.manrope_bold));
         card.addView(label); card.addView(value); card.addView(sub); return card;
     }
 
