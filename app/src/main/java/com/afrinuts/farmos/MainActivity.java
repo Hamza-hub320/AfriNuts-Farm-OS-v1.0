@@ -217,6 +217,8 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        currentNavItem = 0;
+        setNavItemSelected(0);
         loadFarmData();
 
         if (sessionManager.isLoggedIn()) {
@@ -442,7 +444,7 @@ public class MainActivity extends AppCompatActivity {
         if (raw instanceof LinearLayout.LayoutParams) {
             LinearLayout.LayoutParams itemParams = (LinearLayout.LayoutParams) raw;
             itemParams.width = 0;
-            itemParams.weight = active ? 1.8f : 0.8f;
+            itemParams.weight = active ? 2.0f : 0.8f;
             item.setLayoutParams(itemParams);
         }
     }

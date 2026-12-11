@@ -284,7 +284,7 @@ public abstract class BaseHubActivity extends BaseActivity {
             LinearLayout.LayoutParams itemParams = (LinearLayout.LayoutParams) raw;
             itemParams.width = 0;
             itemParams.height = dp(active || getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 48 : 44);
-            itemParams.weight = active ? 1.8f : 0.8f;
+            itemParams.weight = active ? 2.0f : 0.8f;
             item.setLayoutParams(itemParams);
         }
     }
