@@ -61,6 +61,7 @@ public class EditUserDialog extends FarmDialogFragment {
     private long userId;
     private UserEntity existingUser;
     private UserEntity.UserRole selectedRole;
+    private Integer selectedPlantStage;
 
     // Custom buttons
     private Button btnCancel;
@@ -180,6 +181,7 @@ public class EditUserDialog extends FarmDialogFragment {
                 "QC Officer",
                 R.drawable.ic_assignment
         ));
+        roleItems.add(new RoleItem(UserEntity.UserRole.OPERATOR, "Operator", R.drawable.ic_factory));
         roleItems.add(new RoleItem(
                 UserEntity.UserRole.FIELD_OFFICER,
                 "Field Officer",
@@ -215,7 +217,16 @@ public class EditUserDialog extends FarmDialogFragment {
             RoleItem selectedItem = (RoleItem) parent.getItemAtPosition(position);
             selectedRole = selectedItem.getRole();
             etRole.setText(selectedItem.getDisplayName(), false);
+            if (selectedRole == UserEntity.UserRole.OPERATOR) choosePlantStage(); else selectedPlantStage = null;
         });
+    }
+
+    private void choosePlantStage() {
+        String[] stages = {"No stage assigned", "1 · Intake / storage", "2 · Calibration", "3 · Steaming / roasting", "4 · Shelling / cutting", "5 · Borma drying", "6 · Humidification", "7 · Peeling", "8 · Grading / colour sorting", "9 · Packing / metal detection"};
+        new MaterialAlertDialogBuilder(requireContext()).setTitle("Assign processing stage")
+                .setSingleChoiceItems(stages, selectedPlantStage == null ? 0 : selectedPlantStage,
+                        (d, which) -> { selectedPlantStage = which == 0 ? null : which; d.dismiss(); })
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void populateFields() {
@@ -225,6 +236,7 @@ public class EditUserDialog extends FarmDialogFragment {
         etPhone.setText(existingUser.getPhone());
         etEmail.setText(existingUser.getEmail());
         selectedRole = existingUser.getRole();
+        selectedPlantStage = existingUser.getPlantStage();
         etRole.setText(selectedRole != null ? selectedRole.getDisplayName() : "", false);
 
         // Populate profile fields
@@ -305,6 +317,7 @@ public class EditUserDialog extends FarmDialogFragment {
         existingUser.setPhone(phone);
         existingUser.setEmail(email);
         existingUser.setRole(selectedRole);
+        existingUser.setPlantStage(selectedRole == UserEntity.UserRole.OPERATOR ? selectedPlantStage : null);
 
         // Set profile fields
         existingUser.setBio(bio.isEmpty() ? null : bio);
@@ -383,6 +396,7 @@ public class EditUserDialog extends FarmDialogFragment {
         // Core fields
         userMap.put("name", user.getName());
         userMap.put("role", user.getRole().name());
+        if (user.getRole() == UserEntity.UserRole.OPERATOR) userMap.put("plantStage", user.getPlantStage());
         userMap.put("phone", user.getPhone());
         userMap.put("email", user.getEmail());
 

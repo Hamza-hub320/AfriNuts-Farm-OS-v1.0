@@ -118,6 +118,10 @@ service cloud.firestore {
         allow read, write: if isInternal();
       }
 
+      match /processing_stage_records/{stageRecordId} {
+        allow read, write: if isInternal();
+      }
+
       match /batch_traceability/{traceabilityId} {
         allow read, write: if isInternal();
       }

@@ -30,6 +30,7 @@ import com.afrinuts.farmos.data.local.dao.SupplierDao;
 import com.afrinuts.farmos.data.local.dao.SupplierDisputeDao;
 import com.afrinuts.farmos.data.local.dao.SupplierInspectionDao;
 import com.afrinuts.farmos.data.local.dao.SupplierScoreSnapshotDao;
+import com.afrinuts.farmos.data.local.dao.StageRecordDao;
 import com.afrinuts.farmos.data.local.dao.SyncDao;
 import com.afrinuts.farmos.data.local.dao.TaskAssignmentDao;
 import com.afrinuts.farmos.data.local.dao.TaskDao;
@@ -58,6 +59,7 @@ import com.afrinuts.farmos.data.local.entity.SupplierDisputeEntity;
 import com.afrinuts.farmos.data.local.entity.SupplierEntity;
 import com.afrinuts.farmos.data.local.entity.SupplierInspectionEntity;
 import com.afrinuts.farmos.data.local.entity.SupplierScoreSnapshotEntity;
+import com.afrinuts.farmos.data.local.entity.StageRecordEntity;
 import com.afrinuts.farmos.data.local.entity.SyncEntity;
 import com.afrinuts.farmos.data.local.entity.TaskAssignmentHistoryEntity;
 import com.afrinuts.farmos.data.local.entity.TaskEntity;
@@ -104,9 +106,10 @@ import com.afrinuts.farmos.data.local.entity.WeatherCacheEntity;
                 SupplierScoreSnapshotEntity.class,
                 IntegrityScanRunEntity.class,
                 IntegrityFindingEntity.class,
+                StageRecordEntity.class,
 
         },
-        version = 60,
+        version = 61,
         exportSchema = true
 )
 @TypeConverters({Converters.class})
@@ -152,6 +155,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract SupplierScoreSnapshotDao supplierScoreSnapshotDao();
     public abstract IntegrityScanRunDao integrityScanRunDao();
     public abstract IntegrityFindingDao integrityFindingDao();
+    public abstract StageRecordDao stageRecordDao();
 
     private static volatile AppDatabase INSTANCE;
 
@@ -223,7 +227,8 @@ public abstract class AppDatabase extends RoomDatabase {
                                     new Migration56To57(),
                                     new Migration57To58(),
                                     new Migration58To59(),
-                                    new Migration59To60()
+                                    new Migration59To60(),
+                                    new Migration60To61()
 
                             )
                             .build();

@@ -47,18 +47,21 @@ public abstract class BaseHubActivity extends BaseActivity {
     private LinearLayout navFinance;
     private LinearLayout navAnalytics;
     private LinearLayout navCompliance;
+    private LinearLayout navPlant;
 
     private ImageView navHomeIcon;
     private ImageView navFarmIcon;
     private ImageView navFinanceIcon;
     private ImageView navAnalyticsIcon;
     private ImageView navComplianceIcon;
+    private ImageView navPlantIcon;
 
     private TextView navHomeText;
     private TextView navFarmText;
     private TextView navFinanceText;
     private TextView navAnalyticsText;
     private TextView navComplianceText;
+    private TextView navPlantText;
 
     private CardView bottomNavCard;
 
@@ -184,18 +187,21 @@ public abstract class BaseHubActivity extends BaseActivity {
         navFinance = findViewById(R.id.navFinance);
         navAnalytics = findViewById(R.id.navAnalytics);
         navCompliance = findViewById(R.id.navCompliance);
+        navPlant = findViewById(R.id.navPlant);
 
         navHomeIcon = findViewById(R.id.navHomeIcon);
         navFarmIcon = findViewById(R.id.navFarmIcon);
         navFinanceIcon = findViewById(R.id.navFinanceIcon);
         navAnalyticsIcon = findViewById(R.id.navAnalyticsIcon);
         navComplianceIcon = findViewById(R.id.navComplianceIcon);
+        navPlantIcon = findViewById(R.id.navPlantIcon);
 
         navHomeText = findViewById(R.id.navHomeText);
         navFarmText = findViewById(R.id.navFarmText);
         navFinanceText = findViewById(R.id.navFinanceText);
         navAnalyticsText = findViewById(R.id.navAnalyticsText);
         navComplianceText = findViewById(R.id.navComplianceText);
+        navPlantText = findViewById(R.id.navPlantText);
 
         // Initially visible
         bottomNavCard.setVisibility(View.VISIBLE);
@@ -213,11 +219,23 @@ public abstract class BaseHubActivity extends BaseActivity {
         if (navFinance != null) navFinance.setOnClickListener(v -> navigateTo(FinanceHubActivity.class, 2));
         if (navAnalytics != null) navAnalytics.setOnClickListener(v -> navigateTo(AnalyticsHubActivity.class, 3));
         if (navCompliance != null) navCompliance.setOnClickListener(v -> navigateTo(ComplianceHubActivity.class, 4));
+        if (navPlant != null) navPlant.setOnClickListener(v -> navigateTo(com.afrinuts.farmos.ui.plant.PlantHubActivity.class, 5));
     }
 
     private void navigateTo(Class<?> targetActivity, int targetNavItem) {
         if (currentNavItem == targetNavItem) return;
-        if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(targetNavItem, sessionManager.getUserRole())) {
+        String roles = "";
+        if (targetNavItem == 5) {
+            android.os.StrictMode.ThreadPolicy previous = android.os.StrictMode.getThreadPolicy();
+            try {
+                android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder(previous).permitAll().build());
+                com.afrinuts.farmos.data.local.entity.UserEntity user = com.afrinuts.farmos.data.local.database.AppDatabase
+                        .getInstance(this).userDao().getUserByUid(sessionManager.getUserUid());
+                if (user != null) roles = user.getBusinessRoles();
+            } catch (Exception ignored) { }
+            finally { android.os.StrictMode.setThreadPolicy(previous); }
+        }
+        if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(targetNavItem, sessionManager.getUserRole(), roles)) {
             android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(targetNavItem), android.widget.Toast.LENGTH_LONG).show();
             return;
         }
@@ -235,6 +253,7 @@ public abstract class BaseHubActivity extends BaseActivity {
         setNavItemState(navFinance, navFinanceIcon, navFinanceText, selectedPosition == 2);
         setNavItemState(navAnalytics, navAnalyticsIcon, navAnalyticsText, selectedPosition == 3);
         setNavItemState(navCompliance, navComplianceIcon, navComplianceText, selectedPosition == 4);
+        setNavItemState(navPlant, navPlantIcon, navPlantText, selectedPosition == 5);
     }
 
     private void setNavItemState(LinearLayout item, ImageView icon, TextView label, boolean active) {
@@ -264,7 +283,7 @@ public abstract class BaseHubActivity extends BaseActivity {
         if (raw instanceof LinearLayout.LayoutParams) {
             LinearLayout.LayoutParams itemParams = (LinearLayout.LayoutParams) raw;
             itemParams.width = 0;
-            itemParams.height = dp(48);
+            itemParams.height = dp(active || getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 48 : 44);
             itemParams.weight = active ? 1.8f : 0.8f;
             item.setLayoutParams(itemParams);
         }

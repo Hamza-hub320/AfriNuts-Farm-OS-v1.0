@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="20dp">
+
+    <TextView
+        android:id="@+id/fifoOverrideMessage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#3D3A35"
+        android:textSize="15sp" />
+
+    <EditText
+        android:id="@+id/fifoOverrideReason"
+        android:layout_width="match_parent"
+        android:layout_height="88dp"
+        android:layout_marginTop="14dp"
+        android:gravity="top|start"
+        android:hint="Reason for override"
+        android:inputType="textCapSentences|textMultiLine"
+        android:minLines="2"
+        android:padding="12dp" />
+</LinearLayout>

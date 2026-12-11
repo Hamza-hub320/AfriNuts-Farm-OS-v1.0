@@ -23,6 +23,7 @@ public class UserEntity {
     private String email;
     @NonNull @ColumnInfo(defaultValue = "''") private String employeeId = "";
     @NonNull @ColumnInfo(defaultValue = "''") private String businessRoles = "";
+    private Integer plantStage;
 
     // Authentication fields
     private String passwordHash;
@@ -65,6 +66,7 @@ public class UserEntity {
         MANAGER("Manager", "Manage operations, no deletion", 80),
         SUPERVISOR("Supervisor", "Records attendance; app-based; no Manager privileges", 60),
         QC_OFFICER("QC Officer", "Records RCN intake QC and kernel QC; Quality tab only", 60),
+        OPERATOR("Operator", "Records processing stages on the line; Plant hub only", 60),
         FIELD_OFFICER("Field Officer", "Supplier onboarding: profiles, commitments, inspections", 50),
         WORKER("Worker", "View and update assigned tasks", 30),
         INVESTOR("Investor", "View-only reports and analytics", 10);
@@ -243,6 +245,8 @@ public class UserEntity {
 
     @NonNull public String getBusinessRoles() { return businessRoles; }
     public void setBusinessRoles(@NonNull String businessRoles) { this.businessRoles = businessRoles; }
+    public Integer getPlantStage() { return plantStage; }
+    public void setPlantStage(Integer plantStage) { this.plantStage = plantStage; }
     public List<String> getBusinessRolesList() {
         List<String> roles = new ArrayList<>();
         if (businessRoles == null || businessRoles.trim().isEmpty()) return roles;

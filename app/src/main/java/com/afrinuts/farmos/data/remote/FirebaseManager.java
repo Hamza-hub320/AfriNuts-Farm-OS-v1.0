@@ -8,6 +8,7 @@ import androidx.annotation.NonNull;
 
 import com.afrinuts.farmos.data.local.entity.AuditEntity;
 import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
+import com.afrinuts.farmos.data.local.entity.StageRecordEntity;
 import com.afrinuts.farmos.data.local.entity.AttendanceEntity;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.BlockEntity;
@@ -1012,6 +1013,26 @@ public class FirebaseManager {
 
     private static final String SUBCOLLECTION_AUDITS = "audits";
     public static final String SUBCOLLECTION_ORGANIC_INPUTS = "organic_inputs";
+    public static final String SUBCOLLECTION_STAGE_RECORDS = "processing_stage_records";
+
+    public void saveStageRecord(StageRecordEntity record, String farmId) throws Exception {
+        try {
+            Tasks.await(db.collection(COLLECTION_FARMS).document(farmId)
+                    .collection(SUBCOLLECTION_STAGE_RECORDS).document(record.getId())
+                    .set(EntityMapper.stageRecordToMap(record)));
+        } catch (ExecutionException | InterruptedException e) {
+            throw new Exception("Failed to save stage record to Firestore", e);
+        }
+    }
+
+    public void deleteStageRecord(String farmId, String stageRecordId) throws Exception {
+        try {
+            Tasks.await(db.collection(COLLECTION_FARMS).document(farmId)
+                    .collection(SUBCOLLECTION_STAGE_RECORDS).document(stageRecordId).delete());
+        } catch (ExecutionException | InterruptedException e) {
+            throw new Exception("Failed to delete stage record from Firestore", e);
+        }
+    }
 
     public void saveOrganicInput(OrganicInputEntity input, String farmId) throws Exception {
         Map<String, Object> data = EntityMapper.organicInputToMap(input);

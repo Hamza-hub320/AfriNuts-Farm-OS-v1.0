@@ -158,6 +158,11 @@
             android:windowSoftInputMode="adjustPan" />
 
         <activity
+            android:name=".ui.plant.PlantHubActivity"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
+
+        <activity
             android:name=".ui.compliance.CertificationDetailActivity"
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustPan" />
@@ -200,6 +205,11 @@
         <activity
             android:name=".ui.quality.QualityBatchDetailActivity"
             android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustPan" />
+
+        <activity
+            android:name=".ui.plant.LotDetailActivity"
+            android:parentActivityName=".ui.plant.PlantHubActivity"
             android:windowSoftInputMode="adjustPan" />
 
         <!-- Suppliers -->

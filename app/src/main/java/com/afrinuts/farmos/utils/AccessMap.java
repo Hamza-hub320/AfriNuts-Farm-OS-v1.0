@@ -25,6 +25,12 @@ public final class AccessMap {
             case "ComplianceHubActivity":
                 return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
                         || role == UserRole.COMPLIANCE_OFFICER;
+            case "PlantHubActivity":
+                return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
+                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR;
+            case "LotDetailActivity":
+                return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
+                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR;
             case "UsersListActivity":
             case "UserDetailActivity":
                 return role == UserRole.OWNER;
@@ -89,6 +95,10 @@ public final class AccessMap {
     public static boolean canViewAnalytics(UserRole role) { return role != null && role != UserRole.FIELD_OFFICER; }
 
     public static boolean canOpenHub(int hub, UserRole role) {
+        return canOpenHub(hub, role, "");
+    }
+
+    public static boolean canOpenHub(int hub, UserRole role, String businessRoles) {
         switch (hub) {
             case 0: return role != null;
             case 1: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.WORKER
@@ -98,6 +108,9 @@ public final class AccessMap {
             case 3: return canViewAnalytics(role);
             case 4: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
                     || role == UserRole.COMPLIANCE_OFFICER;
+            case 5: return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
+                    || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
+                    || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
             default: return false;
         }
     }
@@ -107,6 +120,7 @@ public final class AccessMap {
             case 1: return "Farm operations are only accessible to Owners, Managers, CEO, Workers, and Field Officers";
             case 2: return "Expenses are only accessible to Owners, Managers and CEO";
             case 4: return "Compliance is only accessible to Owners, Managers, CEO and Compliance Officers";
+            case 5: return "Plant is only accessible to Owners, CEO, Compliance Officers, Supervisors, QC Officers and Operators";
             default: return "You don't have permission to access this section";
         }
     }
@@ -125,17 +139,26 @@ public final class AccessMap {
     }
 
     public static String[] hubTabs(int hub, UserRole role) {
-        if (!canOpenHub(hub, role)) return new String[0];
+        return hubTabs(hub, role, "");
+    }
+
+    public static String[] hubTabs(int hub, UserRole role, String businessRoles) {
+        if (!canOpenHub(hub, role, businessRoles)) return new String[0];
         switch (hub) {
             case 1: return farmTabs(role);
             case 2: return new String[]{"REVENUE", "EXPENSES"};
             case 3: return new String[]{"QUALITY", "TRACEABILITY", "BULK", "REPORTS"};
             case 4: return new String[]{"PROGRAMMES", "CHECKS", "DOCUMENTS", "DUE_EXPIRING"};
+            case 5: return new String[]{"LINE", "INVENTORY", "MACHINES"};
             default: return new String[0];
         }
     }
 
     public static boolean canUseFab(String action, UserRole role) {
+        return canUseFab(action, role, "");
+    }
+
+    public static boolean canUseFab(String action, UserRole role, String businessRoles) {
         if (role == null || action == null) return false;
         switch (action) {
             case "ADD_BLOCK":
@@ -153,11 +176,22 @@ public final class AccessMap {
             case "ADD_REVENUE":
             case "ADD_EXPENSE":
                 return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
+            case "RECORD_STAGE":
+                return role == UserRole.OPERATOR || role == UserRole.SUPERVISOR || role == UserRole.OWNER || role == UserRole.CEO
+                        || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
             case "ANALYTICS_EDIT":
                 return canEditData(role);
             default:
                 return false;
         }
+    }
+
+    private static boolean hasCfoOrCoo(String roles) {
+        if (roles == null) return false;
+        for (String role : roles.split(",")) {
+            if ("CFO".equalsIgnoreCase(role.trim()) || "COO".equalsIgnoreCase(role.trim())) return true;
+        }
+        return false;
     }
 
     public static boolean canEditOrganicInputs(UserRole role) {

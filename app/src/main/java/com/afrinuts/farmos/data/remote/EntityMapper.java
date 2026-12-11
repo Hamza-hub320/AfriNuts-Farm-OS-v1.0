@@ -12,6 +12,7 @@ import com.afrinuts.farmos.data.local.entity.DocumentEntity;
 import com.afrinuts.farmos.data.local.entity.ExpenseEntity;
 import com.afrinuts.farmos.data.local.entity.InspectionEntity;
 import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
+import com.afrinuts.farmos.data.local.entity.StageRecordEntity;
 import com.afrinuts.farmos.data.local.entity.EmployeeEntity;
 import com.afrinuts.farmos.data.local.entity.AttendanceEntity;
 import com.afrinuts.farmos.data.local.entity.IntegrityFindingEntity;
@@ -236,6 +237,8 @@ public class EntityMapper {
             } else {
                 user.setBusinessRoles("");
             }
+            Long plantStage = getNullableLong(doc, "plantStage");
+            user.setPlantStage(plantStage == null ? null : plantStage.intValue());
 
             // Last login info
             Long lastLoginAt = getNullableLong(doc, "lastLoginAt");
@@ -2092,6 +2095,20 @@ public class EntityMapper {
         map.put("createdAt", input.getCreatedAt());
         map.put("updatedAt", input.getUpdatedAt());
         map.put("isSynced", input.isSynced());
+        return map;
+    }
+
+    public static Map<String, Object> stageRecordToMap(StageRecordEntity record) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", record.getId()); map.put("batchId", record.getBatchId());
+        map.put("stage", record.getStage()); map.put("inputWeightKg", record.getInputWeightKg());
+        map.put("outputWeightKg", record.getOutputWeightKg()); map.put("lossKg", record.getLossKg());
+        map.put("moisturePct", record.getMoisturePct()); map.put("operatorId", record.getOperatorId());
+        map.put("operatorName", record.getOperatorName()); map.put("shift", record.getShift());
+        map.put("machine", record.getMachine()); map.put("date", record.getDate());
+        map.put("lotAgeDays", record.getLotAgeDays()); map.put("createdAt", record.getCreatedAt());
+        map.put("updatedAt", record.getUpdatedAt()); map.put("stageDataJson", record.getStageDataJson());
+        map.put("correctionsJson", record.getCorrectionsJson()); map.put("fifoOverrideJson", record.getFifoOverrideJson());
         return map;
     }
 

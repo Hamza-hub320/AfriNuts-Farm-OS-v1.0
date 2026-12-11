@@ -201,6 +201,10 @@ public class AutoSyncWorker extends Worker {
                     case "organic_inputs":
                         syncOrganicInput(syncItem);
                         break;
+                    case "stage_record":
+                    case "processing_stage_records":
+                        syncStageRecord(syncItem);
+                        break;
                     case "attendance":
                         syncAttendance(syncItem);
                         break;
@@ -386,6 +390,21 @@ public class AutoSyncWorker extends Worker {
                 break;
             case DELETE:
                 firebaseManager.deleteOrganicInput(farmId, inputId);
+                break;
+        }
+    }
+
+    private void syncStageRecord(SyncEntity syncItem) throws Exception {
+        String id = syncItem.getEntityStringId();
+        switch (syncItem.getAction()) {
+            case CREATE:
+            case UPDATE:
+                com.afrinuts.farmos.data.local.entity.StageRecordEntity record = database.stageRecordDao().getById(id);
+                if (record == null) throw new IllegalStateException("Local stage record not found");
+                firebaseManager.saveStageRecord(record, farmId);
+                break;
+            case DELETE:
+                firebaseManager.deleteStageRecord(farmId, id);
                 break;
         }
     }

@@ -115,6 +115,9 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout navCompliance;
     private ImageView navComplianceIcon;
     private TextView navComplianceText;
+    private LinearLayout navPlant;
+    private ImageView navPlantIcon;
+    private TextView navPlantText;
 
     // UI Elements - Toolbar
     private View btnProfile;
@@ -261,16 +264,19 @@ public class MainActivity extends AppCompatActivity {
         navFinance = findViewById(R.id.navFinance);
         navAnalytics = findViewById(R.id.navAnalytics);
         navCompliance = findViewById(R.id.navCompliance);
+        navPlant = findViewById(R.id.navPlant);
         navHomeIcon = findViewById(R.id.navHomeIcon);
         navFarmIcon = findViewById(R.id.navFarmIcon);
         navFinanceIcon = findViewById(R.id.navFinanceIcon);
         navAnalyticsIcon = findViewById(R.id.navAnalyticsIcon);
         navComplianceIcon = findViewById(R.id.navComplianceIcon);
+        navPlantIcon = findViewById(R.id.navPlantIcon);
         navHomeText = findViewById(R.id.navHomeText);
         navFarmText = findViewById(R.id.navFarmText);
         navFinanceText = findViewById(R.id.navFinanceText);
         navAnalyticsText = findViewById(R.id.navAnalyticsText);
         navComplianceText = findViewById(R.id.navComplianceText);
+        navPlantText = findViewById(R.id.navPlantText);
 
 
 
@@ -302,6 +308,7 @@ public class MainActivity extends AppCompatActivity {
         navFinance.setOnClickListener(v -> navigateToFinance());
         navAnalytics.setOnClickListener(v -> navigateToAnalytics());
         navCompliance.setOnClickListener(v -> navigateToCompliance());
+        if (navPlant != null) navPlant.setOnClickListener(v -> navigateToPlant());
 
         // Set default selected state
         setNavItemSelected(0);
@@ -319,6 +326,30 @@ public class MainActivity extends AppCompatActivity {
         Intent intent = new Intent(MainActivity.this, ComplianceHubActivity.class);
         startActivity(intent);
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+    }
+
+    private void navigateToPlant() {
+        String roles = currentBusinessRoles();
+        if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(5, sessionManager.getUserRole(), roles)) {
+            android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(5), android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (currentNavItem == 5) return;
+        currentNavItem = 5;
+        setNavItemSelected(5);
+        startActivity(new Intent(MainActivity.this, com.afrinuts.farmos.ui.plant.PlantHubActivity.class));
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+    }
+
+    private String currentBusinessRoles() {
+        android.os.StrictMode.ThreadPolicy previous = android.os.StrictMode.getThreadPolicy();
+        try {
+            android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder(previous).permitAll().build());
+            UserEntity user = com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(this)
+                    .userDao().getUserByUid(sessionManager.getUserUid());
+            return user == null ? "" : user.getBusinessRoles();
+        } catch (Exception ignored) { return ""; }
+        finally { android.os.StrictMode.setThreadPolicy(previous); }
     }
 
     private void navigateToHome() {
@@ -381,6 +412,7 @@ public class MainActivity extends AppCompatActivity {
         setHomeNavState(navFinance, navFinanceIcon, navFinanceText, position == 2, inactiveColor, activeColor);
         setHomeNavState(navAnalytics, navAnalyticsIcon, navAnalyticsText, position == 3, inactiveColor, activeColor);
         setHomeNavState(navCompliance, navComplianceIcon, navComplianceText, position == 4, inactiveColor, activeColor);
+        if (navPlant != null) setHomeNavState(navPlant, navPlantIcon, navPlantText, position == 5, inactiveColor, activeColor);
     }
 
     private void setHomeNavState(LinearLayout item, ImageView icon, TextView label, boolean active,
@@ -390,7 +422,7 @@ public class MainActivity extends AppCompatActivity {
         item.setPadding(active ? dp(16) : 0, 0, active ? dp(16) : 0, 0);
         item.setBackgroundResource(active ? R.drawable.bg_nav_active_pill : 0);
         LinearLayout.LayoutParams fixedItem = (LinearLayout.LayoutParams) item.getLayoutParams();
-        fixedItem.height = dp(48);
+        fixedItem.height = dp(active || getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 48 : 44);
         item.setLayoutParams(fixedItem);
         ViewGroup.LayoutParams iconParams = icon.getLayoutParams();
         iconParams.width = dp(20);

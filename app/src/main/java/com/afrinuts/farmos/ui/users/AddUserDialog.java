@@ -90,6 +90,7 @@ public class AddUserDialog extends FarmDialogFragment {
 
     private UserEntity.UserRole selectedRole = UserEntity.UserRole.WORKER;
     private String selectedInvestorTier = "NDA_SIGNED";
+    private Integer selectedPlantStage;
     private UserEntity.AuthMethod selectedAuthMethod = UserEntity.AuthMethod.PIN;
 
     // Custom buttons
@@ -262,6 +263,7 @@ public class AddUserDialog extends FarmDialogFragment {
                 "QC Officer",
                 R.drawable.ic_assignment
         ));
+        roleItems.add(new RoleItem(UserEntity.UserRole.OPERATOR, "Operator", R.drawable.ic_factory));
         roleItems.add(new RoleItem(
                 UserEntity.UserRole.FIELD_OFFICER,
                 "Field Officer",
@@ -292,6 +294,7 @@ public class AddUserDialog extends FarmDialogFragment {
             RoleItem selectedItem = (RoleItem) parent.getItemAtPosition(position);
             selectedRole = selectedItem.getRole();
             etRole.setText(selectedItem.getDisplayName(), false);
+            if (selectedRole == UserEntity.UserRole.OPERATOR) choosePlantStage(); else selectedPlantStage = null;
 
             if (selectedRole == UserEntity.UserRole.WORKER) {
                 toggleAuthMethod.check(R.id.btnPin);
@@ -313,6 +316,11 @@ public class AddUserDialog extends FarmDialogFragment {
                     selectedRole == UserEntity.UserRole.INVESTOR ? View.VISIBLE : View.GONE
             );
         });
+    }
+
+    private void choosePlantStage() {
+        String[] stages = {"No stage assigned", "1 · Intake / storage", "2 · Calibration", "3 · Steaming / roasting", "4 · Shelling / cutting", "5 · Borma drying", "6 · Humidification", "7 · Peeling", "8 · Grading / colour sorting", "9 · Packing / metal detection"};
+        new MaterialAlertDialogBuilder(requireContext()).setTitle("Assign processing stage").setSingleChoiceItems(stages, selectedPlantStage == null ? 0 : selectedPlantStage, (d, which) -> { selectedPlantStage = which == 0 ? null : which; d.dismiss(); }).setNegativeButton("Cancel", null).show();
     }
 
     private void setupInvestorTierDropdown() {
@@ -604,6 +612,7 @@ public class AddUserDialog extends FarmDialogFragment {
 
             user.setEmployeeId(selectedEmployeeId == null ? "" : selectedEmployeeId);
             user.setBusinessRoles(selectedBusinessRoles == null ? "" : TextUtils.join(",", selectedBusinessRoles));
+            user.setPlantStage(selectedRole == UserEntity.UserRole.OPERATOR ? selectedPlantStage : null);
 
             long id = database.userDao().insert(user);
             if (id <= 0) {
@@ -664,6 +673,7 @@ public class AddUserDialog extends FarmDialogFragment {
         // ✅ Core fields (Admin Entered - Required)
         userMap.put("name", user.getName());
         userMap.put("role", user.getRole().name());
+        if (user.getRole() == UserEntity.UserRole.OPERATOR) userMap.put("plantStage", user.getPlantStage());
         if (user.getRole() == UserEntity.UserRole.INVESTOR) {
             userMap.put("investorTier", selectedInvestorTier);
         }
