@@ -160,7 +160,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private View kpi(String[] item, boolean equalHeight) {
         LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(14), dp(13), dp(14), dp(13));
         card.setBackgroundResource(R.drawable.bg_farm_summary_white);
-        if (equalHeight) card.setMinimumHeight(dp(160));
+        if (equalHeight) card.setMinimumHeight(dp(120));
         TextView label = text(item[0], 15, 0xFF59544C, true);
         label.setTypeface(ResourcesCompat.getFont(this, R.font.manrope_bold));
         TextView value = text(item[1], 21, 0xFF1C1B1A, true);
@@ -506,6 +506,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
         @Override protected boolean shouldScrollSheetBody() { return false; }
         @Override protected boolean shouldSeparateSheetActions() { return false; }
+        @Override protected int sheetCloseTopInsetDp() { return 0; }
 
         @NonNull @Override public android.app.Dialog onCreateDialog(@Nullable Bundle state) {
             Bundle args = getArguments();

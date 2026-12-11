@@ -92,6 +92,9 @@ public abstract class FarmDialogFragment extends DialogFragment {
     /** Bottom inset inside the rounded sheet, in dp. */
     protected int sheetBottomInsetDp() { return 24; }
 
+    /** Top inset for the standard sheet close control, in dp. */
+    protected int sheetCloseTopInsetDp() { return 8; }
+
     private boolean containsTextInput(View view) {
         if (view instanceof EditText) return true;
         if (!(view instanceof ViewGroup)) return false;
@@ -171,7 +174,7 @@ public abstract class FarmDialogFragment extends DialogFragment {
         close.setBackground(circleBackground(density));
         FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(
                 Math.round(36 * density), Math.round(36 * density), Gravity.TOP | Gravity.END);
-        closeParams.topMargin = Math.round(8 * density);
+        closeParams.topMargin = Math.round(sheetCloseTopInsetDp() * density);
         sheet.addView(close, closeParams);
         sheet.bringChildToFront(close);
         close.setOnClickListener(v -> dialog.dismiss());

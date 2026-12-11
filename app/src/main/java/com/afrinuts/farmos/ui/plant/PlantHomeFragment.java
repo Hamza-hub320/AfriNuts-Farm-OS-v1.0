@@ -1,6 +1,8 @@
 package com.afrinuts.farmos.ui.plant;
 
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -22,6 +24,9 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 public class PlantHomeFragment extends Fragment {
     public interface Listener { void onLotSelected(String batchId); void onSendLotToProcessing(); }
@@ -88,15 +93,26 @@ public class PlantHomeFragment extends Fragment {
     private void addLotCard(String id,QualityBatchEntity batch,List<StageRecordEntity> records){
         String number=batch==null?id:batch.getBatchNumber(); StageRecordEntity last=records.get(records.size()-1);
         LinearLayout card=new LinearLayout(requireContext());card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(16),dp(14),dp(16),dp(14));card.setBackgroundResource(R.drawable.bg_farm_summary_white);card.setClickable(true);card.setFocusable(true);
-        TextView title=text("Stage "+stageName(last.getStage())+"     "+number,16,0xFF1C1B1A,true);card.addView(title);
-        int age = (int) Math.max(0, (System.currentTimeMillis() - last.getDate()) / 86400000L);
-        card.addView(text((last.getStage()>=9?"PACKED":"IN PROCESS")+" · "+(last.getShift()==null?"":last.getShift())+" · "+age+" days",13,0xFF59544C,false));
-        LinearLayout metrics=new LinearLayout(requireContext());metrics.setOrientation(LinearLayout.HORIZONTAL);metrics.setPadding(0,dp(12),0,0);
-        metrics.addView(text("INPUT  "+fmt(last.getInputWeightKg())+" kg",14,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));
-        metrics.addView(text("OUTPUT  "+fmt(last.getOutputWeightKg())+" kg",14,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));card.addView(metrics);
+        LinearLayout heading=new LinearLayout(requireContext());heading.setOrientation(LinearLayout.HORIZONTAL);heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView stage=chip(stageShortName(last.getStage()),0xFFE2F1E8,0xFF0A5530);heading.addView(stage);
+        TextView lot=text(number,16,0xFF1C1B1A,true);lot.setSingleLine(true);lot.setEllipsize(TextUtils.TruncateAt.END);LinearLayout.LayoutParams lotParams=new LinearLayout.LayoutParams(0,-2,1);lotParams.leftMargin=dp(8);lotParams.rightMargin=dp(6);heading.addView(lot,lotParams);
+        heading.addView(chip(last.getStage()>=9?"DONE":"RUNNING",last.getStage()>=9?0xFFF3EAD8:0xFFE2F1E8,last.getStage()>=9?0xFF80621E:0xFF0A5530));card.addView(heading);
+        StageRecordEntity first=records.get(0);
+        String machine=last.getMachine()==null||last.getMachine().trim().isEmpty()?stageName(last.getStage()):last.getMachine().trim();
+        String started=new SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date(first.getDate()));
+        TextView detail=text(machine+" · started "+started,14,0xFF59544C,false);LinearLayout.LayoutParams detailParams=new LinearLayout.LayoutParams(-1,-2);detailParams.topMargin=dp(8);card.addView(detail,detailParams);
+        View divider=new View(requireContext());divider.setBackgroundColor(0xFFE9E1CF);LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(-1,dp(1));dividerParams.topMargin=dp(12);dividerParams.bottomMargin=dp(10);card.addView(divider,dividerParams);
+        LinearLayout metrics=new LinearLayout(requireContext());metrics.setOrientation(LinearLayout.HORIZONTAL);
+        metrics.addView(metric("INPUT",fmt(last.getInputWeightKg())+" kg"),new LinearLayout.LayoutParams(0,-2,1));
+        metrics.addView(metric("OUTPUT",fmt(last.getOutputWeightKg())+" kg"),new LinearLayout.LayoutParams(0,-2,1));
+        double yield=last.getInputWeightKg()>0?last.getOutputWeightKg()/last.getInputWeightKg()*100d:0d;
+        metrics.addView(metric("YIELD",String.format(Locale.getDefault(),"%.1f%%",yield)),new LinearLayout.LayoutParams(0,-2,1));card.addView(metrics);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(12);card.setLayoutParams(p);card.setOnClickListener(v->{if(getActivity() instanceof Listener)((Listener)getActivity()).onLotSelected(id);});list.addView(card);
     }
     private String fmt(double v){return String.format(java.util.Locale.getDefault(),"%,.0f",v);}
+    private TextView chip(String label,int background,int foreground){TextView view=text(label,12,foreground,true);view.setGravity(Gravity.CENTER);view.setPadding(dp(9),dp(4),dp(9),dp(4));GradientDrawable shape=new GradientDrawable();shape.setColor(background);shape.setCornerRadius(dp(999));view.setBackground(shape);return view;}
+    private LinearLayout metric(String label,String value){LinearLayout box=new LinearLayout(requireContext());box.setOrientation(LinearLayout.VERTICAL);box.addView(text(label,12,0xFF59544C,true));TextView amount=text(value,15,0xFF1C1B1A,true);LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.topMargin=dp(3);box.addView(amount,params);return box;}
+    private String stageShortName(int stage){switch(stage){case 1:return "INTAKE";case 2:return "CALIBRATION";case 3:return "STEAMING";case 4:return "SHELLING";case 5:return "BORMA DRYING";case 6:return "HUMIDIFICATION";case 7:return "PEELING";case 8:return "GRADING";case 9:return "PACKING";default:return "PROCESSING";}}
     private String stageName(int s){String[] names={"","Intake / storage","Calibration","Steaming / roasting","Shelling / cutting","Borma drying","Humidification","Peeling","Grading / colour sorting","Packing / metal detection"};return s>0&&s<names.length?names[s]:"Processing";}
     private void showEmpty(String message){if(list==null)return;list.removeAllViews();TextView t=text(message,16,0xFF59544C,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(24),dp(44),dp(24),dp(32));list.addView(t);if(!emptyOnly&&getActivity() instanceof Listener){UserEntity.UserRole role=new SessionManager(requireContext()).getUserRole();if(role==UserEntity.UserRole.SUPERVISOR||role==UserEntity.UserRole.OWNER||role==UserEntity.UserRole.CEO||(role==UserEntity.UserRole.MANAGER&&(businessRoles.contains("CFO")||businessRoles.contains("COO")))){TextView action=text("Send a lot to processing",15,0xFF0E6B3C,true);action.setGravity(Gravity.CENTER);action.setPadding(dp(16),dp(10),dp(16),dp(10));action.setOnClickListener(v->((Listener)getActivity()).onSendLotToProcessing());list.addView(action);}}}
     private TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(requireContext());t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
