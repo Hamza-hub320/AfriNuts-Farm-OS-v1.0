@@ -25,5 +25,5 @@ public class LotDetailActivity extends BaseActivity {
         String businessRoles = user == null ? "" : user.getBusinessRoles();
         return AccessMap.canOpenHub(5, sessionManager.getUserRole(), businessRoles);
     }
-    @Override protected void onCreate(@Nullable Bundle state){super.onCreate(state);if(isFinishing())return;FrameLayout root=new FrameLayout(this);root.setId(android.view.View.generateViewId());root.setBackgroundColor(0xFFFBF8F1);setContentView(root);String id=getIntent().getStringExtra(EXTRA_BATCH_ID);getSupportFragmentManager().beginTransaction().replace(root.getId(),LotDetailFragment.newInstance(id)).commit();}
+    @Override protected void onCreate(@Nullable Bundle state){super.onCreate(state);if(isFinishing())return;FrameLayout root=new FrameLayout(this);root.setId(android.view.View.generateViewId());root.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this,R.color.background));setContentView(root);String id=getIntent().getStringExtra(EXTRA_BATCH_ID);getSupportFragmentManager().beginTransaction().replace(root.getId(),LotDetailFragment.newInstance(id)).commit();}
 }
