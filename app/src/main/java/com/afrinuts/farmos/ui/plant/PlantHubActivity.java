@@ -8,6 +8,7 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.StrictMode;
@@ -17,9 +18,12 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ImageView;
 import android.widget.PopupWindow;
+import android.widget.Button;
 import android.widget.TextView;
+import android.widget.ScrollView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.res.ResourcesCompat;
 import androidx.fragment.app.Fragment;
 import androidx.viewpager2.adapter.FragmentStateAdapter;
@@ -80,6 +84,8 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
     @Override protected void onHubCreate(Bundle state) {
         getSupportFragmentManager().setFragmentResultListener("plant_stage_saved", this, (key, result) -> { if (adapter != null) adapter.refreshLine(); refreshPlantSummary(); });
+        getSupportFragmentManager().setFragmentResultListener(PlantBatchPickerDialog.RESULT_REQUEST, this,
+                (key, result) -> handleBatchPickerResult(result));
         pager = findViewById(R.id.viewPager);
         tabs = findViewById(R.id.tabLayout);
         fab = findViewById(R.id.fabAction);
@@ -324,15 +330,42 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
     private void chooseBatchForRecord(List<String> batchIds) {
         if (batchIds.isEmpty()) { Toast.makeText(this, "No lots in process yet.", Toast.LENGTH_SHORT).show(); return; }
-        batchLabels(batchIds, labels -> new MaterialAlertDialogBuilder(this).setTitle("Record a stage · Choose lot").setItems(labels.toArray(new String[0]), (d, which) -> {
-            String id = batchIds.get(which);
+        batchLabels(batchIds, labels -> PlantBatchPickerDialog.newInstance(
+                "Record a stage · Choose lot", labels, batchIds, "record", null)
+                .show(getSupportFragmentManager(), "plant_batch_picker"));
+    }
+
+    private void handleBatchPickerResult(Bundle result) {
+        String action = result.getString(PlantBatchPickerDialog.ARG_ACTION, "");
+        String selectedKey = result.getString(PlantBatchPickerDialog.ARG_SELECTED_KEY);
+        if (selectedKey == null) return;
+        if ("record".equals(action)) {
             new Thread(() -> {
-                List<StageRecordEntity> stages = AppDatabase.getInstance(getApplicationContext()).stageRecordDao().getByBatchId(id);
+                List<StageRecordEntity> stages = AppDatabase.getInstance(getApplicationContext()).stageRecordDao().getByBatchId(selectedKey);
                 int next = 1; for (StageRecordEntity stage : stages) next = Math.max(next, stage.getStage() + 1);
                 int nextStage = Math.min(9, next);
-                runOnUiThread(() -> RecordStageDialog.newInstance(id, nextStage, false).show(getSupportFragmentManager(), "record_stage"));
+                runOnUiThread(() -> RecordStageDialog.newInstance(selectedKey, nextStage, false).show(getSupportFragmentManager(), "record_stage"));
             }).start();
-        }).setNegativeButton("Cancel", null).show());
+        } else if ("processing".equals(action)) {
+            long selectedId, oldestId;
+            try {
+                selectedId = Long.parseLong(selectedKey);
+                oldestId = Long.parseLong(result.getString(PlantBatchPickerDialog.ARG_OLDEST_KEY, selectedKey));
+            } catch (NumberFormatException ignored) { return; }
+            boolean fifoOverride = result.getInt(PlantBatchPickerDialog.ARG_SELECTED_INDEX) > 0;
+            new Thread(() -> {
+                AppDatabase db = AppDatabase.getInstance(getApplicationContext());
+                QualityBatchEntity picked = db.qualityBatchDao().getBatchById(selectedId);
+                QualityBatchEntity oldest = fifoOverride ? db.qualityBatchDao().getBatchById(oldestId) : null;
+                runOnUiThread(() -> {
+                    if (picked == null) { Toast.makeText(this, "That lot is no longer available.", Toast.LENGTH_SHORT).show(); return; }
+                    if (fifoOverride && oldest != null) {
+                        FifoOverrideDialog.show(this, picked.getBatchNumber(), oldest.getBatchNumber(),
+                                reason -> saveSentLot(picked, reason, oldest));
+                    } else saveSentLot(picked, null, null);
+                });
+            }).start();
+        }
     }
     private void batchLabels(List<String> ids, java.util.function.Consumer<List<String>> callback) {
         new Thread(() -> {
@@ -382,12 +415,15 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     }
     private void chooseProcessingBatch(List<QualityBatchEntity> batches) {
         if (batches.isEmpty()) { Toast.makeText(this, "No available RCN batches.", Toast.LENGTH_SHORT).show(); return; }
-        String[] labels = new String[batches.size()]; for (int i=0;i<batches.size();i++) labels[i]=batches.get(i).getBatchNumber()+" · "+batches.get(i).getQualityGrade()+" · "+String.format(Locale.getDefault(),"%.0f kg",batches.get(i).getWeightKg());
-        new MaterialAlertDialogBuilder(this).setTitle("Send a lot to processing").setItems(labels,(d,index)->{
-            QualityBatchEntity picked=batches.get(index);
-            if(index > 0) FifoOverrideDialog.show(this, picked.getBatchNumber(), batches.get(0).getBatchNumber(), reason -> saveSentLot(picked, reason, batches.get(0)));
-            else saveSentLot(picked, null, null);
-        }).setNegativeButton("Cancel",null).show();
+        ArrayList<String> labels = new ArrayList<>();
+        ArrayList<String> keys = new ArrayList<>();
+        for (QualityBatchEntity batch : batches) {
+            labels.add(batch.getBatchNumber() + " · " + batch.getQualityGrade() + " · "
+                    + String.format(Locale.getDefault(), "%.0f kg", batch.getWeightKg()));
+            keys.add(String.valueOf(batch.getId()));
+        }
+        PlantBatchPickerDialog.newInstance("Send a lot to processing", labels, keys, "processing",
+                keys.get(0)).show(getSupportFragmentManager(), "plant_batch_picker");
     }
     private boolean isActiveSaleOffer(String status) {
         if (status == null) return true;
@@ -440,5 +476,114 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         void refreshLine(){line.refresh();}
         @NonNull @Override public Fragment createFragment(int p){return fragments.get(p);}
         @Override public int getItemCount(){return keys.size();}
+    }
+
+    public static class PlantBatchPickerDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment {
+        static final String RESULT_REQUEST = "plant_batch_picker_result";
+        static final String ARG_ACTION = "action";
+        static final String ARG_SELECTED_KEY = "selected_key";
+        static final String ARG_OLDEST_KEY = "oldest_key";
+        static final String ARG_SELECTED_INDEX = "selected_index";
+        private static final String ARG_TITLE = "title";
+        private static final String ARG_LABELS = "labels";
+        private static final String ARG_KEYS = "keys";
+
+        static PlantBatchPickerDialog newInstance(String title, List<String> labels,
+                                                   List<String> keys, String action, String oldestKey) {
+            PlantBatchPickerDialog dialog = new PlantBatchPickerDialog();
+            Bundle args = new Bundle();
+            args.putString(ARG_TITLE, title);
+            args.putStringArrayList(ARG_LABELS, new ArrayList<>(labels));
+            args.putStringArrayList(ARG_KEYS, new ArrayList<>(keys));
+            args.putString(ARG_ACTION, action);
+            args.putString(ARG_OLDEST_KEY, oldestKey);
+            dialog.setArguments(args);
+            return dialog;
+        }
+
+        @Override protected boolean shouldScrollSheetBody() { return false; }
+        @Override protected boolean shouldSeparateSheetActions() { return false; }
+
+        @NonNull @Override public android.app.Dialog onCreateDialog(@Nullable Bundle state) {
+            Bundle args = getArguments();
+            String titleText = args == null ? "Choose a lot" : args.getString(ARG_TITLE, "Choose a lot");
+            ArrayList<String> labels = args == null ? new ArrayList<>() : args.getStringArrayList(ARG_LABELS);
+            ArrayList<String> keys = args == null ? new ArrayList<>() : args.getStringArrayList(ARG_KEYS);
+            if (labels == null) labels = new ArrayList<>();
+            if (keys == null) keys = new ArrayList<>();
+            final ArrayList<String> optionKeys = keys;
+
+            LinearLayout content = new LinearLayout(requireContext());
+            content.setOrientation(LinearLayout.VERTICAL);
+            TextView title = new TextView(requireContext());
+            title.setText(titleText);
+            title.setTextSize(20);
+            title.setTextColor(0xFF1C1B1A);
+            title.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.manrope_extrabold));
+            title.setPadding(0, 0, dp(48), dp(8));
+            content.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+            ScrollView scroll = new ScrollView(requireContext());
+            scroll.setVerticalScrollBarEnabled(false);
+            LinearLayout rows = new LinearLayout(requireContext());
+            rows.setOrientation(LinearLayout.VERTICAL);
+            int count = Math.min(labels.size(), optionKeys.size());
+            for (int i = 0; i < count; i++) {
+                final int selectedIndex = i;
+                TextView row = new TextView(requireContext());
+                row.setText(labels.get(i));
+                row.setTextSize(15);
+                row.setTextColor(0xFF1C1B1A);
+                row.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.manrope_medium));
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(16), dp(12), dp(16), dp(12));
+                row.setMinHeight(dp(56));
+                row.setBackground(inputBackground());
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+                rowParams.bottomMargin = dp(8);
+                rows.addView(row, rowParams);
+                row.setOnClickListener(v -> {
+                    Bundle result = new Bundle();
+                    result.putString(ARG_ACTION, args == null ? "" : args.getString(ARG_ACTION, ""));
+                    result.putString(ARG_SELECTED_KEY, optionKeys.get(selectedIndex));
+                    result.putString(ARG_OLDEST_KEY, args == null ? null : args.getString(ARG_OLDEST_KEY));
+                    result.putInt(ARG_SELECTED_INDEX, selectedIndex);
+                    getParentFragmentManager().setFragmentResult(RESULT_REQUEST, result);
+                    dismiss();
+                });
+            }
+            scroll.addView(rows, new ScrollView.LayoutParams(-1, -2));
+            int desiredHeight = Math.min(dp(440), Math.max(dp(56), count * dp(64)));
+            content.addView(scroll, new LinearLayout.LayoutParams(-1, desiredHeight));
+
+            Button cancel = new Button(requireContext());
+            cancel.setText("Cancel");
+            cancel.setAllCaps(false);
+            cancel.setSingleLine(true);
+            cancel.setTextSize(15);
+            cancel.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.manrope_bold));
+            cancel.setTextColor(0xFF1C1B1A);
+            cancel.setMinWidth(0);
+            cancel.setPadding(dp(12), 0, dp(12), 0);
+            cancel.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFF3EAD8));
+            LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(-1, dp(52));
+            cancelParams.topMargin = dp(16);
+            content.addView(cancel, cancelParams);
+            cancel.setOnClickListener(v -> dismiss());
+            return new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                    .setView(content).create();
+        }
+
+        private int dp(float value) {
+            return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+        }
+
+        private GradientDrawable inputBackground() {
+            GradientDrawable background = new GradientDrawable();
+            background.setColor(0xFFF6F1E7);
+            background.setCornerRadius(dp(16));
+            background.setStroke(dp(1), 0xFFE9E1CF);
+            return background;
+        }
     }
 }
