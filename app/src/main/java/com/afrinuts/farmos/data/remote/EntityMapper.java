@@ -2112,6 +2112,65 @@ public class EntityMapper {
         return map;
     }
 
+    public static StageRecordEntity mapToStageRecord(DocumentSnapshot doc) {
+        try {
+            String id = doc.getString("id");
+            String batchId = doc.getString("batchId");
+            Number stage = numberField(doc, "stage");
+            Number inputWeightKg = numberField(doc, "inputWeightKg");
+            Number outputWeightKg = numberField(doc, "outputWeightKg");
+            Number lossKg = numberField(doc, "lossKg");
+            Number date = numberField(doc, "date");
+            Number lotAgeDays = numberField(doc, "lotAgeDays");
+            Number createdAt = numberField(doc, "createdAt");
+            Number updatedAt = numberField(doc, "updatedAt");
+            if (id == null || id.isEmpty() || batchId == null || batchId.isEmpty()
+                    || stage == null || inputWeightKg == null || outputWeightKg == null || lossKg == null
+                    || date == null || lotAgeDays == null || createdAt == null || updatedAt == null) {
+                Log.w(TAG, "Stage record missing required fields; skipping " + doc.getId());
+                return null;
+            }
+
+            StageRecordEntity record = new StageRecordEntity();
+            record.setId(id);
+            record.setBatchId(batchId);
+            record.setStage(stage.intValue());
+            record.setInputWeightKg(inputWeightKg.doubleValue());
+            record.setOutputWeightKg(outputWeightKg.doubleValue());
+            record.setLossKg(lossKg.doubleValue());
+            Number moisturePct = numberField(doc, "moisturePct");
+            record.setMoisturePct(moisturePct == null ? null : moisturePct.doubleValue());
+            String operatorId = doc.getString("operatorId");
+            String operatorName = doc.getString("operatorName");
+            String shift = doc.getString("shift");
+            String machine = doc.getString("machine");
+            record.setOperatorId(operatorId == null ? "" : operatorId);
+            record.setOperatorName(operatorName == null ? "" : operatorName);
+            record.setShift(shift == null ? "" : shift);
+            record.setMachine(machine == null ? "" : machine);
+            record.setDate(date.longValue());
+            record.setLotAgeDays(lotAgeDays.intValue());
+            record.setStageDataJson(defaultString(doc.getString("stageDataJson"), "{}"));
+            record.setCorrectionsJson(defaultString(doc.getString("correctionsJson"), "[]"));
+            record.setFifoOverrideJson(defaultString(doc.getString("fifoOverrideJson"), "{}"));
+            record.setCreatedAt(createdAt.longValue());
+            record.setUpdatedAt(updatedAt.longValue());
+            return record;
+        } catch (Exception e) {
+            Log.e(TAG, "Error mapping stage record " + doc.getId(), e);
+            return null;
+        }
+    }
+
+    private static Number numberField(DocumentSnapshot doc, String field) {
+        Object value = doc.get(field);
+        return value instanceof Number ? (Number) value : null;
+    }
+
+    private static String defaultString(String value, String fallback) {
+        return value == null ? fallback : value;
+    }
+
     public static OrganicInputEntity mapToOrganicInput(DocumentSnapshot doc) {
         try {
             String inputId = doc.getId();

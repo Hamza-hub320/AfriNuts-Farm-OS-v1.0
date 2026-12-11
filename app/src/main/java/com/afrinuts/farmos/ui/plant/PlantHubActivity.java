@@ -58,7 +58,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private UserEntity localUser;
     private String businessRoles = "";
     private PlantPagerAdapter adapter;
-    private LinearLayout detailHost;
+    private ViewGroup detailHost;
     private TextView productionKorValue;
     private TextView lineStatusText;
 

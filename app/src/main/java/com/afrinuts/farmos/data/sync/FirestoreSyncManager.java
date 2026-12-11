@@ -20,6 +20,7 @@ import com.afrinuts.farmos.data.local.entity.InspectionEntity;
 import com.afrinuts.farmos.data.local.entity.IntegrityFindingEntity;
 import com.afrinuts.farmos.data.local.entity.MasterBatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
+import com.afrinuts.farmos.data.local.entity.StageRecordEntity;
 
 import com.afrinuts.farmos.data.local.entity.BlockEntity;
 import com.afrinuts.farmos.data.local.entity.ExpenseEntity;
@@ -85,6 +86,7 @@ public class FirestoreSyncManager {
     private ListenerRegistration certificationsListener;
     private ListenerRegistration auditsListener;
     private ListenerRegistration organicInputsListener;
+    private ListenerRegistration stageRecordsListener;
     private ListenerRegistration employeesListener;
     private ListenerRegistration attendanceListener;
     private ListenerRegistration inspectionsListener;
@@ -156,6 +158,7 @@ public class FirestoreSyncManager {
         listenToCertifications();
         listenToAudits();
         listenToOrganicInputs();
+        listenToStageRecords();
         listenToEmployees();
         listenToAttendance();
         listenToInspections();
@@ -188,6 +191,7 @@ public class FirestoreSyncManager {
         if (certificationsListener != null) certificationsListener.remove();
         if (auditsListener != null) auditsListener.remove();
         if (organicInputsListener != null) organicInputsListener.remove();
+        if (stageRecordsListener != null) stageRecordsListener.remove();
         if (employeesListener != null) employeesListener.remove();
         if (attendanceListener != null) attendanceListener.remove();
         if (inspectionsListener != null) inspectionsListener.remove();
@@ -1795,6 +1799,30 @@ public class FirestoreSyncManager {
                                 else if (remote.getUpdatedAt() > local.getUpdatedAt()) database.organicInputDao().update(remote);
                             } catch (Exception e) {
                                 Log.e(TAG, "Failed applying organic input update " + remote.getInputId(), e);
+                            } finally { isApplyingRemoteUpdate = false; }
+                        }
+                    });
+                });
+    }
+
+    private void listenToStageRecords() {
+        stageRecordsListener = db.collection("farms").document(farmId)
+                .collection(FirebaseManager.SUBCOLLECTION_STAGE_RECORDS)
+                .addSnapshotListener((snapshots, error) -> {
+                    if (error != null) { Log.e(TAG, "Stage records listener failed", error); return; }
+                    if (snapshots == null) return;
+                    executor.execute(() -> {
+                        for (DocumentChange change : snapshots.getDocumentChanges()) {
+                            if (change.getType() == DocumentChange.Type.REMOVED) continue;
+                            StageRecordEntity remote = EntityMapper.mapToStageRecord(change.getDocument());
+                            if (remote == null) continue;
+                            try {
+                                isApplyingRemoteUpdate = true;
+                                StageRecordEntity local = database.stageRecordDao().getById(remote.getId());
+                                if (local == null) database.stageRecordDao().insert(remote);
+                                else if (remote.getUpdatedAt() > local.getUpdatedAt()) database.stageRecordDao().update(remote);
+                            } catch (Exception e) {
+                                Log.e(TAG, "Failed applying stage record update " + remote.getId(), e);
                             } finally { isApplyingRemoteUpdate = false; }
                         }
                     });
