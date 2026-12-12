@@ -13,6 +13,10 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.core.content.res.ResourcesCompat;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
@@ -44,6 +48,14 @@ public class InventoryFragment extends Fragment {
     private Set<String> activeOffers = new HashSet<>();
     private Map<String, Boolean> received = new HashMap<>();
     private boolean offerCheckFailed;
+    private boolean tablet;
+    private String selectedBatchId, selectedKind;
+    private final List<TabletRowRef> tabletRows = new ArrayList<>();
+    private int tabletRowsRemaining;
+    private static class TabletRowRef {
+        final String batchId, kind; final LinearLayout row; final View divider;
+        TabletRowRef(String batchId, String kind, LinearLayout row, View divider) { this.batchId=batchId; this.kind=kind; this.row=row; this.divider=divider; }
+    }
 
     @Nullable @Override public View onCreateView(@NonNull android.view.LayoutInflater inflater,
                                                  @Nullable ViewGroup parent, @Nullable Bundle state) {
@@ -53,14 +65,20 @@ public class InventoryFragment extends Fragment {
         scroll.setFillViewport(true);
         content = new LinearLayout(requireContext());
         content.setOrientation(LinearLayout.VERTICAL);
-        int side = getResources().getConfiguration().smallestScreenWidthDp >= 600 ? dp(12) : 0;
-        content.setPadding(side, dp(14), side, dp(112));
+        tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        int side = tablet ? dp(10) : 0;
+        content.setPadding(side, dp(tablet ? 10 : 14), side, dp(tablet ? 84 : 112));
+        if (tablet) { scroll.setClipChildren(false); scroll.setClipToPadding(false); content.setClipChildren(false); content.setClipToPadding(false); }
         scroll.addView(content);
         refresh();
         return scroll;
     }
 
     @Override public void onResume() { super.onResume(); refresh(); }
+    public void setSelectedLot(String batchId, String kind) {
+        selectedBatchId = batchId; selectedKind = kind;
+        for (TabletRowRef ref : tabletRows) applyTabletSelection(ref);
+    }
     public void refresh() {
         if (!isAdded() || content == null) return;
         long farmId = 1;
@@ -128,13 +146,23 @@ public class InventoryFragment extends Fragment {
         boolean qc = role == UserEntity.UserRole.QC_OFFICER;
         boolean compliance = role == UserEntity.UserRole.COMPLIANCE_OFFICER;
         if (operator) {
-            title("Showing your stage only", null);
+            if (!tablet) title("Showing your stage only", null); else tabletGroupTitle("SHOWING YOUR STAGE ONLY");
             int assigned = user == null || user.getPlantStage() == null ? 0 : user.getPlantStage();
-            if (assigned == 0) { empty("No stage assigned yet."); return; }
+            if (assigned == 0) { if (tablet) tabletEmpty("No stage assigned yet."); else empty("No stage assigned yet."); return; }
             wip.removeIf(b -> latestStage(stages.get(String.valueOf(b.getId()))) + 1 != assigned);
         }
         raw.removeIf(b -> activeOffers.contains(String.valueOf(b.getId())) || activeOffers.contains(b.getBatchNumber()));
         Set<Long> breachedIds = new HashSet<>();
+        if (tablet) {
+            if (!operator && !qc && !offerCheckFailed) breachedIds = breachedRawIds(raw, raw, wip, stages);
+            if (offerCheckFailed && !operator && !qc) tabletOfferWarning();
+            tabletRows.clear();
+            tabletRowsRemaining = operator ? wip.size() : (offerCheckFailed ? 0 : raw.size()) + wip.size() + packed.size();
+            if (!operator) renderTabletSection("RCN", offerCheckFailed ? new ArrayList<>() : raw, stages, suppliers, "RCN", compliance, qc, breachedIds);
+            renderTabletSection("Work-in-progress", wip, stages, suppliers, "WIP", compliance, qc, breachedIds);
+            if (!operator) renderTabletSection("Finished kernels", packed, stages, suppliers, "PACKED", compliance, qc, breachedIds);
+            return;
+        }
         if (!operator && !qc && !offerCheckFailed) breachedIds = renderFifo(raw, wip, stages);
         else if (offerCheckFailed && !operator && !qc) {
             View warning = card(); warning.setBackground(round(0xFFF7ECCE, 20));
@@ -241,6 +269,98 @@ public class InventoryFragment extends Fragment {
             }
             content.addView(c, margins(-1, -2, 0, 0, 0, dp(12)));
         }
+    }
+
+
+    private void tabletOfferWarning() {
+        TextView warning = tabletText("Could not check sale offers. Connect to the internet to view RCN inventory safely.", 13, 0xFF5C430E, true);
+        warning.setBackground(round(0xFFF6ECD2, 14)); warning.setPadding(dp(13), dp(11), dp(13), dp(11));
+        content.addView(warning, margins(-1, -2, 0, 0, 0, dp(16)));
+    }
+
+    private void renderTabletSection(String kind, List<QualityBatchEntity> rows, Map<String, List<StageRecordEntity>> stages,
+                                     Map<Long, SupplierEntity> suppliers, String ignored, boolean compliance, boolean qualityOnly, Set<Long> breachedIds) {
+        String heading = "RCN".equals(kind) ? "RCN — OLDEST FIRST" : "WIP".equals(kind) ? "WORK-IN-PROGRESS" : "FINISHED KERNELS — OLDEST FIRST";
+        tabletGroupTitle(heading);
+        if (rows.isEmpty()) {
+            tabletEmpty("RCN".equals(kind) ? "No raw cashew in store" : "WIP".equals(kind) ? "Nothing in process" : "No packed kernels in store");
+            return;
+        }
+        for (int i=0;i<rows.size();i++) {
+            QualityBatchEntity batch=rows.get(i);
+            List<StageRecordEntity> records=stages.getOrDefault(String.valueOf(batch.getId()),new ArrayList<>());
+            StageRecordEntity latest=records.isEmpty()?null:records.get(records.size()-1);
+            StageRecordEntity packed=records.stream().filter(r->r.getStage()==9).findFirst().orElse(null);
+            SupplierEntity supplier=batch.getSupplierId()==null?null:suppliers.get(batch.getSupplierId());
+            String supplierRegion=supplier==null?"—":supplier.getName()+(supplier.getRegion()==null||supplier.getRegion().trim().isEmpty()?"":" · "+supplier.getRegion());
+            boolean breach="RCN".equals(kind)&&breachedIds.contains(batch.getId());
+            String tag, meta, side="";
+            if ("RCN".equals(kind)) {
+                tag=breach?"FIFO BREACH":batch.getQualityGrade().getDisplayName().toUpperCase(Locale.ROOT);
+                meta=(qualityOnly||compliance)?supplierRegion:supplierRegion+" · "+age(batch.getProcessingDate()).toLowerCase(Locale.ROOT);
+                if(!qualityOnly&&!compliance) side=number(batch.getWeightKg())+" kg"+(breach?" · "+batch.getQualityGrade().getDisplayName():"");
+                else if(qualityOnly) side="Moisture "+batch.getMoistureContent()+"%";
+            } else if ("WIP".equals(kind)) {
+                int stage=latest==null?0:latest.getStage(); String machine=latest==null?"":latest.getMachine();
+                if(machine==null||machine.trim().isEmpty()) machine=stageName(stage);
+                meta=machine+" · Stage "+stage+" of 9"+((qualityOnly||compliance)?"":" · "+age(batch.getProcessingDate()).toLowerCase(Locale.ROOT));
+                tag=tabletStageShort(stage);
+                if(!qualityOnly&&!compliance) side=number(latest==null?batch.getWeightKg():latest.getOutputWeightKg())+" kg · "+batch.getQualityGrade().getDisplayName();
+                else if(qualityOnly) side="Stage "+stage+" of 9";
+            } else {
+                tag=tabletMainGrade(records);
+                long packDate=packed==null?batch.getProcessingDate():packed.getDate();
+                meta=(qualityOnly||compliance)?supplierRegion:supplierRegion+" · packed "+age(packDate).toLowerCase(Locale.ROOT);
+                if(!qualityOnly&&!compliance) side=number(packed==null?batch.getWeightKg():packed.getOutputWeightKg())+" kg";
+                else if(qualityOnly) { String verdict=batch.getKernelQcVerdict(); side="Kernel QC "+(verdict==null||verdict.trim().isEmpty()?"Not yet tested":verdict); }
+            }
+            String title;
+            if(qualityOnly||compliance) title=batch.getBatchNumber();
+            else title=(i+1)+" · "+batch.getBatchNumber();
+            if(qualityOnly&&"WIP".equals(kind)) meta=(latest==null||latest.getMachine()==null||latest.getMachine().trim().isEmpty()?stageName(latest==null?0:latest.getStage()):latest.getMachine())+" · Stage "+(latest==null?0:latest.getStage())+" of 9";
+            if(qualityOnly&&"RCN".equals(kind)||qualityOnly&&"PACKED".equals(kind)) meta=supplierRegion;
+            int tagBg=breach?0xFFF8E4DD:("RCN".equals(kind)&&"STANDARD".equals(tag)||"PACKED".equals(kind)?0xFFF3EAD8:0xFFE3F0E7);
+            int tagFg=breach?0xFFB3402A:(tagBg==0xFFF3EAD8?0xFF7A5F22:0xFF0A5530);
+            boolean last=tabletRowsRemaining<=1; tabletRowsRemaining--;
+            addTabletRow(batch,kind,title,meta,tag,tagBg,tagFg,side,last);
+        }
+    }
+
+    private void addTabletRow(QualityBatchEntity batch,String kind,String title,String meta,String tag,int tagBg,int tagFg,String side,boolean last) {
+        LinearLayout row=new LinearLayout(requireContext()); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(4),dp(12),dp(4),dp(12)); row.setClickable(true); row.setFocusable(true);
+        LinearLayout left=new LinearLayout(requireContext()); left.setOrientation(LinearLayout.VERTICAL); left.setMinimumWidth(0);
+        TextView name=tabletText(title,15,0xFF1C1B1A,true); name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.END); name.setLineHeight(dp(20)); left.addView(name,new LinearLayout.LayoutParams(-1,-2));
+        TextView detail=tabletText(meta,12.5f,0xFF59544C,false); detail.setSingleLine(true); detail.setEllipsize(android.text.TextUtils.TruncateAt.END); LinearLayout.LayoutParams dpms=new LinearLayout.LayoutParams(-1,-2); dpms.topMargin=dp(2); left.addView(detail,dpms);
+        row.addView(left,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout right=new LinearLayout(requireContext()); right.setOrientation(LinearLayout.VERTICAL); right.setGravity(Gravity.END|Gravity.CENTER_VERTICAL); LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-2,-2);rp.leftMargin=dp(12);row.addView(right,rp);
+        TextView badge=tabletText(tag,10.5f,tagFg,true); badge.setLetterSpacing(.04f); badge.setPadding(dp(9),dp(3),dp(9),dp(3)); badge.setGravity(Gravity.CENTER); badge.setBackground(round(tagBg,999)); right.addView(badge);
+        if(side!=null&&!side.isEmpty()){TextView extra=tabletText(side,11.5f,0xFF59544C,true); extra.setSingleLine(true);extra.setEllipsize(android.text.TextUtils.TruncateAt.END);extra.setGravity(Gravity.END);LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(-2,-2);ep.topMargin=dp(5);right.addView(extra,ep);}
+        View divider=new View(requireContext()); divider.setBackgroundColor(0xFFE9E1CF); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1));
+        LinearLayout.LayoutParams rowLp=margins(-1,-2,0,0,0,0);
+        content.addView(row,rowLp); if(!last) content.addView(divider,lp);
+        TabletRowRef ref=new TabletRowRef(String.valueOf(batch.getId()),kind,row,last?null:divider);tabletRows.add(ref);
+        applyTabletSelection(ref);
+        row.setOnClickListener(v->{setSelectedLot(ref.batchId,ref.kind);if(getActivity() instanceof Listener)((Listener)getActivity()).onInventoryLotSelected(ref.batchId,ref.kind);});
+    }
+
+    private void applyTabletSelection(TabletRowRef ref) {
+        boolean selected=ref.batchId.equals(selectedBatchId)&&ref.kind.equals(selectedKind);
+        ref.row.setSelected(selected); ref.row.setPadding(selected?dp(10):dp(4),dp(12),selected?dp(10):dp(4),dp(12));
+        LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)ref.row.getLayoutParams(); if(p!=null){p.setMargins(selected?-dp(10):0,0,selected?-dp(10):0,0);ref.row.setLayoutParams(p);}
+        ref.row.setBackground(selected?round(0xFFE3F0E7,16):null);
+        if(ref.divider!=null)ref.divider.setBackgroundColor(selected?0x00000000:0xFFE9E1CF);
+    }
+
+    private void tabletGroupTitle(String value) {
+        TextView t=tabletText(value,12,0xFF0E6B3C,true);t.setLetterSpacing(.06f);
+        LinearLayout.LayoutParams p=margins(-1,-2,dp(2),content.getChildCount()==0?0:dp(16),dp(2),dp(2));content.addView(t,p);
+    }
+    private void tabletEmpty(String value) {TextView t=tabletText(value,12.5f,0xFF777168,false);t.setPadding(dp(4),dp(12),dp(4),dp(12));content.addView(t);}
+    private TextView tabletText(String value,float size,int color,boolean bold){TextView t=new TextView(requireContext());t.setText(value==null?"—":value);t.setTextSize(size);t.setTextColor(color);t.setTypeface(ResourcesCompat.getFont(requireContext(),bold?com.afrinuts.farmos.R.font.manrope_extrabold:com.afrinuts.farmos.R.font.manrope_semibold));t.setIncludeFontPadding(false);return t;}
+    private String tabletStageShort(int n){String[] names={"","INTAKE","CALIBRATION","STEAMING","SHELLING","BORMA DRYING","HUMIDIFICATION","PEELING","GRADING","PACKING"};return n>0&&n<names.length?names[n]:"PROCESSING";}
+    private String tabletMainGrade(List<StageRecordEntity> records){
+        StageRecordEntity grading=records.stream().filter(r->r.getStage()==8).findFirst().orElse(null);if(grading==null||grading.getStageDataJson()==null||grading.getStageDataJson().trim().isEmpty())return "PACKED";
+        try{JsonObject outer=JsonParser.parseString(grading.getStageDataJson()).getAsJsonObject();String key="Grade mix JSON (colour → shape → size)";String raw=outer.has(key)?outer.get(key).getAsString():grading.getStageDataJson();JsonObject mix=JsonParser.parseString(raw).getAsJsonObject();String[] keys={"W180","W240","W320","W450","Broken","Splits"};double best=0;String winner="PACKED";for(String k:keys)if(mix.has(k)){double w=mix.get(k).getAsDouble();if(w>best){best=w;winner=k.toUpperCase(Locale.ROOT);}}return winner;}catch(Exception e){return "PACKED";}
     }
 
     private String kernelGrade(List<StageRecordEntity> records) { return "—"; }

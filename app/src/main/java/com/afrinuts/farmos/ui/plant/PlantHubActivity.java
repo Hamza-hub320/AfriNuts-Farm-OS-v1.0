@@ -502,6 +502,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     @Override public void onInventoryLotSelected(String batchId, String kind) {
         boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
         if (tablet && detailHost != null) {
+            if (adapter != null) adapter.inventory.setSelectedLot(batchId, kind);
             Fragment detail;
             if ("WIP".equals(kind)) detail = LotDetailFragment.newInstance(batchId, true);
             else if ("RCN".equals(kind)) detail = RcnDetailFragment.newInstance(batchId);
@@ -525,6 +526,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     }
 
     public void clearInventorySelection() {
+        if (adapter != null) adapter.inventory.setSelectedLot(null, null);
         if (detailHost == null) return;
         androidx.fragment.app.Fragment detail = getSupportFragmentManager().findFragmentById(R.id.detailContentContainer);
         if (detail != null) getSupportFragmentManager().beginTransaction().remove(detail).commitNow();
@@ -597,7 +599,14 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         if (detailHost == null) return;
         TextView empty = text("Select a lot to view details", 16, 0xFF59544C, true);
         empty.setGravity(Gravity.CENTER);
-        empty.setPadding(dp(24), dp(36), dp(24), dp(36));
+        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        if (tablet) {
+            empty.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(this, com.afrinuts.farmos.R.font.manrope_extrabold));
+            empty.setIncludeFontPadding(false);
+            empty.setPadding(dp(36), 0, dp(36), 0);
+        } else {
+            empty.setPadding(dp(24), dp(36), dp(24), dp(36));
+        }
         detailHost.removeAllViews();
         detailHost.addView(empty, new ViewGroup.LayoutParams(-1, -1));
     }
