@@ -132,6 +132,9 @@ public class InventoryFragment extends Fragment {
                     if(records.stream().anyMatch(s->s.getStage()==9))packed.add(batch);
                     else if(!records.isEmpty())wip.add(batch);
                 }
+                wip.sort(Comparator.comparingLong(QualityBatchEntity::getProcessingDate)
+                        .thenComparing(b -> b.getBatchNumber() == null ? "" : b.getBatchNumber())
+                        .thenComparingLong(QualityBatchEntity::getId));
                 packed.sort(Comparator.comparingLong(b -> stages.get(String.valueOf(b.getId())).stream()
                         .filter(s -> s.getStage() == 9).mapToLong(StageRecordEntity::getDate).min().orElse(Long.MAX_VALUE)));
                 if (!statuses.isKnown()) queue = new RcnQueue(new ArrayList<>(), new HashSet<>());
