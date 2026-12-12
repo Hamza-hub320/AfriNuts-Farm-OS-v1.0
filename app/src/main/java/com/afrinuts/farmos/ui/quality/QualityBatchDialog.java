@@ -55,6 +55,8 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     private boolean isEditMode = false;
     private long batchId = -1;
     private QualityBatchEntity existingBatch;
+    private String businessRoles = "";
+    private boolean businessRolesLoaded;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     private QualityBatchRepository qualityBatchRepository;
@@ -142,6 +144,15 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
 
         qualityBatchRepository = new QualityBatchRepository(requireContext(), farmId);
         supplierRepository = new SupplierRepository(requireContext(), farmId);
+        com.afrinuts.farmos.utils.SessionManager currentSession = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        android.content.Context appContext = requireContext().getApplicationContext();
+        executor.execute(() -> {
+            try {
+                com.afrinuts.farmos.data.local.entity.UserEntity user = com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(appContext).userDao().getUserByUid(currentSession.getUserUid());
+                businessRoles = user == null ? "" : user.getBusinessRoles();
+            } catch (Exception ignored) { businessRoles = ""; }
+            businessRolesLoaded = true;
+        });
 
         if (isEditMode && batchId != -1) {
             executor.execute(() -> {
@@ -531,6 +542,7 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     }
 
     private void saveBatch() {
+        if (!canRecordKernelQc()) { showKernelQcBlocked(); return; }
         if (!validateInputs()) return;
 
         try {
@@ -633,18 +645,12 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
         batch.setKernelQcDate(System.currentTimeMillis());
         batch.setKernelQcBy(session.getUserName());
-        batch.setKernelQcVerdict(com.afrinuts.farmos.utils.QualityGradeCalculator.grade(batch)
+        batch.setKernelQcVerdict(com.afrinuts.farmos.utils.QualityGradeCalculator.gradeKernel(batch)
                 == com.afrinuts.farmos.utils.QualityGradeCalculator.Grade.REJECT ? "FAIL" : "PASS");
     }
 
     private void updateBatch() {
-        if (!com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(
-                new com.afrinuts.farmos.utils.SessionManager(requireContext()).getUserRole())) {
-            new MaterialAlertDialogBuilder(requireContext()).setTitle("Cannot perform this action")
-                    .setMessage("Only Owners, Managers, the CEO and the QC Officer can correct QC.")
-                    .setPositiveButton("OK", null).show();
-            return;
-        }
+        if (!canRecordKernelQc()) { showKernelQcBlocked(); return; }
         if (!validateInputs()) return;
 
         try {
@@ -784,6 +790,24 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             etKernelOutputKg.setError("Kernel output required");
             return false;
         }
+        TextInputEditText[] requiredKernel = {etBrokenKernels, etAflatoxin, etAflatoxinB1, etHeavyMetals, etPesticideResidue};
+        String[] requiredLabels = {"Broken kernels required", "Aflatoxin total required", "Aflatoxin B1 required", "Cadmium required", "Pesticide residue required"};
+        for (int i = 0; i < requiredKernel.length; i++) {
+            if (TextUtils.isEmpty(requiredKernel[i].getText())) { requiredKernel[i].setError(requiredLabels[i]); return false; }
+            try { if (Double.parseDouble(requiredKernel[i].getText().toString().trim()) < 0) throw new NumberFormatException(); }
+            catch (Exception e) { requiredKernel[i].setError("Enter a valid non-negative measurement"); return false; }
+        }
         return true;
+    }
+
+    private boolean canRecordKernelQc() {
+        com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = new com.afrinuts.farmos.utils.SessionManager(requireContext()).getUserRole();
+        return businessRolesLoaded && com.afrinuts.farmos.utils.AccessMap.canRecordKernelQc(role, businessRoles);
+    }
+
+    private void showKernelQcBlocked() {
+        new MaterialAlertDialogBuilder(requireContext()).setTitle("Cannot record Kernel QC")
+                .setMessage(!businessRolesLoaded ? "Loading your access details. Please try again in a moment." : "Only QC Officers, Owners, the CEO, and Managers with CFO or COO business roles can record Kernel QC.")
+                .setPositiveButton("OK", null).show();
     }
 }

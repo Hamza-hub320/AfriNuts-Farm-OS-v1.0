@@ -115,7 +115,7 @@ public final class QualityGradeCalculator {
     // Kernel
     // ========================================
 
-    private static Grade gradeKernel(QualityBatchEntity b) {
+    public static Grade gradeKernel(QualityBatchEntity b) {
         double broken     = b.getBrokenKernels();
         double moisture   = b.getKernelMoistureContent();
         double aflatoxin  = b.getAflatoxinPpb();

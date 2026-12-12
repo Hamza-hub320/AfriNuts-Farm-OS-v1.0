@@ -55,6 +55,8 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
     private TraceabilityFragment traceabilityFragment;
     private MasterTraceabilityFragment masterTraceabilityFragment;
     private ReportsFragment reportsFragment;
+    private String businessRoles = "";
+    private boolean businessRolesLoaded;
 
     @Override
     protected int getLayoutResourceId() {
@@ -68,6 +70,15 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
 
     @Override
     protected void onHubCreate(Bundle savedInstanceState) {
+        new Thread(() -> {
+            try {
+                com.afrinuts.farmos.data.local.entity.UserEntity currentUser = com.afrinuts.farmos.data.local.database.AppDatabase
+                        .getInstance(getApplicationContext()).userDao().getUserByUid(sessionManager.getUserUid());
+                businessRoles = currentUser == null ? "" : currentUser.getBusinessRoles();
+            } catch (Exception ignored) { businessRoles = ""; }
+            businessRolesLoaded = true;
+            runOnUiThread(() -> { if (viewPager != null) updateFabForTab(viewPager.getCurrentItem()); });
+        }, "quality-fab-role-check").start();
         initViews();
         setupViewPager();
         setupFab();
@@ -194,8 +205,8 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
         boolean qualityTab = "QUALITY".equals(pagerAdapter.getTabKey(position));
         boolean canEditAnalytics = com.afrinuts.farmos.utils.AccessMap.canUseFab(
                 "ANALYTICS_EDIT", sessionManager.getUserRole());
-        boolean canRecordQuality = qualityTab && com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(
-                sessionManager.getUserRole());
+        boolean canRecordQuality = qualityTab && com.afrinuts.farmos.utils.AccessMap.canRecordKernelQc(
+                sessionManager.getUserRole(), businessRoles);
         if (!canEditAnalytics && !canRecordQuality) {
             fabAction.hide();
             fabAction.setOnClickListener(null);
@@ -211,6 +222,14 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
             fabAction.setImageResource(R.drawable.ic_add);
 
             fabAction.setOnClickListener(v -> {
+                if (sessionManager.getUserRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER && !businessRolesLoaded) {
+                    Toast.makeText(this, "Loading your access details. Try again in a moment.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (!com.afrinuts.farmos.utils.AccessMap.canRecordKernelQc(sessionManager.getUserRole(), businessRoles)) {
+                    Toast.makeText(this, "Only QC Officers, Owners, the CEO, and CFO/COO Managers can record Kernel QC.", Toast.LENGTH_LONG).show();
+                    return;
+                }
                 if (qualityMetricsFragment != null && qualityMetricsFragment.getFarmId() > 0) {
                     QualityBatchDialog dialog = QualityBatchDialog.newInstance(
                             qualityMetricsFragment.getFarmId());

@@ -65,6 +65,7 @@ public class QualityBatchDetailFragment extends Fragment {
     private int supplierBatchCount;
     private boolean tablet;
     private boolean tabletHeaderInline;
+    private String businessRoles = "";
 
     public static QualityBatchDetailFragment newInstance(long batchId) {
         QualityBatchDetailFragment fragment = new QualityBatchDetailFragment();
@@ -172,6 +173,8 @@ public class QualityBatchDetailFragment extends Fragment {
             try {
                 QualityBatchEntity loaded = database.qualityBatchDao().getBatchById(batchId);
                 if (loaded == null || !isAdded()) return;
+                com.afrinuts.farmos.data.local.entity.UserEntity currentUser = database.userDao().getUserByUid(session.getUserUid());
+                String loadedBusinessRoles = currentUser == null ? "" : currentUser.getBusinessRoles();
                 farmId = loaded.getFarmId();
                 QualityBatchRepository batches = new QualityBatchRepository(requireContext(), farmId);
                 SupplierRepository suppliers = new SupplierRepository(requireContext(), farmId);
@@ -183,6 +186,7 @@ public class QualityBatchDetailFragment extends Fragment {
                 requireActivity().runOnUiThread(() -> {
                     if (root == null || !isAdded()) return;
                     batch = loaded;
+                    businessRoles = loadedBusinessRoles;
                     supplier = loadedSupplier;
                     repository = batches;
                     supplierRepository = suppliers;
@@ -250,7 +254,11 @@ public class QualityBatchDetailFragment extends Fragment {
         root.<TextView>findViewById(R.id.tvQualityScoreLab).setText(String.format(Locale.getDefault(), "%.0f / 100", score));
         btnTrace.setVisibility(hasTrace || session.canEditData() ? View.VISIBLE : View.GONE);
         btnTrace.setText(hasTrace ? "View trace" : "Generate traceability");
-        if (!com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(session.getUserRole())) {
+        if (batch.isKernel()) {
+            btnEdit.setText(batch.getKernelQcDate() > 0 ? "Re-record Kernel QC" : "Record Kernel QC");
+            btnEdit.setOnClickListener(v -> openKernelQc());
+            btnEdit.setVisibility(com.afrinuts.farmos.utils.AccessMap.canRecordKernelQc(session.getUserRole(), businessRoles) ? View.VISIBLE : View.GONE);
+        } else if (!com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(session.getUserRole())) {
             btnEdit.setVisibility(View.GONE);
         }
         btnRegrade.setVisibility(batch != null && batch.isRcn() && session.canEditData() ? View.VISIBLE : View.GONE);
@@ -261,17 +269,20 @@ public class QualityBatchDetailFragment extends Fragment {
         tvNutCount.setText(String.valueOf(batch.getNutCountPerKg()));
         tvKernel.setText(String.format(Locale.getDefault(), "%.1f", batch.isRcn() ? batch.getKorGPerKg() : batch.getKernelRatio()));
         root.<TextView>findViewById(R.id.tvKernelValueUnit).setText(batch.isRcn() ? "g/kg" : "%");
-        if (batch.isKernel()) {
-            if (batch.getAflatoxinPpb() > 0 || batch.getPesticideResiduePpb() > 0 || batch.getHeavyMetalsPpb() > 0) {
-                tvAflatoxin.setText(String.format(Locale.getDefault(), "%.2f", batch.getAflatoxinPpb()));
-                tvPesticide.setText(String.format(Locale.getDefault(), "%.2f", batch.getPesticideResiduePpb()));
-                tvHeavyMetals.setText(String.format(Locale.getDefault(), "%.2f", batch.getHeavyMetalsPpb()));
+        boolean kernelPanelRecorded = batch.getKernelQcDate() > 0 && batch.getKernelMoistureContent() > 0;
+        boolean showKernelPanel = batch.isKernel() || batch.getKernelQcDate() > 0;
+        setKernelQcRows(showKernelPanel, kernelPanelRecorded);
+        if (batch.isKernel() || batch.getKernelQcDate() > 0) {
+            if (kernelPanelRecorded || batch.getAflatoxinPpb() > 0 || batch.getPesticideResiduePpb() > 0 || batch.getHeavyMetalsPpb() > 0) {
+                tvAflatoxin.setText(String.format(Locale.getDefault(), "%.2f ppb", batch.getAflatoxinPpb()));
+                tvPesticide.setText(String.format(Locale.getDefault(), "%.2f ppb", batch.getPesticideResiduePpb()));
+                tvHeavyMetals.setText(String.format(Locale.getDefault(), "%.2f ppb", batch.getHeavyMetalsPpb()));
             } else {
                 QualityBatchEntity.TestResults legacy = QualityBatchEntity.TestResults.fromJson(batch.getTestResults());
                 if (legacy.hasResults()) {
-                    tvAflatoxin.setText(String.format(Locale.getDefault(), "%.2f", legacy.getAflatoxin()));
-                    tvPesticide.setText(String.format(Locale.getDefault(), "%.2f", legacy.getPesticideResidue()));
-                    tvHeavyMetals.setText(String.format(Locale.getDefault(), "%.2f", legacy.getHeavyMetals()));
+                    tvAflatoxin.setText(String.format(Locale.getDefault(), "%.2f ppb", legacy.getAflatoxin()));
+                    tvPesticide.setText(String.format(Locale.getDefault(), "%.2f ppb", legacy.getPesticideResidue()));
+                    tvHeavyMetals.setText(String.format(Locale.getDefault(), "%.2f ppb", legacy.getHeavyMetals()));
                 } else {
                     tvAflatoxin.setText("—"); tvPesticide.setText("—"); tvHeavyMetals.setText("—");
                 }
@@ -335,6 +346,14 @@ public class QualityBatchDetailFragment extends Fragment {
         double score = batch.isKernel() ? batch.getKernelQualityScore() : batch.getRcnQualityScore();
         addMetric(sections, "Quality score", String.format(Locale.getDefault(), "%.0f / 100", score));
 
+        if (batch.isKernel() || batch.getKernelQcDate() > 0) {
+            boolean panel = batch.getKernelQcDate() > 0 && batch.getKernelMoistureContent() > 0;
+            addSectionTitle(sections, "Kernel QC");
+            addMetric(sections, "Kernel QC status", kernelQcStatus());
+            addMetric(sections, "Kernel moisture", panel ? String.format(Locale.getDefault(), "%.1f%%", batch.getKernelMoistureContent()) : "Not recorded");
+            addMetric(sections, "Broken kernels", panel ? String.format(Locale.getDefault(), "%.1f%%", batch.getBrokenKernels()) : "Not recorded");
+            addMetric(sections, "Aflatoxin B1", panel ? String.format(Locale.getDefault(), "%.2f ppb", batch.getAflatoxinB1Ppb()) : "Not recorded");
+        }
         addSectionTitle(sections, "Test results");
         addMetric(sections, "Aflatoxin", testResultText(tvAflatoxin));
         addMetric(sections, "Pesticide", testResultText(tvPesticide));
@@ -462,11 +481,11 @@ public class QualityBatchDetailFragment extends Fragment {
         LinearLayout topRow = new LinearLayout(requireContext());
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        MaterialButton edit = actionButton("Edit", 0xFF0E6B3C, 0xFFFFFFFF, false);
+        MaterialButton edit = actionButton(batch != null && batch.isKernel() ? (batch.getKernelQcDate() > 0 ? "Re-record Kernel QC" : "Record Kernel QC") : "Edit", 0xFF0E6B3C, 0xFFFFFFFF, false);
         MaterialButton export = actionButton("Export QR", 0xFFFFFFFF, 0xFF1C1B1A, true);
         MaterialButton trace = actionButton("Generate Traceability", 0xFFFFFFFF, 0xFF1C1B1A, true);
         MaterialButton share = actionButton("Share", 0xFFFFFFFF, 0xFF1C1B1A, true);
-        edit.setText("Correct QC");
+        if (batch == null || !batch.isKernel()) edit.setText("Correct QC");
         MaterialButton regrade = actionButton("Re-grade", 0xFFF3EAD8, 0xFF1C1B1A, false);
         regrade.setVisibility(batch != null && batch.isRcn() && session.canEditData() ? View.VISIBLE : View.GONE);
         addWeightedAction(topRow, edit, 1f);
@@ -482,7 +501,9 @@ public class QualityBatchDetailFragment extends Fragment {
         actions.addView(delete, deleteParams);
 
         boolean canEdit = session.canEditData();
-        boolean canCorrectQc = com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(session.getUserRole());
+        boolean canCorrectQc = batch != null && batch.isKernel()
+                ? com.afrinuts.farmos.utils.AccessMap.canRecordKernelQc(session.getUserRole(), businessRoles)
+                : com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(session.getUserRole());
         edit.setVisibility(canCorrectQc ? View.VISIBLE : View.GONE);
         delete.setVisibility(canEdit ? View.VISIBLE : View.GONE);
         boolean canSell = batch != null && batch.isSaleable();
@@ -495,7 +516,7 @@ public class QualityBatchDetailFragment extends Fragment {
         } else {
             trace.setOnClickListener(v -> generateTraceability());
         }
-        edit.setOnClickListener(v -> showEditDialog(false));
+        edit.setOnClickListener(v -> { if (batch != null && batch.isKernel()) openKernelQc(); else showEditDialog(false); });
         regrade.setOnClickListener(v -> showEditDialog(true));
         export.setOnClickListener(v -> exportQRCode());
         share.setOnClickListener(v -> shareTraceability());
@@ -664,6 +685,33 @@ public class QualityBatchDetailFragment extends Fragment {
             d.setOnBatchAddedListener(this::loadBatch);
             d.show(getParentFragmentManager(), "EditQualityBatchDialog");
         }
+    }
+
+    private void openKernelQc() {
+        if (batch == null || !batch.isKernel() || !com.afrinuts.farmos.utils.AccessMap.canRecordKernelQc(session.getUserRole(), businessRoles)) return;
+        KernelQcDialog dialog = KernelQcDialog.newInstance(farmId, batchId);
+        dialog.setOnKernelQcRecorded(this::loadBatch);
+        dialog.show(getParentFragmentManager(), "KernelQcDialog");
+    }
+
+    private String kernelQcStatus() {
+        String verdict = batch.getKernelQcVerdict();
+        if (verdict == null || verdict.trim().isEmpty()) return "Not yet tested";
+        String status = "FAIL".equalsIgnoreCase(verdict) ? "FAIL: held, investigation" : "PASS";
+        if (batch.getKernelQcDate() > 0) status += " · " + new SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(new java.util.Date(batch.getKernelQcDate()));
+        if (batch.getKernelQcBy() != null && !batch.getKernelQcBy().trim().isEmpty()) status += " · " + batch.getKernelQcBy().trim();
+        return status;
+    }
+
+    private void setKernelQcRows(boolean visible, boolean panel) {
+        root.findViewById(R.id.rowKernelQcStatus).setVisibility(visible ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.rowKernelMoisture).setVisibility(visible ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.rowBrokenKernels).setVisibility(visible ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.rowAflatoxinB1).setVisibility(visible ? View.VISIBLE : View.GONE);
+        ((TextView) root.findViewById(R.id.tvKernelQcStatus)).setText(kernelQcStatus());
+        ((TextView) root.findViewById(R.id.tvKernelMoisture)).setText(panel ? String.format(Locale.getDefault(), "%.1f%%", batch.getKernelMoistureContent()) : "Not recorded");
+        ((TextView) root.findViewById(R.id.tvBrokenKernels)).setText(panel ? String.format(Locale.getDefault(), "%.1f%%", batch.getBrokenKernels()) : "Not recorded");
+        ((TextView) root.findViewById(R.id.tvAflatoxinB1Value)).setText(panel ? String.format(Locale.getDefault(), "%.2f ppb", batch.getAflatoxinB1Ppb()) : "Not recorded");
     }
 
     private void viewSupplier() {

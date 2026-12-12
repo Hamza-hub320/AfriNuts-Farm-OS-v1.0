@@ -195,6 +195,24 @@ public class QualityBatchRepository {
         updateBatch(batch, GradeUpdateMode.CORRECTION, null, null, callback);
     }
 
+    /** Persists Kernel QC evidence without changing intake grades or supplier metrics. */
+    public void updateKernelQc(QualityBatchEntity batch, RepositoryCallback<Boolean> callback) {
+        executor.execute(() -> {
+            try {
+                if (!firestoreSyncManager.isRemoteUpdate()) batch.setUpdatedAt(System.currentTimeMillis());
+                database.qualityBatchDao().update(batch);
+                if (!firestoreSyncManager.isRemoteUpdate()) {
+                    syncManager.queueForSync("quality_batch", batch.getId(), SyncEntity.SyncAction.UPDATE);
+                    syncManager.triggerAutoSync();
+                }
+                mainHandler.post(() -> callback.onSuccess(true));
+            } catch (Exception e) {
+                Log.e(TAG, "Error updating kernel QC", e);
+                mainHandler.post(() -> callback.onError(e.getMessage() == null ? "Unable to save Kernel QC" : e.getMessage()));
+            }
+        });
+    }
+
     public void updateBatch(QualityBatchEntity batch, GradeUpdateMode mode, String regradeNote,
                             String regradeBy, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {

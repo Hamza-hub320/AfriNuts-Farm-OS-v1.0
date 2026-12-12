@@ -91,6 +91,10 @@ public final class AccessMap {
         return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
                 || role == UserRole.QC_OFFICER;
     }
+    public static boolean canRecordKernelQc(UserRole role, String businessRoles) {
+        return role == UserRole.QC_OFFICER || role == UserRole.OWNER || role == UserRole.CEO
+                || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+    }
     public static boolean canOnboardSuppliers(UserRole role) {
         return role == UserRole.OWNER || role == UserRole.MANAGER
                 || role == UserRole.FIELD_OFFICER || role == UserRole.CEO;
