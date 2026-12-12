@@ -139,7 +139,7 @@ public class InventoryFragment extends Fragment {
         else if (offerCheckFailed && !operator && !qc) {
             View warning = card(); warning.setBackground(round(0xFFF7ECCE, 20));
             addText((ViewGroup) warning, "Could not check sale offers. Connect to the internet to view RCN inventory safely.", 15, 0xFF6B4D14, true);
-            content.addView(warning, margins(-1, -2, 0, 0, 0, dp(16)));
+            content.addView(warning, margins(-1, -2, 0, 0, 0, 0));
         }
         if (!operator) renderSection("RCN", offerCheckFailed ? new ArrayList<>() : raw, stages, suppliers, "RCN", compliance, qc, breachedIds);
         renderSection("Work-in-progress", wip, stages, suppliers, "WIP", compliance, qc, breachedIds);
@@ -187,7 +187,7 @@ public class InventoryFragment extends Fragment {
             detail.setIncludeFontPadding(false);
             LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2); detailParams.topMargin = dp(3); box.addView(detail, detailParams);
         }
-        content.addView(box, margins(-1, -2, dp(12), 0, dp(12), 0));
+        content.addView(box, margins(-1, -2, 0, 0, 0, 0));
         Set<Long> ids = new HashSet<>(); for (QualityBatchEntity batch : breached) ids.add(batch.getId()); return ids;
     }
 

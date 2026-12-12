@@ -72,7 +72,7 @@ public final class FifoOverrideDialog extends FarmDialogFragment {
         content.setPadding(dp(0), dp(0), dp(0), dp(0));
         TextView title = text("FIFO override", 20, 0xFF1C1B1A, true);
         content.addView(title);
-        TextView supervisor = text("Supervisor: " + session.getUserName() + " · Shift A", 14, 0xFF59544C, true);
+        TextView supervisor = text("Supervisor: " + session.getUserName(), 14, 0xFF59544C, true);
         LinearLayout.LayoutParams supervisorParams = new LinearLayout.LayoutParams(-1, -2);
         supervisorParams.topMargin = dp(8);
         content.addView(supervisor, supervisorParams);
@@ -110,6 +110,17 @@ public final class FifoOverrideDialog extends FarmDialogFragment {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         Button cancel = action("Cancel", false);
         Button confirm = action("Confirm override", true);
+        confirm.setEnabled(false);
+        confirm.setAlpha(0.45f);
+        reason.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                boolean enabled = !TextUtils.isEmpty(text == null ? "" : text.toString().trim());
+                confirm.setEnabled(enabled);
+                confirm.setAlpha(enabled ? 1f : 0.45f);
+            }
+            @Override public void afterTextChanged(android.text.Editable editable) { }
+        });
         actions.addView(cancel, new LinearLayout.LayoutParams(0, -1, 1));
         LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(0, -1, 1);
         confirmParams.leftMargin = dp(12);

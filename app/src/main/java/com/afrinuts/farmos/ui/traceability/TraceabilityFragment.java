@@ -69,6 +69,7 @@ public class TraceabilityFragment extends Fragment {
     private Map<String, PortalApiClient.SaleOfferBatch> saleOfferByBatch = new HashMap<>();
     private Map<String, String> productTypeByBatch = new HashMap<>();
     private Map<String, String> statusByBatch = new HashMap<>();
+    private Map<String, String> stageStatusByBatch = new HashMap<>();
     private Map<String, PortalApiClient.SaleOfferBatch> activeSaleOffers = new HashMap<>();
     private volatile boolean saleOffersLoaded;
     private volatile boolean saleOffersLoading;
@@ -333,7 +334,8 @@ public class TraceabilityFragment extends Fragment {
                     allTraceabilities.addAll(traceabilities);
                 }
                 productTypeByBatch = productTypes;
-                statusByBatch = states;
+                stageStatusByBatch = new HashMap<>(states);
+                statusByBatch = new HashMap<>(states);
                 adapter.setProductTypes(productTypeByBatch);
                 adapter.setSaleOffers(saleOfferByBatch);
                 adapter.setStatuses(statusByBatch);
@@ -397,28 +399,27 @@ public class TraceabilityFragment extends Fragment {
 
     private void applyFilter() {
         filteredTraceabilities.clear();
+        statusByBatch.clear();
 
         for (BatchTraceabilityEntity traceability : allTraceabilities) {
-            if ("ALL".equals(currentFilter)) {
-                filteredTraceabilities.add(traceability);
-                continue;
-            }
-            if (traceability.isExported()) {
-                if ("EXPORTED".equals(currentFilter)) filteredTraceabilities.add(traceability);
-                statusByBatch.put(traceability.getBatchNumber(), "EXPORTED");
-                continue;
-            }
             Long id = traceability.getQualityBatchId();
             String idKey = id == null ? "" : String.valueOf(id);
-            PortalApiClient.SaleOfferBatch offer = activeSaleOffers.get(idKey);
-            if (offer == null) offer = activeSaleOffers.get(traceability.getBatchNumber());
-            String state = offer != null ? "SALE_OFFERED" : statusByBatch.getOrDefault(idKey,
-                    statusByBatch.getOrDefault(traceability.getBatchNumber(), "IN_STORE"));
-            if (offer != null) {
-                statusByBatch.put(idKey, state);
-                statusByBatch.put(traceability.getBatchNumber(), state);
+            String batchKey = traceability.getBatchNumber();
+            String state;
+            if (traceability.isExported()) {
+                state = "EXPORTED";
+            } else {
+                PortalApiClient.SaleOfferBatch offer = activeSaleOffers.get(idKey);
+                if (offer == null) offer = activeSaleOffers.get(batchKey);
+                state = offer != null ? "SALE_OFFERED" : stageStatusByBatch.getOrDefault(idKey,
+                        stageStatusByBatch.getOrDefault(batchKey, "IN_STORE"));
             }
-            if (state.equals(currentFilter)) filteredTraceabilities.add(traceability);
+            statusByBatch.put(idKey, state);
+            statusByBatch.put(batchKey, state);
+
+            if ("ALL".equals(currentFilter) || state.equals(currentFilter)) {
+                filteredTraceabilities.add(traceability);
+            }
         }
 
         if ("SALE_OFFERED".equals(currentFilter)) {
