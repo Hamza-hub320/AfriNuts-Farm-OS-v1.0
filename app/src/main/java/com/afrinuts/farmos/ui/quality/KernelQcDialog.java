@@ -44,6 +44,7 @@ public class KernelQcDialog extends FarmDialogFragment {
     private String businessRoles = "";
     private View dialogView;
     private TextView preview;
+    private Button saveButton;
     private TextInputEditText moisture, broken, nutCount, defective, aflatoxin, b1, cadmium, pesticide, substance, lead;
     private TextInputLayout moistureLayout, brokenLayout, nutLayout, defectiveLayout, aflatoxinLayout, b1Layout, cadmiumLayout, pesticideLayout, leadLayout;
     private OnKernelQcRecorded listener;
@@ -61,9 +62,9 @@ public class KernelQcDialog extends FarmDialogFragment {
         dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_kernel_qc, null, false);
         bindFields();
         Button cancel = dialogView.findViewById(R.id.btnCancel);
-        Button save = dialogView.findViewById(R.id.btnSave);
+        saveButton = dialogView.findViewById(R.id.btnSave);
         cancel.setOnClickListener(v -> dismiss());
-        save.setOnClickListener(v -> savePanel());
+        saveButton.setOnClickListener(v -> savePanel());
         TextWatcher watcher = new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { updatePreview(); }
@@ -114,8 +115,7 @@ public class KernelQcDialog extends FarmDialogFragment {
                     prefill();
                     ((TextView) dialogView.findViewById(R.id.tvKernelQcContext)).setText(context);
                     updatePreview();
-                    Button save = dialogView.findViewById(R.id.btnSave);
-                    save.setText(batch.getKernelQcDate() > 0 ? "Re-record Kernel QC" : "Record Kernel QC");
+                    saveButton.setText(batch.getKernelQcDate() > 0 ? "Re-record Kernel QC" : "Record Kernel QC");
                 });
             } catch (Exception e) {
                 if (isAdded()) requireActivity().runOnUiThread(() -> { Toast.makeText(requireContext(), "Unable to load Kernel QC lot.", Toast.LENGTH_LONG).show(); dismiss(); });
@@ -139,7 +139,7 @@ public class KernelQcDialog extends FarmDialogFragment {
     }
 
     private void prefill() {
-        boolean panel = batch.getKernelQcDate() > 0;
+        boolean panel = batch.getKernelQcDate() > 0 && batch.getKernelMoistureContent() > 0;
         set(moisture, batch.getKernelMoistureContent(), panel);
         set(broken, batch.getBrokenKernels(), panel);
         set(nutCount, batch.getKernelNutCountPerKg(), panel);
@@ -170,9 +170,22 @@ public class KernelQcDialog extends FarmDialogFragment {
     }
 
     private boolean complete() {
-        return present(moisture) && present(broken) && present(aflatoxin) && present(b1) && present(cadmium) && present(pesticide);
+        return validRequired(moisture, 0, 100, true)
+                && validRequired(broken, 0, 100, false)
+                && validRequired(aflatoxin, 0, Double.MAX_VALUE, false)
+                && validRequired(b1, 0, Double.MAX_VALUE, false)
+                && validRequired(cadmium, 0, Double.MAX_VALUE, false)
+                && validRequired(pesticide, 0, Double.MAX_VALUE, false);
     }
-    private boolean present(TextInputEditText field) { String s = value(field); if (s.isEmpty()) return false; try { Double.parseDouble(s); return true; } catch (Exception e) { return false; } }
+    private boolean validRequired(TextInputEditText field, double min, double max, boolean exclusiveMin) {
+        String s = value(field);
+        if (s.isEmpty()) return false;
+        try {
+            double n = Double.parseDouble(s);
+            return !Double.isNaN(n) && !Double.isInfinite(n)
+                    && (exclusiveMin ? n > min : n >= min) && n <= max;
+        } catch (Exception e) { return false; }
+    }
     private String value(TextInputEditText field) { return field.getText() == null ? "" : field.getText().toString().trim(); }
 
     private void savePanel() {
@@ -204,7 +217,7 @@ public class KernelQcDialog extends FarmDialogFragment {
             updated.setQualityGrade(QualityGradeCalculator.toEntityGrade(grade));
             updated.setQualityScore(updated.getKernelQualityScore());
         }
-        Button save = dialogView.findViewById(R.id.btnSave); save.setEnabled(false);
+        saveButton.setEnabled(false);
         new QualityBatchRepository(requireContext(), updated.getFarmId()).updateKernelQc(updated, new QualityBatchRepository.RepositoryCallback<Boolean>() {
             @Override public void onSuccess(Boolean result) {
                 if (!isAdded()) return;
@@ -212,7 +225,7 @@ public class KernelQcDialog extends FarmDialogFragment {
                 if (listener != null) listener.onKernelQcRecorded(); dismiss();
             }
             @Override public void onError(String error) {
-                if (!isAdded()) return; save.setEnabled(true);
+                if (!isAdded()) return; saveButton.setEnabled(true);
                 Toast.makeText(requireContext(), "Unable to save Kernel QC: " + error, Toast.LENGTH_LONG).show();
             }
         });

@@ -163,21 +163,6 @@
                         <TextView android:id="@+id/tvSupplierSeeAll" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="See all" android:textColor="#0E6B3C" android:textSize="13.5sp" android:fontFamily="@font/manrope_extrabold" />
                     </LinearLayout>
                     <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="10dp" android:background="#E9E1CF" />
-                    <LinearLayout android:id="@+id/rowKernelQcStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="11dp" android:visibility="gone">
-                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Kernel QC status" android:textColor="#59544C" android:textSize="13sp" android:fontFamily="@font/manrope_bold" />
-                        <TextView android:id="@+id/tvKernelQcStatus" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="—" android:textColor="#1C1B1A" android:textSize="14.5sp" android:fontFamily="@font/manrope_bold" />
-                    </LinearLayout>
-                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#E9E1CF" />
-                    <LinearLayout android:id="@+id/rowKernelMoisture" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="11dp" android:visibility="gone">
-                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Kernel moisture" android:textColor="#59544C" android:textSize="13sp" android:fontFamily="@font/manrope_bold" />
-                        <TextView android:id="@+id/tvKernelMoisture" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="—" android:textColor="#1C1B1A" android:textSize="14.5sp" android:fontFamily="@font/manrope_bold" />
-                    </LinearLayout>
-                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#E9E1CF" />
-                    <LinearLayout android:id="@+id/rowBrokenKernels" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="11dp" android:visibility="gone">
-                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Broken kernels" android:textColor="#59544C" android:textSize="13sp" android:fontFamily="@font/manrope_bold" />
-                        <TextView android:id="@+id/tvBrokenKernels" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="—" android:textColor="#1C1B1A" android:textSize="14.5sp" android:fontFamily="@font/manrope_bold" />
-                    </LinearLayout>
-                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#E9E1CF" />
                     <LinearLayout android:id="@+id/layoutSupplier" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="11dp">
                             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Name" android:textColor="#59544C" android:textSize="13sp" android:fontFamily="@font/manrope_bold" />
@@ -260,16 +245,39 @@
                         <TextView android:id="@+id/tvQualityScoreLab" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="92 / 100" android:textColor="#1C1B1A" android:textSize="14.5sp" android:fontFamily="@font/manrope_bold" />
                     </LinearLayout>
                     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#E9E1CF" />
+                    <LinearLayout android:id="@+id/rowKernelQcStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="11dp">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Kernel QC status" android:textColor="#59544C" android:textSize="13sp" android:fontFamily="@font/manrope_bold" />
+                            <TextView android:id="@+id/tvKernelQcStatus" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="—" android:textColor="#1C1B1A" android:textSize="14.5sp" android:fontFamily="@font/manrope_bold" />
+                        </LinearLayout>
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#E9E1CF" />
+                    </LinearLayout>
+                    <LinearLayout android:id="@+id/rowKernelMoisture" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="11dp">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Kernel moisture" android:textColor="#59544C" android:textSize="13sp" android:fontFamily="@font/manrope_bold" />
+                            <TextView android:id="@+id/tvKernelMoisture" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="—" android:textColor="#1C1B1A" android:textSize="14.5sp" android:fontFamily="@font/manrope_bold" />
+                        </LinearLayout>
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#E9E1CF" />
+                    </LinearLayout>
+                    <LinearLayout android:id="@+id/rowBrokenKernels" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="11dp">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Broken kernels" android:textColor="#59544C" android:textSize="13sp" android:fontFamily="@font/manrope_bold" />
+                            <TextView android:id="@+id/tvBrokenKernels" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="—" android:textColor="#1C1B1A" android:textSize="14.5sp" android:fontFamily="@font/manrope_bold" />
+                        </LinearLayout>
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#E9E1CF" />
+                    </LinearLayout>
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="11dp">
                         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Aflatoxin" android:textColor="#59544C" android:textSize="13sp" android:fontFamily="@font/manrope_bold" />
                         <TextView android:id="@+id/tvAflatoxinValue" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="—" android:textColor="#1C1B1A" android:textSize="14.5sp" android:fontFamily="@font/manrope_bold" />
                     </LinearLayout>
                     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#E9E1CF" />
-                    <LinearLayout android:id="@+id/rowAflatoxinB1" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="11dp" android:visibility="gone">
-                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Aflatoxin B1" android:textColor="#59544C" android:textSize="13sp" android:fontFamily="@font/manrope_bold" />
-                        <TextView android:id="@+id/tvAflatoxinB1Value" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="—" android:textColor="#1C1B1A" android:textSize="14.5sp" android:fontFamily="@font/manrope_bold" />
+                    <LinearLayout android:id="@+id/rowAflatoxinB1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="11dp">
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Aflatoxin B1" android:textColor="#59544C" android:textSize="13sp" android:fontFamily="@font/manrope_bold" />
+                            <TextView android:id="@+id/tvAflatoxinB1Value" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="—" android:textColor="#1C1B1A" android:textSize="14.5sp" android:fontFamily="@font/manrope_bold" />
+                        </LinearLayout>
+                        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#E9E1CF" />
                     </LinearLayout>
-                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#E9E1CF" />
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingVertical="11dp">
                         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Pesticide" android:textColor="#59544C" android:textSize="13sp" android:fontFamily="@font/manrope_bold" />
                         <TextView android:id="@+id/tvPesticideValue" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="—" android:textColor="#1C1B1A" android:textSize="14.5sp" android:fontFamily="@font/manrope_bold" />
