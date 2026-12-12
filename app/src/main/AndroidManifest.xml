@@ -212,6 +212,12 @@
             android:parentActivityName=".ui.plant.PlantHubActivity"
             android:windowSoftInputMode="adjustPan" />
 
+        <activity
+            android:name=".ui.plant.InventoryDetailActivity"
+            android:parentActivityName=".ui.plant.PlantHubActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustPan" />
+
         <!-- Suppliers -->
         <activity
             android:name=".ui.suppliers.SupplierDetailActivity"

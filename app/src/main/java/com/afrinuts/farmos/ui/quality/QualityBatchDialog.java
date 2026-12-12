@@ -590,6 +590,7 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                     existingBatch.setNotes(finalNotes);
                     existingBatch.setHarvestDate(finalHarvestDate);
                     existingBatch.setUpdatedAt(System.currentTimeMillis());
+                    stampKernelQc(existingBatch);
 
                     qualityBatchRepository.updateBatch(existingBatch, new QualityBatchRepository.RepositoryCallback<Boolean>() {
                         @Override
@@ -625,6 +626,15 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         } catch (NumberFormatException e) {
             Toast.makeText(getContext(), "Please enter valid numbers", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void stampKernelQc(QualityBatchEntity batch) {
+        if (batch == null || !batch.isKernel()) return;
+        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        batch.setKernelQcDate(System.currentTimeMillis());
+        batch.setKernelQcBy(session.getUserName());
+        batch.setKernelQcVerdict(com.afrinuts.farmos.utils.QualityGradeCalculator.grade(batch)
+                == com.afrinuts.farmos.utils.QualityGradeCalculator.Grade.REJECT ? "FAIL" : "PASS");
     }
 
     private void updateBatch() {
@@ -707,6 +717,7 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             updatedBatch.setPesticideResiduePpb(d(etPesticideResidue));
             updatedBatch.setHarvestDate(selectedHarvestDate == null ? 0L : selectedHarvestDate.getTimeInMillis());
             updatedBatch.setTestResults(results.toJson());
+            stampKernelQc(updatedBatch);
 
             // ✅ Preserve sustainability fields from existing batch
             updatedBatch.setNoChildLabor(existingBatch.isNoChildLabor());

@@ -856,6 +856,9 @@ public class EntityMapper {
         map.put("kernelMoistureContent", batch.getKernelMoistureContent());
         map.put("kernelNutCountPerKg", batch.getKernelNutCountPerKg());
         map.put("kernelDefectiveRate", batch.getKernelDefectiveRate());
+        map.put("kernelQcDate", batch.getKernelQcDate());
+        map.put("kernelQcBy", batch.getKernelQcBy());
+        map.put("kernelQcVerdict", batch.getKernelQcVerdict());
         map.put("weightKg", batch.getWeightKg());
         map.put("qualityGrade", batch.getQualityGrade().name());
         map.put("intakeGrade", batch.getIntakeGrade() != null ? batch.getIntakeGrade().name() : null);
@@ -1015,6 +1018,9 @@ public class EntityMapper {
             batch.setKernelMoistureContent(getDoubleSafe(doc, "kernelMoistureContent"));
             batch.setKernelNutCountPerKg(getIntSafe(doc, "kernelNutCountPerKg"));
             batch.setKernelDefectiveRate(getDoubleSafe(doc, "kernelDefectiveRate"));
+            batch.setKernelQcDate(getLongSafe(doc, "kernelQcDate"));
+            batch.setKernelQcBy(doc.getString("kernelQcBy"));
+            batch.setKernelQcVerdict(doc.getString("kernelQcVerdict"));
             batch.setKorGPerKg(getDoubleSafe(doc, "korGPerKg"));
             batch.setKorSampleGrams(getDoubleSafe(doc, "korSampleGrams"));
             batch.setKorKernelGrams(getDoubleSafe(doc, "korKernelGrams"));

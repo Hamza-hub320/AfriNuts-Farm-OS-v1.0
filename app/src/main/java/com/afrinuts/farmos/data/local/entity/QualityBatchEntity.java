@@ -107,6 +107,9 @@ public class QualityBatchEntity {
     private double kernelMoistureContent;
     private int kernelNutCountPerKg;
     private double kernelDefectiveRate;
+    private long kernelQcDate;
+    private String kernelQcBy;
+    private String kernelQcVerdict;
     // Typical Ivorian RCN: 249–278 g/kg. Convert to lbs/bag (÷ 5.67) for display only.
     private double korGPerKg;
     // If the sample is exactly 1000 g, these are redundant with korGPerKg.
@@ -322,6 +325,12 @@ public class QualityBatchEntity {
 
     public int getKernelNutCountPerKg() { return kernelNutCountPerKg; }
     public void setKernelNutCountPerKg(int kernelNutCountPerKg) { this.kernelNutCountPerKg = kernelNutCountPerKg; }
+    public long getKernelQcDate() { return kernelQcDate; }
+    public void setKernelQcDate(long kernelQcDate) { this.kernelQcDate = kernelQcDate; }
+    public String getKernelQcBy() { return kernelQcBy; }
+    public void setKernelQcBy(String kernelQcBy) { this.kernelQcBy = kernelQcBy; }
+    public String getKernelQcVerdict() { return kernelQcVerdict; }
+    public void setKernelQcVerdict(String kernelQcVerdict) { this.kernelQcVerdict = kernelQcVerdict; }
 
     public double getKernelDefectiveRate() { return kernelDefectiveRate; }
     public void setKernelDefectiveRate(double kernelDefectiveRate) { this.kernelDefectiveRate = kernelDefectiveRate; }

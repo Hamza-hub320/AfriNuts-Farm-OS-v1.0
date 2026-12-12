@@ -40,6 +40,7 @@ import com.afrinuts.farmos.data.sync.SyncManager;
 import com.afrinuts.farmos.ui.BaseHubActivity;
 import com.afrinuts.farmos.ui.notifications.NotificationBell;
 import com.afrinuts.farmos.utils.AccessMap;
+import com.afrinuts.farmos.utils.SessionManager;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.tabs.TabLayoutMediator;
@@ -51,7 +52,7 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 
-public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragment.Listener {
+public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragment.Listener, InventoryFragment.Listener {
     private ViewPager2 pager;
     private TabLayout tabs;
     private FloatingActionButton fab;
@@ -64,7 +65,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private String selectedLotId;
     private final androidx.room.InvalidationTracker.Observer stageRecordsObserver = new androidx.room.InvalidationTracker.Observer("processing_stage_records") {
         @Override public void onInvalidated(java.util.Set<String> tables) {
-            runOnUiThread(() -> { if (!isFinishing()) { if (adapter != null) adapter.refreshLine(); refreshPlantSummary(); } });
+            runOnUiThread(() -> { if (!isFinishing()) { if (adapter != null) { adapter.refreshLine(); adapter.refreshInventory(); } refreshPlantSummary(); } });
         }
     };
 
@@ -89,7 +90,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     }
 
     @Override protected void onHubCreate(Bundle state) {
-        getSupportFragmentManager().setFragmentResultListener("plant_stage_saved", this, (key, result) -> { if (adapter != null) adapter.refreshLine(); refreshPlantSummary(); });
+        getSupportFragmentManager().setFragmentResultListener("plant_stage_saved", this, (key, result) -> { if (adapter != null) { adapter.refreshLine(); adapter.refreshInventory(); } refreshPlantSummary(); });
         getSupportFragmentManager().setFragmentResultListener(PlantBatchPickerDialog.RESULT_REQUEST, this,
                 (key, result) -> handleBatchPickerResult(result));
         pager = findViewById(R.id.viewPager);
@@ -119,7 +120,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             });
         }
         SyncManager.getInstance(this).init(this, localUser == null ? 1 : localUser.getFarmId(), new SyncManager.SyncListener() {
-            public void onSyncStarted() {} public void onSyncCompleted(int count) { if (adapter != null) adapter.refreshLine(); refreshPlantSummary(); } public void onSyncFailed(String error) {}
+            public void onSyncStarted() {} public void onSyncCompleted(int count) { if (adapter != null) { adapter.refreshLine(); adapter.refreshInventory(); } refreshPlantSummary(); } public void onSyncFailed(String error) {}
             public void onOfflineMode() {} public void onOnlineMode() {}
         });
     }
@@ -478,34 +479,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         return !"REJECTED".equals(value) && !"CANCELLED".equals(value) && !"CANCELED".equals(value) && !"EXPIRED".equals(value);
     }
     private void saveSentLot(QualityBatchEntity batch, String overrideReason, QualityBatchEntity skippedOldest) {
-        StageRecordEntity record = new StageRecordEntity();
-        long now = System.currentTimeMillis();
-        record.setId("STAGE-" + batch.getBatchNumber() + "-1-" + now);
-        record.setBatchId(String.valueOf(batch.getId()));
-        record.setStage(1);
-        record.setInputWeightKg(batch.getWeightKg());
-        record.setOutputWeightKg(batch.getWeightKg());
-        record.setLossKg(0);
-        record.setOperatorId(sessionManager.getUserUid());
-        record.setOperatorName(sessionManager.getUserName());
-        record.setShift("Shift A");
-        record.setMachine("Intake / storage");
-        record.setDate(now);
-        record.setLotAgeDays((int) Math.max(0, (now - batch.getProcessingDate()) / 86400000L));
-        if (overrideReason != null && skippedOldest != null) {
-            com.google.gson.JsonObject audit = new com.google.gson.JsonObject();
-            audit.addProperty("reason", overrideReason);
-            audit.addProperty("pickedBatchId", batch.getBatchNumber());
-            audit.addProperty("oldestBatchId", skippedOldest.getBatchNumber());
-            audit.addProperty("who", sessionManager.getUserName());
-            audit.addProperty("whoId", sessionManager.getUserUid());
-            audit.addProperty("when", now);
-            record.setFifoOverrideJson(audit.toString());
-        }
-        new StageRecordRepository(this, localUser == null ? 1 : localUser.getFarmId()).insertStageRecord(record, new StageRecordRepository.Callback() {
-            @Override public void onSuccess() { if (adapter != null) adapter.refreshLine(); refreshPlantSummary(); Toast.makeText(PlantHubActivity.this, "Lot sent to processing", Toast.LENGTH_SHORT).show(); }
-            @Override public void onError(String error) { Toast.makeText(PlantHubActivity.this, "Could not save: " + error, Toast.LENGTH_LONG).show(); }
-        });
+        persistSentLot(this, localUser, batch, overrideReason, skippedOldest);
     }
 
     @Override public void onLotSelected(String batchId) {
@@ -519,6 +493,22 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         }
     }
 
+    @Override public void onInventoryLotSelected(String batchId, String kind) {
+        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        if (tablet && detailHost != null) {
+            Fragment detail;
+            if ("WIP".equals(kind)) detail = LotDetailFragment.newInstance(batchId, true);
+            else if ("RCN".equals(kind)) detail = RcnDetailFragment.newInstance(batchId);
+            else detail = FinishedKernelsDetailFragment.newInstance(batchId);
+            getSupportFragmentManager().beginTransaction().replace(R.id.detailContentContainer, detail).commit();
+        } else {
+            Intent intent = new Intent(this, InventoryDetailActivity.class);
+            intent.putExtra(InventoryDetailActivity.EXTRA_BATCH_ID, batchId);
+            intent.putExtra(InventoryDetailActivity.EXTRA_KIND, kind);
+            startActivity(intent);
+        }
+    }
+
     public void clearLotSelection() {
         selectedLotId = null;
         if (adapter != null) adapter.line.setSelectedLotId(null);
@@ -526,6 +516,75 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         androidx.fragment.app.Fragment detail = getSupportFragmentManager().findFragmentById(R.id.detailContentContainer);
         if (detail != null) getSupportFragmentManager().beginTransaction().remove(detail).commitNow();
         showSelectLotMessage();
+    }
+
+    public void clearInventorySelection() {
+        if (detailHost == null) return;
+        androidx.fragment.app.Fragment detail = getSupportFragmentManager().findFragmentById(R.id.detailContentContainer);
+        if (detail != null) getSupportFragmentManager().beginTransaction().remove(detail).commitNow();
+        showSelectLotMessage();
+    }
+
+    void sendInventoryRcn(String batchId) { sendRcnLotFromDetail(this, batchId); }
+
+    static void sendRcnLotFromDetail(android.app.Activity host, String batchId) {
+        new Thread(() -> {
+            AppDatabase db = AppDatabase.getInstance(host.getApplicationContext());
+            SessionManager session = new SessionManager(host);
+            UserEntity user = db.userDao().getUserByUid(session.getUserUid());
+            long farmId = user == null ? 1 : user.getFarmId();
+            List<QualityBatchEntity> eligible = db.qualityBatchDao().getBatchesByFarmId(farmId);
+            List<StageRecordEntity> stages = db.stageRecordDao().getAll();
+            eligible.removeIf(b -> !b.isRcn() || !b.isSaleable()
+                    || stages.stream().anyMatch(s -> String.valueOf(b.getId()).equals(s.getBatchId()))
+                    || !db.revenueDao().getRevenuesByBatchId(b.getId()).isEmpty()
+                    || db.batchTraceabilityDao().getByQualityBatchId(b.getId()) == null
+                    || db.batchTraceabilityDao().getByQualityBatchId(b.getId()).isExported());
+            eligible.sort((a,b) -> Long.compare(a.getProcessingDate(), b.getProcessingDate()));
+            QualityBatchEntity picked = null;
+            int index = -1;
+            for (int n=0;n<eligible.size();n++) if (String.valueOf(eligible.get(n).getId()).equals(batchId)) { picked=eligible.get(n);index=n;break; }
+            if (picked == null) { host.runOnUiThread(() -> Toast.makeText(host,"This lot is no longer available in RCN inventory.",Toast.LENGTH_SHORT).show()); return; }
+            final QualityBatchEntity lot = picked;
+            final QualityBatchEntity oldest = index > 0 ? eligible.get(0) : null;
+            new PortalApiClient().listSaleOffers(new PortalApiClient.SaleOffersCallback() {
+                @Override public void onSuccess(List<PortalApiClient.SaleOfferBatch> offers) {
+                    for (PortalApiClient.SaleOfferBatch offer : offers == null ? java.util.Collections.<PortalApiClient.SaleOfferBatch>emptyList() : offers) {
+                        if (isActiveStatus(offer.status) && (lot.getBatchNumber().equals(offer.batchId) || String.valueOf(lot.getId()).equals(offer.batchId))) {
+                            host.runOnUiThread(() -> Toast.makeText(host,"This lot is assigned to an active sale offer.",Toast.LENGTH_SHORT).show()); return;
+                        }
+                    }
+                    Runnable send = () -> persistSentLot(host, user, lot, null, null);
+                    host.runOnUiThread(() -> {
+                        if (oldest == null) send.run();
+                        else FifoOverrideDialog.show(host, lot.getBatchNumber(), oldest.getBatchNumber(), reason -> persistSentLot(host,user,lot,reason,oldest));
+                    });
+                }
+                @Override public void onError(String message) { host.runOnUiThread(() -> Toast.makeText(host,"Could not check existing sale offers. Connect to the internet and try again.",Toast.LENGTH_LONG).show()); }
+            });
+        }).start();
+    }
+
+    private static boolean isActiveStatus(String status) {
+        if (status == null) return true;
+        String value=status.trim().toUpperCase(Locale.ROOT);
+        return !"REJECTED".equals(value)&&!"CANCELLED".equals(value)&&!"CANCELED".equals(value)&&!"EXPIRED".equals(value);
+    }
+
+    private static void persistSentLot(android.app.Activity host, UserEntity user, QualityBatchEntity batch,
+                                       String overrideReason, QualityBatchEntity skippedOldest) {
+        SessionManager session = new SessionManager(host);
+        StageRecordEntity record=new StageRecordEntity(); long now=System.currentTimeMillis();
+        record.setId("STAGE-"+batch.getBatchNumber()+"-1-"+now); record.setBatchId(String.valueOf(batch.getId()));
+        record.setStage(1); record.setInputWeightKg(batch.getWeightKg()); record.setOutputWeightKg(batch.getWeightKg());
+        record.setLossKg(0); record.setOperatorId(session.getUserUid()); record.setOperatorName(session.getUserName());
+        record.setShift("Shift A"); record.setMachine("Intake / storage"); record.setDate(now);
+        record.setLotAgeDays((int)Math.max(0,(now-batch.getProcessingDate())/86400000L));
+        if(overrideReason!=null&&skippedOldest!=null){com.google.gson.JsonObject audit=new com.google.gson.JsonObject();audit.addProperty("reason",overrideReason);audit.addProperty("pickedBatchId",batch.getBatchNumber());audit.addProperty("oldestBatchId",skippedOldest.getBatchNumber());audit.addProperty("who",session.getUserName());audit.addProperty("whoId",session.getUserUid());audit.addProperty("when",now);record.setFifoOverrideJson(audit.toString());}
+        new StageRecordRepository(host,user==null?1:user.getFarmId()).insertStageRecord(record,new StageRecordRepository.Callback(){
+            @Override public void onSuccess(){host.runOnUiThread(()->{Toast.makeText(host,"Lot sent to processing",Toast.LENGTH_SHORT).show();if(host instanceof PlantHubActivity){PlantHubActivity activity=(PlantHubActivity)host;if(activity.adapter!=null){activity.adapter.refreshLine();activity.adapter.refreshInventory();}activity.refreshPlantSummary();}else host.finish();});}
+            @Override public void onError(String error){host.runOnUiThread(()->Toast.makeText(host,"Could not save: "+error,Toast.LENGTH_LONG).show());}
+        });
     }
 
     private void showSelectLotMessage() {
@@ -540,8 +599,9 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     @Override public void onSendLotToProcessing() { openSendToProcessing(); }
 
     static class PlantPagerAdapter extends FragmentStateAdapter {
-        final PlantHubActivity host; final List<String> keys; final PlantHomeFragment line = new PlantHomeFragment(); final List<Fragment> fragments = new ArrayList<>(); PlantPagerAdapter(PlantHubActivity a,List<String> k){super(a);host=a;keys=k;for(String key:k)fragments.add("LINE".equals(key)?line:PlantHomeFragment.empty("Nothing here yet."));}
+        final PlantHubActivity host; final List<String> keys; final PlantHomeFragment line = new PlantHomeFragment(); final InventoryFragment inventory = new InventoryFragment(); final List<Fragment> fragments = new ArrayList<>(); PlantPagerAdapter(PlantHubActivity a,List<String> k){super(a);host=a;keys=k;for(String key:k)fragments.add("LINE".equals(key)?line:"INVENTORY".equals(key)?inventory:PlantHomeFragment.empty("Nothing here yet."));}
         void refreshLine(){line.refresh(); host.refreshLineStatus();}
+        void refreshInventory(){inventory.refresh();}
         @NonNull @Override public Fragment createFragment(int p){return fragments.get(p);}
         @Override public int getItemCount(){return keys.size();}
     }

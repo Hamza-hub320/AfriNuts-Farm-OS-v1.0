@@ -7,6 +7,10 @@ public final class AccessMap {
     private AccessMap() {}
 
     public static boolean canOpenScreen(String screen, UserRole role) {
+        return canOpenScreen(screen, role, "");
+    }
+
+    public static boolean canOpenScreen(String screen, UserRole role, String businessRoles) {
         if (role == null || screen == null) return false;
         switch (screen) {
             case "SettingsActivity":
@@ -27,10 +31,16 @@ public final class AccessMap {
                         || role == UserRole.COMPLIANCE_OFFICER;
             case "PlantHubActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
-                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR;
+                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
+                        || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
             case "LotDetailActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
-                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR;
+                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
+                        || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+            case "InventoryDetailActivity":
+                return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
+                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
+                        || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
             case "UsersListActivity":
             case "UserDetailActivity":
                 return role == UserRole.OWNER;
