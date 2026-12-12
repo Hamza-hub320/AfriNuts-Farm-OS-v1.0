@@ -32,6 +32,7 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
     private boolean tabletMode;
     private Map<String, String> productTypes = new HashMap<>();
     private Map<String, PortalApiClient.SaleOfferBatch> saleOffers = new HashMap<>();
+    private Map<String, String> statuses = new HashMap<>();
     private String currentFilter = "ALL";
 
     public interface OnTraceabilityClickListener {
@@ -55,7 +56,7 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
     public void onBindViewHolder(@NonNull TraceabilityViewHolder holder, int position) {
         BatchTraceabilityEntity traceability = traceabilities.get(position);
         holder.bind(traceability, listener, traceability.getId() == selectedTraceabilityId,
-                tabletMode, productTypes, saleOffers, currentFilter);
+                tabletMode, productTypes, saleOffers, statuses, currentFilter);
     }
 
     @Override
@@ -98,6 +99,11 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
 
     public void setSaleOffers(Map<String, PortalApiClient.SaleOfferBatch> saleOffers) {
         this.saleOffers = saleOffers != null ? saleOffers : new HashMap<>();
+        notifyDataSetChanged();
+    }
+
+    public void setStatuses(Map<String, String> statuses) {
+        this.statuses = statuses != null ? statuses : new HashMap<>();
         notifyDataSetChanged();
     }
 
@@ -204,7 +210,8 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
 
         void bind(BatchTraceabilityEntity traceability, OnTraceabilityClickListener listener,
                   boolean selected, boolean tabletMode, Map<String, String> productTypes,
-                  Map<String, PortalApiClient.SaleOfferBatch> saleOffers, String currentFilter) {
+                  Map<String, PortalApiClient.SaleOfferBatch> saleOffers, Map<String, String> statuses,
+                  String currentFilter) {
             tvBatchNumber.setText((tabletMode ? "" : "#") + traceability.getBatchNumber());
             tvGrade.setText(traceability.getQualityGrade() != null ?
                     traceability.getQualityGrade() : "—");
@@ -212,7 +219,9 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
             tvWeight.setText(traceability.getFormattedWeight());
 
             String productType = productTypes.get(traceability.getBatchNumber());
+            String idKey = traceability.getQualityBatchId() == null ? "" : String.valueOf(traceability.getQualityBatchId());
             PortalApiClient.SaleOfferBatch offer = saleOffers.get(traceability.getBatchNumber());
+            if (offer == null) offer = saleOffers.get(idKey);
             if ((productType == null || productType.trim().isEmpty())
                     && "SALE_OFFERED".equals(currentFilter) && offer != null) {
                 productType = offer.productType;
@@ -230,13 +239,18 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
             tvBuyer.setText(traceability.getBuyer() != null ?
                     traceability.getBuyer() : "No buyer");
 
-            // Status
-            if (traceability.isExported()) {
-                tvStatus.setText("EXPORTED");
+            // Match the mutually-exclusive state used by the list filters.
+            String derivedStatus = traceability.isExported() ? "EXPORTED"
+                    : statuses.getOrDefault(traceability.getBatchNumber(), statuses.getOrDefault(idKey, "IN_STORE"));
+            tvStatus.setVisibility(View.VISIBLE);
+            tvStatus.setText(derivedStatus.replace('_', ' '));
+            if ("EXPORTED".equals(derivedStatus) || "PACKED".equals(derivedStatus)) {
+                tvStatus.setTextColor(0xFF0A5530);
+                tvStatus.setBackgroundResource(R.drawable.bg_traceability_status_exported);
+            } else if ("PROCESSING".equals(derivedStatus)) {
                 tvStatus.setTextColor(0xFF0A5530);
                 tvStatus.setBackgroundResource(R.drawable.bg_traceability_status_exported);
             } else {
-                tvStatus.setText("PROCESSING");
                 tvStatus.setTextColor(0xFF8A6414);
                 tvStatus.setBackgroundResource(R.drawable.bg_traceability_status_processing);
             }

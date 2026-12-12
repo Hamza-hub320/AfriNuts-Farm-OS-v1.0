@@ -17,7 +17,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
@@ -45,6 +44,8 @@ import java.util.Locale;
 import java.util.Map;
 
 public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment {
+    @Override protected boolean shouldSeparateSheetActions() { return false; }
+
     private static final String A_BATCH="batch", A_STAGE="stage", A_EDIT="edit", A_RECORD="record";
     private String batchId; private int initialStage; private boolean edit;
     private StageRecordEntity existing; private QualityBatchEntity batch;
@@ -73,9 +74,8 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
         android.content.Context app = requireContext().getApplicationContext();
         androidx.fragment.app.FragmentActivity activity = requireActivity();
         buildFields(fields,session);
-        ScrollView fieldScroll=new ScrollView(requireContext());fieldScroll.setFillViewport(false);fieldScroll.setClipToPadding(false);fieldScroll.addView(fields,new ScrollView.LayoutParams(-1,-2));LinearLayout.LayoutParams scrollParams=new LinearLayout.LayoutParams(-1,0,1f);scrollParams.topMargin=dp(4);content.addView(fieldScroll,scrollParams);
         new Thread(()->{QualityBatchEntity loaded=null;List<QualityBatchEntity> batches=new ArrayList<>();List<StageRecordEntity> records=new ArrayList<>();long farmId=1;try{UserEntity user=AppDatabase.getInstance(app).userDao().getUserByUid(session.getUserUid());if(user!=null&&user.getFarmId()>0)farmId=user.getFarmId();}catch(Exception ignored){}try{AppDatabase db=AppDatabase.getInstance(app);loaded=db.qualityBatchDao().getBatchById(Long.parseLong(batchId));batches=db.qualityBatchDao().getBatchesByFarmId(farmId);records=db.stageRecordDao().getAll();}catch(Exception ignored){}QualityBatchEntity result=loaded;List<QualityBatchEntity> batchResult=batches;List<StageRecordEntity> recordResult=records;if(isAdded())activity.runOnUiThread(()->{batch=result;initializePickers(batchResult,recordResult);updateCalculated();});}).start();
-        LinearLayout actions=new LinearLayout(requireContext());actions.setOrientation(LinearLayout.HORIZONTAL);LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,dp(56));actionParams.topMargin=dp(12);Button cancel=button("Cancel",false),save=button("Record stage",true);actions.addView(cancel,new LinearLayout.LayoutParams(0,-1,1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);p.leftMargin=dp(12);actions.addView(save,p);cancel.setOnClickListener(v->dismiss());save.setOnClickListener(v->saveRecord(session));fields.addView(actions,actionParams);
+        LinearLayout actions=new LinearLayout(requireContext());actions.setOrientation(LinearLayout.HORIZONTAL);actions.setGravity(Gravity.CENTER_VERTICAL);actions.setClipChildren(false);LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,dp(64));actionParams.topMargin=dp(12);Button cancel=button("Cancel",false),save=button("Record stage",true);actions.addView(cancel,new LinearLayout.LayoutParams(0,-1,1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);p.leftMargin=dp(12);actions.addView(save,p);cancel.setOnClickListener(v->dismiss());save.setOnClickListener(v->saveRecord(session));fields.addView(actions,actionParams);LinearLayout.LayoutParams fieldsParams=new LinearLayout.LayoutParams(-1,-2);fieldsParams.topMargin=dp(4);content.addView(fields,fieldsParams);
         return new MaterialAlertDialogBuilder(requireContext()).setView(content).create();
     }
     private void buildFields(LinearLayout fields,SessionManager session){if(!isAdded()||fields.getChildCount()>0)return;

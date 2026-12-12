@@ -13,9 +13,15 @@ import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.StrictMode;
 import android.view.Gravity;
+import android.view.animation.Animation;
+import android.view.animation.AnimationSet;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.ScaleAnimation;
+import android.view.animation.LinearInterpolator;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.PopupWindow;
 import android.widget.Button;
@@ -48,6 +54,10 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
@@ -60,8 +70,8 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private String businessRoles = "";
     private PlantPagerAdapter adapter;
     private ViewGroup detailHost;
-    private TextView productionKorValue;
-    private TextView lineStatusText;
+    private TextView lineStatusTitle, lineStatusSubtitle, lineStatusSince;
+    private View lineStatusDot;
     private String selectedLotId;
     private final androidx.room.InvalidationTracker.Observer stageRecordsObserver = new androidx.room.InvalidationTracker.Observer("processing_stage_records") {
         @Override public void onInvalidated(java.util.Set<String> tables) {
@@ -106,8 +116,8 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         wireNotificationBell(R.id.plantNotificationButton);
         if (profile instanceof TextView) ((TextView) profile).setText(new UserEntity(sessionManager.getUserName(), null, null, null, null).getInitials());
         if (profile != null) profile.setOnClickListener(v -> showAccountMenu(profile));
-        insertKpisAndLineStatus();
         setupTabs();
+        insertLineStatusUnderTabs();
         AppDatabase.getInstance(this).getInvalidationTracker().addObserver(stageRecordsObserver);
         boolean canRecord = AccessMap.canUseFab("RECORD_STAGE", sessionManager.getUserRole(), businessRoles);
         if (fab != null) {
@@ -146,75 +156,54 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
     private String title(String key) { return "LINE".equals(key) ? "Line" : "INVENTORY".equals(key) ? "Inventory" : "Machines"; }
 
-    private void insertKpisAndLineStatus() {
-        // The tablet Plant wireframe starts the work area directly under the page header.
+    private void insertLineStatusUnderTabs() {
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600) return;
         View tab = findViewById(R.id.tabLayout);
         if (!(tab.getParent() instanceof LinearLayout)) return;
         LinearLayout host = (LinearLayout) tab.getParent();
-        int index = host.indexOfChild(tab);
-        boolean management = sessionManager.getUserRole() == UserEntity.UserRole.OWNER
-                || sessionManager.getUserRole() == UserEntity.UserRole.CEO
-                || (sessionManager.getUserRole() == UserEntity.UserRole.MANAGER && hasCfoOrCoo(businessRoles));
-        if (management) {
-            boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
-            LinearLayout cards = new LinearLayout(this); cards.setOrientation(tablet ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-            cards.setPadding(0, dp(8), 0, dp(2));
-            String[][] data = {{"Packed wholes", "— kg", "Today"}, {"Production KOR", "— g/kg", "Season to date"},
-                    {"Capacity utilisation", "—", "Nameplate not set"}, {"RCN cost per kg saleable kernel", "— FCFA", "Season to date"},
-                    {"Conversion cost", "— FCFA / kg", "Cost records not yet tracked"}};
-            if (tablet) {
-                for (String[] item : data) cards.addView(kpi(item, true), kpiLayoutParams(0, 1));
-            } else {
-                for (int i = 0; i < data.length; i += 2) {
-                    LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
-                    if (i + 1 < data.length) {
-                        row.addView(kpi(data[i], i < 4), kpiLayoutParams(0, 1));
-                        row.addView(kpi(data[i + 1], i + 1 < 4), kpiLayoutParams(0, 1));
-                    } else {
-                        row.addView(kpi(data[i], false), kpiLayoutParams(-1, 0));
-                    }
-                    cards.addView(row, new LinearLayout.LayoutParams(-1, -2));
-                }
-            }
-            ViewGroup.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); cards.setLayoutParams(lp); host.addView(cards, index++);
-        }
-        LinearLayout status = new LinearLayout(this); status.setGravity(Gravity.CENTER_VERTICAL); status.setPadding(dp(16), dp(13), dp(16), dp(13));
-        status.setBackgroundResource(R.drawable.bg_nav_active_pill); status.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFE3F0E7));
-        lineStatusText = text(sessionManager.getUserRole() == UserEntity.UserRole.SUPERVISOR ? "Capacity utilisation — · Nameplate not set" : "Line status · No lots in process yet.", 14, 0xFF0A5530, true);
-        status.addView(lineStatusText); LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2); sp.topMargin = dp(10); sp.bottomMargin = dp(8); status.setLayoutParams(sp); host.addView(status, index);
-        refreshPlantSummary();
-    }
+        int index = host.indexOfChild(tab) + 1;
+        LinearLayout status = new LinearLayout(this);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(dp(16), dp(16), dp(16), dp(16));
+        status.setMinimumHeight(dp(80));
+        GradientDrawable statusBackground = new GradientDrawable();
+        statusBackground.setColor(0xFFE3F0E7);
+        statusBackground.setCornerRadius(dp(20));
+        status.setBackground(statusBackground);
 
-    private View kpi(String[] item, boolean equalHeight) {
-        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(14), dp(13), dp(14), dp(13));
-        card.setBackgroundResource(R.drawable.bg_farm_summary_white);
-        if (equalHeight) card.setMinimumHeight(dp(120));
-        TextView label = text(item[0], 15, 0xFF59544C, true);
-        label.setTypeface(ResourcesCompat.getFont(this, R.font.manrope_bold));
-        TextView value = text(item[1], 21, 0xFF1C1B1A, true);
-        value.setTypeface(ResourcesCompat.getFont(this, R.font.manrope_extrabold));
-        setKpiValue(value, item[1]);
-        if ("Production KOR".equals(item[0])) productionKorValue = value;
-        TextView sub = text(item[2], 12, 0xFF59544C, true); sub.setTextSize(11.5f);
-        sub.setTypeface(ResourcesCompat.getFont(this, R.font.manrope_bold));
-        card.addView(label); card.addView(value); card.addView(sub); return card;
-    }
+        FrameLayout indicator = new FrameLayout(this);
+        GradientDrawable halo = new GradientDrawable(); halo.setColor(0xFFB8DCC7); halo.setCornerRadius(dp(99));
+        indicator.setBackground(halo);
+        View dot = new View(this);
+        GradientDrawable dotBg = new GradientDrawable(); dotBg.setColor(0xFF0E6B3C); dotBg.setCornerRadius(dp(99));
+        dot.setBackground(dotBg);
+        FrameLayout.LayoutParams dotParams = new FrameLayout.LayoutParams(dp(10), dp(10), Gravity.CENTER);
+        indicator.addView(dot, dotParams);
+        LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(dp(20), dp(20));
+        indicatorParams.rightMargin = dp(10);
+        status.addView(indicator, indicatorParams);
+        lineStatusDot = indicator;
+        AnimationSet pulse = new AnimationSet(true);
+        ScaleAnimation scale = new ScaleAnimation(.78f, 1.12f, .78f, 1.12f, Animation.RELATIVE_TO_SELF, .5f, Animation.RELATIVE_TO_SELF, .5f);
+        AlphaAnimation alpha = new AlphaAnimation(.6f, 1f);
+        pulse.addAnimation(scale); pulse.addAnimation(alpha); pulse.setDuration(900); pulse.setRepeatMode(Animation.REVERSE); pulse.setRepeatCount(Animation.INFINITE); pulse.setInterpolator(new LinearInterpolator());
+        dot.startAnimation(pulse);
 
-    private LinearLayout.LayoutParams kpiLayoutParams(int width, float weight) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, -2, weight);
-        params.setMargins(dp(5), dp(5), dp(5), dp(5));
-        return params;
-    }
-
-    private void setKpiValue(TextView view, String value) {
-        int unitStart = value.indexOf(' ');
-        if (unitStart < 0) { view.setText(value); return; }
-        SpannableString styled = new SpannableString(value);
-        styled.setSpan(new RelativeSizeSpan(12.5f / 21f), unitStart, value.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        styled.setSpan(new ForegroundColorSpan(0xFF59544C), unitStart, value.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        styled.setSpan(new StyleSpan(Typeface.BOLD), unitStart, value.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        view.setText(styled);
+        LinearLayout labels = new LinearLayout(this); labels.setOrientation(LinearLayout.VERTICAL);
+        lineStatusTitle = text("Line status", 14, 0xFF0A5530, true);
+        lineStatusSubtitle = text("No lots in process yet.", 12, 0xFF3D3A35, false);
+        labels.addView(lineStatusTitle); labels.addView(lineStatusSubtitle);
+        status.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        lineStatusSince = text("", 13, 0xFF0A5530, true);
+        lineStatusSince.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        status.addView(lineStatusSince);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(12); params.bottomMargin = dp(12);
+        host.addView(status, Math.min(index, host.getChildCount()), params);
+        if (sessionManager.getUserRole() == UserEntity.UserRole.SUPERVISOR) {
+            lineStatusDot.setVisibility(View.GONE); lineStatusSince.setVisibility(View.GONE);
+            lineStatusTitle.setText("Capacity utilisation"); lineStatusSubtitle.setText("— · Nameplate not set");
+        } else refreshPlantSummary();
     }
 
     private TextView text(String value, int size, int color, boolean bold) { TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color); if (bold) t.setTypeface(null, Typeface.BOLD); return t; }
@@ -232,28 +221,45 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             List<StageRecordEntity> rows = db.stageRecordDao().getAll();
             rows.removeIf(record -> !batchIds.contains(record.getBatchId()));
             java.util.Map<String, StageRecordEntity> latest = new java.util.HashMap<>();
-            java.util.Map<String, Double> intake = new java.util.HashMap<>();
-            java.util.Map<String, Double> packed = new java.util.HashMap<>();
             for (StageRecordEntity record : rows) {
                 StageRecordEntity prior = latest.get(record.getBatchId());
                 if (prior == null || record.getStage() > prior.getStage() || (record.getStage() == prior.getStage() && record.getDate() > prior.getDate())) latest.put(record.getBatchId(), record);
-                if (record.getStage() == 1) intake.put(record.getBatchId(), record.getInputWeightKg());
-                if (record.getStage() == 9) packed.put(record.getBatchId(), record.getOutputWeightKg());
             }
-            double issued = 0, packedKg = 0;
-            for (String id : packed.keySet()) { issued += intake.getOrDefault(id, 0d); packedKg += packed.get(id); }
-            int active = 0, oldestAge = 0; long now = System.currentTimeMillis();
-            for (Map.Entry<String, StageRecordEntity> entry : latest.entrySet()) if (entry.getValue().getStage() < 9) {
-                active++;
-                oldestAge = Math.max(oldestAge, (int) Math.max(0, (now - entry.getValue().getDate()) / 86400000L));
+            List<StageRecordEntity> activeRecords = new ArrayList<>();
+            int active = 0; long since = Long.MAX_VALUE;
+            for (StageRecordEntity record : latest.values()) if (record.getStage() < 9) {
+                active++; activeRecords.add(record); since = Math.min(since, record.getDate());
             }
-            final String status = active == 0 ? "Line status · No lots in process yet." : "Line running · " + active + " lot" + (active == 1 ? "" : "s") + " · oldest WIP " + oldestAge + " days";
-            final String kor = issued > 0 && packedKg > 0 ? String.format(Locale.getDefault(), "%.0f g/kg", packedKg / issued * 1000) : "— g/kg";
+            Set<String> stageNames = new LinkedHashSet<>(), shifts = new LinkedHashSet<>();
+            for (StageRecordEntity record : activeRecords) { stageNames.add(shortStageName(record.getStage())); if (record.getShift() != null && !record.getShift().trim().isEmpty()) shifts.add(record.getShift().trim()); }
+            StringBuilder stages = new StringBuilder(); int shown = 0;
+            for (String name : stageNames) { if (shown++ == 2) break; if (stages.length() > 0) stages.append(" · "); stages.append(name); }
+            String subtitle = stages.length() == 0 ? "No lots in process yet." : stages.toString() + (shifts.isEmpty() ? "" : " — " + String.join(" · ", shifts));
+            final boolean running = active > 0;
+            final String subtitleText = subtitle;
+            final String sinceText = running ? "Since " + new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(since)) : "";
             runOnUiThread(() -> {
-                if (lineStatusText != null && sessionManager.getUserRole() != UserEntity.UserRole.SUPERVISOR) lineStatusText.setText(status);
-                if (productionKorValue != null) setKpiValue(productionKorValue, kor);
+                if (lineStatusTitle == null || sessionManager.getUserRole() == UserEntity.UserRole.SUPERVISOR) return;
+                lineStatusTitle.setText(running ? "Line running" : "Line status");
+                lineStatusSubtitle.setText(subtitleText);
+                lineStatusSince.setText(sinceText);
+                lineStatusDot.setVisibility(running ? View.VISIBLE : View.INVISIBLE);
             });
         }).start();
+    }
+
+    private static String shortStageName(int stage) {
+        switch (stage) {
+            case 1: return "Intake / storage";
+            case 2: return "Calibration";
+            case 3: return "Steaming / roasting";
+            case 4: return "Shelling / cutting";
+            case 5: return "Borma drying";
+            case 6: return "Humidification";
+            case 7: return "Peeling";
+            case 8: return "Grading / colour sorting";
+            default: return "Packing / metal detection";
+        }
     }
 
     void refreshLineStatus() { refreshPlantSummary(); }
@@ -408,7 +414,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 runOnUiThread(() -> {
                     if (picked == null) { Toast.makeText(this, "That lot is no longer available.", Toast.LENGTH_SHORT).show(); return; }
                     if (fifoOverride && oldest != null) {
-                        FifoOverrideDialog.show(this, picked.getBatchNumber(), oldest.getBatchNumber(),
+                        FifoOverrideDialog.show(this, picked, oldest,
                                 reason -> saveSentLot(picked, reason, oldest));
                     } else saveSentLot(picked, null, null);
                 });
@@ -557,7 +563,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                     Runnable send = () -> persistSentLot(host, user, lot, null, null);
                     host.runOnUiThread(() -> {
                         if (oldest == null) send.run();
-                        else FifoOverrideDialog.show(host, lot.getBatchNumber(), oldest.getBatchNumber(), reason -> persistSentLot(host,user,lot,reason,oldest));
+                        else FifoOverrideDialog.show(host, lot, oldest, reason -> persistSentLot(host,user,lot,reason,oldest));
                     });
                 }
                 @Override public void onError(String message) { host.runOnUiThread(() -> Toast.makeText(host,"Could not check existing sale offers. Connect to the internet and try again.",Toast.LENGTH_LONG).show()); }

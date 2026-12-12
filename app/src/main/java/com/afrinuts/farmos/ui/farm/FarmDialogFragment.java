@@ -89,6 +89,9 @@ public abstract class FarmDialogFragment extends DialogFragment {
     /** Allows a dialog to keep its action row inside its own list scroller. */
     protected boolean shouldSeparateSheetActions() { return true; }
 
+    /** Maximum scrollable body height in dp. */
+    protected int maxSheetBodyHeightDp() { return 440; }
+
     /** Bottom inset inside the rounded sheet, in dp. */
     protected int sheetBottomInsetDp() { return 24; }
 
@@ -133,7 +136,7 @@ public abstract class FarmDialogFragment extends DialogFragment {
         sheet.addView(body, bodyParams);
         int screenHeight = requireContext().getResources().getDisplayMetrics().heightPixels;
         int maxScrollHeight = Math.max(Math.round(300 * density),
-                Math.min(Math.round(440 * density), screenHeight - Math.round(280 * density)));
+                Math.min(Math.round(maxSheetBodyHeightDp() * density), screenHeight - Math.round(280 * density)));
         // One scrolling container, capped at maxScrollHeight, flexible (weight 1) so it
         // shrinks when the window shrinks for the keyboard — no listener, no inset reading.
         MaxHeightScrollView scrollContent = new MaxHeightScrollView(requireContext(), maxScrollHeight);
