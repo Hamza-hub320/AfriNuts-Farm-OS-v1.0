@@ -70,6 +70,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private String businessRoles = "";
     private PlantPagerAdapter adapter;
     private ViewGroup detailHost;
+    private TextView detailEmptyState;
     private TextView lineStatusTitle, lineStatusSubtitle, lineStatusSince;
     private View lineStatusDot;
     private String selectedLotId;
@@ -107,9 +108,11 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         tabs = findViewById(R.id.tabLayout);
         fab = findViewById(R.id.fabAction);
         detailHost = findViewById(R.id.detailContentContainer);
+        detailEmptyState = findViewById(R.id.detailEmptyState);
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600
                 && getSupportFragmentManager().findFragmentById(R.id.detailContentContainer) == null
                 && detailHost != null && detailHost.getChildCount() == 0) showSelectLotMessage();
+        else if (detailEmptyState != null) detailEmptyState.setVisibility(View.GONE);
         TextView date = findViewById(R.id.plantDateText);
         if (date != null) date.setText(new java.text.SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(new java.util.Date()));
         View profile = findViewById(R.id.plantProfileButton);
@@ -492,7 +495,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600 && detailHost != null) {
             selectedLotId = batchId;
             if (adapter != null) adapter.line.setSelectedLotId(batchId);
-            if (getSupportFragmentManager().findFragmentById(R.id.detailContentContainer) == null) detailHost.removeAllViews();
+            if (detailEmptyState != null) detailEmptyState.setVisibility(View.GONE);
             getSupportFragmentManager().beginTransaction().replace(R.id.detailContentContainer, LotDetailFragment.newInstance(batchId)).commit();
         } else {
             Intent intent = new Intent(this, LotDetailActivity.class); intent.putExtra(LotDetailActivity.EXTRA_BATCH_ID, batchId); startActivity(intent);
@@ -502,6 +505,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     @Override public void onInventoryLotSelected(String batchId, String kind) {
         boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
         if (tablet && detailHost != null) {
+            if (detailEmptyState != null) detailEmptyState.setVisibility(View.GONE);
             if (adapter != null) adapter.inventory.setSelectedLot(batchId, kind);
             Fragment detail;
             if ("WIP".equals(kind)) detail = LotDetailFragment.newInstance(batchId, true);
@@ -574,19 +578,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     }
 
     private void showSelectLotMessage() {
-        if (detailHost == null) return;
-        TextView empty = text("Select a lot to view details", 16, 0xFF59544C, true);
-        empty.setGravity(Gravity.CENTER);
-        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
-        if (tablet) {
-            empty.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(this, com.afrinuts.farmos.R.font.manrope_extrabold));
-            empty.setIncludeFontPadding(false);
-            empty.setPadding(dp(36), 0, dp(36), 0);
-        } else {
-            empty.setPadding(dp(24), dp(36), dp(24), dp(36));
-        }
-        detailHost.removeAllViews();
-        detailHost.addView(empty, new ViewGroup.LayoutParams(-1, -1));
+        if (detailEmptyState != null) detailEmptyState.setVisibility(View.VISIBLE);
     }
 
     @Override public void onSendLotToProcessing() { openSendToProcessing(); }

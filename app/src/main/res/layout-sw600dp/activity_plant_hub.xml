@@ -11,6 +11,7 @@
             </FrameLayout>
             <FrameLayout android:id="@+id/detailContainer" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="16dp" android:background="@drawable/bg_plant_tablet_pane">
                 <FrameLayout android:id="@+id/detailContentContainer" android:layout_width="match_parent" android:layout_height="match_parent" />
+                <TextView android:id="@+id/detailEmptyState" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:paddingStart="36dp" android:paddingEnd="36dp" android:text="Select a lot to view details" android:textColor="#59544C" android:textSize="16sp" android:fontFamily="@font/manrope_extrabold" android:visibility="gone" />
             </FrameLayout>
         </LinearLayout>
     </LinearLayout>

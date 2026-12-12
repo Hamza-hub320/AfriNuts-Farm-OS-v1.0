@@ -47,8 +47,11 @@ public class InventoryFragment extends Fragment {
         final Set<String> activeOffers = new HashSet<>();
         Map<String, Boolean> received = new HashMap<>();
         boolean offersKnown, receiptsKnown;
+        long loadedAt;
         boolean isKnown() { return offersKnown && receiptsKnown; }
     }
+    private static volatile QueueStatuses lastSuccessfulQueueStatuses;
+    private static final long QUEUE_STATUS_CACHE_MAX_AGE_MS = 120_000L;
     static final class RcnQueue {
         final List<QualityBatchEntity> lots;
         final Set<Long> breachedIds;
@@ -121,6 +124,7 @@ public class InventoryFragment extends Fragment {
                 if(records!=null)records.sort(Comparator.comparingInt(StageRecordEntity::getStage).thenComparingLong(StageRecordEntity::getDate));
             }
             loadQueueStatuses(statuses -> {
+                if (statuses.isKnown()) cacheQueueStatuses(statuses);
                 if (!isAdded() || content == null) return;
                 offerCheckFailed = !statuses.isKnown();
                 RcnQueue queue = buildRcnQueue(batches, stages, revenueIds, traceIds, exportedIds,
@@ -155,6 +159,30 @@ public class InventoryFragment extends Fragment {
             }
             @Override public void onError(String message) { result.offersKnown = false; loadReceiptStatuses(result, callback); }
         });
+    }
+
+    static void cacheQueueStatuses(QueueStatuses statuses) {
+        if (statuses == null || !statuses.isKnown()) return;
+        QueueStatuses cached = new QueueStatuses();
+        cached.activeOffers.addAll(statuses.activeOffers);
+        cached.received = new HashMap<>(statuses.received);
+        cached.offersKnown = true;
+        cached.receiptsKnown = true;
+        cached.loadedAt = System.currentTimeMillis();
+        lastSuccessfulQueueStatuses = cached;
+    }
+
+    static QueueStatuses getCachedQueueStatuses() {
+        QueueStatuses cached = lastSuccessfulQueueStatuses;
+        if (cached == null || !cached.isKnown()
+                || System.currentTimeMillis() - cached.loadedAt > QUEUE_STATUS_CACHE_MAX_AGE_MS) return null;
+        QueueStatuses copy = new QueueStatuses();
+        copy.activeOffers.addAll(cached.activeOffers);
+        copy.received = new HashMap<>(cached.received);
+        copy.offersKnown = true;
+        copy.receiptsKnown = true;
+        copy.loadedAt = cached.loadedAt;
+        return copy;
     }
 
     private static void loadReceiptStatuses(QueueStatuses result, QueueStatusCallback callback) {
