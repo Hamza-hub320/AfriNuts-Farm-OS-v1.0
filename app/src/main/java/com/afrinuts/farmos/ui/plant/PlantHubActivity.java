@@ -68,12 +68,16 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private FloatingActionButton fab;
     private UserEntity localUser;
     private String businessRoles = "";
+    private boolean canRecordStage;
     private PlantPagerAdapter adapter;
     private ViewGroup detailHost;
     private TextView detailEmptyState;
     private TextView lineStatusTitle, lineStatusSubtitle, lineStatusSince;
     private View lineStatusDot;
     private String selectedLotId;
+    private final ViewPager2.OnPageChangeCallback fabPageCallback = new ViewPager2.OnPageChangeCallback() {
+        @Override public void onPageSelected(int position) { updateFabForTab(position); }
+    };
     private final androidx.room.InvalidationTracker.Observer stageRecordsObserver = new androidx.room.InvalidationTracker.Observer("processing_stage_records") {
         @Override public void onInvalidated(java.util.Set<String> tables) {
             runOnUiThread(() -> { if (!isFinishing()) { if (adapter != null) { adapter.refreshLine(); adapter.refreshInventory(); } refreshPlantSummary(); } });
@@ -119,12 +123,11 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         wireNotificationBell(R.id.plantNotificationButton);
         if (profile instanceof TextView) ((TextView) profile).setText(new UserEntity(sessionManager.getUserName(), null, null, null, null).getInitials());
         if (profile != null) profile.setOnClickListener(v -> showAccountMenu(profile));
+        canRecordStage = AccessMap.canUseFab("RECORD_STAGE", sessionManager.getUserRole(), businessRoles);
         setupTabs();
         insertLineStatusUnderTabs();
         AppDatabase.getInstance(this).getInvalidationTracker().addObserver(stageRecordsObserver);
-        boolean canRecord = AccessMap.canUseFab("RECORD_STAGE", sessionManager.getUserRole(), businessRoles);
         if (fab != null) {
-            fab.setVisibility(canRecord ? View.VISIBLE : View.GONE);
             fab.setContentDescription("Record a stage");
             fab.setOnClickListener(v -> openRecordDialog());
             fab.setOnLongClickListener(v -> {
@@ -144,6 +147,8 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         adapter = new PlantPagerAdapter(this, keys);
         pager.setAdapter(adapter);
         new TabLayoutMediator(tabs, pager, (tab, position) -> tab.setText(title(keys.get(position)))).attach();
+        pager.registerOnPageChangeCallback(fabPageCallback);
+        updateFabForTab(pager.getCurrentItem());
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600) tabs.post(() -> {
             if (tabs.getChildCount() == 0 || tabs.getTabCount() == 0) return;
             ViewGroup indicator = (ViewGroup) tabs.getChildAt(0);
@@ -155,6 +160,14 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 child.setLayoutParams(params);
             }
         });
+    }
+
+    private void updateFabForTab(int position) {
+        if (fab == null || adapter == null) return;
+        boolean lineSelected = position >= 0 && position < adapter.keys.size()
+                && "LINE".equals(adapter.keys.get(position));
+        // Machines gets its own downtime/add FAB in Plant Brief 3.
+        fab.setVisibility(canRecordStage && lineSelected ? View.VISIBLE : View.GONE);
     }
 
     private String title(String key) { return "LINE".equals(key) ? "Line" : "INVENTORY".equals(key) ? "Inventory" : "Machines"; }
@@ -275,6 +288,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
     @Override protected void onDestroy() {
         AppDatabase.getInstance(this).getInvalidationTracker().removeObserver(stageRecordsObserver);
+        if (pager != null) pager.unregisterOnPageChangeCallback(fabPageCallback);
         super.onDestroy();
     }
     private void showAccountMenu(View anchor) {
