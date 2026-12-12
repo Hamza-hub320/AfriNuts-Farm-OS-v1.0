@@ -115,7 +115,7 @@ public class KernelQcDialog extends FarmDialogFragment {
                     prefill();
                     ((TextView) dialogView.findViewById(R.id.tvKernelQcContext)).setText(context);
                     updatePreview();
-                    saveButton.setText(batch.getKernelQcDate() > 0 ? "Re-record Kernel QC" : "Record Kernel QC");
+                    saveButton.setText(batch.getKernelQcDate() > 0 ? "Re-record QC" : "Record QC");
                 });
             } catch (Exception e) {
                 if (isAdded()) requireActivity().runOnUiThread(() -> { Toast.makeText(requireContext(), "Unable to load Kernel QC lot.", Toast.LENGTH_LONG).show(); dismiss(); });
