@@ -79,7 +79,7 @@ public class PlantHomeFragment extends Fragment {
                     List<StageRecordEntity> records = entry.getValue();
                     records.sort(Comparator.comparingInt(StageRecordEntity::getStage).thenComparingLong(StageRecordEntity::getDate));
                     int currentStage = records.get(records.size() - 1).getStage();
-                    if (currentStage >= 9 && getResources().getConfiguration().smallestScreenWidthDp < 600) continue;
+                    if (currentStage >= 9) continue;
                     if (role == UserEntity.UserRole.OPERATOR && currentStage + 1 != stage) continue;
                     addLotCard(entry.getKey(), batches.get(entry.getKey()), records);
                 }
