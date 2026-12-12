@@ -541,42 +541,20 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             SessionManager session = new SessionManager(host);
             UserEntity user = db.userDao().getUserByUid(session.getUserUid());
             long farmId = user == null ? 1 : user.getFarmId();
-            List<QualityBatchEntity> eligible = db.qualityBatchDao().getBatchesByFarmId(farmId);
+            List<QualityBatchEntity> allBatches = db.qualityBatchDao().getBatchesByFarmId(farmId);
             List<StageRecordEntity> stages = db.stageRecordDao().getAll();
-            eligible.removeIf(b -> !b.isRcn() || !b.isSaleable()
-                    || stages.stream().anyMatch(s -> String.valueOf(b.getId()).equals(s.getBatchId()))
-                    || !db.revenueDao().getRevenuesByBatchId(b.getId()).isEmpty()
-                    || db.batchTraceabilityDao().getByQualityBatchId(b.getId()) == null
-                    || db.batchTraceabilityDao().getByQualityBatchId(b.getId()).isExported());
-            eligible.sort((a,b) -> Long.compare(a.getProcessingDate(), b.getProcessingDate()));
-            QualityBatchEntity picked = null;
-            int index = -1;
-            for (int n=0;n<eligible.size();n++) if (String.valueOf(eligible.get(n).getId()).equals(batchId)) { picked=eligible.get(n);index=n;break; }
-            if (picked == null) { host.runOnUiThread(() -> Toast.makeText(host,"This lot is no longer available in RCN inventory.",Toast.LENGTH_SHORT).show()); return; }
-            final QualityBatchEntity lot = picked;
-            final QualityBatchEntity oldest = index > 0 ? eligible.get(0) : null;
-            new PortalApiClient().listSaleOffers(new PortalApiClient.SaleOffersCallback() {
-                @Override public void onSuccess(List<PortalApiClient.SaleOfferBatch> offers) {
-                    for (PortalApiClient.SaleOfferBatch offer : offers == null ? java.util.Collections.<PortalApiClient.SaleOfferBatch>emptyList() : offers) {
-                        if (isActiveStatus(offer.status) && (lot.getBatchNumber().equals(offer.batchId) || String.valueOf(lot.getId()).equals(offer.batchId))) {
-                            host.runOnUiThread(() -> Toast.makeText(host,"This lot is assigned to an active sale offer.",Toast.LENGTH_SHORT).show()); return;
-                        }
-                    }
-                    Runnable send = () -> persistSentLot(host, user, lot, null, null);
-                    host.runOnUiThread(() -> {
-                        if (oldest == null) send.run();
-                        else FifoOverrideDialog.show(host, lot, oldest, reason -> persistSentLot(host,user,lot,reason,oldest));
-                    });
-                }
-                @Override public void onError(String message) { host.runOnUiThread(() -> Toast.makeText(host,"Could not check existing sale offers. Connect to the internet and try again.",Toast.LENGTH_LONG).show()); }
+            Map<String,List<StageRecordEntity>> stageMap=new java.util.HashMap<>();for(StageRecordEntity record:stages)stageMap.computeIfAbsent(record.getBatchId(),k->new ArrayList<>()).add(record);
+            Set<Long> revenueIds=new java.util.HashSet<>(),traceIds=new java.util.HashSet<>(),exportedIds=new java.util.HashSet<>();
+            for(QualityBatchEntity candidate:allBatches){if(!db.revenueDao().getRevenuesByBatchId(candidate.getId()).isEmpty())revenueIds.add(candidate.getId());com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity trace=db.batchTraceabilityDao().getByQualityBatchId(candidate.getId());if(trace!=null){traceIds.add(candidate.getId());if(trace.isExported())exportedIds.add(candidate.getId());}}
+            InventoryFragment.loadQueueStatuses(statuses->{
+                if(!statuses.isKnown()){host.runOnUiThread(()->Toast.makeText(host,"Could not check existing sale offers. Connect to the internet and try again.",Toast.LENGTH_LONG).show());return;}
+                InventoryFragment.RcnQueue queue=InventoryFragment.buildRcnQueue(allBatches,stageMap,revenueIds,traceIds,exportedIds,statuses.activeOffers,statuses.received);
+                int index=-1;for(int n=0;n<queue.lots.size();n++)if(String.valueOf(queue.lots.get(n).getId()).equals(batchId)){index=n;break;}
+                if(index<0){host.runOnUiThread(()->Toast.makeText(host,"This lot is no longer available in RCN inventory.",Toast.LENGTH_SHORT).show());return;}
+                QualityBatchEntity lot=queue.lots.get(index),oldest=index>0?queue.lots.get(0):null;
+                host.runOnUiThread(()->{if(oldest==null)persistSentLot(host,user,lot,null,null);else FifoOverrideDialog.show(host,lot,oldest,reason->persistSentLot(host,user,lot,reason,oldest));});
             });
         }).start();
-    }
-
-    private static boolean isActiveStatus(String status) {
-        if (status == null) return true;
-        String value=status.trim().toUpperCase(Locale.ROOT);
-        return !"REJECTED".equals(value)&&!"CANCELLED".equals(value)&&!"CANCELED".equals(value)&&!"EXPIRED".equals(value);
     }
 
     private static void persistSentLot(android.app.Activity host, UserEntity user, QualityBatchEntity batch,
