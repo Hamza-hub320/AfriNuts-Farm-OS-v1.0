@@ -155,8 +155,8 @@
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:paddingVertical="6dp"
-            android:paddingHorizontal="6dp"
-            android:weightSum="5"
+            android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:weightSum="5.2"
             android:background="@color/nav_pill_bg"
             >
 
