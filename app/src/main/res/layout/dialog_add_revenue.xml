@@ -161,7 +161,7 @@
                         android:id="@+id/etPricePerKg"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="Price per kg (XAF) *"
+                        android:hint="Price per kg (XOF) *"
                         android:inputType="numberDecimal" />
 
                 </com.google.android.material.textfield.TextInputLayout>
@@ -371,7 +371,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="0 XAF"
+                    android:text="0 XOF"
                     style="@style/Text.Stat.Small"
                     android:textColor="@color/accent_ink"
                     android:gravity="end" />

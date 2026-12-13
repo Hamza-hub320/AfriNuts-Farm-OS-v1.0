@@ -564,8 +564,8 @@ public class RevenueDetailActivity extends BaseActivity {
 
         // Financial details
         tvQuantity.setText(String.format(Locale.getDefault(), "%.1f kg", revenue.getQuantityKg()));
-        tvPricePerKg.setText(String.format(Locale.getDefault(), "%,.0f XAF", revenue.getPricePerKg()));
-        tvTotalAmount.setText(String.format(Locale.getDefault(), "%,.0f XAF", revenue.getTotalAmount()));
+        tvPricePerKg.setText(String.format(Locale.getDefault(), "%,.0f XOF", revenue.getPricePerKg()));
+        tvTotalAmount.setText(String.format(Locale.getDefault(), "%,.0f XOF", revenue.getTotalAmount()));
         tvSaleDate.setText(dateFormat.format(revenue.getCreatedAt()));
 
         // Edit fields
@@ -631,7 +631,7 @@ public class RevenueDetailActivity extends BaseActivity {
         }
         FinanceDetailChrome.addHero(this, R.id.tvBatchNumber, R.id.tvSource, R.id.tvQualityGrade);
         FinanceDetailChrome.addStats(this,
-                new String[]{"Quantity", "Price / kg", "Total (XAF)"},
+                new String[]{"Quantity", "Price / kg", "Total (XOF)"},
                 new int[]{R.id.tvQuantity, R.id.tvPricePerKg, R.id.tvTotalAmount});
         FinanceDetailChrome.splitRevenueSections(this);
         FinanceDetailChrome.bindRevenueBatch(this, batch);

@@ -59,7 +59,7 @@
             android:id="@+id/etPricePerKg"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Price per kg (XAF) *"
+            android:hint="Price per kg (XOF) *"
             android:inputType="numberDecimal" />
 
     </com.google.android.material.textfield.TextInputLayout>

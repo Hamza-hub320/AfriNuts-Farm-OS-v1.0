@@ -256,9 +256,9 @@ public class ReportDetailFragment extends Fragment {
         } else if ("FINANCIAL".equals(reportType)) {
             double income=0,out=0;for(RevenueEntity e:revenues)if(inRange(e.getCreatedAt()))income+=e.getTotalAmount();for(ExpenseEntity e:expenses)if(inRange(e.getDate()))out+=e.getAmount();
             addKpiCards(new String[]{"Revenue", "Expenses", "Net profit"}, new String[]{
-                    String.format(Locale.getDefault(),"%,.0f XAF",income), String.format(Locale.getDefault(),"%,.0f XAF",out),
-                    String.format(Locale.getDefault(),"%,.0f XAF",income-out)});
-            addPreviewRow("Revenue",String.format(Locale.getDefault(),"%,.0f XAF",income));addPreviewRow("Expenses",String.format(Locale.getDefault(),"%,.0f XAF",out));addPreviewRow("Net profit",String.format(Locale.getDefault(),"%,.0f XAF",income-out));
+                    String.format(Locale.getDefault(),"%,.0f XOF",income), String.format(Locale.getDefault(),"%,.0f XOF",out),
+                    String.format(Locale.getDefault(),"%,.0f XOF",income-out)});
+            addPreviewRow("Revenue",String.format(Locale.getDefault(),"%,.0f XOF",income));addPreviewRow("Expenses",String.format(Locale.getDefault(),"%,.0f XOF",out));addPreviewRow("Net profit",String.format(Locale.getDefault(),"%,.0f XOF",income-out));
         } else {
             List<QualityBatchEntity> graded = filteredQuality();
             double totalWeight = 0, qualityTotal = 0;
@@ -273,7 +273,7 @@ public class ReportDetailFragment extends Fragment {
             addSummaryKpis(graded.size(), totalWeight,
                     qualityCount == 0 ? 0 : qualityTotal / qualityCount);
             addPreviewRow("Farm",value(farm.getName()));addPreviewRow("Location",value(farm.getLocation()));addPreviewRow("Blocks",String.valueOf(blocks.size()));
-            addPreviewRow("Season revenue",String.format(Locale.getDefault(),"%,.0f XAF",sumRevenue()));addPreviewRow("Season expenses",String.format(Locale.getDefault(),"%,.0f XAF",sumExpenses()));
+            addPreviewRow("Season revenue",String.format(Locale.getDefault(),"%,.0f XOF",sumRevenue()));addPreviewRow("Season expenses",String.format(Locale.getDefault(),"%,.0f XOF",sumExpenses()));
             addPreviewRow("Quality batches graded",String.valueOf(graded.size()));
         }
     }

@@ -197,7 +197,7 @@
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:padding="6dp"
-            android:weightSum="6"
+            android:weightSum="5"
             android:background="@color/nav_pill_bg"
             >
 
@@ -392,7 +392,7 @@
                     android:id="@+id/navAnalyticsText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Analytics"
+                    android:text="Reports"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="?attr/navbarTextColor"
@@ -404,6 +404,19 @@
 
             <!-- Compliance (NEW) -->
             <LinearLayout
+                android:id="@+id/navPlant"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:padding="4dp">
+                <ImageView android:id="@+id/navPlantIcon" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_factory" app:tint="?attr/navbarIconColor" />
+                <TextView android:id="@+id/navPlantText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Plant" android:textSize="10sp" android:textColor="?attr/navbarIconColor" android:layout_marginTop="2dp" />
+            </LinearLayout>
+<LinearLayout
                 android:id="@+id/navCompliance"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -439,20 +452,6 @@
                     android:layout_marginEnd="-4dp"
                     android:visibility="gone" />
 
-            </LinearLayout>
-            <!-- Plant -->
-            <LinearLayout
-                android:id="@+id/navPlant"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:gravity="center"
-                android:clickable="true"
-                android:focusable="true"
-                android:padding="4dp">
-                <ImageView android:id="@+id/navPlantIcon" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_factory" app:tint="?attr/navbarIconColor" />
-                <TextView android:id="@+id/navPlantText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Plant" android:textSize="10sp" android:textColor="?attr/navbarIconColor" android:layout_marginTop="2dp" />
             </LinearLayout>
 
 

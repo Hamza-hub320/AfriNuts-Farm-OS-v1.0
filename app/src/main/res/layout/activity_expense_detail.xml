@@ -310,7 +310,7 @@
                             android:id="@+id/etAmount"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="Amount (XAF)"
+                            android:hint="Amount (XOF)"
                             android:inputType="numberDecimal"
                             android:enabled="false"
                             android:textColor="?attr/colorOnSurface"
@@ -543,7 +543,7 @@
                             android:id="@+id/etAmountEdit"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="Amount (XAF)"
+                            android:hint="Amount (XOF)"
                             android:inputType="numberDecimal"
                             android:textColor="?attr/colorOnSurface"
                             android:textColorHint="?attr/colorOnSurface" />

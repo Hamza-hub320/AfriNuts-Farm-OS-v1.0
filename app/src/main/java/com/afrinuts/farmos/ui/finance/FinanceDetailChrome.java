@@ -450,7 +450,7 @@ public final class FinanceDetailChrome {
             String formatted = removeLeadingLabel(text(source));
             SpannableString styled = new SpannableString(formatted);
             int unitStart = formatted.lastIndexOf(" kg");
-            if (unitStart < 0) unitStart = formatted.lastIndexOf(" XAF");
+            if (unitStart < 0) unitStart = formatted.lastIndexOf(" XOF");
             if (unitStart >= 0) {
                 styled.setSpan(new RelativeSizeSpan(0.65f), unitStart + 1, formatted.length(),
                         SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE);

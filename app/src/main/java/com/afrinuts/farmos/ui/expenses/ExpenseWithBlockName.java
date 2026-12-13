@@ -25,7 +25,7 @@ public class ExpenseWithBlockName {
     }
 
     public String getFormattedAmount() {
-        return String.format(Locale.getDefault(), "%,.0f XAF", expense.getAmount());
+        return String.format(Locale.getDefault(), "%,.0f XOF", expense.getAmount());
     }
 
     public String getDisplayName() {

@@ -74,7 +74,7 @@
                 android:id="@+id/tvDeliveryPrice"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="1,500 XAF/kg"
+                android:text="1,500 XOF/kg"
                 style="@style/Text.Caption.Small"
                 android:textColor="@color/accent_ink" />
 

@@ -409,7 +409,7 @@ public class ExpenseDetailActivity extends BaseActivity {
 
     private void updateExpenseReadouts() {
         if (expense == null || readoutAmount == null) return;
-        readoutAmount.setText(String.format(Locale.getDefault(), "%,.0f XAF", expense.getAmount()));
+        readoutAmount.setText(String.format(Locale.getDefault(), "%,.0f XOF", expense.getAmount()));
         readoutDate.setText(new SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(expense.getDate()));
         readoutCategory.setText(expense.getCategory() == null ? "—" : expense.getCategory().getDisplayName());
         String block = expense.isFarmWide() ? "Farm-Wide" : getBlockName(expense.getBlockId());
@@ -747,7 +747,7 @@ public class ExpenseDetailActivity extends BaseActivity {
         String location = currentFarm == null ? "" : currentFarm.getLocation();
         if (!TextUtils.isEmpty(location)) sourceText += " · " + location;
         tvBlockInfo.setText(sourceText);
-        ((TextView) findViewById(R.id.tvFinanceAmountDisplay)).setText(String.format(Locale.getDefault(), "%,.0f XAF", expense.getAmount()));
+        ((TextView) findViewById(R.id.tvFinanceAmountDisplay)).setText(String.format(Locale.getDefault(), "%,.0f XOF", expense.getAmount()));
         ((TextView) findViewById(R.id.tvFinanceDateDisplay)).setText(formattedDate);
         ((TextView) findViewById(R.id.tvFinanceSourceDisplay)).setText(sourceLabel);
         FinanceDetailChrome.addHero(this, R.id.tvCategoryName, R.id.tvBlockInfo, View.NO_ID);

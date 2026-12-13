@@ -396,7 +396,7 @@
                                 android:id="@+id/tvPricePerKg"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="1,500 XAF"
+                                android:text="1,500 XOF"
                                 style="@style/Text.Body"
                                 android:textColor="?attr/colorOnSurface" />
 
@@ -489,7 +489,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="525,000 XAF"
+                                android:text="525,000 XOF"
                                 style="@style/Text.Stat"
                                 android:textColor="@color/accent_ink"
                                 android:gravity="end" />
@@ -976,7 +976,7 @@
                             android:id="@+id/etPricePerKg"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="Price per kg (XAF)"
+                            android:hint="Price per kg (XOF)"
                             android:inputType="numberDecimal"
                             android:textColor="?attr/colorOnSurface"
                             android:textColorHint="?attr/colorOnSurface" />

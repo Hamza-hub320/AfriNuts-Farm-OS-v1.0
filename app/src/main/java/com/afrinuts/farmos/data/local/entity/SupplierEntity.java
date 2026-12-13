@@ -195,7 +195,7 @@ public class SupplierEntity {
         }
 
         public String getFormattedAmount() {
-            return String.format(java.util.Locale.getDefault(), "%,.0f XAF", totalAmount);
+            return String.format(java.util.Locale.getDefault(), "%,.0f XOF", totalAmount);
         }
 
         public String getFormattedQuantity() {

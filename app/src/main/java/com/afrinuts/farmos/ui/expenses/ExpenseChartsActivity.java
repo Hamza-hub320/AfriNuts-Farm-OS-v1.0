@@ -307,9 +307,9 @@ public class ExpenseChartsActivity extends AppCompatActivity {
         double costPerHa = total / hectares;
         double costPerTree = total / trees;
 
-        totalExpensesValue.setText(formatLargeNumber(total) + " XAF");
-        costPerHectareValue.setText(formatLargeNumber(costPerHa) + " XAF");
-        costPerTreeValue.setText(formatLargeNumber(costPerTree) + " XAF");
+        totalExpensesValue.setText(formatLargeNumber(total) + " XOF");
+        costPerHectareValue.setText(formatLargeNumber(costPerHa) + " XOF");
+        costPerTreeValue.setText(formatLargeNumber(costPerTree) + " XOF");
     }
 
     private String formatLargeNumber(double value) {
@@ -354,7 +354,7 @@ public class ExpenseChartsActivity extends AppCompatActivity {
         data.setValueFormatter(new ValueFormatter() {
             @Override
             public String getFormattedValue(float value) {
-                return String.format(Locale.getDefault(), "%.0f XAF", value);
+                return String.format(Locale.getDefault(), "%.0f XOF", value);
             }
         });
 
@@ -454,7 +454,7 @@ public class ExpenseChartsActivity extends AppCompatActivity {
             TextView tvDate = itemView.findViewById(R.id.tvTopDate);
 
             tvCategory.setText(expense.getCategory().getDisplayName());
-            tvAmount.setText(String.format(Locale.getDefault(), "%,.0f XAF", expense.getAmount()));
+            tvAmount.setText(String.format(Locale.getDefault(), "%,.0f XOF", expense.getAmount()));
 
             SimpleDateFormat sdf = new SimpleDateFormat("MMM dd, yyyy", Locale.getDefault());
             tvDate.setText(sdf.format(new Date(expense.getDate())));

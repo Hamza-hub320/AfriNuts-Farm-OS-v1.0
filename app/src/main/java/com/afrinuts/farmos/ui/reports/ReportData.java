@@ -123,15 +123,15 @@ public class ReportData {
     }
 
     public String getFormattedTotalRevenue() {
-        return String.format(Locale.getDefault(), "%,.0f XAF", totalRevenue);
+        return String.format(Locale.getDefault(), "%,.0f XOF", totalRevenue);
     }
 
     public String getFormattedTotalExpenses() {
-        return String.format(Locale.getDefault(), "%,.0f XAF", totalExpenses);
+        return String.format(Locale.getDefault(), "%,.0f XOF", totalExpenses);
     }
 
     public String getFormattedNetProfit() {
-        return String.format(Locale.getDefault(), "%,.0f XAF", netProfit);
+        return String.format(Locale.getDefault(), "%,.0f XOF", netProfit);
     }
 
     public String getFormattedProfitMargin() {

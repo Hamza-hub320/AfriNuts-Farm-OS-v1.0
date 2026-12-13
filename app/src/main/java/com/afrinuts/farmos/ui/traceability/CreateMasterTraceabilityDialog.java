@@ -113,6 +113,7 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
 
                     QualityBatchEntity qualityBatch = batch.getQualityBatchId() == null ? null
                             : database.qualityBatchDao().getBatchById(batch.getQualityBatchId());
+                    if (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict())) continue;
                     String productType = qualityBatch == null ? null : qualityBatch.getProductType();
                     String grade = null;
                     if (qualityBatch != null && qualityBatch.getQualityGrade() != null) {
@@ -622,6 +623,13 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
                     if (batch == null) {
                         rejectCreation("A selected batch is no longer available");
                         return;
+                    }
+                    if (batch.getQualityBatchId() != null) {
+                        QualityBatchEntity qualityBatch = database.qualityBatchDao().getBatchById(batch.getQualityBatchId());
+                        if (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict())) {
+                            rejectCreation("Held lots cannot be added to a bulk: " + batch.getBatchNumber());
+                            return;
+                        }
                     }
                     if (batch.getMasterBatchId() != null) {
                         rejectCreation("Batch " + batch.getBatchNumber()

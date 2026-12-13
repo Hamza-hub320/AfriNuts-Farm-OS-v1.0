@@ -22,6 +22,7 @@ import com.afrinuts.farmos.data.local.entity.StageRecordEntity;
 import com.afrinuts.farmos.data.local.entity.SupplierEntity;
 import com.afrinuts.farmos.data.local.entity.UserEntity;
 import com.afrinuts.farmos.data.repository.QualityBatchRepository;
+import com.afrinuts.farmos.data.repository.StageRecordRepository;
 import com.afrinuts.farmos.ui.farm.FarmDialogFragment;
 import com.afrinuts.farmos.utils.AccessMap;
 import com.afrinuts.farmos.utils.QualityGradeCalculator;
@@ -30,6 +31,9 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -48,6 +52,10 @@ public class KernelQcDialog extends FarmDialogFragment {
     private TextInputEditText moisture, broken, nutCount, defective, aflatoxin, b1, cadmium, pesticide, substance, lead;
     private TextInputLayout moistureLayout, brokenLayout, nutLayout, defectiveLayout, aflatoxinLayout, b1Layout, cadmiumLayout, pesticideLayout, leadLayout;
     private OnKernelQcRecorded listener;
+    private int failedCorrectionCount;
+    private boolean correctiveActionRecorded;
+    private boolean metalDetectionFailed;
+    private String finalOverrideReason = "";
 
     public interface OnKernelQcRecorded { void onKernelQcRecorded(); }
 
@@ -99,6 +107,11 @@ public class KernelQcDialog extends FarmDialogFragment {
             try {
                 AppDatabase db = AppDatabase.getInstance(app);
                 QualityBatchEntity loaded = db.qualityBatchDao().getBatchById(batchId);
+                StageRecordEntity packed = null;
+                if (loaded != null) for (StageRecordEntity record : db.stageRecordDao().getByBatchId(String.valueOf(batchId))) if (record.getStage()==9) { packed=record; break; }
+                int failedRechecks=0; boolean metalFailed=false; boolean correctiveRecorded=false;
+                if(packed!=null) try { JsonArray events=JsonParser.parseString(packed.getCorrectionsJson()).getAsJsonArray(); for(int i=0;i<events.size();i++){JsonObject event=events.get(i).getAsJsonObject();if(event.has("event")&&"QC_RECHECK".equals(event.get("event").getAsString())&&event.has("verdict")){String verdict=event.get("verdict").getAsString();if("PASS".equals(verdict))failedRechecks=0;else if("FAIL".equals(verdict))failedRechecks++;}if(event.has("event")&&"CORRECTIVE_ACTION".equals(event.get("event").getAsString())&&loaded!=null&&event.has("when")&&event.get("when").getAsLong()>loaded.getKernelQcDate())correctiveRecorded=true;}JsonObject data=JsonParser.parseString(packed.getStageDataJson()).getAsJsonObject();if(data.has("Metal detection result"))metalFailed=data.get("Metal detection result").getAsString().toLowerCase(Locale.ROOT).contains("fail"); }catch(Exception ignored){}
+                int correctionCount=failedRechecks; boolean metalFail=metalFailed; boolean actionRecorded=correctiveRecorded;
                 UserEntity user = db.userDao().getUserByUid(uid);
                 String roles = user == null ? "" : user.getBusinessRoles();
                 String context = loaded == null ? "" : buildContext(db, loaded, batchId);
@@ -111,7 +124,7 @@ public class KernelQcDialog extends FarmDialogFragment {
                     if (loaded == null || loaded.getFarmId() != farmId) {
                         Toast.makeText(requireContext(), "Kernel lot not found.", Toast.LENGTH_LONG).show(); dismiss(); return;
                     }
-                    batch = loaded; businessRoles = roles;
+                    batch = loaded; businessRoles = roles; failedCorrectionCount=correctionCount;correctiveActionRecorded=actionRecorded;metalDetectionFailed=metalFail;
                     prefill();
                     ((TextView) dialogView.findViewById(R.id.tvKernelQcContext)).setText(context);
                     updatePreview();
@@ -194,6 +207,11 @@ public class KernelQcDialog extends FarmDialogFragment {
         if (!AccessMap.canRecordKernelQc(session.getUserRole(), businessRoles)) {
             Toast.makeText(requireContext(), "You cannot record Kernel QC.", Toast.LENGTH_LONG).show(); dismiss(); return;
         }
+        if (batch.getKernelQcDate()>0 && "FAIL".equalsIgnoreCase(batch.getKernelQcVerdict()) && failedCorrectionCount>=2 && finalOverrideReason.trim().isEmpty()) {
+            if (session.getUserRole()!=UserEntity.UserRole.CEO) { Toast.makeText(requireContext(),"This lot is final after two failed corrections. CEO override required.",Toast.LENGTH_LONG).show();return; }
+            TextInputEditText reason=new TextInputEditText(requireContext());reason.setHint("CEO override reason (required)");
+            new MaterialAlertDialogBuilder(requireContext()).setTitle("CEO override").setMessage("This lot has failed two corrective QC attempts.").setView(reason).setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{String value=reason.getText()==null?"":reason.getText().toString().trim();if(value.isEmpty()){Toast.makeText(requireContext(),"A typed reason is required",Toast.LENGTH_LONG).show();return;}finalOverrideReason=value;savePanel();}).show();return;
+        }
         clearErrors();
         if (!validateRequired(moisture, moistureLayout, "Required measurement", 0, 100, true)
                 | !validateRequired(broken, brokenLayout, "Required measurement", 0, 100, false)
@@ -211,7 +229,7 @@ public class KernelQcDialog extends FarmDialogFragment {
         applyFields(updated);
         updated.setKernelQualityScore(QualityGradeCalculator.kernelScore(updated));
         QualityGradeCalculator.Grade grade = QualityGradeCalculator.gradeKernel(updated);
-        updated.setKernelQcVerdict(grade == QualityGradeCalculator.Grade.REJECT ? "FAIL" : "PASS");
+        updated.setKernelQcVerdict(grade == QualityGradeCalculator.Grade.REJECT || metalDetectionFailed ? "FAIL" : "PASS");
         updated.setKernelQcDate(System.currentTimeMillis()); updated.setKernelQcBy(session.getUserName());
         if (updated.isKernel()) {
             updated.setQualityGrade(QualityGradeCalculator.toEntityGrade(grade));
@@ -222,6 +240,7 @@ public class KernelQcDialog extends FarmDialogFragment {
             @Override public void onSuccess(Boolean result) {
                 if (!isAdded()) return;
                 Toast.makeText(requireContext(), "Kernel QC recorded — " + updated.getKernelQcVerdict() + " derived from measurements", Toast.LENGTH_LONG).show();
+                if(batch.getKernelQcDate()>0)appendRecheckAudit(updated);
                 if (listener != null) listener.onKernelQcRecorded(); dismiss();
             }
             @Override public void onError(String error) {
@@ -229,6 +248,11 @@ public class KernelQcDialog extends FarmDialogFragment {
                 Toast.makeText(requireContext(), "Unable to save Kernel QC: " + error, Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    private void appendRecheckAudit(QualityBatchEntity updated){
+        long id=updated.getId(),farmId=updated.getFarmId();String uid=new SessionManager(requireContext()).getUserUid(),name=new SessionManager(requireContext()).getUserName();android.content.Context app=requireContext().getApplicationContext();
+        executor.execute(()->{try{AppDatabase db=AppDatabase.getInstance(app);StageRecordEntity packed=null;for(StageRecordEntity record:db.stageRecordDao().getByBatchId(String.valueOf(id)))if(record.getStage()==9){packed=record;break;}if(packed==null)return;JsonArray events;try{events=JsonParser.parseString(packed.getCorrectionsJson()).getAsJsonArray();}catch(Exception ignored){events=new JsonArray();}JsonObject event=new JsonObject();event.addProperty("event","QC_RECHECK");event.addProperty("verdict",updated.getKernelQcVerdict());event.addProperty("date",updated.getKernelQcDate());event.addProperty("operator",name);event.addProperty("operatorId",uid);event.addProperty("overrideReason",finalOverrideReason);event.addProperty("when",System.currentTimeMillis());events.add(event);packed.setCorrectionsJson(events.toString());new StageRecordRepository(app,farmId).updateStageRecord(packed,new StageRecordRepository.Callback(){public void onSuccess(){}public void onError(String ignored){}});}catch(Exception ignored){}});
     }
 
     private void applyFields(QualityBatchEntity entity) {

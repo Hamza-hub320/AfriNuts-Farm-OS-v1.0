@@ -205,7 +205,7 @@ public class RevenueEntity {
     }
 
     public String getFormattedTotal() {
-        return String.format("%,.0f XAF", totalAmount);
+        return String.format("%,.0f XOF", totalAmount);
     }
 
     public String getFormattedQuantity() {
@@ -213,7 +213,7 @@ public class RevenueEntity {
     }
 
     public String getFormattedPrice() {
-        return String.format("%,.0f XAF/kg", pricePerKg);
+        return String.format("%,.0f XOF/kg", pricePerKg);
     }
 
     public String getFormattedDate() {

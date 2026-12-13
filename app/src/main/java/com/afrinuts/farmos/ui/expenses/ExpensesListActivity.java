@@ -224,7 +224,7 @@ public class ExpensesListActivity extends BaseSyncActivity {
                 runOnUiThread(() -> {
                     showLoading(false);
                     showEmpty(true);
-                    totalExpensesText.setText("Total: 0 XAF");
+                    totalExpensesText.setText("Total: 0 XOF");
                 });
             }
         });
@@ -254,7 +254,7 @@ public class ExpensesListActivity extends BaseSyncActivity {
 
             if (allExpenses.isEmpty()) {
                 showEmpty(true);
-                totalExpensesText.setText("Total: 0 XAF");
+                totalExpensesText.setText("Total: 0 XOF");
             } else {
                 showEmpty(false);
                 applyFilter();
@@ -304,7 +304,7 @@ public class ExpensesListActivity extends BaseSyncActivity {
             total += item.getExpense().getAmount();
         }
         totalExpensesText.setText(String.format(Locale.getDefault(),
-                "Total: %,d XAF", (int) total));
+                "Total: %,d XOF", (int) total));
     }
 
     @Override
