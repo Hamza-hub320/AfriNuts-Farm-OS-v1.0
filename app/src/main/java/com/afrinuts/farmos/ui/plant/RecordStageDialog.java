@@ -27,6 +27,7 @@ import com.afrinuts.farmos.R;
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
 import com.afrinuts.farmos.data.local.entity.StageRecordEntity;
+import com.afrinuts.farmos.data.local.entity.SupplierEntity;
 import com.afrinuts.farmos.data.local.entity.SyncEntity;
 import com.afrinuts.farmos.data.local.entity.UserEntity;
 import com.afrinuts.farmos.data.repository.StageRecordRepository;
@@ -50,11 +51,10 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
 
     private static final String A_BATCH="batch", A_STAGE="stage", A_EDIT="edit", A_RECORD="record";
     private String batchId; private int initialStage; private boolean edit;
-    private StageRecordEntity existing; private QualityBatchEntity batch;
+    private StageRecordEntity existing; private QualityBatchEntity batch; private SupplierEntity supplier;
     private EditText input,output,moisture; private Spinner lotSpinner,stageSpinner,machineSpinner,shiftSpinner;
     private TextView lossText,dateText,operatorText,moistureLabel; private long selectedDate=System.currentTimeMillis();
     private final Map<String,EditText> detailFields=new LinkedHashMap<>();
-    private final Map<Integer,Map<String,String>> stagedDetails=new LinkedHashMap<>();
     private final Map<Integer,String> machineByStage=new HashMap<>();
     private final Map<String,Integer> nextStageByBatch=new HashMap<>();
     private final List<QualityBatchEntity> lotOptions=new ArrayList<>();
@@ -78,7 +78,7 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
         android.content.Context app = requireContext().getApplicationContext();
         androidx.fragment.app.FragmentActivity activity = requireActivity();
         buildFields(fields,session);
-        new Thread(()->{QualityBatchEntity loaded=null;List<QualityBatchEntity> batches=new ArrayList<>();List<StageRecordEntity> records=new ArrayList<>();long farmId=1;try{UserEntity user=AppDatabase.getInstance(app).userDao().getUserByUid(session.getUserUid());if(user!=null&&user.getFarmId()>0)farmId=user.getFarmId();}catch(Exception ignored){}try{AppDatabase db=AppDatabase.getInstance(app);loaded=db.qualityBatchDao().getBatchById(Long.parseLong(batchId));batches=db.qualityBatchDao().getBatchesByFarmId(farmId);records=db.stageRecordDao().getAll();}catch(Exception ignored){}QualityBatchEntity result=loaded;List<QualityBatchEntity> batchResult=batches;List<StageRecordEntity> recordResult=records;if(isAdded())activity.runOnUiThread(()->{batch=result;initializePickers(batchResult,recordResult);updateCalculated();});}).start();
+        new Thread(()->{QualityBatchEntity loaded=null;SupplierEntity loadedSupplier=null;List<QualityBatchEntity> batches=new ArrayList<>();List<StageRecordEntity> records=new ArrayList<>();long farmId=1;try{UserEntity user=AppDatabase.getInstance(app).userDao().getUserByUid(session.getUserUid());if(user!=null&&user.getFarmId()>0)farmId=user.getFarmId();}catch(Exception ignored){}try{AppDatabase db=AppDatabase.getInstance(app);loaded=db.qualityBatchDao().getBatchById(Long.parseLong(batchId));if(loaded!=null&&loaded.getSupplierId()!=null)loadedSupplier=db.supplierDao().getSupplierById(loaded.getSupplierId());batches=db.qualityBatchDao().getBatchesByFarmId(farmId);records=db.stageRecordDao().getAll();}catch(Exception ignored){}QualityBatchEntity result=loaded;SupplierEntity supplierResult=loadedSupplier;List<QualityBatchEntity> batchResult=batches;List<StageRecordEntity> recordResult=records;if(isAdded())activity.runOnUiThread(()->{batch=result;supplier=supplierResult;initializePickers(batchResult,recordResult);renderStageDetails(stageSpinner.getSelectedItemPosition()+1);updateCalculated();});}).start();
         LinearLayout actions=new LinearLayout(requireContext());actions.setOrientation(LinearLayout.HORIZONTAL);actions.setGravity(Gravity.CENTER_VERTICAL);actions.setClipChildren(false);LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,dp(64));actionParams.topMargin=dp(12);Button cancel=button("Cancel",false),save=button("Record stage",true);actions.addView(cancel,new LinearLayout.LayoutParams(0,-1,1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);p.leftMargin=dp(12);actions.addView(save,p);cancel.setOnClickListener(v->dismiss());save.setOnClickListener(v->saveRecord(session));fields.addView(actions,actionParams);LinearLayout.LayoutParams fieldsParams=new LinearLayout.LayoutParams(-1,-2);fieldsParams.topMargin=dp(4);content.addView(fields,fieldsParams);
         return new MaterialAlertDialogBuilder(requireContext()).setView(content).create();
     }
@@ -92,7 +92,6 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
         fieldLabel(fields,"Date");FrameLayout dateFrame=new FrameLayout(requireContext());dateText=text(new SimpleDateFormat("d MMM yyyy",Locale.US).format(new Date(selectedDate)),15,0xFF1C1B1A,true);displayInputStyle(dateText);dateText.setPadding(dp(16),0,dp(48),0);dateFrame.addView(dateText,new FrameLayout.LayoutParams(-1,-2));ImageView arrow=dropdownArrow();FrameLayout.LayoutParams arrowParams=new FrameLayout.LayoutParams(dp(18),dp(18),Gravity.END|Gravity.CENTER_VERTICAL);arrowParams.rightMargin=dp(16);dateFrame.addView(arrow,arrowParams);fields.addView(dateFrame);dateFrame.setOnClickListener(v->pickDate());
         detailHost=new LinearLayout(requireContext());detailHost.setOrientation(LinearLayout.VERTICAL);fields.addView(detailHost);
         fieldLabel(fields,"Calculated");lossText=text("Loss — kg · calculated from weights, not typed in",14,0xFF0A5530,true);lossText.setPadding(dp(12),dp(10),dp(12),dp(10));GradientDrawable calculatedBg=new GradientDrawable();calculatedBg.setColor(0xFFE3F0E7);calculatedBg.setCornerRadius(dp(16));lossText.setBackground(calculatedBg);fields.addView(lossText);
-        if(existing!=null){try{com.google.gson.JsonObject saved=new Gson().fromJson(existing.getStageDataJson(),com.google.gson.JsonObject.class);if(saved!=null)for(String key:saved.keySet())stagedDetails.computeIfAbsent(existing.getStage(),k->new LinkedHashMap<>()).put(key,saved.get(key).getAsString());}catch(Exception ignored){}}
         stageSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,View v,int position,long id){renderStageDetails(position+1);updateCalculated();}});
         lotSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,View v,int position,long id){if(configuringLots||position<0||position>=lotOptions.size())return;batch=lotOptions.get(position);batchId=String.valueOf(batch.getId());if(!edit){int next=nextStageByBatch.containsKey(batchId)?nextStageByBatch.get(batchId):1;stageSpinner.setSelection(next-1);}updateCalculated();}});
         renderStageDetails(initialStage);
@@ -104,17 +103,19 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
     }
     private void renderStageDetails(int stage){
         if(detailHost==null||!isAdded())return;
-        if(detailFields.size()>0){Map<String,String> current=stagedDetails.computeIfAbsent(renderedStage,k->new LinkedHashMap<>());for(Map.Entry<String,EditText> entry:detailFields.entrySet())current.put(entry.getKey(),entry.getValue().getText().toString());}
         moisture.setVisibility(showMoisture(stage)?View.VISIBLE:View.GONE);moistureLabel.setVisibility(showMoisture(stage)?View.VISIBLE:View.GONE);
         detailHost.removeAllViews();detailFields.clear();addStageSpecific(detailHost,stage);
-        Map<String,String> values=stagedDetails.get(stage);
-        if(values!=null){for(Map.Entry<String,EditText> value:detailFields.entrySet())if(values.containsKey(value.getKey()))value.getValue().setText(values.get(value.getKey()));}
-        else if(existing!=null&&existing.getStage()==stage)try{com.google.gson.JsonObject saved=new Gson().fromJson(existing.getStageDataJson(),com.google.gson.JsonObject.class);if(saved!=null)for(Map.Entry<String,EditText> savedValue:detailFields.entrySet())if(saved.has(savedValue.getKey()))savedValue.getValue().setText(saved.get(savedValue.getKey()).getAsString());}catch(Exception ignored){}
         renderedStage=stage;refreshMachineOptions(stage);loadStageRecord(stage);updateCalculated();
     }
     private void loadStageRecord(int stage) {
         if (bindingStageRecord || input == null || output == null) return;
         bindingStageRecord = true;
+        input.setText("");
+        output.setText("");
+        moisture.setText("");
+        selectedDate=System.currentTimeMillis();
+        dateText.setText(new SimpleDateFormat("d MMM yyyy",Locale.US).format(new Date(selectedDate)) + "     ▦");
+        if(shiftSpinner!=null)shiftSpinner.setSelection(0,false);
         StageRecordEntity saved = recordsByBatchStage.get(batchId + ":" + stage);
         if (existing != null && existing.getStage() == stage) saved = existing;
         if (saved != null) {
@@ -172,11 +173,18 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
             if (moistureIn != null && priorMoisture != null) moistureIn.setText(fmt(priorMoisture));
         }
         if (stage == 1 && saved == null && !edit && batch != null) {
-            setDetailIfBlank("Supplier", batch.getSupplierName());
-            setDetailIfBlank("Origin", batch.getSourceType() == null ? null : batch.getSourceType().getDisplayName());
-            setDetailIfBlank("Nut count", batch.getNutCountPerKg() > 0 ? String.valueOf(batch.getNutCountPerKg()) : null);
-            setDetailIfBlank("Defects", batch.getDefectiveRate() > 0 ? fmt(batch.getDefectiveRate()) : null);
-            setDetailIfBlank("Lab KOR (lb/bag)", batch.getKorGPerKg() > 0 ? fmt(batch.getKorLbsPerBag()) : null);
+            String supplierName=batch.getSupplierName();
+            if((supplierName==null||supplierName.trim().isEmpty())&&supplier!=null)supplierName=supplier.getName();
+            String origin=null;
+            if(supplier!=null){origin=supplier.getLocation();if(origin==null||origin.trim().isEmpty())origin=supplier.getRegion();}
+            if((origin==null||origin.trim().isEmpty())&&batch.getSourceType()!=null)origin=batch.getSourceType().getDisplayName();
+            setDetailIfBlank("Supplier", supplierName);
+            setDetailIfBlank("Origin", origin);
+            if(batch.getInspectionDate()>0||batch.getKorGPerKg()>0){
+                if(batch.getNutCountPerKg()>0)setDetailIfBlank("Nut count",String.valueOf(batch.getNutCountPerKg()));
+                setDetailIfBlank("Defects",fmt(batch.getDefectiveRate()));
+                if(batch.getKorGPerKg()>0)setDetailIfBlank("Lab KOR (lb/bag)",fmt(batch.getKorLbsPerBag()));
+            }
         }
         if (stage == 9 && batch != null) {
             setReadOnlyGenerated("Lot code", batch.getBatchNumber());
