@@ -386,8 +386,8 @@ public class TraceabilityDetailActivity extends BaseActivity {
         }
         if (held) {
             tvExportStatus.setText("Held — quality investigation");
-            tvExportStatus.setTextColor(0xFFB3402A);
         }
+        tvExportStatus.setTextColor(0xFFFFFFFF);
 
         // ✅ Buyer
         if (traceability.getBuyer() != null && !traceability.getBuyer().isEmpty()) {

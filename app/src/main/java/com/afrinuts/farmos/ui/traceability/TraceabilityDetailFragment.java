@@ -365,9 +365,11 @@ public class TraceabilityDetailFragment extends Fragment {
         setText(R.id.tvExportStatus, disposed || held ? "Held — quality investigation" : item.isExported() ? "Exported" : "Processing");
         TextView exportStatus = root.findViewById(R.id.tvExportStatus);
         if (exportStatus != null) {
-            exportStatus.setBackgroundColor(Color.WHITE);
-            exportStatus.setTextColor(held || disposed ? 0xFFB3402A : 0xFF1C1B1A);
-            exportStatus.setPadding(0, 0, 0, 0);
+            exportStatus.setBackgroundResource(R.drawable.status_background);
+            exportStatus.setTextColor(Color.WHITE);
+            int horizontalPadding = dp(8);
+            int verticalPadding = dp(3);
+            exportStatus.setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding);
         }
         setText(R.id.tvVerificationCode, value(item.getVerificationCode(), "—"));
         setText(R.id.tvShipmentVerificationCode, value(item.getVerificationCode(), "—"));

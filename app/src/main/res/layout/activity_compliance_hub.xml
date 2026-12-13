@@ -149,8 +149,8 @@
             android:layout_height="match_parent"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:padding="6dp"
-            android:weightSum="5"
+            android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="6dp" android:paddingBottom="6dp"
+            android:weightSum="5.2"
             android:background="@color/nav_pill_bg"
             >
 
