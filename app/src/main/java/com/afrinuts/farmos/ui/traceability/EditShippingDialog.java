@@ -335,6 +335,11 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             Toast.makeText(getContext(), "Traceability record not found", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (traceability.getQualityBatchId() != null
+                && (qualityBatch == null || "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) {
+            Toast.makeText(getContext(), "Held — quality investigation", Toast.LENGTH_LONG).show();
+            return;
+        }
 
         // Get shipping values
         long exportDate = selectedDate.getTimeInMillis();

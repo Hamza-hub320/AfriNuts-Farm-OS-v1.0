@@ -838,7 +838,7 @@
                     android:id="@+id/navComplianceIcon"
                     android:layout_width="24dp"
                     android:layout_height="24dp"
-                    android:src="@drawable/ic_nav_shield_check"
+                    android:src="@drawable/ic_nav_cert_outline"
                     app:tint="?attr/navbarIconColor" />
 
                 <TextView

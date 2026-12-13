@@ -66,6 +66,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
     private String batchNumber;
     private BatchTraceabilityEntity traceability;
     private QualityBatchEntity qualityBatch;
+    private boolean qualityDisposed;
 
     private AppDatabase database;
     private BatchTraceabilityRepository repository;
@@ -345,6 +346,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
     }
 
     private void showEditShippingDialog() {
+        if (isHeldOrDisposed()) { showHeldMessage(); return; }
         EditShippingDialog dialog = EditShippingDialog.newInstance(traceability.getId());
         dialog.setOnShippingUpdatedListener(() -> {
             // Reload data
@@ -355,6 +357,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
     }
 
     private void showUploadDocumentsDialog() {
+        if (isHeldOrDisposed()) { showHeldMessage(); return; }
         UploadDocumentDialog dialog = UploadDocumentDialog.newInstance(traceability.getId());
         dialog.setOnDocumentUploadedListener(() -> {
             // Reload data
@@ -366,6 +369,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
 
     private void displayShippingData() {
         if (traceability == null) return;
+        boolean held = isHeldOrDisposed();
 
         layoutShipping.setVisibility(View.VISIBLE);
 
@@ -377,8 +381,12 @@ public class TraceabilityDetailActivity extends BaseActivity {
             tvExportStatus.setVisibility(View.VISIBLE);
         } else {
             tvShippingExportDate.setText("Not set");
-            tvExportStatus.setText("Pending");
+            tvExportStatus.setText(held ? "Held — quality investigation" : "Pending");
             tvExportStatus.setVisibility(View.VISIBLE);
+        }
+        if (held) {
+            tvExportStatus.setText("Held — quality investigation");
+            tvExportStatus.setTextColor(0xFFB3402A);
         }
 
         // ✅ Buyer
@@ -423,7 +431,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
         }
 
         // Show edit buttons
-        if (sessionManager.canEditData()) {
+        if (sessionManager.canEditData() && !held) {
             btnSetExportDate.setVisibility(View.VISIBLE);
             btnEditDestination.setVisibility(View.VISIBLE);
             btnUploadDocuments.setVisibility(View.VISIBLE);
@@ -432,6 +440,18 @@ public class TraceabilityDetailActivity extends BaseActivity {
             btnEditDestination.setVisibility(View.GONE);
             btnUploadDocuments.setVisibility(View.GONE);
         }
+        View edit = findViewById(R.id.btnHeaderEdit);
+        if (edit != null) edit.setVisibility(sessionManager.canEditData() && !held ? View.VISIBLE : View.GONE);
+        if (btnGenerateDocuments != null) btnGenerateDocuments.setVisibility(sessionManager.canEditData() && !held ? View.VISIBLE : View.GONE);
+    }
+
+    private boolean isHeldOrDisposed() {
+        return qualityDisposed || (traceability != null && traceability.getQualityBatchId() != null
+                && (qualityBatch == null || "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict())));
+    }
+
+    private void showHeldMessage() {
+        Toast.makeText(this, "Held — quality investigation", Toast.LENGTH_LONG).show();
     }
 
 
@@ -461,9 +481,24 @@ public class TraceabilityDetailActivity extends BaseActivity {
             }
 
             qualityBatch = null;
+            qualityDisposed = false;
             if (traceability.getQualityBatchId() != null) {
                 qualityBatchRepository = new QualityBatchRepository(this, traceability.getFarmId());
                 qualityBatch = qualityBatchRepository.getBatchByIdSync(traceability.getQualityBatchId());
+                if (qualityBatch != null) {
+                    for (com.afrinuts.farmos.data.local.entity.StageRecordEntity record : database.stageRecordDao().getByBatchId(String.valueOf(qualityBatch.getId()))) {
+                        if (record.getStage() != 9) continue;
+                        traceability.setWeightKg(record.getOutputWeightKg());
+                        try {
+                            com.google.gson.JsonArray events = com.google.gson.JsonParser.parseString(record.getCorrectionsJson()).getAsJsonArray();
+                            for (int i = events.size() - 1; i >= 0; i--) {
+                                com.google.gson.JsonObject event = events.get(i).getAsJsonObject();
+                                if (event.has("event") && "DISPOSED".equals(event.get("event").getAsString())) { qualityDisposed = true; break; }
+                            }
+                        } catch (Exception ignored) { }
+                        break;
+                    }
+                }
             }
 
             if (traceability.getSupplierId() != null) {
@@ -482,11 +517,12 @@ public class TraceabilityDetailActivity extends BaseActivity {
                 ? qualityBatch.getSourceType().getDisplayName() : "—";
         ((TextView) findViewById(R.id.tvOriginSourceType)).setText(sourceType);
         ((TextView) findViewById(R.id.tvOriginProcessingDate)).setText(traceability.getFormattedProcessingDate());
-        tvStatus.setText(traceability.isExported() ? "• Exported" : "• Processing");
-        tvStatus.setBackgroundResource(traceability.isExported()
-                ? R.drawable.bg_traceability_status_exported
+        boolean held = isHeldOrDisposed();
+        tvStatus.setText(qualityDisposed ? "• DISPOSED" : held ? "• HELD — FAIL" : traceability.isExported() ? "• Exported" : "• Processing");
+        tvStatus.setBackgroundResource(held ? R.drawable.bg_traceability_status_held
+                : traceability.isExported() ? R.drawable.bg_traceability_status_exported
                 : R.drawable.bg_traceability_status_processing);
-        tvStatus.setTextColor(traceability.isExported() ? 0xFF0A5530 : 0xFF8A6414);
+        tvStatus.setTextColor(held ? 0xFFB3402A : traceability.isExported() ? 0xFF0A5530 : 0xFF8A6414);
         tvGrade.setText(traceability.getGrade());
 
         String buyer = traceability.getBuyer() != null && !traceability.getBuyer().isEmpty()
@@ -1042,12 +1078,14 @@ public class TraceabilityDetailActivity extends BaseActivity {
     }
 
     private void showDocumentGenerationDialog() {
+        if (isHeldOrDisposed()) { showHeldMessage(); return; }
         GenerateDocumentDialog dialog = GenerateDocumentDialog.newInstance();
         dialog.setListener(this::generateDocument);
         dialog.show(getSupportFragmentManager(), "GenerateDocumentDialog");
     }
 
     private void generateDocument(String documentType) {
+        if (isHeldOrDisposed()) { runOnUiThread(this::showHeldMessage); return; }
         new Thread(() -> {
             try {
                 // Get data
@@ -1253,6 +1291,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
     }
 
     private void openAddRevenueDialog() {
+        if (isHeldOrDisposed()) { showHeldMessage(); return; }
         if (qualityBatch == null) {
             Toast.makeText(this, "Batch not found", Toast.LENGTH_SHORT).show();
             return;

@@ -217,6 +217,10 @@ public class AddRevenueFromTraceabilityDialog extends FarmDialogFragment {
     }
 
     private void saveRevenue() {
+        if (batch == null) {
+            Toast.makeText(requireContext(), "Batch details are still loading. Try again shortly.", Toast.LENGTH_LONG).show();
+            return;
+        }
         if (batch != null && "FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())) {
             Toast.makeText(requireContext(), "Held lots cannot be sold", Toast.LENGTH_LONG).show();
             return;
