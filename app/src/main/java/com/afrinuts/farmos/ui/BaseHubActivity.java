@@ -202,6 +202,7 @@ public abstract class BaseHubActivity extends BaseActivity {
         navAnalyticsText = findViewById(R.id.navAnalyticsText);
         navComplianceText = findViewById(R.id.navComplianceText);
         navPlantText = findViewById(R.id.navPlantText);
+        if (navAnalyticsText != null) navAnalyticsText.setText("Analytics");
 
         // Initially visible
         bottomNavCard.setVisibility(View.VISIBLE);
@@ -248,18 +249,14 @@ public abstract class BaseHubActivity extends BaseActivity {
     }
 
     protected void updateNavSelection(int selectedPosition) {
-        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
-        if (navFinance != null) {
-            navFinance.setVisibility(tablet ? View.VISIBLE : View.GONE);
-            if (navFinance.getParent() instanceof android.widget.LinearLayout)
-                ((android.widget.LinearLayout) navFinance.getParent()).setWeightSum(tablet ? 6f : 5.2f);
-        }
+        if (navFinance != null) navFinance.setVisibility(View.VISIBLE);
         setNavItemState(navHome, navHomeIcon, navHomeText, selectedPosition == 0);
         setNavItemState(navFarm, navFarmIcon, navFarmText, selectedPosition == 1);
         setNavItemState(navFinance, navFinanceIcon, navFinanceText, selectedPosition == 2);
         setNavItemState(navAnalytics, navAnalyticsIcon, navAnalyticsText, selectedPosition == 3);
         setNavItemState(navCompliance, navComplianceIcon, navComplianceText, selectedPosition == 4);
         setNavItemState(navPlant, navPlantIcon, navPlantText, selectedPosition == 5);
+        applyNavGeometry();
     }
 
     private void setNavItemState(LinearLayout item, ImageView icon, TextView label, boolean active) {
@@ -270,7 +267,7 @@ public abstract class BaseHubActivity extends BaseActivity {
         item.setGravity(android.view.Gravity.CENTER);
         int horizontalPadding = active ? dp(16) : 0;
         item.setPadding(horizontalPadding, 0, horizontalPadding, 0);
-        item.setBackgroundResource(active ? R.drawable.bg_nav_active_pill_inset : 0);
+        item.setBackgroundResource(active ? R.drawable.bg_nav_active_pill : 0);
         label.setVisibility(active ? View.VISIBLE : View.GONE);
         label.setTextSize(14);
         label.setTypeface(Typeface.create(ResourcesCompat.getFont(this, R.font.manrope_extrabold), Typeface.NORMAL));
@@ -285,13 +282,32 @@ public abstract class BaseHubActivity extends BaseActivity {
         iconParams.height = dp(20);
         icon.setLayoutParams(iconParams);
         icon.setColorFilter(active ? android.graphics.Color.WHITE : inactive);
-        ViewGroup.LayoutParams raw = item.getLayoutParams();
-        if (raw instanceof LinearLayout.LayoutParams) {
-            LinearLayout.LayoutParams itemParams = (LinearLayout.LayoutParams) raw;
-            itemParams.width = 0;
-            itemParams.height = dp(active || getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 48 : 44);
-            itemParams.weight = active ? 2.0f : 0.8f;
-            item.setLayoutParams(itemParams);
+        item.setLayoutParams(new LinearLayout.LayoutParams(
+                active ? ViewGroup.LayoutParams.WRAP_CONTENT : dp(44), dp(48)));
+    }
+
+    private void applyNavGeometry() {
+        if (navHome == null || !(navHome.getParent() instanceof android.widget.LinearLayout)) return;
+        android.widget.LinearLayout row = (android.widget.LinearLayout) navHome.getParent();
+        row.setPadding(dp(6), dp(6), dp(6), dp(6));
+        row.setWeightSum(5f);
+        row.removeAllViews();
+        android.widget.LinearLayout.LayoutParams gap = new android.widget.LinearLayout.LayoutParams(0, 1, 1f);
+        android.widget.LinearLayout[] items = {navHome, navFarm, navFinance, navAnalytics, navCompliance, navPlant};
+        for (int i = 0; i < items.length; i++) {
+            android.widget.LinearLayout item = items[i];
+            boolean active = item == navHome && navHomeText.getVisibility() == View.VISIBLE
+                    || item == navFarm && navFarmText.getVisibility() == View.VISIBLE
+                    || item == navFinance && navFinanceText.getVisibility() == View.VISIBLE
+                    || item == navAnalytics && navAnalyticsText.getVisibility() == View.VISIBLE
+                    || item == navCompliance && navComplianceText.getVisibility() == View.VISIBLE
+                    || item == navPlant && navPlantText.getVisibility() == View.VISIBLE;
+            item.setVisibility(View.VISIBLE);
+            item.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+                    active ? ViewGroup.LayoutParams.WRAP_CONTENT : dp(44), dp(48)));
+            row.addView(item);
+            if (i < items.length - 1)
+                row.addView(new android.widget.Space(this), new android.widget.LinearLayout.LayoutParams(gap));
         }
     }
 
