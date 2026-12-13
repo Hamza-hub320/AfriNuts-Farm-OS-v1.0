@@ -172,7 +172,7 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
             Double priorMoisture=moistureOut(previous);
             if (moistureIn != null && priorMoisture != null) moistureIn.setText(fmt(priorMoisture));
         }
-        if (stage == 1 && saved == null && !edit && batch != null) {
+        if (stage == 1 && batch != null) {
             String supplierName=batch.getSupplierName();
             if((supplierName==null||supplierName.trim().isEmpty())&&supplier!=null)supplierName=supplier.getName();
             String origin=null;
@@ -185,6 +185,8 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
                 setDetailIfBlank("Defects",fmt(batch.getDefectiveRate()));
                 if(batch.getKorGPerKg()>0)setDetailIfBlank("Lab KOR (lb/bag)",fmt(batch.getKorLbsPerBag()));
             }
+            if(moisture.getText().toString().trim().isEmpty()&&batch.getMoistureContent()>0)
+                moisture.setText(fmt(batch.getMoistureContent()));
         }
         if (stage == 9 && batch != null) {
             setReadOnlyGenerated("Lot code", batch.getBatchNumber());
