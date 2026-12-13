@@ -155,7 +155,7 @@ public class MainActivity extends AppCompatActivity {
     private TaskRepository taskRepository;
 
     // Navigation state
-    private int currentNavItem = 0; // 0=Home, 1=Farm, 2=Reports, 3=Plant, 4=Certs, 5=Finance
+    private int currentNavItem = 0; // Home, Farm, Finance, Analytics, Compliance, Plant
 
     private ServiceConnection connection = new ServiceConnection() {
         @Override
@@ -278,6 +278,7 @@ public class MainActivity extends AppCompatActivity {
         navAnalyticsText = findViewById(R.id.navAnalyticsText);
         navComplianceText = findViewById(R.id.navComplianceText);
         navPlantText = findViewById(R.id.navPlantText);
+        navAnalyticsText.setText("Analytics");
 
 
 
@@ -335,9 +336,9 @@ public class MainActivity extends AppCompatActivity {
             android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(5), android.widget.Toast.LENGTH_LONG).show();
             return;
         }
-        if (currentNavItem == 3) return;
-        currentNavItem = 3;
-        setNavItemSelected(3);
+        if (currentNavItem == 5) return;
+        currentNavItem = 5;
+        setNavItemSelected(5);
         startActivity(new Intent(MainActivity.this, com.afrinuts.farmos.ui.plant.PlantHubActivity.class));
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
     }
@@ -384,9 +385,9 @@ public class MainActivity extends AppCompatActivity {
             android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(2), android.widget.Toast.LENGTH_LONG).show();
             return;
         }
-        if (currentNavItem == 5) return;
-        currentNavItem = 5;
-        setNavItemSelected(5);
+        if (currentNavItem == 2) return;
+        currentNavItem = 2;
+        setNavItemSelected(2);
         startActivity(new Intent(MainActivity.this, FinanceHubActivity.class));
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
@@ -397,9 +398,9 @@ public class MainActivity extends AppCompatActivity {
             android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(3), android.widget.Toast.LENGTH_LONG).show();
             return;
         }
-        if (currentNavItem == 2) return;
-        currentNavItem = 2;
-        setNavItemSelected(2);
+        if (currentNavItem == 3) return;
+        currentNavItem = 3;
+        setNavItemSelected(3);
         startActivity(new Intent(MainActivity.this, AnalyticsHubActivity.class));
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
@@ -408,18 +409,14 @@ public class MainActivity extends AppCompatActivity {
     private void setNavItemSelected(int position) {
         int inactiveColor = Color.rgb(201, 194, 180);
         int activeColor = ContextCompat.getColor(this, android.R.color.white);
-        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
-        if (navFinance != null) {
-            navFinance.setVisibility(tablet ? View.VISIBLE : View.GONE);
-            if (navFinance.getParent() instanceof LinearLayout)
-                ((LinearLayout) navFinance.getParent()).setWeightSum(tablet ? 6f : 5.2f);
-        }
+        if (navFinance != null) navFinance.setVisibility(View.VISIBLE);
         setHomeNavState(navHome, navHomeIcon, navHomeText, position == 0, inactiveColor, activeColor);
         setHomeNavState(navFarm, navFarmIcon, navFarmText, position == 1, inactiveColor, activeColor);
-        if (navFinance != null) setHomeNavState(navFinance, navFinanceIcon, navFinanceText, tablet && position == 5, inactiveColor, activeColor);
-        setHomeNavState(navAnalytics, navAnalyticsIcon, navAnalyticsText, position == 2, inactiveColor, activeColor);
+        if (navFinance != null) setHomeNavState(navFinance, navFinanceIcon, navFinanceText, position == 2, inactiveColor, activeColor);
+        setHomeNavState(navAnalytics, navAnalyticsIcon, navAnalyticsText, position == 3, inactiveColor, activeColor);
         setHomeNavState(navCompliance, navComplianceIcon, navComplianceText, position == 4, inactiveColor, activeColor);
-        if (navPlant != null) setHomeNavState(navPlant, navPlantIcon, navPlantText, position == 3, inactiveColor, activeColor);
+        if (navPlant != null) setHomeNavState(navPlant, navPlantIcon, navPlantText, position == 5, inactiveColor, activeColor);
+        applyNavGeometry();
     }
 
     private void setHomeNavState(LinearLayout item, ImageView icon, TextView label, boolean active,
@@ -427,9 +424,11 @@ public class MainActivity extends AppCompatActivity {
         item.setOrientation(active ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         item.setGravity(android.view.Gravity.CENTER);
         item.setPadding(active ? dp(16) : 0, 0, active ? dp(16) : 0, 0);
-        item.setBackgroundResource(active ? R.drawable.bg_nav_active_pill_inset : 0);
+        item.setBackgroundResource(active ? R.drawable.bg_nav_active_pill : 0);
         LinearLayout.LayoutParams fixedItem = (LinearLayout.LayoutParams) item.getLayoutParams();
-        fixedItem.height = dp(active || getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 48 : 44);
+        fixedItem.width = active ? ViewGroup.LayoutParams.WRAP_CONTENT : dp(44);
+        fixedItem.weight = 0;
+        fixedItem.height = dp(48);
         item.setLayoutParams(fixedItem);
         ViewGroup.LayoutParams iconParams = icon.getLayoutParams();
         iconParams.width = dp(20);
@@ -445,12 +444,30 @@ public class MainActivity extends AppCompatActivity {
         labelParams.setMarginStart(active ? dp(7) : 0);
         label.setLayoutParams(labelParams);
         icon.setColorFilter(active ? activeColor : inactiveColor);
-        ViewGroup.LayoutParams raw = item.getLayoutParams();
-        if (raw instanceof LinearLayout.LayoutParams) {
-            LinearLayout.LayoutParams itemParams = (LinearLayout.LayoutParams) raw;
-            itemParams.width = 0;
-            itemParams.weight = active ? 2.0f : 0.8f;
-            item.setLayoutParams(itemParams);
+    }
+
+    private void applyNavGeometry() {
+        if (navHome == null || !(navHome.getParent() instanceof LinearLayout)) return;
+        LinearLayout row = (LinearLayout) navHome.getParent();
+        row.setPadding(dp(6), dp(6), dp(6), dp(6));
+        row.setWeightSum(5f);
+        row.removeAllViews();
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, 1, 1f);
+        LinearLayout[] items = {navHome, navFarm, navFinance, navAnalytics, navCompliance, navPlant};
+        for (int i = 0; i < items.length; i++) {
+            LinearLayout item = items[i];
+            boolean active = item == navHome && navHomeText.getVisibility() == View.VISIBLE
+                    || item == navFarm && navFarmText.getVisibility() == View.VISIBLE
+                    || item == navFinance && navFinanceText.getVisibility() == View.VISIBLE
+                    || item == navAnalytics && navAnalyticsText.getVisibility() == View.VISIBLE
+                    || item == navCompliance && navComplianceText.getVisibility() == View.VISIBLE
+                    || item == navPlant && navPlantText.getVisibility() == View.VISIBLE;
+            item.setVisibility(View.VISIBLE);
+            item.setLayoutParams(new LinearLayout.LayoutParams(
+                    active ? ViewGroup.LayoutParams.WRAP_CONTENT : dp(44), dp(48)));
+            row.addView(item);
+            if (i < items.length - 1)
+                row.addView(new android.widget.Space(this), new LinearLayout.LayoutParams(gap));
         }
     }
 
