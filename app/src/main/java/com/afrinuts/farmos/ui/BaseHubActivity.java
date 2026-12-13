@@ -202,7 +202,8 @@ public abstract class BaseHubActivity extends BaseActivity {
         navAnalyticsText = findViewById(R.id.navAnalyticsText);
         navComplianceText = findViewById(R.id.navComplianceText);
         navPlantText = findViewById(R.id.navPlantText);
-        if (navAnalyticsText != null) navAnalyticsText.setText("Analytics");
+        if (navAnalyticsText != null) navAnalyticsText.setText("Reports");
+        if (navComplianceText != null) navComplianceText.setText("Certs");
 
         // Initially visible
         bottomNavCard.setVisibility(View.VISIBLE);
@@ -249,7 +250,8 @@ public abstract class BaseHubActivity extends BaseActivity {
     }
 
     protected void updateNavSelection(int selectedPosition) {
-        if (navFinance != null) navFinance.setVisibility(View.VISIBLE);
+        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        if (navFinance != null) navFinance.setVisibility(tablet ? View.VISIBLE : View.GONE);
         setNavItemState(navHome, navHomeIcon, navHomeText, selectedPosition == 0);
         setNavItemState(navFarm, navFarmIcon, navFarmText, selectedPosition == 1);
         setNavItemState(navFinance, navFinanceIcon, navFinanceText, selectedPosition == 2);
@@ -290,10 +292,12 @@ public abstract class BaseHubActivity extends BaseActivity {
         if (navHome == null || !(navHome.getParent() instanceof android.widget.LinearLayout)) return;
         android.widget.LinearLayout row = (android.widget.LinearLayout) navHome.getParent();
         row.setPadding(dp(6), dp(6), dp(6), dp(6));
-        row.setWeightSum(5f);
         row.removeAllViews();
         android.widget.LinearLayout.LayoutParams gap = new android.widget.LinearLayout.LayoutParams(0, 1, 1f);
-        android.widget.LinearLayout[] items = {navHome, navFarm, navFinance, navAnalytics, navCompliance, navPlant};
+        android.widget.LinearLayout[] items = getResources().getConfiguration().smallestScreenWidthDp >= 600
+                ? new android.widget.LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
+                : new android.widget.LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
+        row.setWeightSum(items.length - 1f);
         for (int i = 0; i < items.length; i++) {
             android.widget.LinearLayout item = items[i];
             boolean active = item == navHome && navHomeText.getVisibility() == View.VISIBLE

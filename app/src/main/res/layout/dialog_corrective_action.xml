@@ -33,14 +33,28 @@
         android:textSize="13sp"
         android:fontFamily="@font/manrope_bold" />
 
-    <Spinner
-        android:id="@+id/spCorrectiveActionType"
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="52dp"
         android:layout_marginTop="4dp"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:background="@drawable/bg_corrective_action_field" />
+        android:background="@drawable/bg_corrective_action_field">
+
+        <Spinner
+            android:id="@+id/spCorrectiveActionType"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:paddingStart="14dp"
+            android:paddingEnd="42dp"
+            android:background="@android:color/transparent" />
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="16dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_chevron_down" />
+    </FrameLayout>
 
     <TextView
         android:layout_width="wrap_content"
