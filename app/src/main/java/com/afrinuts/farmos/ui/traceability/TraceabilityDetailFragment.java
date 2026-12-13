@@ -362,11 +362,11 @@ public class TraceabilityDetailFragment extends Fragment {
         setText(R.id.tvShippingDestination, value(item.getDestination(), "Not set"));
         setText(R.id.tvBuyerShipping, value(item.getBuyer(), "Not set"));
         setText(R.id.tvShippingExportDate, item.isExported() ? item.getFormattedExportDate() : "Not set");
-        setText(R.id.tvExportStatus, item.isExported() ? "Exported" : "Processing");
+        setText(R.id.tvExportStatus, disposed || held ? "Held — quality investigation" : item.isExported() ? "Exported" : "Processing");
         TextView exportStatus = root.findViewById(R.id.tvExportStatus);
         if (exportStatus != null) {
             exportStatus.setBackgroundColor(Color.WHITE);
-            exportStatus.setTextColor(0xFF1C1B1A);
+            exportStatus.setTextColor(held || disposed ? 0xFFB3402A : 0xFF1C1B1A);
             exportStatus.setPadding(0, 0, 0, 0);
         }
         setText(R.id.tvVerificationCode, value(item.getVerificationCode(), "—"));
@@ -388,7 +388,7 @@ public class TraceabilityDetailFragment extends Fragment {
         if (headerEdit != null) headerEdit.setVisibility(canEdit && !held && !disposed ? View.VISIBLE : View.GONE);
         setShippingAction(R.id.btnSetExportDate, "Set export date", canEdit && !held && !disposed, false);
         setShippingAction(R.id.btnEditDestination, "Edit destination", canEdit && !held && !disposed, false);
-        setShippingAction(R.id.btnUploadDocuments, "Upload Documents", canEdit && !disposed, true);
+        setShippingAction(R.id.btnUploadDocuments, "Upload Documents", canEdit && !held && !disposed, true);
         renderDocumentRows(item.getDocumentsObject());
     }
 
@@ -485,16 +485,19 @@ public class TraceabilityDetailFragment extends Fragment {
     }
 
     private void showEditDialog() {
+        if (qualityDisposed || (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) { Toast.makeText(requireContext(), "Held — quality investigation", Toast.LENGTH_LONG).show(); return; }
         EditShippingDialog dialog = EditShippingDialog.newInstance(traceabilityId);
         dialog.setOnShippingUpdatedListener(this::loadData);
         dialog.show(getParentFragmentManager(), "TraceEditShipping");
     }
     private void showUploadDialog() {
+        if (qualityDisposed || (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) { Toast.makeText(requireContext(), "Held — quality investigation", Toast.LENGTH_LONG).show(); return; }
         UploadDocumentDialog dialog = UploadDocumentDialog.newInstance(traceabilityId);
         dialog.setOnDocumentUploadedListener(this::loadData);
         dialog.show(getParentFragmentManager(), "TraceUploadDocuments");
     }
     private void showGenerateDialog() {
+        if (qualityDisposed || (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) { Toast.makeText(requireContext(), "Held — quality investigation", Toast.LENGTH_LONG).show(); return; }
         GenerateDocumentDialog dialog = GenerateDocumentDialog.newInstance();
         dialog.setListener(this::generateDocument);
         dialog.show(getParentFragmentManager(), "TraceGenerateDocuments");
