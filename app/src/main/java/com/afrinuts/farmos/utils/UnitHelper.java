@@ -11,7 +11,7 @@ public class UnitHelper {
 
     private static final String PREF_UNITS = "units";
     private static final double KG_TO_LB = 2.20462;
-    private static final double XAF_TO_USD = 0.0016; // Approximate rate
+    private static final double XOF_TO_USD = 0.0016; // Approximate rate
 
     public static boolean isMetric(Context context) {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
@@ -29,9 +29,9 @@ public class UnitHelper {
 
     public static String formatCurrency(Context context, double xaf) {
         if (isMetric(context)) {
-            return String.format(Locale.getDefault(), "%,.0f XAF", xaf);
+            return String.format(Locale.getDefault(), "%,.0f XOF", xaf);
         } else {
-            double usd = xaf * XAF_TO_USD;
+            double usd = xaf * XOF_TO_USD;
             return String.format(Locale.getDefault(), "%.2f USD", usd);
         }
     }

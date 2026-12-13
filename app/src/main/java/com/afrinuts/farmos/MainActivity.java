@@ -155,8 +155,7 @@ public class MainActivity extends AppCompatActivity {
     private TaskRepository taskRepository;
 
     // Navigation state
-    // Change from 3 to 4
-    private int currentNavItem = 0; // 0=Home, 1=Farm, 2=Finance, 3=Analytics, 4=Compliance
+    private int currentNavItem = 0; // 0=Home, 1=Farm, 2=Reports, 3=Plant, 4=Certs, 5=Finance
 
     private ServiceConnection connection = new ServiceConnection() {
         @Override
@@ -336,9 +335,9 @@ public class MainActivity extends AppCompatActivity {
             android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(5), android.widget.Toast.LENGTH_LONG).show();
             return;
         }
-        if (currentNavItem == 5) return;
-        currentNavItem = 5;
-        setNavItemSelected(5);
+        if (currentNavItem == 3) return;
+        currentNavItem = 3;
+        setNavItemSelected(3);
         startActivity(new Intent(MainActivity.this, com.afrinuts.farmos.ui.plant.PlantHubActivity.class));
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
     }
@@ -385,9 +384,9 @@ public class MainActivity extends AppCompatActivity {
             android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(2), android.widget.Toast.LENGTH_LONG).show();
             return;
         }
-        if (currentNavItem == 2) return;
-        currentNavItem = 2;
-        setNavItemSelected(2);
+        if (currentNavItem == 5) return;
+        currentNavItem = 5;
+        setNavItemSelected(-1);
         startActivity(new Intent(MainActivity.this, FinanceHubActivity.class));
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
@@ -398,9 +397,9 @@ public class MainActivity extends AppCompatActivity {
             android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(3), android.widget.Toast.LENGTH_LONG).show();
             return;
         }
-        if (currentNavItem == 3) return;
-        currentNavItem = 3;
-        setNavItemSelected(3);
+        if (currentNavItem == 2) return;
+        currentNavItem = 2;
+        setNavItemSelected(2);
         startActivity(new Intent(MainActivity.this, AnalyticsHubActivity.class));
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
@@ -411,10 +410,10 @@ public class MainActivity extends AppCompatActivity {
         int activeColor = ContextCompat.getColor(this, android.R.color.white);
         setHomeNavState(navHome, navHomeIcon, navHomeText, position == 0, inactiveColor, activeColor);
         setHomeNavState(navFarm, navFarmIcon, navFarmText, position == 1, inactiveColor, activeColor);
-        setHomeNavState(navFinance, navFinanceIcon, navFinanceText, position == 2, inactiveColor, activeColor);
-        setHomeNavState(navAnalytics, navAnalyticsIcon, navAnalyticsText, position == 3, inactiveColor, activeColor);
+        if (navFinance != null) setHomeNavState(navFinance, navFinanceIcon, navFinanceText, false, inactiveColor, activeColor);
+        setHomeNavState(navAnalytics, navAnalyticsIcon, navAnalyticsText, position == 2, inactiveColor, activeColor);
         setHomeNavState(navCompliance, navComplianceIcon, navComplianceText, position == 4, inactiveColor, activeColor);
-        if (navPlant != null) setHomeNavState(navPlant, navPlantIcon, navPlantText, position == 5, inactiveColor, activeColor);
+        if (navPlant != null) setHomeNavState(navPlant, navPlantIcon, navPlantText, position == 3, inactiveColor, activeColor);
     }
 
     private void setHomeNavState(LinearLayout item, ImageView icon, TextView label, boolean active,
@@ -2101,11 +2100,11 @@ public class MainActivity extends AppCompatActivity {
 
     private String formatCurrency(double amount) {
         if (amount >= 1_000_000) {
-            return String.format(Locale.getDefault(), "%.1fM XAF", amount / 1_000_000);
+            return String.format(Locale.getDefault(), "%.1fM XOF", amount / 1_000_000);
         } else if (amount >= 1_000) {
-            return String.format(Locale.getDefault(), "%.0fK XAF", amount / 1_000);
+            return String.format(Locale.getDefault(), "%.0fK XOF", amount / 1_000);
         }
-        return String.format(Locale.getDefault(), "%.0f XAF", amount);
+        return String.format(Locale.getDefault(), "%.0f XOF", amount);
     }
 
     private String formatTrend(double percent) {

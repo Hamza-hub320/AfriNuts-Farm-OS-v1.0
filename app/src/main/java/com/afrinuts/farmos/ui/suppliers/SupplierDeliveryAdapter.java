@@ -72,7 +72,7 @@ public class SupplierDeliveryAdapter extends RecyclerView.Adapter<SupplierDelive
             tvDeliveryDate.setText(delivery.getFormattedDate());
             tvDeliveryQuantity.setText(delivery.getFormattedQuantity());
             tvDeliveryPrice.setText(String.format(Locale.getDefault(),
-                    "%,.0f XAF/kg", delivery.getPricePerKg()));
+                    "%,.0f XOF/kg", delivery.getPricePerKg()));
         }
     }
 }

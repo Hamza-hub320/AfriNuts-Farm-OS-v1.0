@@ -243,8 +243,11 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
             String derivedStatus = traceability.isExported() ? "EXPORTED"
                     : statuses.getOrDefault(traceability.getBatchNumber(), statuses.getOrDefault(idKey, "IN_STORE"));
             tvStatus.setVisibility(View.VISIBLE);
-            tvStatus.setText(derivedStatus.replace('_', ' '));
-            if ("EXPORTED".equals(derivedStatus) || "PACKED".equals(derivedStatus)) {
+            tvStatus.setText("HELD".equals(derivedStatus) ? "HELD — FAIL" : "DISPOSED".equals(derivedStatus) ? "DISPOSED" : derivedStatus.replace('_', ' '));
+            if ("HELD".equals(derivedStatus) || "DISPOSED".equals(derivedStatus)) {
+                tvStatus.setTextColor(0xFFB3402A);
+                tvStatus.setBackground(roundedBackground(0xFFF8E4DD));
+            } else if ("EXPORTED".equals(derivedStatus) || "PACKED".equals(derivedStatus)) {
                 tvStatus.setTextColor(0xFF0A5530);
                 tvStatus.setBackgroundResource(R.drawable.bg_traceability_status_exported);
             } else if ("PROCESSING".equals(derivedStatus)) {

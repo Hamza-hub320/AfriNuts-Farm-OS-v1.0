@@ -7,6 +7,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
@@ -33,6 +34,7 @@ import com.afrinuts.farmos.utils.SessionManager;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
@@ -57,8 +59,10 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
     private final Map<String,Integer> nextStageByBatch=new HashMap<>();
     private final List<QualityBatchEntity> lotOptions=new ArrayList<>();
     private final List<StageRecordEntity> machineRecords=new ArrayList<>();
+    private final Map<String,StageRecordEntity> recordsByBatchStage=new HashMap<>();
     private LinearLayout detailHost;
     private int renderedStage;
+    private boolean bindingStageRecord;
     private boolean configuringLots,configuringMachines;
     public static RecordStageDialog newInstance(String batchId,int stage,boolean edit){RecordStageDialog f=new RecordStageDialog();Bundle b=new Bundle();b.putString(A_BATCH,batchId);b.putInt(A_STAGE,Math.max(1,Math.min(9,stage)));b.putBoolean(A_EDIT,edit);f.setArguments(b);return f;}
     public static RecordStageDialog editInstance(String batchId,int stage,StageRecordEntity record){RecordStageDialog f=newInstance(batchId,stage,true);f.requireArguments().putString(A_RECORD,new Gson().toJson(record));return f;}
@@ -106,16 +110,101 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
         Map<String,String> values=stagedDetails.get(stage);
         if(values!=null){for(Map.Entry<String,EditText> value:detailFields.entrySet())if(values.containsKey(value.getKey()))value.getValue().setText(values.get(value.getKey()));}
         else if(existing!=null&&existing.getStage()==stage)try{com.google.gson.JsonObject saved=new Gson().fromJson(existing.getStageDataJson(),com.google.gson.JsonObject.class);if(saved!=null)for(Map.Entry<String,EditText> savedValue:detailFields.entrySet())if(saved.has(savedValue.getKey()))savedValue.getValue().setText(saved.get(savedValue.getKey()).getAsString());}catch(Exception ignored){}
-        renderedStage=stage;refreshMachineOptions(stage);updateCalculated();
+        renderedStage=stage;refreshMachineOptions(stage);loadStageRecord(stage);updateCalculated();
     }
-    private void addStageSpecific(LinearLayout fields,int stage){String[] names;switch(stage){case 1:names=new String[]{"Supplier","Origin","Price","Transport cost","Nut count","Defects","Lab KOR (lb/bag)","Storage location","Bag count"};break;case 2:names=new String[]{"18 mm weight","20 mm weight","22 mm weight","24 mm weight",">24 mm weight"};break;case 3:names=new String[]{"Method","Temperature","Pressure","Time","Rest time"};break;case 4:names=new String[]{"Whole recovery (%)","Breakage (%)","Uncut (%)","Worker output per shift","Shell weight out"};break;case 5:names=new String[]{"Temperature","Time","Moisture in","Moisture out"};break;case 6:names=new String[]{"Surface moisture","Time","Time to peeling"};break;case 7:names=new String[]{"First pass efficiency (%)","Breakage (%)","Testa weight out"};break;case 8:names=new String[]{"Grade mix JSON (colour → shape → size)","Packed wholes (%)","Rejects","Reject reason"};break;default:names=new String[]{"Moisture before packing","Vacuum / flush","Metal detection result","Lot code","Production code","Date code","Carton count","Dispatch quantity by grade"};}
-        for(String name:names){if(stage==8&&sessionRole()!=UserEntity.UserRole.QC_OFFICER)continue;EditText e=field(fields,name,name.toLowerCase(Locale.ROOT).contains("json")?"{}":"");detailFields.put(name,e);}
+    private void loadStageRecord(int stage) {
+        if (bindingStageRecord || input == null || output == null) return;
+        bindingStageRecord = true;
+        StageRecordEntity saved = recordsByBatchStage.get(batchId + ":" + stage);
+        if (existing != null && existing.getStage() == stage) saved = existing;
+        if (saved != null) {
+            input.setText(fmt(saved.getInputWeightKg()));
+            output.setText(fmt(saved.getOutputWeightKg()));
+            moisture.setText(saved.getMoisturePct() == null ? "" : fmt(saved.getMoisturePct()));
+            selectedDate = saved.getDate();
+            dateText.setText(new SimpleDateFormat("d MMM yyyy", Locale.US).format(new Date(selectedDate)) + "     ▦");
+            machineByStage.put(stage, saved.getMachine());
+            configuringMachines = false;
+            refreshMachineOptions(stage);
+            if (saved.getShift() != null) shiftSpinner.setSelection("Shift B".equals(saved.getShift()) ? 1 : 0, false);
+            try {
+                JsonObject data = new Gson().fromJson(saved.getStageDataJson(), JsonObject.class);
+                if (data != null) for (Map.Entry<String, EditText> field : detailFields.entrySet())
+                    if (data.has(field.getKey())) field.getValue().setText(data.get(field.getKey()).getAsString());
+                if (stage == 8 && data != null && data.has("Grade mix JSON (colour → shape → size)")) {
+                    JsonObject mix = JsonParser.parseString(data.get("Grade mix JSON (colour → shape → size)").getAsString()).getAsJsonObject();
+                    for (String grade : new String[]{"W180","W240","W320","W450","Broken","Splits"}) {
+                        EditText field = detailFields.get(grade + " (kg)");
+                        if (field != null && mix.has(grade)) field.setText(mix.get(grade).getAsString());
+                    }
+                }
+            } catch (Exception ignored) { }
+        } else if (!edit) {
+            StageRecordEntity previous = recordsByBatchStage.get(batchId + ":" + (stage - 1));
+            if (stage == 1) {
+                input.setText(batch == null ? "0" : fmt(batch.getWeightKg()));
+                output.setText(input.getText());
+                moisture.setText(batch == null ? "" : fmt(batch.getMoistureContent()));
+            } else if (previous != null) {
+                input.setText(fmt(previous.getOutputWeightKg()));
+                output.setText(fmt(previous.getOutputWeightKg()));
+                Double priorMoisture=moistureOut(previous);moisture.setText(priorMoisture==null?"":fmt(priorMoisture));
+            }
+            if (stage == 9 && batch != null) {
+                EditText lot = detailFields.get("Lot code");
+                EditText production = detailFields.get("Production code");
+                EditText dateCode = detailFields.get("Date code");
+                if (lot != null) { lot.setText(batch.getBatchNumber()); lot.setEnabled(false); }
+                if (production != null) { production.setText("PROD-" + batch.getBatchNumber()); production.setEnabled(false); }
+                if (dateCode != null) { dateCode.setText(new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date(selectedDate))); dateCode.setEnabled(false); }
+                StageRecordEntity grading = recordsByBatchStage.get(batchId + ":8");
+                if (grading != null) try {
+                    JsonObject gradingData = new Gson().fromJson(grading.getStageDataJson(), JsonObject.class);
+                    JsonObject mix = JsonParser.parseString(gradingData.get("Grade mix JSON (colour → shape → size)").getAsString()).getAsJsonObject();
+                    for (String grade : new String[]{"W180","W240","W320","W450","Broken","Splits"}) {
+                        EditText quantity = detailFields.get(grade + " (kg)");
+                        if (quantity != null && mix.has(grade)) quantity.setText(mix.get(grade).getAsString());
+                    }
+                } catch (Exception ignored) { }
+            }
+            EditText moistureIn = detailFields.get("Moisture in");
+            Double priorMoisture=moistureOut(previous);
+            if (moistureIn != null && priorMoisture != null) moistureIn.setText(fmt(priorMoisture));
+        }
+        if (stage == 1 && saved == null && !edit && batch != null) {
+            setDetailIfBlank("Supplier", batch.getSupplierName());
+            setDetailIfBlank("Origin", batch.getSourceType() == null ? null : batch.getSourceType().getDisplayName());
+            setDetailIfBlank("Nut count", batch.getNutCountPerKg() > 0 ? String.valueOf(batch.getNutCountPerKg()) : null);
+            setDetailIfBlank("Defects", batch.getDefectiveRate() > 0 ? fmt(batch.getDefectiveRate()) : null);
+            setDetailIfBlank("Lab KOR (lb/bag)", batch.getKorGPerKg() > 0 ? fmt(batch.getKorLbsPerBag()) : null);
+        }
+        if (stage == 9 && batch != null) {
+            setReadOnlyGenerated("Lot code", batch.getBatchNumber());
+            setReadOnlyGenerated("Production code", "PROD-" + batch.getBatchNumber());
+            setReadOnlyGenerated("Date code", new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date(selectedDate)));
+        }
+        bindingStageRecord = false;
+    }
+    private Double moistureOut(StageRecordEntity previous) {
+        if (previous == null) return null;
+        try {
+            JsonObject data=new Gson().fromJson(previous.getStageDataJson(),JsonObject.class);
+            String field=previous.getStage()==6?"Surface moisture":previous.getStage()==5?"Moisture out":null;
+            if(field!=null&&data!=null&&data.has(field)&&!data.get(field).getAsString().trim().isEmpty())return Double.parseDouble(data.get(field).getAsString().replace(",",""));
+        } catch(Exception ignored) {}
+        return previous.getMoisturePct();
+    }
+    private void setDetailIfBlank(String label, String value) { EditText field=detailFields.get(label); if(field!=null&&field.getText().toString().trim().isEmpty()&&value!=null)field.setText(value); }
+    private void setReadOnlyGenerated(String label, String value) { EditText field=detailFields.get(label); if(field!=null){field.setText(value==null?"":value);field.setEnabled(false);field.setFocusable(false);} }
+    private void addStageSpecific(LinearLayout fields,int stage){String[] names;switch(stage){case 1:names=new String[]{"Supplier","Origin","Price","Transport cost","Nut count","Defects","Lab KOR (lb/bag)","Storage location","Bag count"};break;case 2:names=new String[]{"18 mm weight","20 mm weight","22 mm weight","24 mm weight",">24 mm weight"};break;case 3:names=new String[]{"Method","Temperature","Pressure","Time","Rest time"};break;case 4:names=new String[]{"Whole recovery (%)","Breakage (%)","Uncut (%)","Worker output per shift","Shell weight out"};break;case 5:names=new String[]{"Temperature","Time","Moisture in","Moisture out"};break;case 6:names=new String[]{"Surface moisture","Time","Time to peeling"};break;case 7:names=new String[]{"Moisture in","First pass efficiency (%)","Breakage (%)","Testa weight out"};break;case 8:names=new String[]{"W180 (kg)","W240 (kg)","W320 (kg)","W450 (kg)","Broken (kg)","Splits (kg)"};break;default:names=new String[]{"Moisture before packing","Vacuum / flush","Metal detection result","Lot code","Production code","Date code","Carton count","W180 (kg)","W240 (kg)","W320 (kg)","W450 (kg)","Broken (kg)","Splits (kg)"};}
+        for(String name:names){EditText e=field(fields,name,name.toLowerCase(Locale.ROOT).contains("json")?"{}":"");detailFields.put(name,e);}
     }
     private UserEntity.UserRole sessionRole(){return new SessionManager(requireContext()).getUserRole();}
     private String[] stageNames(){return new String[]{"1 · Intake / storage","2 · Calibration","3 · Steaming / roasting","4 · Shelling / cutting","5 · Borma drying","6 · Humidification","7 · Peeling","8 · Grading / colour sorting","9 · Packing / metal detection"};}
     private void initializePickers(List<QualityBatchEntity> batches,List<StageRecordEntity> records){
         if(lotSpinner==null)return;machineRecords.clear();machineRecords.addAll(records);
         nextStageByBatch.clear();Map<String,Integer> maxByBatch=new HashMap<>();for(StageRecordEntity r:records)maxByBatch.put(r.getBatchId(),Math.max(maxByBatch.containsKey(r.getBatchId())?maxByBatch.get(r.getBatchId()):0,r.getStage()));for(QualityBatchEntity b:batches)nextStageByBatch.put(String.valueOf(b.getId()),Math.min(9,(maxByBatch.containsKey(String.valueOf(b.getId()))?maxByBatch.get(String.valueOf(b.getId())):0)+1));
+        recordsByBatchStage.clear(); for (StageRecordEntity r : records) recordsByBatchStage.put(r.getBatchId()+":"+r.getStage(), r);
         lotOptions.clear();lotOptions.addAll(batches);if(batch!=null&&!lotOptions.contains(batch))lotOptions.add(0,batch);if(lotOptions.isEmpty()&&batch!=null)lotOptions.add(batch);
         List<String> labels=new ArrayList<>();int selected=0;for(int i=0;i<lotOptions.size();i++){QualityBatchEntity b=lotOptions.get(i);labels.add(b.getBatchNumber()==null?"Lot "+b.getId():b.getBatchNumber());if(String.valueOf(b.getId()).equals(batchId))selected=i;}
         configuringLots=true;lotSpinner.setAdapter(new ArrayAdapter<>(requireContext(),android.R.layout.simple_spinner_dropdown_item,labels));lotSpinner.setSelection(selected,false);configuringLots=false;
@@ -128,18 +217,30 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
     private boolean showMoisture(int s){return stageHasMoisture(s);}
     private TextWatcher watcher(){return new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int st,int before,int count){updateCalculated();}public void afterTextChanged(Editable e){}};}
     private void updateCalculated(){if(lossText==null)return;double i=number(input),o=number(output);String line="Loss "+fmt(i-o)+" kg · calculated from weights, not typed in";if(stageSpinner!=null&&stageSpinner.getSelectedItemPosition()==8&&batch!=null&&batch.getWeightKg()>0)line+=" · Production KOR "+fmt(o/batch.getWeightKg()*1000)+" g/kg";lossText.setText(line);}
-    private void pickDate(){Calendar c=Calendar.getInstance();c.setTimeInMillis(selectedDate);new DatePickerDialog(requireContext(),(v,y,m,d)->{Calendar x=Calendar.getInstance();x.set(y,m,d,12,0,0);selectedDate=x.getTimeInMillis();dateText.setText(new SimpleDateFormat("d MMM yyyy",Locale.US).format(new Date(selectedDate))+"     ▦");},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show();}
-    private void saveRecord(SessionManager session){double i=number(input),o=number(output);if(i<=0||o<0){Toast.makeText(requireContext(),"Enter valid input and output weights",Toast.LENGTH_LONG).show();return;}if(o>i){Toast.makeText(requireContext(),"Output weight cannot exceed input weight",Toast.LENGTH_LONG).show();return;}int stage=stageSpinner.getSelectedItemPosition()+1;if(stageHasMoisture(stage)&&(moisture==null||moisture.getText().toString().trim().isEmpty())){Toast.makeText(requireContext(),"Moisture is required at this stage",Toast.LENGTH_LONG).show();return;}
-        StageRecordEntity item=existing==null?new StageRecordEntity():existing;long now=System.currentTimeMillis();if(existing==null)item.setId("STAGE-"+(batch==null?batchId:batch.getBatchNumber())+"-"+stage+"-"+now);item.setBatchId(batchId);item.setStage(stage);item.setInputWeightKg(i);item.setOutputWeightKg(o);item.setLossKg(i-o);item.setMoisturePct(showMoisture(stage)&&!moisture.getText().toString().trim().isEmpty()?number(moisture):null);if(existing==null){item.setOperatorId(session.getUserUid());item.setOperatorName(session.getUserName());}item.setMachine(machineSpinner.getSelectedItem()==null?"":machineSpinner.getSelectedItem().toString());item.setShift((String)shiftSpinner.getSelectedItem());item.setDate(selectedDate);item.setLotAgeDays(batch==null?0:(int)Math.max(0,(now-batch.getProcessingDate())/86400000L));JsonObject details=new JsonObject();for(Map.Entry<String,EditText> f:detailFields.entrySet())details.addProperty(f.getKey(),f.getValue().getText().toString().trim());item.setStageDataJson(details.toString());if(existing!=null){JsonArray audit;try{audit=new Gson().fromJson(existing.getCorrectionsJson(),JsonArray.class);}catch(Exception e){audit=new JsonArray();}JsonObject oldValue=new JsonObject();oldValue.addProperty("inputWeightKg",existing.getInputWeightKg());oldValue.addProperty("outputWeightKg",existing.getOutputWeightKg());oldValue.addProperty("moisturePct",existing.getMoisturePct());oldValue.addProperty("machine",existing.getMachine());oldValue.addProperty("shift",existing.getShift());oldValue.addProperty("date",existing.getDate());oldValue.addProperty("stageDataJson",existing.getStageDataJson());JsonObject newValue=new JsonObject();newValue.addProperty("inputWeightKg",item.getInputWeightKg());newValue.addProperty("outputWeightKg",item.getOutputWeightKg());newValue.addProperty("moisturePct",item.getMoisturePct());newValue.addProperty("machine",item.getMachine());newValue.addProperty("shift",item.getShift());newValue.addProperty("date",item.getDate());newValue.addProperty("stageDataJson",item.getStageDataJson());JsonObject correction=new JsonObject();correction.add("oldValue",oldValue);correction.add("newValue",newValue);correction.addProperty("who",session.getUserName());correction.addProperty("whoId",session.getUserUid());correction.addProperty("when",now);audit.add(correction);item.setCorrectionsJson(audit.toString());}
+    private void pickDate(){Calendar c=Calendar.getInstance();c.setTimeInMillis(selectedDate);new DatePickerDialog(requireContext(),(v,y,m,d)->{Calendar x=Calendar.getInstance();x.set(y,m,d,12,0,0);selectedDate=x.getTimeInMillis();dateText.setText(new SimpleDateFormat("d MMM yyyy",Locale.US).format(new Date(selectedDate))+"     ▦");if(stageSpinner.getSelectedItemPosition()==8&&batch!=null)setReadOnlyGenerated("Date code",new SimpleDateFormat("yyyyMMdd",Locale.US).format(new Date(selectedDate)));},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show();}
+    private void saveRecord(SessionManager session){int selectedStage=stageSpinner.getSelectedItemPosition()+1;if(!edit&&selectedStage==9&&recordsByBatchStage.containsKey(batchId+":9")){Toast.makeText(requireContext(),"This lot is already packed after stage 9. Edit the packing record to make a correction.",Toast.LENGTH_LONG).show();return;}double i=number(input),o=number(output);if(i<=0||o<0){Toast.makeText(requireContext(),"Enter valid input and output weights",Toast.LENGTH_LONG).show();return;}int stage=stageSpinner.getSelectedItemPosition()+1;if(o>i&&stage!=3&&stage!=6){Toast.makeText(requireContext(),"Output cannot exceed input except at steaming / roasting and humidification, where moisture gain is expected",Toast.LENGTH_LONG).show();return;}if(stageHasMoisture(stage)&&(moisture==null||moisture.getText().toString().trim().isEmpty())){Toast.makeText(requireContext(),"Moisture is required at this stage",Toast.LENGTH_LONG).show();return;}
+        if (!validateStageFields(stage, i, o)) return;
+        StageRecordEntity targetExisting=recordsByBatchStage.get(batchId+":"+stage);if(existing!=null&&existing.getStage()==stage)targetExisting=existing;
+        StageRecordEntity item=targetExisting==null?new StageRecordEntity():targetExisting;long now=System.currentTimeMillis();if(targetExisting==null)item.setId("STAGE-"+(batch==null?batchId:batch.getBatchNumber())+"-"+stage+"-"+now);item.setBatchId(batchId);item.setStage(stage);item.setInputWeightKg(i);item.setOutputWeightKg(o);item.setLossKg(i-o);item.setMoisturePct(showMoisture(stage)&&!moisture.getText().toString().trim().isEmpty()?number(moisture):null);if(targetExisting==null){item.setOperatorId(session.getUserUid());item.setOperatorName(session.getUserName());}item.setMachine(machineSpinner.getSelectedItem()==null?"":machineSpinner.getSelectedItem().toString());item.setShift((String)shiftSpinner.getSelectedItem());item.setDate(selectedDate);item.setLotAgeDays(batch==null?0:(int)Math.max(0,(now-batch.getProcessingDate())/86400000L));JsonObject details=new JsonObject();for(Map.Entry<String,EditText> f:detailFields.entrySet())details.addProperty(f.getKey(),f.getValue().getText().toString().trim());if(stage==8){JsonObject mix=new JsonObject();for(String grade:new String[]{"W180","W240","W320","W450","Broken","Splits"}){EditText e=detailFields.get(grade+" (kg)");mix.addProperty(grade,e==null?0:number(e));}details.addProperty("Grade mix JSON (colour → shape → size)",mix.toString());}item.setStageDataJson(details.toString());if(targetExisting!=null){JsonArray audit;try{audit=new Gson().fromJson(targetExisting.getCorrectionsJson(),JsonArray.class);}catch(Exception e){audit=new JsonArray();}JsonObject oldValue=new JsonObject();oldValue.addProperty("inputWeightKg",targetExisting.getInputWeightKg());oldValue.addProperty("outputWeightKg",targetExisting.getOutputWeightKg());oldValue.addProperty("moisturePct",targetExisting.getMoisturePct());oldValue.addProperty("machine",targetExisting.getMachine());oldValue.addProperty("shift",targetExisting.getShift());oldValue.addProperty("date",targetExisting.getDate());oldValue.addProperty("stageDataJson",targetExisting.getStageDataJson());JsonObject newValue=new JsonObject();newValue.addProperty("inputWeightKg",item.getInputWeightKg());newValue.addProperty("outputWeightKg",item.getOutputWeightKg());newValue.addProperty("moisturePct",item.getMoisturePct());newValue.addProperty("machine",item.getMachine());newValue.addProperty("shift",item.getShift());newValue.addProperty("date",item.getDate());newValue.addProperty("stageDataJson",item.getStageDataJson());JsonObject correction=new JsonObject();correction.add("oldValue",oldValue);correction.add("newValue",newValue);correction.addProperty("who",session.getUserName());correction.addProperty("whoId",session.getUserUid());correction.addProperty("when",now);audit.add(correction);item.setCorrectionsJson(audit.toString());}
+        StageRecordEntity recordToSave=targetExisting;
         android.content.Context app=requireContext().getApplicationContext();
         new Thread(()->{long farmId=1;try{UserEntity u=AppDatabase.getInstance(app).userDao().getUserByUid(session.getUserUid());if(u!=null&&u.getFarmId()>0)farmId=u.getFarmId();}catch(Exception ignored){}
-        StageRecordRepository repo=new StageRecordRepository(app,farmId);StageRecordRepository.Callback callback=new StageRecordRepository.Callback(){public void onSuccess(){if(!isAdded())return;getParentFragmentManager().setFragmentResult("plant_stage_saved",new Bundle());Toast.makeText(requireContext(),"Stage recorded",Toast.LENGTH_SHORT).show();dismiss();}public void onError(String e){if(isAdded())Toast.makeText(requireContext(),"Could not save stage: "+e,Toast.LENGTH_LONG).show();}};if(existing==null)repo.insertStageRecord(item,callback);else repo.updateStageRecord(item,callback);
+        StageRecordRepository repo=new StageRecordRepository(app,farmId);StageRecordRepository.Callback callback=new StageRecordRepository.Callback(){public void onSuccess(){if(!isAdded())return;getParentFragmentManager().setFragmentResult("plant_stage_saved",new Bundle());Toast.makeText(requireContext(),"Stage recorded",Toast.LENGTH_SHORT).show();dismiss();}public void onError(String e){if(isAdded())Toast.makeText(requireContext(),"Could not save stage: "+e,Toast.LENGTH_LONG).show();}};if(recordToSave==null)repo.insertStageRecord(item,callback);else repo.updateStageRecord(item,callback);
         }).start();
     }
     private double number(EditText e){if(e==null)return 0;try{return Double.parseDouble(e.getText().toString().replace(",","").trim());}catch(Exception ex){return 0;}}
-    private EditText field(LinearLayout host,String label,String hint){fieldLabel(host,label);EditText e=new EditText(requireContext());inputStyle(e,hint);host.addView(inputFrame(e));return e;}
+    private boolean validateStageFields(int stage,double inputKg,double outputKg){
+        for(Map.Entry<String,EditText> entry:detailFields.entrySet()){
+            String name=entry.getKey().toLowerCase(Locale.ROOT);if(!(name.contains("weight")||name.contains("moisture")||name.contains("kor")||name.contains("count")||name.contains("cost")||name.contains("price")||name.contains("temperature")||name.contains("pressure")||name.contains("time")||name.contains("efficiency")||name.contains("breakage")||name.contains("uncut")||name.contains("reject")||name.contains("recovery")||name.contains("defect")))continue;
+            String raw=entry.getValue().getText().toString().trim();if(raw.isEmpty())continue;double value;try{value=Double.parseDouble(raw.replace(",",""));}catch(Exception ex){Toast.makeText(requireContext(),entry.getKey()+" must be numeric",Toast.LENGTH_LONG).show();return false;}
+            if(value<0||(name.contains("%")&&value>100)){Toast.makeText(requireContext(),entry.getKey()+" is outside its valid range",Toast.LENGTH_LONG).show();return false;}
+        }
+        if(stage==8||stage==9){double sum=0;for(String grade:new String[]{"W180","W240","W320","W450","Broken","Splits"}){EditText e=detailFields.get(grade+" (kg)");if(e!=null&&!e.getText().toString().trim().isEmpty())sum+=number(e);}double expected=stage==8?outputKg:sum;if(stage==8&&Math.abs(sum-expected)>0.01){Toast.makeText(requireContext(),"Grade weights must sum to the stage output",Toast.LENGTH_LONG).show();return false;}if(stage==9){StageRecordEntity grading=recordsByBatchStage.get(batchId+":8");if(grading==null&&!(edit&&existing!=null&&existing.getStage()==9)){Toast.makeText(requireContext(),"Record stage 8 grade mix before dispatch quantities.",Toast.LENGTH_LONG).show();return false;}if(grading!=null)try{JsonObject d=new Gson().fromJson(grading.getStageDataJson(),JsonObject.class);JsonObject mix=JsonParser.parseString(d.get("Grade mix JSON (colour → shape → size)").getAsString()).getAsJsonObject();double expectedMix=0;for(String grade:new String[]{"W180","W240","W320","W450","Broken","Splits"})expectedMix+=mix.has(grade)?mix.get(grade).getAsDouble():0;if(Math.abs(sum-expectedMix)>0.01){Toast.makeText(requireContext(),"Dispatch quantities must sum to the stage 8 grade mix",Toast.LENGTH_LONG).show();return false;}}catch(Exception ignored){}}}
+        return true;
+    }
+    private EditText field(LinearLayout host,String label,String hint){fieldLabel(host,label);EditText e=new EditText(requireContext());inputStyle(e,hint);String normalized=label.toLowerCase(Locale.ROOT);if(normalized.contains("weight")||normalized.contains("moisture")||normalized.contains("kor")||normalized.contains("count")||normalized.contains("cost")||normalized.contains("price")||normalized.contains("temperature")||normalized.contains("pressure")||normalized.contains("time")||normalized.contains("efficiency")||normalized.contains("breakage")||normalized.contains("uncut")||normalized.contains("reject")||normalized.contains("carton")||normalized.contains("recovery")||normalized.contains("output")||normalized.contains("shell weight")||normalized.contains("defect"))e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL|InputType.TYPE_NUMBER_FLAG_SIGNED);else e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);host.addView(inputFrame(e));return e;}
     private void fieldLabel(LinearLayout host,String label){TextView t=text(label,14,0xFF3D3A35,true);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(16);p.bottomMargin=dp(8);host.addView(t,p);}
-    private void inputStyle(EditText e,String hint){e.setSingleLine(true);e.setTextSize(15);e.setTextColor(0xFF1C1B1A);e.setHintTextColor(0xFF8D887F);e.setHint(hint);e.setPadding(dp(16),0,dp(16),0);GradientDrawable b=new GradientDrawable();b.setColor(0xFFF6F1E7);b.setCornerRadius(dp(16));b.setStroke(dp(1),0xFFE9E1CF);e.setBackground(b);}
+    private void inputStyle(EditText e,String hint){e.setSingleLine(true);e.setTextSize(15);e.setTextColor(0xFF1C1B1A);e.setHintTextColor(0xFF8D887F);e.setHint(hint);e.setPadding(dp(16),0,dp(16),0);e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);GradientDrawable b=new GradientDrawable();b.setColor(0xFFF6F1E7);b.setCornerRadius(dp(16));b.setStroke(dp(1),0xFFE9E1CF);e.setBackground(b);}
     private View inputFrame(View v){v.setMinimumHeight(dp(52));return v;}
     private void displayInputStyle(TextView v){v.setGravity(Gravity.CENTER_VERTICAL);v.setMinHeight(dp(52));v.setPadding(dp(16),0,dp(16),0);v.setBackground(inputBackground());}
     private View spinnerFrame(Spinner s){FrameLayout frame=new FrameLayout(requireContext());frame.setMinimumHeight(dp(52));frame.setBackground(inputBackground());s.setBackgroundColor(Color.TRANSPARENT);s.setPadding(dp(12),0,dp(42),0);frame.addView(s,new FrameLayout.LayoutParams(-1,dp(52)));ImageView arrow=dropdownArrow();FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(18),dp(18),Gravity.END|Gravity.CENTER_VERTICAL);p.rightMargin=dp(16);frame.addView(arrow,p);return frame;}

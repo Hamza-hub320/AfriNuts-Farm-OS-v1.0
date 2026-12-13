@@ -36,6 +36,8 @@ import com.google.android.material.textfield.TextInputLayout;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Calendar;
 import java.util.HashSet;
 import java.util.List;
@@ -90,6 +92,7 @@ public class AddRevenueDialog extends FarmDialogFragment {
     private String selectedSupplierName = null;
     private String selectedBatchNumber = null;
     private QualityBatchEntity selectedBatch = null;
+    private final Map<Long, Double> packedWeightByBatch = new HashMap<>();
 
     // ✅ Track already sold batch IDs
     private Set<Long> soldBatchIds = new HashSet<>();
@@ -401,6 +404,7 @@ public class AddRevenueDialog extends FarmDialogFragment {
         executor.execute(() -> {
             List<QualityBatchEntity> supplierBatches =
                     batchRepository.getBatchesBySupplierIdSync(supplierId);
+            packedWeightByBatch.clear();
 
             // ✅ Filter out already sold batches (unless we're editing this specific revenue)
             List<QualityBatchEntity> availableBatches = new ArrayList<>();
@@ -412,6 +416,10 @@ public class AddRevenueDialog extends FarmDialogFragment {
                 boolean isCurrentBatchInEdit = isEditMode && existingRevenue != null
                         && existingRevenue.getBatchId() != null
                         && existingRevenue.getBatchId() == batch.getId();
+
+                if (!isCurrentBatchInEdit && "FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())) continue;
+                for (com.afrinuts.farmos.data.local.entity.StageRecordEntity stage : database.stageRecordDao().getByBatchId(String.valueOf(batch.getId())))
+                    if (stage.getStage()==9) { packedWeightByBatch.put(batch.getId(),stage.getOutputWeightKg()); break; }
 
                 if (!isCurrentBatchInEdit && !batch.isSaleable()) {
                     Log.d(TAG, "Batch " + batch.getBatchNumber()
@@ -441,8 +449,9 @@ public class AddRevenueDialog extends FarmDialogFragment {
             List<String> batchDisplayNames = new ArrayList<>();
             for (QualityBatchEntity batch : availableBatches) {
                 String status = soldBatchIds.contains(batch.getId()) ? " (SOLD)" : "";
+                double displayWeight=packedWeightByBatch.containsKey(batch.getId())?packedWeightByBatch.get(batch.getId()):batch.getWeightKg();
                 batchDisplayNames.add(batch.getBatchNumber() + " - " +
-                        batch.getFormattedDate() + " (" + batch.getWeightKg() + "kg)" + status);
+                        batch.getFormattedDate() + " (" + displayWeight + "kg)" + status);
             }
 
             if (getActivity() != null) {
@@ -469,7 +478,7 @@ public class AddRevenueDialog extends FarmDialogFragment {
                             QualityBatchEntity selectedBatch = availableBatches.get(position);
                             selectedBatchId = selectedBatch.getId();
                             selectedBatchNumber = selectedBatch.getBatchNumber();
-                            selectedBatch = selectedBatch;
+                            this.selectedBatch = selectedBatch;
 
                             // ✅ SOP §4.5 + §4.6: refuse non-saleable batches
                             if (!selectedBatch.isSaleable()) {
@@ -487,6 +496,9 @@ public class AddRevenueDialog extends FarmDialogFragment {
                             }
 
                             applyBatchGradeToUi(selectedBatch);
+                            if(!isEditMode)etQuantity.setEnabled(true);
+                            Double packedWeight=packedWeightByBatch.get(selectedBatch.getId());
+                            if(packedWeight!=null&&packedWeight>0){etQuantity.setText(String.valueOf(packedWeight));etQuantity.setEnabled(false);}
 
                                 Log.d(TAG, "Selected batch: " + selectedBatchNumber + " (ID: " + selectedBatchId + ")");
                         });
@@ -508,6 +520,9 @@ public class AddRevenueDialog extends FarmDialogFragment {
                             selectedBatch = firstBatch;
                             etBatch.setText(batchDisplayNames.get(0), false);
                             applyBatchGradeToUi(firstBatch);
+                            if(!isEditMode)etQuantity.setEnabled(true);
+                            Double packedWeight=packedWeightByBatch.get(firstBatch.getId());
+                            if(packedWeight!=null&&packedWeight>0){etQuantity.setText(String.valueOf(packedWeight));etQuantity.setEnabled(false);}
                             Log.d(TAG, "Auto-selected first available batch: " + firstBatch.getBatchNumber());
                         }
                     }
@@ -562,7 +577,7 @@ public class AddRevenueDialog extends FarmDialogFragment {
         String priceStr = etPricePerKg.getText().toString().trim();
 
         if (TextUtils.isEmpty(quantityStr) || TextUtils.isEmpty(priceStr)) {
-            tvTotalAmount.setText("0 XAF");
+            tvTotalAmount.setText("0 XOF");
             return;
         }
 
@@ -572,9 +587,9 @@ public class AddRevenueDialog extends FarmDialogFragment {
             double total = quantity * price;
 
             tvTotalAmount.setText(String.format(Locale.getDefault(),
-                    "%,.0f XAF", total));
+                    "%,.0f XOF", total));
         } catch (NumberFormatException e) {
-            tvTotalAmount.setText("0 XAF");
+            tvTotalAmount.setText("0 XOF");
         }
     }
 

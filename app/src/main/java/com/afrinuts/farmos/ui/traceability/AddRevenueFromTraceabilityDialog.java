@@ -39,6 +39,7 @@ public class AddRevenueFromTraceabilityDialog extends FarmDialogFragment {
 
     private long batchId;
     private QualityBatchEntity batch;
+    private double packedWeightKg;
     private RevenueRepository revenueRepository;
     private QualityBatchRepository qualityBatchRepository;
     private AppDatabase database;
@@ -89,6 +90,8 @@ public class AddRevenueFromTraceabilityDialog extends FarmDialogFragment {
         // Load batch data
         new Thread(() -> {
             batch = qualityBatchRepository.getBatchByIdSync(batchId);
+            if (batch != null) for (com.afrinuts.farmos.data.local.entity.StageRecordEntity stage : database.stageRecordDao().getByBatchId(String.valueOf(batchId)))
+                if (stage.getStage()==9) { packedWeightKg=stage.getOutputWeightKg(); break; }
             if (getActivity() != null) {
                 getActivity().runOnUiThread(this::populateBatchFieldsAndPrefill);
             }
@@ -133,11 +136,12 @@ public class AddRevenueFromTraceabilityDialog extends FarmDialogFragment {
         if (batch == null) return;
 
         if (etQuantity != null) {
-            double saleWeightKg = "KERNEL".equals(batch.getProductType()) && batch.getKernelOutputKg() > 0
-                    ? batch.getKernelOutputKg()
-                    : batch.getWeightKg();
+            double saleWeightKg = packedWeightKg > 0 ? packedWeightKg : "KERNEL".equals(batch.getProductType()) && batch.getKernelOutputKg() > 0
+                    ? batch.getKernelOutputKg() : batch.getWeightKg();
             etQuantity.setText(String.valueOf(saleWeightKg));
             etQuantity.setEnabled(false);
+            boolean held="FAIL".equalsIgnoreCase(batch.getKernelQcVerdict());
+            if(held){etQuantity.setError("Held lots cannot be sold");btnSave.setEnabled(false);btnSave.setText("Held — not for sale");}
         }
 
         if (acceptedOfferLookupStarted || etPricePerKg == null || etBuyer == null) return;
@@ -213,6 +217,10 @@ public class AddRevenueFromTraceabilityDialog extends FarmDialogFragment {
     }
 
     private void saveRevenue() {
+        if (batch != null && "FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())) {
+            Toast.makeText(requireContext(), "Held lots cannot be sold", Toast.LENGTH_LONG).show();
+            return;
+        }
         // Validate inputs
         String quantityStr = etQuantity.getText().toString().trim();
         if (TextUtils.isEmpty(quantityStr)) {

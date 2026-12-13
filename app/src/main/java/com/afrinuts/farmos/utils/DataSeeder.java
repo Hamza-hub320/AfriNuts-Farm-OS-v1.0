@@ -40,13 +40,13 @@ public class DataSeeder {
             // Parse dates (using current year as reference)
             int currentYear = 2024; // Your planting year
 
-            // 1. Land Clearing - 35 hectares @ 150,000 XAF/hectare
+            // 1. Land Clearing - 35 hectares @ 150,000 XOF/hectare
             long landClearingDate = getDate(currentYear, 1, 15); // Jan 15, 2024
             ExpenseEntity landClearing = new ExpenseEntity(
                     farm.getId(),
                     null, // Farm-wide expense
                     ExpenseEntity.ExpenseCategory.LAND_CLEARING,
-                    35 * 150000, // 5,250,000 XAF
+                    35 * 150000, // 5,250,000 XOF
                     landClearingDate,
                     "Land clearing for 35-hectare cashew plantation"
             );
@@ -58,31 +58,31 @@ public class DataSeeder {
                     farm.getId(),
                     null,
                     ExpenseEntity.ExpenseCategory.FENCING,
-                    8500000, // 8,500,000 XAF (estimated)
+                    8500000, // 8,500,000 XOF (estimated)
                     fencingDate,
                     "Perimeter fencing around 35-hectare plantation"
             );
             db.expenseDao().insert(fencing);
 
-            // 3. Plowing - 35 hectares @ 75,000 XAF/hectare
+            // 3. Plowing - 35 hectares @ 75,000 XOF/hectare
             long plowingDate = getDate(currentYear, 2, 25); // Feb 25, 2024
             ExpenseEntity plowing = new ExpenseEntity(
                     farm.getId(),
                     null,
                     ExpenseEntity.ExpenseCategory.PLOWING,
-                    35 * 75000, // 2,625,000 XAF
+                    35 * 75000, // 2,625,000 XOF
                     plowingDate,
                     "Tractor plowing for entire plantation"
             );
             db.expenseDao().insert(plowing);
 
-            // 4. Seedlings - 4,000 trees @ 2,500 XAF/seedling
+            // 4. Seedlings - 4,000 trees @ 2,500 XOF/seedling
             long seedlingsDate = getDate(currentYear, 3, 5); // Mar 5, 2024
             ExpenseEntity seedlings = new ExpenseEntity(
                     farm.getId(),
                     null,
                     ExpenseEntity.ExpenseCategory.SEEDLINGS,
-                    4000 * 2500, // 10,000,000 XAF
+                    4000 * 2500, // 10,000,000 XOF
                     seedlingsDate,
                     "Cashew seedlings (3,500 main + 500 replacements)"
             );
@@ -94,7 +94,7 @@ public class DataSeeder {
                     farm.getId(),
                     null,
                     ExpenseEntity.ExpenseCategory.SECURITY,
-                    3600000, // 3,600,000 XAF (300,000/month)
+                    3600000, // 3,600,000 XOF (300,000/month)
                     securityDate,
                     "Annual security guard contract"
             );
@@ -106,7 +106,7 @@ public class DataSeeder {
                     farm.getId(),
                     null,
                     ExpenseEntity.ExpenseCategory.LABOR,
-                    1250000, // 1,250,000 XAF
+                    1250000, // 1,250,000 XOF
                     laborDate1,
                     "January labor - clearing and preparation"
             );
@@ -117,7 +117,7 @@ public class DataSeeder {
                     farm.getId(),
                     null,
                     ExpenseEntity.ExpenseCategory.LABOR,
-                    1450000, // 1,450,000 XAF
+                    1450000, // 1,450,000 XOF
                     laborDate2,
                     "February labor - plowing and fencing"
             );
@@ -128,7 +128,7 @@ public class DataSeeder {
                     farm.getId(),
                     null,
                     ExpenseEntity.ExpenseCategory.LABOR,
-                    1850000, // 1,850,000 XAF
+                    1850000, // 1,850,000 XOF
                     laborDate3,
                     "March labor - planting and irrigation"
             );
@@ -147,7 +147,7 @@ public class DataSeeder {
                                 farm.getId(),
                                 block.getId(),
                                 ExpenseEntity.ExpenseCategory.FERTILIZER,
-                                250000, // 250,000 XAF
+                                250000, // 250,000 XOF
                                 blockExpenseDate,
                                 "Initial fertilization for Block A1"
                         );
@@ -163,7 +163,7 @@ public class DataSeeder {
                     farm.getId(),
                     null,
                     ExpenseEntity.ExpenseCategory.PROCESSING_CENTER,
-                    15000000, // 15,000,000 XAF (estimated)
+                    15000000, // 15,000,000 XOF (estimated)
                     processingDate,
                     "Processing center infrastructure (15 hectares)"
             );
@@ -175,9 +175,9 @@ public class DataSeeder {
 
             Log.d(TAG, String.format(Locale.getDefault(),
                     "✅ Seeded %d expenses\n" +
-                            "   Total Investment: %,d XAF\n" +
-                            "   Farm-wide: %,d XAF\n" +
-                            "   Processing Center: 15,000,000 XAF",
+                            "   Total Investment: %,d XOF\n" +
+                            "   Farm-wide: %,d XOF\n" +
+                            "   Processing Center: 15,000,000 XOF",
                     8, (int) total, (int) farmWide));
         });
     }

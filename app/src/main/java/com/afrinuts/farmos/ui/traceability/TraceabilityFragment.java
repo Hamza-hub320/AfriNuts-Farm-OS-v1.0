@@ -28,6 +28,9 @@ import com.afrinuts.farmos.utils.BulkQRGenerator;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 import java.io.File;
@@ -74,7 +77,7 @@ public class TraceabilityFragment extends Fragment {
     private volatile boolean saleOffersLoaded;
     private volatile boolean saleOffersLoading;
 
-    private String currentFilter = "ALL"; // ALL, PROCESSING, PACKED, SALE_OFFERED, EXPORTED
+    private String currentFilter = "ALL"; // ALL, IN_STORE, PROCESSING, PACKED, HELD, SALE_OFFERED, EXPORTED
     private boolean tablet;
     private OnTraceabilitySelectedListener selectionListener;
     private long pendingOpenTraceabilityId = -1;
@@ -234,6 +237,8 @@ public class TraceabilityFragment extends Fragment {
         Chip chipProcessing = filterChipGroup.findViewById(R.id.chipProcessing);
         Chip chipSaleOffered = filterChipGroup.findViewById(R.id.chipSaleOffered);
         Chip chipPacked = filterChipGroup.findViewById(R.id.chipPacked);
+        Chip chipInStore = filterChipGroup.findViewById(R.id.chipInStore);
+        Chip chipHeld = filterChipGroup.findViewById(R.id.chipHeld);
 
         if (chipAll != null) {
             chipAll.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -279,6 +284,8 @@ public class TraceabilityFragment extends Fragment {
                 }
             });
         }
+        if (chipInStore != null) chipInStore.setOnCheckedChangeListener((v, checked) -> { if (checked) { currentFilter="IN_STORE"; applyFilter(); } });
+        if (chipHeld != null) chipHeld.setOnCheckedChangeListener((v, checked) -> { if (checked) { currentFilter="HELD"; applyFilter(); } });
     }
 
     private void loadFarmData() {
@@ -322,7 +329,14 @@ public class TraceabilityFragment extends Fragment {
                     String productType = qualityBatch.getProductType();
                     if (productType != null && !productType.trim().isEmpty()) productTypes.put(traceability.getBatchNumber(), productType);
                     String id = String.valueOf(qualityBatchId);
-                    String state = hasPacking.containsKey(id) ? "PACKED" : hasStages.containsKey(id) ? "PROCESSING" : "IN_STORE";
+                    String state;
+                    if (hasDisposed(batchByIdForTraceability(id)) ) state="DISPOSED";
+                    else if ("FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict())) state="HELD";
+                    else state = hasPacking.containsKey(id) ? "PACKED" : hasStages.containsKey(id) ? "PROCESSING" : "IN_STORE";
+                    if (hasPacking.containsKey(id)) {
+                        for (com.afrinuts.farmos.data.local.entity.StageRecordEntity record : database.stageRecordDao().getByBatchId(id))
+                            if (record.getStage()==9) { traceability.setWeightKg(record.getOutputWeightKg()); break; }
+                    }
                     states.put(traceability.getBatchNumber(), state);
                     states.put(id, state);
                 }
@@ -406,7 +420,10 @@ public class TraceabilityFragment extends Fragment {
             String idKey = id == null ? "" : String.valueOf(id);
             String batchKey = traceability.getBatchNumber();
             String state;
-            if (traceability.isExported()) {
+            String storedState=stageStatusByBatch.getOrDefault(idKey,stageStatusByBatch.getOrDefault(batchKey,"IN_STORE"));
+            if ("DISPOSED".equals(storedState)) state="DISPOSED";
+            else if ("HELD".equals(storedState)) state="HELD";
+            else if (traceability.isExported()) {
                 state = "EXPORTED";
             } else {
                 PortalApiClient.SaleOfferBatch offer = activeSaleOffers.get(idKey);
@@ -417,7 +434,7 @@ public class TraceabilityFragment extends Fragment {
             statusByBatch.put(idKey, state);
             statusByBatch.put(batchKey, state);
 
-            if ("ALL".equals(currentFilter) || state.equals(currentFilter)) {
+            if ("ALL".equals(currentFilter) || state.equals(currentFilter) || ("HELD".equals(currentFilter)&&"DISPOSED".equals(state))) {
                 filteredTraceabilities.add(traceability);
             }
         }
@@ -453,6 +470,18 @@ public class TraceabilityFragment extends Fragment {
         }
         recyclerView.setVisibility(View.VISIBLE);
     }
+
+    private boolean hasDisposed(QualityBatchEntity batch) {
+        if (batch == null) return false;
+        for (com.afrinuts.farmos.data.local.entity.StageRecordEntity record : database.stageRecordDao().getByBatchId(String.valueOf(batch.getId()))) {
+            if (record.getStage()!=9) continue;
+            try { JsonArray events=JsonParser.parseString(record.getCorrectionsJson()).getAsJsonArray(); for(int i=events.size()-1;i>=0;i--){JsonObject event=events.get(i).getAsJsonObject();if(event.has("event")&&"DISPOSED".equals(event.get("event").getAsString()))return true;} }
+            catch(Exception ignored) { }
+        }
+        return false;
+    }
+
+    private QualityBatchEntity batchByIdForTraceability(String id) { try{return database.qualityBatchDao().getBatchById(Long.parseLong(id));}catch(Exception ignored){return null;} }
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);

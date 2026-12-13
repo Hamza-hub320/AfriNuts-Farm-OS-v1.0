@@ -135,7 +135,7 @@ public class ExpenseAdapter extends RecyclerView.Adapter<ExpenseAdapter.ExpenseV
             }
 
             // Amount
-            tvAmount.setText(String.format(Locale.getDefault(), "%,.0f XAF", expense.getAmount()));
+            tvAmount.setText(String.format(Locale.getDefault(), "%,.0f XOF", expense.getAmount()));
 
             // Date
             if (expense.getDate() > 0) {

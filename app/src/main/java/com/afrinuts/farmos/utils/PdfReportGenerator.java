@@ -347,9 +347,9 @@ public class PdfReportGenerator {
             table.addCell(bodyCell(String.format(Locale.getDefault(), "%.1f kg", revenue.getQuantityKg())));
             String pricePerKg = revenue.getQuantityKg() == 0
                     ? "—"
-                    : String.format(Locale.getDefault(), "%,.0f XAF/kg", revenue.getTotalAmount() / revenue.getQuantityKg());
+                    : String.format(Locale.getDefault(), "%,.0f XOF/kg", revenue.getTotalAmount() / revenue.getQuantityKg());
             table.addCell(bodyCell(pricePerKg));
-            table.addCell(bodyCell(String.format(Locale.getDefault(), "%,.0f XAF", revenue.getTotalAmount())));
+            table.addCell(bodyCell(String.format(Locale.getDefault(), "%,.0f XOF", revenue.getTotalAmount())));
         }
 
         table.addCell(headerCell("Total Revenue:", 1, 5));
@@ -368,7 +368,7 @@ public class PdfReportGenerator {
         for (ExpenseEntity expense : reportData.getExpenses()) {
             table.addCell(bodyCell(dateFormat.format(new Date(expense.getDate()))));
             table.addCell(bodyCell(categoryName(expense)));
-            table.addCell(bodyCell(String.format(Locale.getDefault(), "%,.0f XAF", expense.getAmount())));
+            table.addCell(bodyCell(String.format(Locale.getDefault(), "%,.0f XOF", expense.getAmount())));
         }
 
         table.addCell(headerCell("Total Expenses:", 1, 2));
@@ -394,7 +394,7 @@ public class PdfReportGenerator {
 
         for (Map.Entry<String, Double> entry : entries) {
             table.addCell(bodyCell(entry.getKey()));
-            table.addCell(bodyCell(String.format(Locale.getDefault(), "%,.0f XAF", entry.getValue())));
+            table.addCell(bodyCell(String.format(Locale.getDefault(), "%,.0f XOF", entry.getValue())));
         }
 
         table.addCell(headerCell("Total Expenses:", 1, 1));
@@ -419,7 +419,7 @@ public class PdfReportGenerator {
             table.addCell(bodyCell(dateFormat.format(new Date(revenue.getCreatedAt()))));
             table.addCell(bodyCell("Revenue"));
             table.addCell(bodyCell(description));
-            table.addCell(bodyCell(String.format(Locale.getDefault(), "%,.0f XAF", revenue.getTotalAmount())));
+            table.addCell(bodyCell(String.format(Locale.getDefault(), "%,.0f XOF", revenue.getTotalAmount())));
         }
 
         for (ExpenseEntity expense : reportData.getExpenses()) {
@@ -427,7 +427,7 @@ public class PdfReportGenerator {
             table.addCell(bodyCell(dateFormat.format(new Date(expense.getDate()))));
             table.addCell(bodyCell("Expense"));
             table.addCell(bodyCell(categoryName(expense)));
-            table.addCell(bodyCell(String.format(Locale.getDefault(), "%,.0f XAF", expense.getAmount())));
+            table.addCell(bodyCell(String.format(Locale.getDefault(), "%,.0f XOF", expense.getAmount())));
         }
         document.add(table);
     }

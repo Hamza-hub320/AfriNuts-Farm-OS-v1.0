@@ -129,11 +129,14 @@ public class InventoryFragment extends Fragment {
                 offerCheckFailed = !statuses.isKnown();
                 RcnQueue queue = buildRcnQueue(batches, stages, revenueIds, traceIds, exportedIds,
                         statuses.activeOffers, statuses.received);
-                List<QualityBatchEntity> wip = new ArrayList<>(), packed = new ArrayList<>();
+                List<QualityBatchEntity> wip = new ArrayList<>(), packed = new ArrayList<>(), held = new ArrayList<>();
                 for (QualityBatchEntity batch : batches) {
                     if (Boolean.TRUE.equals(statuses.received.get(batch.getBatchNumber()))) continue;
                     List<StageRecordEntity> records=stages.getOrDefault(String.valueOf(batch.getId()),new ArrayList<>());
-                    if(records.stream().anyMatch(s->s.getStage()==9))packed.add(batch);
+                    if(records.stream().anyMatch(s->s.getStage()==9)) {
+                        if ("FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())) held.add(batch);
+                        else packed.add(batch);
+                    }
                     else if(!records.isEmpty())wip.add(batch);
                 }
                 wip.sort(Comparator.comparingLong(QualityBatchEntity::getProcessingDate)
@@ -141,8 +144,10 @@ public class InventoryFragment extends Fragment {
                         .thenComparingLong(QualityBatchEntity::getId));
                 packed.sort(Comparator.comparingLong(b -> stages.get(String.valueOf(b.getId())).stream()
                         .filter(s -> s.getStage() == 9).mapToLong(StageRecordEntity::getDate).min().orElse(Long.MAX_VALUE)));
+                held.sort(Comparator.comparingLong(b -> stages.get(String.valueOf(b.getId())).stream()
+                        .filter(s -> s.getStage() == 9).mapToLong(StageRecordEntity::getDate).min().orElse(Long.MAX_VALUE)));
                 if (!statuses.isKnown()) queue = new RcnQueue(new ArrayList<>(), new HashSet<>());
-                render(queue.lots, wip, packed, stages, suppliers, queue.breachedIds);
+                render(queue.lots, wip, packed, held, stages, suppliers, queue.breachedIds);
             });
         }).start();
     }
@@ -229,7 +234,7 @@ public class InventoryFragment extends Fragment {
         return parts == null ? batchNumber : "LOT-"+parts.type+"-"+parts.hash;
     }
 
-    private void render(List<QualityBatchEntity> raw, List<QualityBatchEntity> wip, List<QualityBatchEntity> packed,
+    private void render(List<QualityBatchEntity> raw, List<QualityBatchEntity> wip, List<QualityBatchEntity> packed, List<QualityBatchEntity> held,
                         Map<String, List<StageRecordEntity>> stages, Map<Long, SupplierEntity> suppliers, Set<Long> breachedIds) {
         content.removeAllViews();
         boolean operator = role == UserEntity.UserRole.OPERATOR;
@@ -244,10 +249,11 @@ public class InventoryFragment extends Fragment {
         if (tablet) {
             if (offerCheckFailed && !operator) tabletOfferWarning();
             tabletRows.clear();
-            tabletRowsRemaining = operator ? wip.size() : (offerCheckFailed ? 0 : raw.size()) + wip.size() + packed.size();
+            tabletRowsRemaining = operator ? wip.size() : (offerCheckFailed ? 0 : raw.size()) + wip.size() + packed.size() + held.size();
             if (!operator && !offerCheckFailed) renderTabletSection("RCN", raw, stages, suppliers, compliance, qc, breachedIds);
             renderTabletSection("WIP", wip, stages, suppliers, compliance, qc, breachedIds);
             if (!operator) renderTabletSection("PACKED", packed, stages, suppliers, compliance, qc, breachedIds);
+            if (!operator) renderTabletSection("HELD", held, stages, suppliers, compliance, qc, breachedIds);
             return;
         }
         if (offerCheckFailed && !operator) {
@@ -259,6 +265,7 @@ public class InventoryFragment extends Fragment {
         if (!operator && !offerCheckFailed) renderSection("RCN", raw, stages, suppliers, "RCN", compliance, qc, breachedIds);
         renderSection("Work-in-progress", wip, stages, suppliers, "WIP", compliance, qc, breachedIds);
         if (!operator) renderSection("Finished kernels", packed, stages, suppliers, "PACKED", compliance, qc, breachedIds);
+        if (!operator) renderSection("Held — quality investigation", held, stages, suppliers, "HELD", compliance, qc, breachedIds);
     }
 
     private void renderFifo(List<QualityBatchEntity> raw, Set<Long> breachedIds) {
@@ -294,7 +301,7 @@ public class InventoryFragment extends Fragment {
         }
         title(name, qualityOnly || compliance ? null : rows.size() + " lots · " + number(total) + " kg");
         if (rows.isEmpty()) {
-            empty("RCN".equals(kind) ? "No raw cashew in store" : "WIP".equals(kind) ? "Nothing in process" : "No packed kernels in store");
+            empty("RCN".equals(kind) ? "No raw cashew in store" : "WIP".equals(kind) ? "Nothing in process" : "HELD".equals(kind) ? "No held kernels" : "No ready kernels in store");
             return;
         }
         for (int i = 0; i < rows.size(); i++) {
@@ -312,21 +319,22 @@ public class InventoryFragment extends Fragment {
             }
             TextView lot = text(shortLotLabel(batch.getBatchNumber()), 16, 0xFF1C1B1A, true); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(8); head.addView(lot, lp);
             boolean breached = !qualityOnly && "RCN".equals(kind) && breachedIds.contains(batch.getId());
-            String badge = breached ? "FIFO BREACH" : "RCN".equals(kind) ? batch.getQualityGrade().getDisplayName().toUpperCase(Locale.ROOT)
-                    : "WIP".equals(kind) ? "Stage " + (latest == null ? 0 : latest.getStage()) : "PACKED";
-            pill(head, badge, breached ? 0xFFF8E4DD : "PACKED".equals(kind) ? 0xFFF3EAD8 : 0xFFE3F0E7, breached ? 0xFFB3402A : "PACKED".equals(kind) ? 0xFF7A5F22 : 0xFF0A5530);
+            boolean fifoOverride = "WIP".equals(kind) && hasFifoOverride(records);
+            String badge = breached ? "FIFO BREACH" : fifoOverride ? "FIFO OVERRIDE" : "RCN".equals(kind) ? batch.getQualityGrade().getDisplayName().toUpperCase(Locale.ROOT)
+                    : "WIP".equals(kind) ? "Stage " + (latest == null ? 0 : latest.getStage()) : "HELD".equals(kind) ? (isDisposed(packed) ? "DISPOSED" : "HELD — FAIL") : "PACKED";
+            pill(head, badge, breached || "HELD".equals(kind) ? 0xFFF8E4DD : fifoOverride || "PACKED".equals(kind) ? 0xFFF3EAD8 : 0xFFE3F0E7, breached || "HELD".equals(kind) ? 0xFFB3402A : fifoOverride || "PACKED".equals(kind) ? 0xFF7A5F22 : 0xFF0A5530);
             c.addView(head);
             SupplierEntity supplier = batch.getSupplierId() == null ? null : suppliers.get(batch.getSupplierId());
             String source = supplier == null ? "—" : supplier.getName() + (supplier.getRegion() == null || supplier.getRegion().isEmpty() ? "" : " · " + supplier.getRegion());
             if ("WIP".equals(kind)) source = latest == null ? "—" : latest.getMachine() + " · Stage " + latest.getStage() + " of 9 — " + stageName(latest.getStage());
-            if ("PACKED".equals(kind)) source += " · packed " + date(packed == null ? batch.getProcessingDate() : packed.getDate());
+            if ("PACKED".equals(kind) || "HELD".equals(kind)) source += " · packed " + date(packed == null ? batch.getProcessingDate() : packed.getDate());
             TextView sourceLine = text(source, 14, 0xFF59544C, false); LinearLayout.LayoutParams sourceParams = new LinearLayout.LayoutParams(-1, -2); sourceParams.topMargin = dp(6); c.addView(sourceLine, sourceParams);
             if (!qualityOnly && !compliance) {
                 View divider = new View(requireContext()); divider.setBackgroundColor(0xFFECE2D0); LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1)); dividerParams.topMargin=dp(12); c.addView(divider,dividerParams);
                 LinearLayout metrics = new LinearLayout(requireContext()); metrics.setPadding(0, dp(12), 0, 0);
                 addMetric(metrics, "WEIGHT", number(packed == null ? latest == null ? batch.getWeightKg() : latest.getOutputWeightKg() : packed.getOutputWeightKg()) + " kg");
                 addMetric(metrics, "AGE", age(packed == null ? batch.getProcessingDate() : packed.getDate()));
-                addMetric(metrics, "GRADE", "PACKED".equals(kind) ? kernelGrade(records) : batch.getQualityGrade().getDisplayName());
+                addMetric(metrics, "GRADE", "PACKED".equals(kind)||"HELD".equals(kind) ? kernelGrade(records) : batch.getQualityGrade().getDisplayName());
                 c.addView(metrics);
             } else if (qualityOnly) {
                 String quality = "RCN".equals(kind) ? "Moisture " + batch.getMoistureContent() + "%" : "WIP".equals(kind) ? "Stage " + (latest == null ? 0 : latest.getStage()) : "Kernel QC " + batch.getKernelQcVerdict();
@@ -345,10 +353,10 @@ public class InventoryFragment extends Fragment {
 
     private void renderTabletSection(String kind, List<QualityBatchEntity> rows, Map<String, List<StageRecordEntity>> stages,
                                      Map<Long, SupplierEntity> suppliers, boolean compliance, boolean qualityOnly, Set<Long> breachedIds) {
-        String heading = "RCN".equals(kind) ? "RCN — OLDEST FIRST" : "WIP".equals(kind) ? "WORK-IN-PROGRESS" : "FINISHED KERNELS — OLDEST FIRST";
+        String heading = "RCN".equals(kind) ? "RCN — OLDEST FIRST" : "WIP".equals(kind) ? "WORK-IN-PROGRESS" : "HELD".equals(kind) ? "HELD — QUALITY INVESTIGATION" : "FINISHED KERNELS — READY · OLDEST FIRST";
         tabletGroupTitle(heading);
         if (rows.isEmpty()) {
-            tabletEmpty("RCN".equals(kind) ? "No raw cashew in store" : "WIP".equals(kind) ? "Nothing in process" : "No packed kernels in store");
+            tabletEmpty("RCN".equals(kind) ? "No raw cashew in store" : "WIP".equals(kind) ? "Nothing in process" : "HELD".equals(kind) ? "No held kernels" : "No ready kernels in store");
             return;
         }
         for (int i=0;i<rows.size();i++) {
@@ -369,7 +377,7 @@ public class InventoryFragment extends Fragment {
                 int stage=latest==null?0:latest.getStage(); String machine=latest==null?"":latest.getMachine();
                 if(machine==null||machine.trim().isEmpty()) machine=stageName(stage);
                 meta=machine+" · Stage "+stage+" of 9"+((qualityOnly||compliance)?"":" · "+age(batch.getProcessingDate()).toLowerCase(Locale.ROOT));
-                tag=tabletStageShort(stage);
+                tag=hasFifoOverride(records)?"FIFO OVERRIDE":tabletStageShort(stage);
                 if(!qualityOnly&&!compliance) side=number(latest==null?batch.getWeightKg():latest.getOutputWeightKg())+" kg · "+batch.getQualityGrade().getDisplayName();
                 else if(qualityOnly) side="Stage "+stage+" of 9";
             } else {
@@ -378,6 +386,7 @@ public class InventoryFragment extends Fragment {
                 String packedAge=age(packDate);
                 String packedMeta="Today".equals(packedAge)?"packed today":packedAge+" since packing";
                 meta=(qualityOnly||compliance)?supplierRegion:supplierRegion+" · "+packedMeta;
+                if ("HELD".equals(kind)) tag=isDisposed(packed)?"DISPOSED":"HELD — FAIL";
                 if(!qualityOnly&&!compliance) side=number(packed==null?batch.getWeightKg():packed.getOutputWeightKg())+" kg";
                 else if(qualityOnly) { String verdict=batch.getKernelQcVerdict(); side="Kernel QC "+(verdict==null||verdict.trim().isEmpty()?"Not yet tested":verdict); }
             }
@@ -386,8 +395,8 @@ public class InventoryFragment extends Fragment {
             else title=(i+1)+" · "+shortLotLabel(batch.getBatchNumber());
             if(qualityOnly&&"WIP".equals(kind)) meta=(latest==null||latest.getMachine()==null||latest.getMachine().trim().isEmpty()?stageName(latest==null?0:latest.getStage()):latest.getMachine())+" · Stage "+(latest==null?0:latest.getStage())+" of 9";
             if(qualityOnly&&"RCN".equals(kind)||qualityOnly&&"PACKED".equals(kind)) meta=supplierRegion;
-            int tagBg=breach?0xFFF8E4DD:("PACKED".equals(kind)||"RCN".equals(kind)&&"STANDARD".equals(tag)?0xFFF3EAD8:0xFFE3F0E7);
-            int tagFg=breach?0xFFB3402A:(tagBg==0xFFF3EAD8?0xFF7A5F22:0xFF0A5530);
+            int tagBg=breach||"HELD".equals(kind)?0xFFF8E4DD:("PACKED".equals(kind)||tag.startsWith("FIFO OVERRIDE")||"RCN".equals(kind)&&"STANDARD".equals(tag)?0xFFF3EAD8:0xFFE3F0E7);
+            int tagFg=breach||"HELD".equals(kind)?0xFFB3402A:(tagBg==0xFFF3EAD8?0xFF7A5F22:0xFF0A5530);
             boolean last=tabletRowsRemaining<=1; tabletRowsRemaining--;
             addTabletRow(batch,kind,title,meta,tag,tagBg,tagFg,side,last);
         }
@@ -442,6 +451,9 @@ public class InventoryFragment extends Fragment {
     private LinearLayout card() { LinearLayout l=new LinearLayout(requireContext());l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(16),dp(16),dp(16),dp(16));l.setBackground(round(0xFFFFFFFF,20));return l; }
     private void addMetric(LinearLayout row,String label,String value){LinearLayout c=new LinearLayout(requireContext());c.setOrientation(LinearLayout.VERTICAL);c.addView(text(label,12,0xFF59544C,true));c.addView(text(value,16,0xFF1C1B1A,true));row.addView(c,new LinearLayout.LayoutParams(0,-2,1));}
     private void pill(LinearLayout row,String label,int bg,int fg){TextView t=text(label,11,fg,true);t.setPadding(dp(9),dp(5),dp(9),dp(5));t.setBackground(round(bg,999));row.addView(t);}
+    private boolean hasFifoOverride(StageRecordEntity stage){if(stage==null||stage.getFifoOverrideJson()==null||stage.getFifoOverrideJson().trim().isEmpty()||"{}".equals(stage.getFifoOverrideJson().trim()))return false;try{return JsonParser.parseString(stage.getFifoOverrideJson()).isJsonObject()&&JsonParser.parseString(stage.getFifoOverrideJson()).getAsJsonObject().has("reason");}catch(Exception ignored){return false;}}
+    private boolean hasFifoOverride(List<StageRecordEntity> records){if(records==null)return false;for(StageRecordEntity stage:records)if(hasFifoOverride(stage))return true;return false;}
+    private boolean isDisposed(StageRecordEntity stage){if(stage==null)return false;try{com.google.gson.JsonArray events=JsonParser.parseString(stage.getCorrectionsJson()).getAsJsonArray();for(int i=0;i<events.size();i++){JsonObject event=events.get(i).getAsJsonObject();if(event.has("event")&&"DISPOSED".equals(event.get("event").getAsString()))return true;}}catch(Exception ignored){}return false;}
     private void addText(ViewGroup group,String value,int size,int color,boolean bold){group.addView(text(value,size,color,bold),new LinearLayout.LayoutParams(-1,-2));}
     private TextView text(String value,float size,int color,boolean bold){TextView t=new TextView(requireContext());t.setText(value==null?"—":value);t.setTextSize(size);t.setTextColor(color);t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));t.setPadding(0,dp(3),0,dp(3));return t;}
     private TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(requireContext());t.setText(value==null?"—":value);t.setTextSize(size);t.setTextColor(color);t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));t.setPadding(0,dp(3),0,dp(3));return t;}

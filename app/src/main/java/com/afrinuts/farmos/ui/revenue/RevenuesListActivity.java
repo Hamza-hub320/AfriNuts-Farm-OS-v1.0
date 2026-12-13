@@ -311,7 +311,7 @@ public class RevenuesListActivity extends BaseActivity {
         }
 
         totalRevenueValue.setText(String.format(Locale.getDefault(),
-                "%,.0f XAF", totalRevenue));
+                "%,.0f XOF", totalRevenue));
         totalQuantityValue.setText(String.format(Locale.getDefault(),
                 "%,.1f kg", totalKg));
     }

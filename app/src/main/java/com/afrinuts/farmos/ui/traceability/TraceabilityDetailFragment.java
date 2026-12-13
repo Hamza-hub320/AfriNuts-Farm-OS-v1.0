@@ -47,6 +47,7 @@ public class TraceabilityDetailFragment extends Fragment {
     private BatchTraceabilityRepository repository;
     private BatchTraceabilityEntity traceability;
     private QualityBatchEntity qualityBatch;
+    private boolean qualityDisposed;
     private SessionManager session;
     private RevenueRepository revenueRepository;
     private View root;
@@ -313,19 +314,31 @@ public class TraceabilityDetailFragment extends Fragment {
         executor.execute(() -> {
             BatchTraceabilityEntity loaded = repository.getTraceabilityByIdSync(traceabilityId);
             QualityBatchEntity batch = null;
+            boolean disposed = false;
             if (loaded != null && loaded.getQualityBatchId() != null) {
                 batch = new QualityBatchRepository(requireContext(), loaded.getFarmId()).getBatchByIdSync(loaded.getQualityBatchId());
+                if (batch != null) {
+                    for (com.afrinuts.farmos.data.local.entity.StageRecordEntity stage : AppDatabase.getInstance(requireContext()).stageRecordDao().getByBatchId(String.valueOf(batch.getId()))) {
+                        if (stage.getStage() == 9) {
+                            loaded.setWeightKg(stage.getOutputWeightKg());
+                            try { com.google.gson.JsonArray events=com.google.gson.JsonParser.parseString(stage.getCorrectionsJson()).getAsJsonArray(); for(int i=0;i<events.size();i++)if(events.get(i).getAsJsonObject().has("event")&&"DISPOSED".equals(events.get(i).getAsJsonObject().get("event").getAsString()))disposed=true; } catch(Exception ignored) {}
+                            break;
+                        }
+                    }
+                }
             }
             BatchTraceabilityEntity finalLoaded = loaded;
             QualityBatchEntity finalBatch = batch;
-            if (isAdded()) requireActivity().runOnUiThread(() -> display(finalLoaded, finalBatch));
+            boolean finalDisposed = disposed;
+            if (isAdded()) requireActivity().runOnUiThread(() -> display(finalLoaded, finalBatch, finalDisposed));
         });
     }
 
-    private void display(BatchTraceabilityEntity item, QualityBatchEntity batch) {
+    private void display(BatchTraceabilityEntity item, QualityBatchEntity batch, boolean disposed) {
         if (item == null || !isAdded()) return;
         traceability = item;
         qualityBatch = batch;
+        qualityDisposed = disposed;
         setText(R.id.tvBatchNumber, item.getBatchNumber());
         setText(R.id.tvHeroSubtitle, value(item.getBuyer(), "Buyer not set") + " · "
                 + value(item.getDestination(), "Destination not set") + " · "
@@ -334,10 +347,13 @@ public class TraceabilityDetailFragment extends Fragment {
         setText(R.id.tvHeroQualityGrade, value(item.getQualityGrade(), item.getGrade()));
         String date = item.isExported() ? item.getFormattedExportDate() : "Not exported";
         setText(R.id.tvHeroExportDate, date);
-        setText(R.id.tvStatus, item.isExported() ? "• EXPORTED" : "• PROCESSING");
+        boolean held = batch != null && "FAIL".equalsIgnoreCase(batch.getKernelQcVerdict());
+        setText(R.id.tvStatus, disposed ? "• DISPOSED" : held ? "• HELD — FAIL" : item.isExported() ? "• EXPORTED" : "• PROCESSING");
         TextView status = root.findViewById(R.id.tvStatus);
-        status.setBackgroundResource(item.isExported() ? R.drawable.bg_traceability_status_exported : R.drawable.bg_traceability_status_processing);
-        status.setTextColor(item.isExported() ? 0xFF0A5530 : 0xFF8A6414);
+        status.setBackground(held ? new android.graphics.drawable.GradientDrawable() : null);
+        if (held) { android.graphics.drawable.GradientDrawable heldBg=new android.graphics.drawable.GradientDrawable();heldBg.setColor(0xFFF8E4DD);heldBg.setCornerRadius(dp(999));status.setBackground(heldBg); }
+        else status.setBackgroundResource(item.isExported() ? R.drawable.bg_traceability_status_exported : R.drawable.bg_traceability_status_processing);
+        status.setTextColor(held || disposed ? 0xFFB3402A : item.isExported() ? 0xFF0A5530 : 0xFF8A6414);
         setText(R.id.tvGrade, (value(item.getGrade(), "—") + " GRADE").toUpperCase(Locale.getDefault()));
         setText(R.id.tvSupplierName, value(item.getSupplierName(), "—"));
         setText(R.id.tvQualityGrade, value(item.getQualityGrade(), item.getGrade()));
@@ -369,10 +385,10 @@ public class TraceabilityDetailFragment extends Fragment {
         if (viewBatch != null) viewBatch.setVisibility(batch != null ? View.VISIBLE : View.GONE);
         boolean canEdit = session.canEditData();
         View headerEdit = root.findViewById(R.id.btnHeaderEdit);
-        if (headerEdit != null) headerEdit.setVisibility(canEdit ? View.VISIBLE : View.GONE);
-        setShippingAction(R.id.btnSetExportDate, "Set export date", canEdit, false);
-        setShippingAction(R.id.btnEditDestination, "Edit destination", canEdit, false);
-        setShippingAction(R.id.btnUploadDocuments, "Upload Documents", canEdit, true);
+        if (headerEdit != null) headerEdit.setVisibility(canEdit && !held && !disposed ? View.VISIBLE : View.GONE);
+        setShippingAction(R.id.btnSetExportDate, "Set export date", canEdit && !held && !disposed, false);
+        setShippingAction(R.id.btnEditDestination, "Edit destination", canEdit && !held && !disposed, false);
+        setShippingAction(R.id.btnUploadDocuments, "Upload Documents", canEdit && !disposed, true);
         renderDocumentRows(item.getDocumentsObject());
     }
 

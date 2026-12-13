@@ -129,10 +129,10 @@ public class RevenueAdapter extends RecyclerView.Adapter<RevenueAdapter.RevenueV
             }
 
             // Amount
-            tvAmount.setText(String.format(Locale.getDefault(), "%,.0f XAF", revenue.getTotalAmount()));
+            tvAmount.setText(String.format(Locale.getDefault(), "%,.0f XOF", revenue.getTotalAmount()));
 
             // Quantity
-            tvQuantity.setText(String.format(Locale.getDefault(), "%,.0f kg · %,.0f XAF/kg",
+            tvQuantity.setText(String.format(Locale.getDefault(), "%,.0f kg · %,.0f XOF/kg",
                     revenue.getQuantityKg(), revenue.getPricePerKg()));
 
             // Price

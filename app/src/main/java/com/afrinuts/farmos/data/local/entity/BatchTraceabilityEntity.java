@@ -482,7 +482,7 @@ public class BatchTraceabilityEntity {
     }
 
     public String getFormattedTotal() {
-        return String.format(Locale.getDefault(), "%,.0f XAF", totalAmount);
+        return String.format(Locale.getDefault(), "%,.0f XOF", totalAmount);
     }
 
     public String getFormattedWeight() {
@@ -490,7 +490,7 @@ public class BatchTraceabilityEntity {
     }
 
     public String getFormattedPrice() {
-        return String.format(Locale.getDefault(), "%,.0f XAF/kg", pricePerKg);
+        return String.format(Locale.getDefault(), "%,.0f XOF/kg", pricePerKg);
     }
 
     public String getFormattedYield() {

@@ -222,7 +222,7 @@ public class ExpenseEntity {
     }
 
     public String getFormattedAmount() {
-        return String.format(Locale.getDefault(), "%,.0f XAF", amount);
+        return String.format(Locale.getDefault(), "%,.0f XOF", amount);
     }
 
     // ✅ Get procurement info for display

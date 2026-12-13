@@ -85,8 +85,8 @@ public class RevenueDetailFragment extends Fragment {
         set(R.id.tvSource, join(item.getBuyer(), item.getSupplierName(), date(item.getCreatedAt())));
         set(R.id.tvBatchNumber, blank(item.getBatchNumber()) ? "Processing Center Sale" : item.getBatchNumber());
         set(R.id.tvQuantity, String.format(Locale.getDefault(), tabletLayout ? "%.0f kg" : "%.1f kg", item.getQuantityKg()));
-        set(R.id.tvPricePerKg, String.format(Locale.getDefault(), tabletLayout ? "%,.0f XAF" : "%,.0f XAF/kg", item.getPricePerKg()));
-        set(R.id.tvTotalAmount, String.format(Locale.getDefault(), "%,.0f XAF", item.getTotalAmount()));
+        set(R.id.tvPricePerKg, String.format(Locale.getDefault(), tabletLayout ? "%,.0f XOF" : "%,.0f XOF/kg", item.getPricePerKg()));
+        set(R.id.tvTotalAmount, String.format(Locale.getDefault(), "%,.0f XOF", item.getTotalAmount()));
         set(R.id.tvHarvestDate, date(item.getCreatedAt()));
         set(R.id.tvBuyer, blank(item.getBuyer()) ? "Buyer not recorded" : item.getBuyer());
         set(R.id.tvNotes, blank(item.getNotes()) ? "No notes recorded." : item.getNotes());

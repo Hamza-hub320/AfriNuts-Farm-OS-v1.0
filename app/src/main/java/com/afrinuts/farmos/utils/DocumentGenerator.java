@@ -427,8 +427,8 @@ public class DocumentGenerator {
         double pricePerKg = revenue != null ? revenue.getPricePerKg() : 0;
         double totalAmount = revenue != null ? revenue.getTotalAmount() : (pricePerKg * weightKg);
 
-        doc.append("Unit Price: ").append(String.format(Locale.US, "%,.0f XAF/kg", pricePerKg)).append("\n");
-        doc.append("Total Amount: ").append(String.format(Locale.US, "%,.0f XAF", totalAmount)).append("\n\n");
+        doc.append("Unit Price: ").append(String.format(Locale.US, "%,.0f XOF/kg", pricePerKg)).append("\n");
+        doc.append("Total Amount: ").append(String.format(Locale.US, "%,.0f XOF", totalAmount)).append("\n\n");
 
         // ✅ Add processing info if available
         if (traceability != null) {
@@ -448,7 +448,7 @@ public class DocumentGenerator {
         doc.append("--- Payment Terms ---\n");
         doc.append("Payment Due: 30 days from invoice date\n");
         doc.append("Payment Method: Bank Transfer / Letter of Credit\n");
-        doc.append("Currency: XAF (CFA Franc)\n\n");
+        doc.append("Currency: XOF (CFA Franc)\n\n");
 
         doc.append("--- Shipping Details ---\n");
         doc.append("Shipping Terms: FOB Abidjan Port\n");

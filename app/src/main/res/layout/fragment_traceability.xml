@@ -101,6 +101,20 @@
             android:layout_height="wrap_content"
             android:text="Packed"
             style="@style/Widget.AfriNuts.Chip" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipInStore"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="In Store"
+            style="@style/Widget.AfriNuts.Chip" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipHeld"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Held"
+            style="@style/Widget.AfriNuts.Chip" />
     </com.google.android.material.chip.ChipGroup>
 
     <androidx.recyclerview.widget.RecyclerView

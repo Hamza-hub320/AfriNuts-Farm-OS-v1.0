@@ -275,9 +275,9 @@ public class ExpenseChartsFragment extends Fragment {
         double costPerHa = total / hectares;
         double costPerTree = total / trees;
 
-        totalExpensesValue.setText(formatLargeNumber(total) + " XAF");
-        costPerHectareValue.setText(formatLargeNumber(costPerHa) + " XAF");
-        costPerTreeValue.setText(formatLargeNumber(costPerTree) + " XAF");
+        totalExpensesValue.setText(formatLargeNumber(total) + " XOF");
+        costPerHectareValue.setText(formatLargeNumber(costPerHa) + " XOF");
+        costPerTreeValue.setText(formatLargeNumber(costPerTree) + " XOF");
     }
 
     private String formatLargeNumber(double value) {
@@ -387,12 +387,12 @@ public class ExpenseChartsFragment extends Fragment {
 
         for (int i = 0; i < sortedMonths.size(); i++) {
             Map.Entry<String, Float> entry = sortedMonths.get(i);
-            float value = entry.getValue() / 1000f; // Convert to K XAF
+            float value = entry.getValue() / 1000f; // Convert to K XOF
             barEntries.add(new BarEntry(i, value));
             labels.add(entry.getKey());
         }
 
-        BarDataSet dataSet = new BarDataSet(barEntries, "Monthly Expenses (k XAF)");
+        BarDataSet dataSet = new BarDataSet(barEntries, "Monthly Expenses (k XOF)");
         dataSet.setColors(ContextCompat.getColor(requireContext(), R.color.primary));
         dataSet.setValueTextColor(getThemeTextColor());
         dataSet.setValueTextSize(12f);
@@ -467,7 +467,7 @@ public class ExpenseChartsFragment extends Fragment {
 
         for (int i = 0; i < sortedMonths.size(); i++) {
             Map.Entry<String, Float> entry = sortedMonths.get(i);
-            entries.add(new Entry(i, entry.getValue() / 1000f)); // Convert to K XAF
+            entries.add(new Entry(i, entry.getValue() / 1000f)); // Convert to K XOF
             labels.add(entry.getKey());
         }
 
@@ -540,7 +540,7 @@ public class ExpenseChartsFragment extends Fragment {
             TextView tvDate = itemView.findViewById(R.id.tvTopDate);
 
             tvCategory.setText(expense.getCategory().getDisplayName());
-            tvAmount.setText(String.format(Locale.getDefault(), "%,.0f XAF", expense.getAmount()));
+            tvAmount.setText(String.format(Locale.getDefault(), "%,.0f XOF", expense.getAmount()));
             tvDate.setText(new SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(new Date(expense.getDate())));
 
             topExpensesContainer.addView(itemView);
