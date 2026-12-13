@@ -248,6 +248,12 @@ public abstract class BaseHubActivity extends BaseActivity {
     }
 
     protected void updateNavSelection(int selectedPosition) {
+        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        if (navFinance != null) {
+            navFinance.setVisibility(tablet ? View.VISIBLE : View.GONE);
+            if (navFinance.getParent() instanceof android.widget.LinearLayout)
+                ((android.widget.LinearLayout) navFinance.getParent()).setWeightSum(tablet ? 6f : 5.2f);
+        }
         setNavItemState(navHome, navHomeIcon, navHomeText, selectedPosition == 0);
         setNavItemState(navFarm, navFarmIcon, navFarmText, selectedPosition == 1);
         setNavItemState(navFinance, navFinanceIcon, navFinanceText, selectedPosition == 2);
@@ -264,7 +270,7 @@ public abstract class BaseHubActivity extends BaseActivity {
         item.setGravity(android.view.Gravity.CENTER);
         int horizontalPadding = active ? dp(16) : 0;
         item.setPadding(horizontalPadding, 0, horizontalPadding, 0);
-        item.setBackgroundResource(active ? R.drawable.bg_nav_active_pill : 0);
+        item.setBackgroundResource(active ? R.drawable.bg_nav_active_pill_inset : 0);
         label.setVisibility(active ? View.VISIBLE : View.GONE);
         label.setTextSize(14);
         label.setTypeface(Typeface.create(ResourcesCompat.getFont(this, R.font.manrope_extrabold), Typeface.NORMAL));

@@ -64,7 +64,7 @@ public class FinishedKernelsDetailFragment extends Fragment {
     }
     private void renderTablet(boolean qc){header();if(!qc){StageRecordEntity packed=find(9);String weight=packed==null?"—":fmt(packed.getOutputWeightKg())+" kg";String ageValue=packed==null?"—":age(packed.getDate());String fifoValue=!receiptStatusesKnown||received||fifo<1?"FIFO —":fifo+" of "+total;LinearLayout stats=new LinearLayout(requireContext());stats.addView(stat("Packed weight",weight,true),new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(0,-2,1);a.leftMargin=dp(10);stats.addView(stat("Age",ageValue,false),a);LinearLayout.LayoutParams b=new LinearLayout.LayoutParams(0,-2,1);b.leftMargin=dp(10);stats.addView(stat("FIFO position",fifoValue,false),b);content.addView(stats,margins(-1,-2,0,dp(12),0,0));}
         gradeMix();LinearLayout dispatch=card();head(dispatch,"Packed lot & dispatch",qc?"Quality":isDisposed()?"Disposed":isHeld()?"Held":"Packed");StageRecordEntity pack=find(9);if(!qc){row(dispatch,"Packed weight",pack==null?"—":fmt(pack.getOutputWeightKg())+" kg");row(dispatch,"Packing date",pack==null?"—":date(pack.getDate()));}row(dispatch,"Kernel QC status",kernelQcStatus());if(isHeld())addFailureReasonBox(dispatch);addKernelQcMeasurements(dispatch);row(dispatch,"Metal detection",detail(pack,"Metal detection result"));row(dispatch,"Packing moisture",pack==null||pack.getMoisturePct()==null?"Not recorded":fmt(pack.getMoisturePct())+"%",qc?false:true);if(!qc){row(dispatch,"Age since packing",pack==null?"—":age(pack.getDate()));String position=isHeld()?"Held — not in dispatch queue":!receiptStatusesKnown||received||fifo<1?"FIFO —":fifo+" of "+total+" — oldest first";row(dispatch,"FIFO position",position);row(dispatch,"Dispatch status",isDisposed()?"Disposed":isHeld()?"Held — quality investigation":received?"Received":dispatchStatus,false);}content.addView(dispatch,margins(-1,-2,0,dp(16),0,0));
-        boolean canRecord=canRecordKernelQc()&&!isDisposed();LinearLayout actions=new LinearLayout(requireContext());Button details=button("Batch details",false);details.setOnClickListener(v->openBatchDetails());actions.addView(details,new LinearLayout.LayoutParams(-2,dp(68)));if(canRecord){Button qcAction=button(batch.getKernelQcDate()>0?"Re-record Kernel QC":"Record Kernel QC",true);qcAction.setOnClickListener(v->{KernelQcDialog dialog=KernelQcDialog.newInstance(batch.getFarmId(),batch.getId());dialog.setOnKernelQcRecorded(this::load);dialog.show(getParentFragmentManager(),"KernelQcDialog");});LinearLayout.LayoutParams qlp=new LinearLayout.LayoutParams(-2,dp(68));qlp.leftMargin=dp(16);actions.addView(qcAction,qlp);}if(!qc){Button trace=button("View trace",true);trace.setOnClickListener(v->openTrace());LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,dp(68));tp.leftMargin=dp(16);actions.addView(trace,tp);}content.addView(actions,margins(-1,-2,0,dp(18),0,0));
+        boolean canRecord=canRecordKernelQc()&&!isDisposed();if(isHeld()&&!qc){addHeldTabletActions(canRecord);}else{addTabletStandardActions(canRecord,qc);}
     }
     private void gradeMix(){boolean qc=new SessionManager(requireContext()).getUserRole()==UserEntity.UserRole.QC_OFFICER;LinearLayout c=card();head(c,"Grade mix","6 grades");String[] names={"W180","W240","W320","W450","Broken","Splits"};double[] values=new double[6];try{StageRecordEntity grading=find(8);JsonObject o=JsonParser.parseString(grading==null?"{}":grading.getStageDataJson()).getAsJsonObject();String json=o.has("Grade mix JSON (colour → shape → size)")?o.get("Grade mix JSON (colour → shape → size)").getAsString():"{}";JsonObject mix=JsonParser.parseString(json).getAsJsonObject();for(int x=0;x<names.length;x++)if(mix.has(names[x]))values[x]=mix.get(names[x]).getAsDouble();}catch(Exception ignored){}double sum=0,maxGrade=0;for(double v:values){sum+=v;maxGrade=Math.max(maxGrade,v);}double packed=find(9)==null?0:find(9).getOutputWeightKg();boolean recorded=sum>0;int main=0;for(int n=1;n<values.length;n++)if(values[n]>values[main])main=n;if(!recorded&&!tablet){TextView missing=text(null,"Grade mix not recorded",14,0xFF59544C,true);missing.setPadding(dp(14),dp(14),dp(14),dp(14));missing.setBackground(round(tablet?0xFFFFFFFF:0xFFF6F1E7,16));c.addView(missing);}for(int n=0;recorded&&n<names.length;n++){double pct=sum>0?values[n]*100/sum:0;LinearLayout r=new LinearLayout(requireContext());r.setGravity(Gravity.CENTER_VERTICAL);TextView label=text(null,names[n]+" · "+String.format(Locale.getDefault(),"%.1f%%",pct),13,0xFF3D3A35,true);r.addView(label,new LinearLayout.LayoutParams(dp(tablet?140:108),-2));android.widget.FrameLayout track=new android.widget.FrameLayout(requireContext());track.setBackground(round(0xFFF3EAD8,999));android.widget.FrameLayout fill=new android.widget.FrameLayout(requireContext());fill.setBackground(round(0xFF0E6B3C,999));android.widget.FrameLayout.LayoutParams fillLp=new android.widget.FrameLayout.LayoutParams(0,dp(8),Gravity.CENTER_VERTICAL);track.addView(fill,fillLp);LinearLayout.LayoutParams trackLp=new LinearLayout.LayoutParams(0,dp(12),1f);trackLp.leftMargin=dp(tablet?12:10);r.addView(track,trackLp);double ratio=maxGrade>0?values[n]/maxGrade:0;track.post(()->{android.view.ViewGroup.LayoutParams measured=fill.getLayoutParams();measured.width=(int)(track.getWidth()*ratio);fill.setLayoutParams(measured);});if(!qc){TextView w=text(null,fmt(values[n])+" kg",13,0xFF1C1B1A,true);w.setGravity(Gravity.END);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(dp(tablet?76:64),-2);wp.leftMargin=dp(tablet?12:10);r.addView(w,wp);}r.setPadding(0,dp(tablet?12:10),0,dp(tablet?12:10));c.addView(r,new LinearLayout.LayoutParams(-1,-2));if(n<names.length-1){View divider=new View(requireContext());divider.setBackgroundColor(0xFFECE2D0);c.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}}String footer;if(!recorded)footer="Grade mix not recorded";else if(qc)footer="Main grade "+names[main];else footer="Packed weight "+fmt(packed)+" kg\nMain grade "+names[main];TextView summary=text(null,footer,14,0xFF1C1B1A,true);summary.setGravity(Gravity.CENTER_VERTICAL);summary.setPadding(dp(14),dp(12),dp(14),dp(12));summary.setBackground(round(tablet?0xFFFFFFFF:0xFFF6F1E7,16));c.addView(summary,margins(-1,-2,0,dp(12),0,0));content.addView(c,margins(-1,-2,0,tablet?dp(16):0,0,0));}
     private String detail(StageRecordEntity r,String key){if(r==null)return "Not recorded";try{JsonObject o=JsonParser.parseString(r.getStageDataJson()).getAsJsonObject();return o.has(key)?o.get(key).getAsString():"Not recorded";}catch(Exception e){return "Not recorded";}}
@@ -101,34 +101,96 @@ public class FinishedKernelsDetailFragment extends Fragment {
     private boolean hasCorrectableReason(){StageRecordEntity p=find(9);String detector=detail(p,"Metal detection result").toLowerCase(Locale.ROOT);return batch.getKernelMoistureContent()>5||batch.getAflatoxinPpb()>10||batch.getAflatoxinB1Ppb()>5||detector.contains("fail");}
     private int failedCorrections(){StageRecordEntity p=find(9);if(p==null)return 0;int count=0;try{JsonArray a=JsonParser.parseString(p.getCorrectionsJson()).getAsJsonArray();for(int i=0;i<a.size();i++){JsonObject e=a.get(i).getAsJsonObject();if(e.has("event")&&"QC_RECHECK".equals(e.get("event").getAsString())&&e.has("verdict")&&"FAIL".equals(e.get("verdict").getAsString()))count++;}}catch(Exception ignored){}return count;}
     private boolean canDispose(){UserEntity.UserRole role=new SessionManager(requireContext()).getUserRole();return role==UserEntity.UserRole.CEO||(role==UserEntity.UserRole.MANAGER&&businessRoles!=null&&businessRoles.toUpperCase(Locale.ROOT).contains("CFO"));}
-    private void showCorrectiveActionDialog(){
-        StageRecordEntity pack=find(9);if(pack==null)return;
-        android.widget.ScrollView scroll=new android.widget.ScrollView(requireContext());
-        LinearLayout form=new LinearLayout(requireContext());form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(24),dp(22),dp(24),dp(18));scroll.addView(form);
-        form.addView(text(null,"Record corrective action",21,0xFF1C1B1A,true));
-        form.addView(text(null,batch.getBatchNumber()+" · Kernel QC",14,0xFF59544C,false),margins(-1,-2,0,dp(4),0,dp(8)));
-        List<String> choices=java.util.Arrays.asList("Re-dry","Re-sort","Re-run detection","Other");
-        Spinner type=new Spinner(requireContext());type.setAdapter(new android.widget.ArrayAdapter<>(requireContext(),android.R.layout.simple_spinner_dropdown_item,choices));
-        type.setPadding(dp(14),0,dp(14),0);type.setBackground(round(0xFFF6F1E7,18));form.addView(type,margins(-1,dp(56),0,dp(8),0,0));
-        int preferred=batch.getKernelMoistureContent()>5?0:(batch.getAflatoxinPpb()>10||batch.getAflatoxinB1Ppb()>5)?1:detail(pack,"Metal detection result").toLowerCase(Locale.ROOT).contains("fail")?2:3;type.setSelection(preferred);
-        EditText when=correctiveField(form,"Date",date(System.currentTimeMillis()),true);
-        EditText operator=correctiveField(form,"Operator",new SessionManager(requireContext()).getUserName(),true);
-        EditText note=correctiveField(form,"Note (required)","",false);note.setSingleLine(false);note.setMinLines(2);
-        androidx.appcompat.app.AlertDialog dialog=new MaterialAlertDialogBuilder(requireContext()).setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Save action",null).create();
-        dialog.setOnShowListener(v->{styleCorrectiveButton(dialog.getButton(-2),false);styleCorrectiveButton(dialog.getButton(-1),true);dialog.getButton(-1).setOnClickListener(view->{if(note.getText().toString().trim().isEmpty()){note.setError("Required");return;}JsonObject event=new JsonObject();event.addProperty("event","CORRECTIVE_ACTION");event.addProperty("action",String.valueOf(type.getSelectedItem()));event.addProperty("date",when.getText().toString().trim());event.addProperty("operator",operator.getText().toString().trim());event.addProperty("note",note.getText().toString().trim());event.addProperty("who",new SessionManager(requireContext()).getUserName());event.addProperty("when",System.currentTimeMillis());appendAudit(pack,event,()->{dialog.dismiss();load();});});});dialog.show();
-    }
-    private EditText correctiveField(LinearLayout parent,String hint,String value,boolean singleLine){com.google.android.material.textfield.TextInputLayout box=new com.google.android.material.textfield.TextInputLayout(requireContext());box.setHint(hint);box.setBoxBackgroundMode(com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_FILLED);box.setBoxBackgroundColor(0xFFF6F1E7);box.setBoxCornerRadii(dp(16),dp(16),dp(16),dp(16));com.google.android.material.textfield.TextInputEditText field=new com.google.android.material.textfield.TextInputEditText(box.getContext());field.setText(value);field.setTextSize(15);field.setSingleLine(singleLine);field.setPadding(dp(14),dp(12),dp(14),dp(10));addCorrectiveInput(parent,box,field,dp(10));return field;}
+    private void addHeldTabletActions(boolean canRecord){
+        LinearLayout actions=new LinearLayout(requireContext());
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        int count=1;
+        addTabletAction(actions,"Batch details",false,false,this::openBatchDetails,count++);
+        if(canRecord&&hasCorrectableReason()&&failedCorrections()<2)
+            addTabletAction(actions,"Record corrective action",false,false,this::showCorrectiveActionDialog,count++);
+        if(canDispose())addTabletAction(actions,"Dispose",false,true,this::showDisposeDialog,count++);
+        addTabletAction(actions,"View trace",true,false,this::openTrace,count);
+        content.addView(actions,margins(-1,dp(60),0,dp(18),0,0));
 
-    /** Keep the TextInputLayout itself in the dialog form with LinearLayout params. */
-    static void addCorrectiveInput(LinearLayout form, com.google.android.material.textfield.TextInputLayout box,
-                                  EditText field, int topMargin) {
-        // Let TextInputLayout create the correct params for its internal input frame.
-        box.addView(field);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = topMargin;
-        form.addView(box, params);
+        // Keep the re-record gate available after the requested four-pill row.
+        if(canRecord){
+            Button qcAction=button(batch.getKernelQcDate()>0?"Re-record Kernel QC":"Record Kernel QC",true);
+            qcAction.setOnClickListener(v->openKernelQc());
+            content.addView(qcAction,margins(-1,dp(60),0,dp(10),0,0));
+        }
     }
-    private void styleCorrectiveButton(android.widget.Button button,boolean primary){button.setAllCaps(false);button.setTextColor(primary?0xFFFFFFFF:0xFF1C1B1A);button.setBackground(round(primary?0xFF0E6B3C:0xFFF3EAD8,999));button.setMinHeight(dp(48));button.setPadding(dp(20),0,dp(20),0);}
+
+    private void addTabletStandardActions(boolean canRecord,boolean qc){
+        LinearLayout actions=new LinearLayout(requireContext());
+        Button details=button("Batch details",false);
+        details.setOnClickListener(v->openBatchDetails());
+        actions.addView(details,new LinearLayout.LayoutParams(-2,dp(68)));
+        if(canRecord){
+            Button qcAction=button(batch.getKernelQcDate()>0?"Re-record Kernel QC":"Record Kernel QC",true);
+            qcAction.setOnClickListener(v->openKernelQc());
+            LinearLayout.LayoutParams qlp=new LinearLayout.LayoutParams(-2,dp(68));
+            qlp.leftMargin=dp(16);actions.addView(qcAction,qlp);
+        }
+        if(!qc){
+            Button trace=button("View trace",true);trace.setOnClickListener(v->openTrace());
+            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,dp(68));
+            tp.leftMargin=dp(16);actions.addView(trace,tp);
+        }
+        content.addView(actions,margins(-1,-2,0,dp(18),0,0));
+    }
+
+    private void addTabletAction(LinearLayout row,String label,boolean primary,boolean destructive,
+                                 Runnable action,int position){
+        Button pill=button(label,primary);
+        pill.setTextSize(15);
+        pill.setPadding(dp(10),0,dp(10),0);
+        pill.setSingleLine(true);
+        if(destructive){
+            pill.setTextColor(0xFFB3402A);
+            if(pill instanceof com.google.android.material.button.MaterialButton)
+                ((com.google.android.material.button.MaterialButton)pill).setBackgroundTintList(
+                        android.content.res.ColorStateList.valueOf(0xFFF8E4DD));
+            else pill.setBackground(round(0xFFF8E4DD,999));
+        }
+        pill.setOnClickListener(v->action.run());
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(60),1f);
+        if(position>1)params.leftMargin=dp(8);
+        row.addView(pill,params);
+    }
+
+    private void openKernelQc(){
+        if(isHeld()&&failedCorrections()>=2
+                &&new SessionManager(requireContext()).getUserRole()!=UserEntity.UserRole.CEO){
+            Toast.makeText(requireContext(),"This lot is final after two failed corrections. CEO override required.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        KernelQcDialog dialog=KernelQcDialog.newInstance(batch.getFarmId(),batch.getId());
+        dialog.setOnKernelQcRecorded(this::load);
+        dialog.show(getParentFragmentManager(),"KernelQcDialog");
+    }
+
+    private void showCorrectiveActionDialog(){
+        StageRecordEntity pack=find(9);
+        if(pack==null)return;
+        int preferred=batch.getKernelMoistureContent()>5?0:
+                (batch.getAflatoxinPpb()>10||batch.getAflatoxinB1Ppb()>5)?1:
+                detail(pack,"Metal detection result").toLowerCase(Locale.ROOT).contains("fail")?2:3;
+        CorrectiveActionDialog dialog=CorrectiveActionDialog.newInstance(batch.getBatchNumber(),preferred,
+                date(System.currentTimeMillis()),new SessionManager(requireContext()).getUserName());
+        dialog.setOnSaveActionListener((action,actionDate,operator,note,onSaved)->{
+            JsonObject event=new JsonObject();
+            event.addProperty("event","CORRECTIVE_ACTION");
+            event.addProperty("action",action);
+            event.addProperty("date",actionDate);
+            event.addProperty("operator",operator);
+            event.addProperty("note",note);
+            event.addProperty("who",new SessionManager(requireContext()).getUserName());
+            event.addProperty("when",System.currentTimeMillis());
+            appendAudit(pack,event,()->{onSaved.run();load();});
+        });
+        dialog.show(getParentFragmentManager(),"CorrectiveActionDialog");
+    }
     private void addFailureReasonBox(LinearLayout card){String[] reasons=failureReasons().split("; ");for(String reason:reasons){TextView item=text(null,reason,13,0xFF5A4312,true);item.setSingleLine(false);item.setPadding(dp(14),dp(10),dp(14),dp(10));item.setBackground(round(0xFFF7EDCF,16));card.addView(item,margins(-1,-2,0,dp(8),0,0));}}
     private void showDisposeDialog(){StageRecordEntity pack=find(9);if(pack==null)return;android.widget.ScrollView scroll=new android.widget.ScrollView(requireContext());LinearLayout form=new LinearLayout(requireContext());form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(22),dp(18),dp(22),dp(18));scroll.addView(form);form.addView(text(null,"Dispose lot",20,0xFF1C1B1A,true));EditText reason=dialogField("Reason",failureReasons());form.addView(reason);Spinner method=new Spinner(requireContext());method.setAdapter(new android.widget.ArrayAdapter<>(requireContext(),android.R.layout.simple_spinner_dropdown_item,new String[]{"Destruction","Non-food industrial use","Return to supplier","Other"}));form.addView(method);EditText when=dialogField("Date",date(System.currentTimeMillis()));form.addView(when);EditText witness=dialogField("Witness name","");form.addView(witness);EditText note=dialogField("Other method note","");form.addView(note);double defaultRate=disposalPricePerKg();EditText price=dialogField("Price paid per kg (XOF)",defaultRate>0?NumberFormat.getNumberInstance(Locale.US).format(defaultRate):"");price.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);form.addView(price);form.addView(text(null,"Default from farm-gate grade rule; edit if the actual paid rate differs.",13,0xFF777168,false));androidx.appcompat.app.AlertDialog dialog=new MaterialAlertDialogBuilder(requireContext()).setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Confirm disposal",null).create();dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(view->{if(reason.getText().toString().trim().isEmpty()||witness.getText().toString().trim().isEmpty()){Toast.makeText(requireContext(),"Reason and witness are required",Toast.LENGTH_LONG).show();return;}if("Other".equals(String.valueOf(method.getSelectedItem()))&&note.getText().toString().trim().isEmpty()){note.setError("Describe the disposal method");return;}double paidRate;try{paidRate=Double.parseDouble(price.getText().toString().replace(",","").trim());}catch(Exception ex){price.setError("Enter price paid per kg in XOF");return;}if(paidRate<=0){price.setError("Price paid per kg must be greater than zero");return;}final double recordedRate=paidRate;JsonObject event=new JsonObject();event.addProperty("event","DISPOSED");event.addProperty("reason",reason.getText().toString().trim());event.addProperty("method",String.valueOf(method.getSelectedItem()));event.addProperty("date",when.getText().toString().trim());event.addProperty("witness",witness.getText().toString().trim());event.addProperty("note",note.getText().toString().trim());event.addProperty("intakeWeightKg",batch.getWeightKg());event.addProperty("pricePaidPerKgXof",recordedRate);event.addProperty("lossXof",batch.getWeightKg()*recordedRate);event.addProperty("who",new SessionManager(requireContext()).getUserName());event.addProperty("when",System.currentTimeMillis());appendAudit(pack,event,()->{dialog.dismiss();recordDisposalLoss(recordedRate,parseDateMillis(when.getText().toString().trim()));load();});}));dialog.show();}
     private EditText dialogField(String hint,String value){EditText e=new EditText(requireContext());e.setHint(hint);e.setText(value);e.setTextSize(15);e.setSingleLine(true);e.setPadding(dp(14),dp(8),dp(14),dp(8));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(52));p.topMargin=dp(10);e.setLayoutParams(p);return e;}

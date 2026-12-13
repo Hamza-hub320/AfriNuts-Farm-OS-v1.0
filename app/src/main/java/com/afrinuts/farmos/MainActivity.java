@@ -386,7 +386,7 @@ public class MainActivity extends AppCompatActivity {
         }
         if (currentNavItem == 5) return;
         currentNavItem = 5;
-        setNavItemSelected(-1);
+        setNavItemSelected(5);
         startActivity(new Intent(MainActivity.this, FinanceHubActivity.class));
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
@@ -408,9 +408,15 @@ public class MainActivity extends AppCompatActivity {
     private void setNavItemSelected(int position) {
         int inactiveColor = Color.rgb(201, 194, 180);
         int activeColor = ContextCompat.getColor(this, android.R.color.white);
+        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        if (navFinance != null) {
+            navFinance.setVisibility(tablet ? View.VISIBLE : View.GONE);
+            if (navFinance.getParent() instanceof LinearLayout)
+                ((LinearLayout) navFinance.getParent()).setWeightSum(tablet ? 6f : 5.2f);
+        }
         setHomeNavState(navHome, navHomeIcon, navHomeText, position == 0, inactiveColor, activeColor);
         setHomeNavState(navFarm, navFarmIcon, navFarmText, position == 1, inactiveColor, activeColor);
-        if (navFinance != null) setHomeNavState(navFinance, navFinanceIcon, navFinanceText, false, inactiveColor, activeColor);
+        if (navFinance != null) setHomeNavState(navFinance, navFinanceIcon, navFinanceText, tablet && position == 5, inactiveColor, activeColor);
         setHomeNavState(navAnalytics, navAnalyticsIcon, navAnalyticsText, position == 2, inactiveColor, activeColor);
         setHomeNavState(navCompliance, navComplianceIcon, navComplianceText, position == 4, inactiveColor, activeColor);
         if (navPlant != null) setHomeNavState(navPlant, navPlantIcon, navPlantText, position == 3, inactiveColor, activeColor);
@@ -421,7 +427,7 @@ public class MainActivity extends AppCompatActivity {
         item.setOrientation(active ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         item.setGravity(android.view.Gravity.CENTER);
         item.setPadding(active ? dp(16) : 0, 0, active ? dp(16) : 0, 0);
-        item.setBackgroundResource(active ? R.drawable.bg_nav_active_pill : 0);
+        item.setBackgroundResource(active ? R.drawable.bg_nav_active_pill_inset : 0);
         LinearLayout.LayoutParams fixedItem = (LinearLayout.LayoutParams) item.getLayoutParams();
         fixedItem.height = dp(active || getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 48 : 44);
         item.setLayoutParams(fixedItem);
