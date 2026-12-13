@@ -605,7 +605,7 @@ public class ComplianceHubActivity extends BaseHubActivity
     }
 
     private void setupBottomNavigation() {
-        navHome.setOnClickListener(v -> {
+        if (navHome != null) navHome.setOnClickListener(v -> {
             if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(0, sessionManager.getUserRole())) {
                 Toast.makeText(this, "This section is not available for your role", Toast.LENGTH_SHORT).show();
                 return;
@@ -617,7 +617,7 @@ public class ComplianceHubActivity extends BaseHubActivity
             finish();
         });
 
-        navFarm.setOnClickListener(v -> {
+        if (navFarm != null) navFarm.setOnClickListener(v -> {
             if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(1, sessionManager.getUserRole())) {
                 Toast.makeText(this, "This section is not available for your role", Toast.LENGTH_SHORT).show();
                 return;
@@ -628,7 +628,7 @@ public class ComplianceHubActivity extends BaseHubActivity
             finish();
         });
 
-        navFinance.setOnClickListener(v -> {
+        if (navFinance != null) navFinance.setOnClickListener(v -> {
             if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(2, sessionManager.getUserRole())) {
                 Toast.makeText(this, "This section is not available for your role", Toast.LENGTH_SHORT).show();
                 return;
@@ -639,7 +639,7 @@ public class ComplianceHubActivity extends BaseHubActivity
             finish();
         });
 
-        navAnalytics.setOnClickListener(v -> {
+        if (navAnalytics != null) navAnalytics.setOnClickListener(v -> {
             if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(3, sessionManager.getUserRole())) {
                 Toast.makeText(this, "This section is not available for your role", Toast.LENGTH_SHORT).show();
                 return;
@@ -650,7 +650,7 @@ public class ComplianceHubActivity extends BaseHubActivity
             finish();
         });
 
-        navCompliance.setOnClickListener(v -> {
+        if (navCompliance != null) navCompliance.setOnClickListener(v -> {
             // Already on Compliance, refresh
             finish();
             startActivity(getIntent());

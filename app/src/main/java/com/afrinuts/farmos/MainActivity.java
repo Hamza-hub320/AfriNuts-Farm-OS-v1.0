@@ -278,7 +278,8 @@ public class MainActivity extends AppCompatActivity {
         navAnalyticsText = findViewById(R.id.navAnalyticsText);
         navComplianceText = findViewById(R.id.navComplianceText);
         navPlantText = findViewById(R.id.navPlantText);
-        navAnalyticsText.setText("Analytics");
+        navAnalyticsText.setText("Reports");
+        navComplianceText.setText("Certs");
 
 
 
@@ -409,7 +410,8 @@ public class MainActivity extends AppCompatActivity {
     private void setNavItemSelected(int position) {
         int inactiveColor = Color.rgb(201, 194, 180);
         int activeColor = ContextCompat.getColor(this, android.R.color.white);
-        if (navFinance != null) navFinance.setVisibility(View.VISIBLE);
+        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        if (navFinance != null) navFinance.setVisibility(tablet ? View.VISIBLE : View.GONE);
         setHomeNavState(navHome, navHomeIcon, navHomeText, position == 0, inactiveColor, activeColor);
         setHomeNavState(navFarm, navFarmIcon, navFarmText, position == 1, inactiveColor, activeColor);
         if (navFinance != null) setHomeNavState(navFinance, navFinanceIcon, navFinanceText, position == 2, inactiveColor, activeColor);
@@ -450,10 +452,12 @@ public class MainActivity extends AppCompatActivity {
         if (navHome == null || !(navHome.getParent() instanceof LinearLayout)) return;
         LinearLayout row = (LinearLayout) navHome.getParent();
         row.setPadding(dp(6), dp(6), dp(6), dp(6));
-        row.setWeightSum(5f);
         row.removeAllViews();
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, 1, 1f);
-        LinearLayout[] items = {navHome, navFarm, navFinance, navAnalytics, navCompliance, navPlant};
+        LinearLayout[] items = getResources().getConfiguration().smallestScreenWidthDp >= 600
+                ? new LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
+                : new LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
+        row.setWeightSum(items.length - 1f);
         for (int i = 0; i < items.length; i++) {
             LinearLayout item = items[i];
             boolean active = item == navHome && navHomeText.getVisibility() == View.VISIBLE
