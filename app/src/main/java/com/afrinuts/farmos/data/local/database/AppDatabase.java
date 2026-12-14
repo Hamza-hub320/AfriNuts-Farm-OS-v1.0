@@ -114,7 +114,7 @@ import com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity;
                 WarehouseMoveEntity.class,
 
         },
-        version = 63,
+        version = 64,
         exportSchema = true
 )
 @TypeConverters({Converters.class})
@@ -236,7 +236,8 @@ public abstract class AppDatabase extends RoomDatabase {
                                     new Migration59To60(),
                                     new Migration60To61(),
                                     new Migration61To62(),
-                                    new Migration62To63()
+                                    new Migration62To63(),
+                                    new Migration63To64()
 
                             )
                             .build();

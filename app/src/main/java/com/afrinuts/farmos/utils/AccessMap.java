@@ -31,8 +31,8 @@ public final class AccessMap {
                         || role == UserRole.COMPLIANCE_OFFICER;
             case "PlantHubActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
-                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR || role == UserRole.FORKLIFT_OPERATOR
-                        || role == UserRole.MANAGER;
+                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
+                        || role == UserRole.FORKLIFT_OPERATOR || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
             case "LotDetailActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
                         || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
@@ -123,8 +123,8 @@ public final class AccessMap {
             case 4: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
                     || role == UserRole.COMPLIANCE_OFFICER;
             case 5: return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
-                    || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR || role == UserRole.FORKLIFT_OPERATOR
-                    || role == UserRole.MANAGER;
+                    || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
+                    || role == UserRole.FORKLIFT_OPERATOR || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
             default: return false;
         }
     }
@@ -165,6 +165,7 @@ public final class AccessMap {
             case 4: return new String[]{"PROGRAMMES", "CHECKS", "DOCUMENTS", "DUE_EXPIRING"};
             case 5:
                 if (role == UserRole.FORKLIFT_OPERATOR) return new String[]{"WAREHOUSE"};
+                if (role == UserRole.QC_OFFICER || role == UserRole.COMPLIANCE_OFFICER) return new String[]{"WAREHOUSE"};
                 if (role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
                         || role == UserRole.SUPERVISOR || role == UserRole.OPERATOR)
                     return new String[]{"LINE", "INVENTORY", "MACHINES", "WAREHOUSE"};
@@ -201,7 +202,7 @@ public final class AccessMap {
             case "WAREHOUSE_CONFIRM":
                 return role == UserRole.FORKLIFT_OPERATOR || role == UserRole.OPERATOR || role == UserRole.SUPERVISOR || role == UserRole.MANAGER || role == UserRole.CEO || role == UserRole.OWNER;
             case "WAREHOUSE_SETUP":
-                return role == UserRole.MANAGER || role == UserRole.CEO || role == UserRole.OWNER;
+                return role == UserRole.CEO || role == UserRole.OWNER || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
             case "ANALYTICS_EDIT":
                 return canEditData(role);
             default:

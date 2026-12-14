@@ -170,7 +170,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         boolean lineSelected = position >= 0 && position < adapter.keys.size()
                 && "LINE".equals(adapter.keys.get(position));
         boolean warehouseSelected=position>=0&&position<adapter.keys.size()&&"WAREHOUSE".equals(adapter.keys.get(position));
-        boolean canSetup=AccessMap.canUseFab("WAREHOUSE_SETUP",sessionManager.getUserRole());
+        boolean canSetup=AccessMap.canUseFab("WAREHOUSE_SETUP",sessionManager.getUserRole(),businessRoles);
         fab.setContentDescription(warehouseSelected?"Add warehouse location":"Record a stage");
         fab.setVisibility((canRecordStage&&lineSelected)||(warehouseSelected&&canSetup)?View.VISIBLE:View.GONE);
     }
@@ -379,6 +379,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     }
     private boolean hasCfoOrCoo(String roles) { if (roles == null) return false; for (String role : roles.split(",")) if ("CFO".equalsIgnoreCase(role.trim()) || "COO".equalsIgnoreCase(role.trim())) return true; return false; }
     private boolean canStartProcessing() { UserEntity.UserRole r = sessionManager.getUserRole(); return r == UserEntity.UserRole.OWNER || r == UserEntity.UserRole.CEO || r == UserEntity.UserRole.SUPERVISOR || (r == UserEntity.UserRole.MANAGER && hasCfoOrCoo(businessRoles)); }
+    public String getBusinessRoles() { return businessRoles; }
 
     private void openRecordDialog() {
         new Thread(() -> {

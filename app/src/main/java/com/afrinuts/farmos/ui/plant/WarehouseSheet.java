@@ -1,0 +1,131 @@
+package com.afrinuts.farmos.ui.plant;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import com.afrinuts.farmos.R;
+
+/** The shared Warehouse action sheet: modal, dimmed, and positioned like Farm dialogs. */
+final class WarehouseSheet {
+    interface Confirm { boolean onConfirm(Dialog dialog); }
+    private WarehouseSheet() { }
+
+    static Dialog show(Activity activity, String title, String subtitle, View content,
+                       String cancelText, String confirmText, Confirm confirm) {
+        Context c = activity;
+        float d = c.getResources().getDisplayMetrics().density;
+        Dialog dialog = new Dialog(c);
+        LinearLayout sheet = new LinearLayout(c);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(dp(d,24),dp(d,24),dp(d,24),dp(d,24));
+        sheet.setBackground(round(Color.WHITE,dp(d,28),0));
+        sheet.setElevation(dp(d,28));
+
+        FrameLayout header = new FrameLayout(c);
+        LinearLayout heading = new LinearLayout(c);
+        heading.setOrientation(LinearLayout.VERTICAL);
+        TextView titleView = text(c,title,20,0xFF1C1B1A,true);
+        titleView.setGravity(Gravity.CENTER_VERTICAL);
+        heading.addView(titleView,new LinearLayout.LayoutParams(-1,dp(d,36)));
+        TextView subtitleView = text(c,subtitle,14,0xFF625D55,true);
+        LinearLayout.LayoutParams subtitleParams=new LinearLayout.LayoutParams(-1,-2);
+        subtitleParams.topMargin=dp(d,8);
+        heading.addView(subtitleView,subtitleParams);
+        FrameLayout.LayoutParams headingParams=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP|Gravity.START);
+        headingParams.rightMargin=dp(d,48);
+        header.addView(heading,headingParams);
+
+        ImageButton close = new ImageButton(c);
+        close.setImageResource(R.drawable.ic_farm_dialog_close);
+        close.setContentDescription("Close dialog");
+        close.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        close.setPadding(0,0,0,0);
+        close.setBackground(round(0xFFF6F1E7,dp(d,999),0));
+        FrameLayout.LayoutParams closeParams=new FrameLayout.LayoutParams(dp(d,36),dp(d,36),Gravity.TOP|Gravity.END);
+        header.addView(close,closeParams);
+        sheet.addView(header,new LinearLayout.LayoutParams(-1,-2));
+
+        int maxHeight=Math.max(dp(d,260),c.getResources().getDisplayMetrics().heightPixels-dp(d,300));
+        ScrollView scroll = new BoundedScrollView(c,maxHeight);
+        scroll.setFillViewport(false);
+        scroll.setClipToPadding(false);
+        scroll.setPadding(0,dp(d,24),0,0);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+        scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
+        sheet.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+
+        LinearLayout actions=new LinearLayout(c);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button cancel=action(c,cancelText,false,d);
+        Button save=action(c,confirmText,true,d);
+        actions.addView(cancel,new LinearLayout.LayoutParams(0,dp(d,52),1));
+        LinearLayout.LayoutParams saveParams=new LinearLayout.LayoutParams(0,dp(d,52),1);
+        saveParams.leftMargin=dp(d,12);
+        actions.addView(save,saveParams);
+        LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,dp(d,52));
+        actionParams.topMargin=dp(d,24);
+        sheet.addView(actions,actionParams);
+
+        Window window;
+        FrameLayout container=new FrameLayout(c);
+        container.setPadding(dp(d,4),dp(d,4),dp(d,4),dp(d,4));
+        container.addView(sheet,new FrameLayout.LayoutParams(-1,-2));
+        dialog.setContentView(container);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.setOnShowListener(v->{
+            Window w=dialog.getWindow();
+            if(w==null)return;
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            WindowManager.LayoutParams p=w.getAttributes();
+            p.dimAmount=.48f;
+            boolean tablet=c.getResources().getConfiguration().smallestScreenWidthDp>=600;
+            p.gravity=tablet?Gravity.CENTER:Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;
+            p.y=tablet?0:dp(d,16);
+            w.setAttributes(p);
+            int width=tablet?Math.min(dp(d,620),c.getResources().getDisplayMetrics().widthPixels-dp(d,48))
+                    :c.getResources().getDisplayMetrics().widthPixels-dp(d,32);
+            w.setLayout(width,WindowManager.LayoutParams.WRAP_CONTENT);
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        });
+        close.setOnClickListener(v->dialog.dismiss());
+        cancel.setOnClickListener(v->dialog.dismiss());
+        save.setOnClickListener(v->{if(confirm==null||confirm.onConfirm(dialog))dialog.dismiss();});
+        dialog.show();
+        return dialog;
+    }
+
+    private static Button action(Context c,String label,boolean primary,float d){
+        Button b=new Button(c);b.setText(label);b.setAllCaps(false);b.setTextSize(16);b.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        b.setTextColor(primary?Color.WHITE:0xFF1C1B1A);b.setGravity(Gravity.CENTER);b.setPadding(dp(d,12),0,dp(d,12),0);
+        b.setMinHeight(0);b.setMinimumHeight(0);b.setBackground(round(primary?0xFF0E6B3C:0xFFF3EAD8,dp(d,999),0));b.setElevation(0);b.setStateListAnimator(null);return b;
+    }
+    private static TextView text(Context c,String value,int size,int color,boolean bold){TextView t=new TextView(c);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));return t;}
+    private static GradientDrawable round(int color,int radius,int stroke){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(radius);if(stroke!=0)g.setStroke(1,stroke);return g;}
+    private static int dp(float density,float value){return (int)(density*value+.5f);}
+    private static final class BoundedScrollView extends ScrollView {
+        private final int maxHeight;
+        BoundedScrollView(Context c,int maxHeight){super(c);this.maxHeight=maxHeight;}
+        @Override protected void onMeasure(int widthMeasureSpec,int heightMeasureSpec){
+            int bounded=MeasureSpec.makeMeasureSpec(maxHeight,MeasureSpec.AT_MOST);
+            super.onMeasure(widthMeasureSpec,bounded);
+        }
+    }
+}
