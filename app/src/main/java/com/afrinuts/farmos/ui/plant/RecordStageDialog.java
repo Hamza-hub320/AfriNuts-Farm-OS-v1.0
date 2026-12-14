@@ -147,7 +147,6 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
                 moisture.setText(batch == null ? "" : fmt(batch.getMoistureContent()));
             } else if (previous != null) {
                 input.setText(fmt(previous.getOutputWeightKg()));
-                Double priorMoisture=moistureOut(previous);moisture.setText(priorMoisture==null?"":fmt(priorMoisture));
             }
             if (stage == 9 && batch != null) {
                 EditText lot = detailFields.get("Lot code");

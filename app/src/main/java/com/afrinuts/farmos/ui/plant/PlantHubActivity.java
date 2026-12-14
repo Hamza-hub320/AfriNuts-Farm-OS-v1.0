@@ -489,7 +489,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         ArrayList<String> labels = new ArrayList<>();
         ArrayList<String> keys = new ArrayList<>();
         for (QualityBatchEntity batch : batches) {
-            labels.add(batch.getBatchNumber() + " · " + batch.getQualityGrade() + " · "
+            labels.add(batch.getBatchNumber() + " · " + BatchGradeDisplay.quality(batch) + " · "
                     + String.format(Locale.getDefault(), "%.0f kg", batch.getWeightKg()));
             keys.add(String.valueOf(batch.getId()));
         }

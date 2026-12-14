@@ -46,7 +46,7 @@ public final class FifoOverrideDialog extends FarmDialogFragment {
         FifoOverrideDialog dialog = new FifoOverrideDialog();
         Bundle args = new Bundle();
         args.putString(ARG_PICKED, picked.getBatchNumber());
-        args.putString(ARG_GRADE, picked.getQualityGrade() == null ? "—" : picked.getQualityGrade().getDisplayName());
+        args.putString(ARG_GRADE, BatchGradeDisplay.quality(picked));
         args.putDouble(ARG_WEIGHT, picked.getWeightKg());
         args.putString(ARG_OLDEST, oldest.getBatchNumber());
         args.putDouble(ARG_OLDEST_WEIGHT, oldest.getWeightKg());
