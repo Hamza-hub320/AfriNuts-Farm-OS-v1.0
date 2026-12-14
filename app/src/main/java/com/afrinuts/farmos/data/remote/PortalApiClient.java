@@ -86,15 +86,17 @@ public class PortalApiClient {
 
     public static class SaleOfferBatch {
         public final String batchId;
+        public final String offerReference;
         public final String productType;
         public final double saleWeightKg;
         public final String buyerName;
         public final String status;
         public final double pricePerKgFcfa;
 
-        SaleOfferBatch(String batchId, String productType, double saleWeightKg,
+        SaleOfferBatch(String batchId, String offerReference, String productType, double saleWeightKg,
                        String buyerName, String status, double pricePerKgFcfa) {
             this.batchId = batchId;
+            this.offerReference = offerReference;
             this.productType = productType;
             this.saleWeightKg = saleWeightKg;
             this.buyerName = buyerName;
@@ -253,6 +255,7 @@ public class PortalApiClient {
                             if (batchId == null) continue;
                             batches.add(new SaleOfferBatch(
                                     batchId,
+                                    firstNonBlank(stringValue(offer, "offerNumber"), stringValue(offer, "offerId"), stringValue(offer, "id")),
                                     stringValue(batch, "productType"),
                                     numberValue(batch, "saleWeightKg"),
                                     buyerName,
@@ -381,6 +384,8 @@ public class PortalApiClient {
         }
         return "Portal request failed (HTTP " + response.code() + "). Please retry.";
     }
+
+    private static String firstNonBlank(String... values) { for (String value : values) if (value != null && !value.trim().isEmpty()) return value.trim(); return null; }
 
     private static String stringValue(JsonObject object, String key) {
         return object.has(key) && !object.get(key).isJsonNull()

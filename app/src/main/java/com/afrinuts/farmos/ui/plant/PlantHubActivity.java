@@ -466,12 +466,21 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 AppDatabase db = AppDatabase.getInstance(getApplicationContext());
                 QualityBatchEntity picked = db.qualityBatchDao().getBatchById(selectedId);
                 QualityBatchEntity oldest = fifoOverride ? db.qualityBatchDao().getBatchById(oldestId) : null;
+                List<StageRecordEntity> stageRecords = db.stageRecordDao().getAll();
+                StageRecordEntity latestShiftRecord = null;
+                for (StageRecordEntity record : stageRecords) {
+                    if (record.getShift() != null && !record.getShift().trim().isEmpty()
+                            && (latestShiftRecord == null || record.getDate() > latestShiftRecord.getDate())) {
+                        latestShiftRecord = record;
+                    }
+                }
+                final String activeShift = latestShiftRecord == null ? "Shift not recorded" : latestShiftRecord.getShift().trim();
                 runOnUiThread(() -> {
                     if (picked == null) { Toast.makeText(this, "That lot is no longer available.", Toast.LENGTH_SHORT).show(); return; }
                     if (fifoOverride && oldest != null) {
                         FifoOverrideDialog.show(this, picked, oldest,
-                                reason -> saveSentLot(picked, reason, oldest));
-                    } else saveSentLot(picked, null, null);
+                                reason -> saveSentLot(picked, reason, oldest, activeShift));
+                    } else saveSentLot(picked, null, null, activeShift);
                 });
             }).start();
         }
@@ -539,8 +548,8 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         String value = status.trim().toUpperCase(Locale.ROOT);
         return !"REJECTED".equals(value) && !"CANCELLED".equals(value) && !"CANCELED".equals(value) && !"EXPIRED".equals(value);
     }
-    private void saveSentLot(QualityBatchEntity batch, String overrideReason, QualityBatchEntity skippedOldest) {
-        persistSentLot(this, localUser, batch, overrideReason, skippedOldest);
+    private void saveSentLot(QualityBatchEntity batch, String overrideReason, QualityBatchEntity skippedOldest, String shift) {
+        persistSentLot(this, localUser, batch, overrideReason, skippedOldest, shift);
     }
 
     @Override public void onLotSelected(String batchId) {
@@ -599,6 +608,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             long farmId = user == null ? 1 : user.getFarmId();
             List<QualityBatchEntity> allBatches = db.qualityBatchDao().getBatchesByFarmId(farmId);
             List<StageRecordEntity> stages = db.stageRecordDao().getAll();
+            StageRecordEntity latestShiftRecord=null;for(StageRecordEntity record:stages)if(record.getShift()!=null&&!record.getShift().trim().isEmpty()&&(latestShiftRecord==null||record.getDate()>latestShiftRecord.getDate()))latestShiftRecord=record;final String activeShift=latestShiftRecord==null?"Shift not recorded":latestShiftRecord.getShift().trim();
             Map<String,List<StageRecordEntity>> stageMap=new java.util.HashMap<>();for(StageRecordEntity record:stages)stageMap.computeIfAbsent(record.getBatchId(),k->new ArrayList<>()).add(record);
             Set<Long> revenueIds=new java.util.HashSet<>(),traceIds=new java.util.HashSet<>(),exportedIds=new java.util.HashSet<>();
             for(QualityBatchEntity candidate:allBatches){if(!db.revenueDao().getRevenuesByBatchId(candidate.getId()).isEmpty())revenueIds.add(candidate.getId());com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity trace=db.batchTraceabilityDao().getByQualityBatchId(candidate.getId());if(trace!=null){traceIds.add(candidate.getId());if(trace.isExported())exportedIds.add(candidate.getId());}}
@@ -608,19 +618,19 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 int index=-1;for(int n=0;n<queue.lots.size();n++)if(String.valueOf(queue.lots.get(n).getId()).equals(batchId)){index=n;break;}
                 if(index<0){host.runOnUiThread(()->Toast.makeText(host,"This lot is no longer available in RCN inventory.",Toast.LENGTH_SHORT).show());return;}
                 QualityBatchEntity lot=queue.lots.get(index),oldest=index>0?queue.lots.get(0):null;
-                host.runOnUiThread(()->{if(oldest==null)WarehouseFragment.confirmProcessingPick(host,lot,()->persistSentLot(host,user,lot,null,null));else FifoOverrideDialog.show(host,lot,oldest,reason->WarehouseFragment.confirmProcessingPick(host,lot,()->persistSentLot(host,user,lot,reason,oldest)));});
+                host.runOnUiThread(()->{if(oldest==null)WarehouseFragment.confirmProcessingPick(host,lot,()->persistSentLot(host,user,lot,null,null,activeShift));else FifoOverrideDialog.show(host,lot,oldest,reason->WarehouseFragment.confirmProcessingPick(host,lot,()->persistSentLot(host,user,lot,reason,oldest,activeShift)));});
             });
         }).start();
     }
 
     private static void persistSentLot(android.app.Activity host, UserEntity user, QualityBatchEntity batch,
-                                       String overrideReason, QualityBatchEntity skippedOldest) {
+                                       String overrideReason, QualityBatchEntity skippedOldest, String shift) {
         SessionManager session = new SessionManager(host);
         StageRecordEntity record=new StageRecordEntity(); long now=System.currentTimeMillis();
         record.setId("STAGE-"+batch.getBatchNumber()+"-1-"+now); record.setBatchId(String.valueOf(batch.getId()));
         record.setStage(1); record.setInputWeightKg(batch.getWeightKg()); record.setOutputWeightKg(batch.getWeightKg());
         record.setLossKg(0); record.setOperatorId(session.getUserUid()); record.setOperatorName(session.getUserName());
-        record.setShift("Shift A"); record.setMachine("Intake / storage"); record.setDate(now);
+        record.setShift(shift); record.setMachine("Intake / storage"); record.setDate(now);
         record.setLotAgeDays((int)Math.max(0,(now-batch.getProcessingDate())/86400000L));
         if(overrideReason!=null&&skippedOldest!=null){com.google.gson.JsonObject audit=new com.google.gson.JsonObject();audit.addProperty("reason",overrideReason);audit.addProperty("pickedBatchId",batch.getBatchNumber());audit.addProperty("oldestBatchId",skippedOldest.getBatchNumber());audit.addProperty("who",session.getUserName());audit.addProperty("whoId",session.getUserUid());audit.addProperty("when",now);record.setFifoOverrideJson(audit.toString());}
         new StageRecordRepository(host,user==null?1:user.getFarmId()).insertStageRecord(record,new StageRecordRepository.Callback(){
