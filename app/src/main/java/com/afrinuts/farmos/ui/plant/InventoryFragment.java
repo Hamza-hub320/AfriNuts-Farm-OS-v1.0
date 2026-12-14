@@ -320,7 +320,7 @@ public class InventoryFragment extends Fragment {
             TextView lot = text(shortLotLabel(batch.getBatchNumber()), 16, 0xFF1C1B1A, true); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(8); head.addView(lot, lp);
             boolean breached = !qualityOnly && "RCN".equals(kind) && breachedIds.contains(batch.getId());
             boolean fifoOverride = "WIP".equals(kind) && hasFifoOverride(records);
-            String badge = breached ? "FIFO BREACH" : fifoOverride ? "FIFO OVERRIDE" : "RCN".equals(kind) ? batch.getQualityGrade().getDisplayName().toUpperCase(Locale.ROOT)
+            String badge = breached ? "FIFO BREACH" : fifoOverride ? "FIFO OVERRIDE" : "RCN".equals(kind) ? BatchGradeDisplay.quality(batch).toUpperCase(Locale.ROOT)
                     : "WIP".equals(kind) ? "Stage " + (latest == null ? 0 : latest.getStage()) : "HELD".equals(kind) ? (isDisposed(packed) ? "DISPOSED" : "HELD — FAIL") : "PACKED";
             pill(head, badge, breached || "HELD".equals(kind) ? 0xFFF8E4DD : fifoOverride || "PACKED".equals(kind) ? 0xFFF3EAD8 : 0xFFE3F0E7, breached || "HELD".equals(kind) ? 0xFFB3402A : fifoOverride || "PACKED".equals(kind) ? 0xFF7A5F22 : 0xFF0A5530);
             c.addView(head);
@@ -334,7 +334,7 @@ public class InventoryFragment extends Fragment {
                 LinearLayout metrics = new LinearLayout(requireContext()); metrics.setPadding(0, dp(12), 0, 0);
                 addMetric(metrics, "WEIGHT", number(packed == null ? latest == null ? batch.getWeightKg() : latest.getOutputWeightKg() : packed.getOutputWeightKg()) + " kg");
                 addMetric(metrics, "AGE", age(packed == null ? batch.getProcessingDate() : packed.getDate()));
-                addMetric(metrics, "GRADE", "PACKED".equals(kind)||"HELD".equals(kind) ? kernelGrade(records) : batch.getQualityGrade().getDisplayName());
+                addMetric(metrics, "GRADE", "PACKED".equals(kind)||"HELD".equals(kind) ? kernelGrade(records) : BatchGradeDisplay.quality(batch));
                 c.addView(metrics);
             } else if (qualityOnly) {
                 String quality = "RCN".equals(kind) ? "Moisture " + batch.getMoistureContent() + "%" : "WIP".equals(kind) ? "Stage " + (latest == null ? 0 : latest.getStage()) : "Kernel QC " + batch.getKernelQcVerdict();
@@ -369,16 +369,16 @@ public class InventoryFragment extends Fragment {
             boolean breach=!qualityOnly&&"RCN".equals(kind)&&breachedIds.contains(batch.getId());
             String tag, meta, side="";
             if ("RCN".equals(kind)) {
-                tag=breach?"FIFO BREACH":batch.getQualityGrade().getDisplayName().toUpperCase(Locale.ROOT);
+                tag=breach?"FIFO BREACH":BatchGradeDisplay.quality(batch).toUpperCase(Locale.ROOT);
                 meta=(qualityOnly||compliance)?supplierRegion:supplierRegion+" · "+age(batch.getProcessingDate()).toLowerCase(Locale.ROOT);
-                if(!qualityOnly&&!compliance) side=number(batch.getWeightKg())+" kg"+(breach?" · "+batch.getQualityGrade().getDisplayName():"");
+                if(!qualityOnly&&!compliance) side=number(batch.getWeightKg())+" kg"+(breach?" · "+BatchGradeDisplay.quality(batch):"");
                 else if(qualityOnly) side="Moisture "+batch.getMoistureContent()+"%";
             } else if ("WIP".equals(kind)) {
                 int stage=latest==null?0:latest.getStage(); String machine=latest==null?"":latest.getMachine();
                 if(machine==null||machine.trim().isEmpty()) machine=stageName(stage);
                 meta=machine+" · Stage "+stage+" of 9"+((qualityOnly||compliance)?"":" · "+age(batch.getProcessingDate()).toLowerCase(Locale.ROOT));
                 tag=hasFifoOverride(records)?"FIFO OVERRIDE":tabletStageShort(stage);
-                if(!qualityOnly&&!compliance) side=number(latest==null?batch.getWeightKg():latest.getOutputWeightKg())+" kg · "+batch.getQualityGrade().getDisplayName();
+                if(!qualityOnly&&!compliance) side=number(latest==null?batch.getWeightKg():latest.getOutputWeightKg())+" kg · "+BatchGradeDisplay.quality(batch);
                 else if(qualityOnly) side="Stage "+stage+" of 9";
             } else {
                 tag=tabletMainGrade(records);
@@ -436,11 +436,10 @@ public class InventoryFragment extends Fragment {
     private TextView tabletText(String value,float size,int color,boolean bold,int fontRes){TextView t=new TextView(requireContext());t.setText(value==null?"—":value);t.setTextSize(size);t.setTextColor(color);t.setTypeface(ResourcesCompat.getFont(requireContext(),fontRes));t.setIncludeFontPadding(false);return t;}
     private String tabletStageShort(int n){String[] names={"","INTAKE","CALIBRATION","STEAMING","SHELLING","BORMA DRYING","HUMIDIFICATION","PEELING","GRADING","PACKING"};return n>0&&n<names.length?names[n]:"PROCESSING";}
     private String tabletMainGrade(List<StageRecordEntity> records){
-        StageRecordEntity grading=records.stream().filter(r->r.getStage()==8).findFirst().orElse(null);if(grading==null||grading.getStageDataJson()==null||grading.getStageDataJson().trim().isEmpty())return "PACKED";
-        try{JsonObject outer=JsonParser.parseString(grading.getStageDataJson()).getAsJsonObject();String key="Grade mix JSON (colour → shape → size)";String raw=outer.has(key)?outer.get(key).getAsString():grading.getStageDataJson();JsonObject mix=JsonParser.parseString(raw).getAsJsonObject();String[] keys={"W180","W240","W320","W450","Broken","Splits"};double best=0;String winner="PACKED";for(String k:keys)if(mix.has(k)){double w=mix.get(k).getAsDouble();if(w>best){best=w;winner=k.toUpperCase(Locale.ROOT);}}return winner;}catch(Exception e){return "PACKED";}
+        return BatchGradeDisplay.mainKernelGrade(records).toUpperCase(Locale.ROOT);
     }
 
-    private String kernelGrade(List<StageRecordEntity> records) { return "—"; }
+    private String kernelGrade(List<StageRecordEntity> records) { return BatchGradeDisplay.mainKernelGrade(records); }
     private int latestStage(List<StageRecordEntity> records) { int value = 0; if (records != null) for (StageRecordEntity r : records) value = Math.max(value, r.getStage()); return value; }
     private String stageName(int n) { String[] names={"","Intake / storage","Calibration","Steaming / roasting","Shelling / cutting","Borma drying","Humidification","Peeling","Grading / colour sorting","Packing / metal detection"};return n>=0&&n<names.length?names[n]:"Processing"; }
     private String number(double n) { return NumberFormat.getIntegerInstance(Locale.US).format(Math.round(n)); }
