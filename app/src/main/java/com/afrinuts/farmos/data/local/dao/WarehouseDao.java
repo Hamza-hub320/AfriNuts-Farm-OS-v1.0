@@ -9,6 +9,7 @@ import java.util.List;
  @Query("SELECT * FROM warehouse_locations WHERE farmId=:farmId ORDER BY zone,bay,rack,level") List<WarehouseLocationEntity> locations(long farmId);
  @Query("SELECT * FROM warehouse_locations WHERE code=:code LIMIT 1") WarehouseLocationEntity location(String code);
  @Insert(onConflict=OnConflictStrategy.REPLACE) void putLocation(WarehouseLocationEntity location);
+ @Query("DELETE FROM warehouse_locations WHERE code=:code AND currentBatchId IS NULL") void deleteEmptyLocation(String code);
  @Query("UPDATE warehouse_locations SET currentBatchId=:batchId,status=:status,updatedAt=:updatedAt,isSynced=0 WHERE code=:code") void occupy(String code,Long batchId,String status,long updatedAt);
  @Query("UPDATE warehouse_locations SET currentBatchId=:batchId,status='full',updatedAt=:updatedAt,isSynced=0 WHERE code=:code AND currentBatchId IS NULL AND status!='blocked' AND NOT EXISTS (SELECT 1 FROM warehouse_locations WHERE currentBatchId=:batchId)") int claimEmpty(String code,long batchId,long updatedAt);
  @Query("UPDATE warehouse_locations SET currentBatchId=NULL,status='available',updatedAt=:updatedAt,isSynced=0 WHERE code=:code AND currentBatchId=:batchId") int releaseBatch(String code,long batchId,long updatedAt);

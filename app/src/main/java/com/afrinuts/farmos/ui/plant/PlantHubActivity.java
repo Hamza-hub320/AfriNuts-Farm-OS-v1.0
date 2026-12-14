@@ -74,9 +74,11 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private TextView detailEmptyState;
     private TextView lineStatusTitle, lineStatusSubtitle, lineStatusSince;
     private View lineStatusDot;
+    private View lineStatusContainer, plantHeaderRow;
+    private boolean warehouseDetailVisible;
     private String selectedLotId;
     private final ViewPager2.OnPageChangeCallback fabPageCallback = new ViewPager2.OnPageChangeCallback() {
-        @Override public void onPageSelected(int position) { updateFabForTab(position); }
+        @Override public void onPageSelected(int position) { updateFabForTab(position); updateHubChrome(); }
     };
     private final androidx.room.InvalidationTracker.Observer stageRecordsObserver = new androidx.room.InvalidationTracker.Observer("processing_stage_records") {
         @Override public void onInvalidated(java.util.Set<String> tables) {
@@ -111,6 +113,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         pager = findViewById(R.id.viewPager);
         tabs = findViewById(R.id.tabLayout);
         fab = findViewById(R.id.fabAction);
+        plantHeaderRow = findViewById(R.id.plantHeaderRow);
         detailHost = findViewById(R.id.detailContentContainer);
         detailEmptyState = findViewById(R.id.detailEmptyState);
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600
@@ -172,7 +175,25 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         boolean warehouseSelected=position>=0&&position<adapter.keys.size()&&"WAREHOUSE".equals(adapter.keys.get(position));
         boolean canSetup=AccessMap.canUseFab("WAREHOUSE_SETUP",sessionManager.getUserRole(),businessRoles);
         fab.setContentDescription(warehouseSelected?"Add warehouse location":"Record a stage");
-        fab.setVisibility((canRecordStage&&lineSelected)||(warehouseSelected&&canSetup)?View.VISIBLE:View.GONE);
+        boolean detail=warehouseSelected&&warehouseDetailVisible;
+        fab.setVisibility(!detail&&((canRecordStage&&lineSelected)||(warehouseSelected&&canSetup))?View.VISIBLE:View.GONE);
+    }
+
+    public void setWarehouseDetailVisible(boolean visible) {
+        warehouseDetailVisible = visible;
+        updateHubChrome();
+    }
+
+    private void updateHubChrome() {
+        if (pager == null || adapter == null) return;
+        int position = pager.getCurrentItem();
+        boolean warehouse = position >= 0 && position < adapter.keys.size() && "WAREHOUSE".equals(adapter.keys.get(position));
+        boolean line = position >= 0 && position < adapter.keys.size() && "LINE".equals(adapter.keys.get(position));
+        boolean detail = warehouse && warehouseDetailVisible;
+        if (plantHeaderRow != null) plantHeaderRow.setVisibility(detail ? View.GONE : View.VISIBLE);
+        if (tabs != null) tabs.setVisibility(detail ? View.GONE : View.VISIBLE);
+        if (lineStatusContainer != null) lineStatusContainer.setVisibility(line && !detail ? View.VISIBLE : View.GONE);
+        updateFabForTab(position);
     }
 
     private boolean isWarehouseSelected(){return adapter!=null&&pager!=null&&pager.getCurrentItem()<adapter.keys.size()&&"WAREHOUSE".equals(adapter.keys.get(pager.getCurrentItem()));}
@@ -185,6 +206,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         LinearLayout host = (LinearLayout) tab.getParent();
         int index = host.indexOfChild(tab) + 1;
         LinearLayout status = new LinearLayout(this);
+        lineStatusContainer = status;
         status.setGravity(Gravity.CENTER_VERTICAL);
         status.setPadding(dp(16), dp(16), dp(16), dp(16));
         status.setMinimumHeight(dp(80));
@@ -222,6 +244,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(12); params.bottomMargin = dp(12);
         host.addView(status, Math.min(index, host.getChildCount()), params);
+        updateHubChrome();
         if (sessionManager.getUserRole() == UserEntity.UserRole.SUPERVISOR) {
             lineStatusDot.setVisibility(View.GONE); lineStatusSince.setVisibility(View.GONE);
             lineStatusTitle.setText("Capacity utilisation"); lineStatusSubtitle.setText("— · Nameplate not set");
