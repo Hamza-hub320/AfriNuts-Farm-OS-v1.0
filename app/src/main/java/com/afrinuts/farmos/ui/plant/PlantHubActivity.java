@@ -194,7 +194,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         boolean detail = warehouse && warehouseDetailVisible;
         if (plantHeaderRow != null) plantHeaderRow.setVisibility(detail ? View.GONE : View.VISIBLE);
         if (tabs != null) tabs.setVisibility(detail ? View.GONE : View.VISIBLE);
-        if (lineStatusContainer != null) lineStatusContainer.setVisibility(line && !detail ? View.VISIBLE : View.GONE);
+        if (lineStatusContainer != null) lineStatusContainer.setVisibility((line || warehouse) && !detail ? View.VISIBLE : View.GONE);
         boolean phoneDetail = detail && getResources().getConfiguration().smallestScreenWidthDp < 600;
         setNavbarVisibleImmediately(!phoneDetail);
         if (plantMainContent != null) {
