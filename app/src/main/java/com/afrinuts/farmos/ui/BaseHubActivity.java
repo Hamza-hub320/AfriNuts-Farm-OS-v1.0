@@ -180,6 +180,15 @@ public abstract class BaseHubActivity extends BaseActivity {
         }
     }
 
+    /** Shows or hides the shared navigation immediately for full-screen detail screens. */
+    protected void setNavbarVisibleImmediately(boolean visible) {
+        if (bottomNavCard == null) return;
+        bottomNavCard.animate().cancel();
+        bottomNavCard.setTranslationY(0);
+        bottomNavCard.setVisibility(visible ? View.VISIBLE : View.GONE);
+        isNavbarVisible = visible;
+    }
+
     private void initBottomNavigation() {
         bottomNavCard = findViewById(R.id.bottomNavCard);
         navHome = findViewById(R.id.navHome);

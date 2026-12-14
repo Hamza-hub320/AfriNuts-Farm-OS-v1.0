@@ -75,6 +75,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private TextView lineStatusTitle, lineStatusSubtitle, lineStatusSince;
     private View lineStatusDot;
     private View lineStatusContainer, plantHeaderRow;
+    private ViewGroup plantMainContent;
     private boolean warehouseDetailVisible;
     private String selectedLotId;
     private final ViewPager2.OnPageChangeCallback fabPageCallback = new ViewPager2.OnPageChangeCallback() {
@@ -114,6 +115,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         tabs = findViewById(R.id.tabLayout);
         fab = findViewById(R.id.fabAction);
         plantHeaderRow = findViewById(R.id.plantHeaderRow);
+        plantMainContent = findViewById(R.id.plantMainContent);
         detailHost = findViewById(R.id.detailContentContainer);
         detailEmptyState = findViewById(R.id.detailEmptyState);
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600
@@ -193,6 +195,12 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         if (plantHeaderRow != null) plantHeaderRow.setVisibility(detail ? View.GONE : View.VISIBLE);
         if (tabs != null) tabs.setVisibility(detail ? View.GONE : View.VISIBLE);
         if (lineStatusContainer != null) lineStatusContainer.setVisibility(line && !detail ? View.VISIBLE : View.GONE);
+        boolean phoneDetail = detail && getResources().getConfiguration().smallestScreenWidthDp < 600;
+        setNavbarVisibleImmediately(!phoneDetail);
+        if (plantMainContent != null) {
+            int bottom = dp(phoneDetail ? 20 : 76);
+            plantMainContent.setPadding(plantMainContent.getPaddingLeft(), plantMainContent.getPaddingTop(), plantMainContent.getPaddingRight(), bottom);
+        }
         updateFabForTab(position);
     }
 
