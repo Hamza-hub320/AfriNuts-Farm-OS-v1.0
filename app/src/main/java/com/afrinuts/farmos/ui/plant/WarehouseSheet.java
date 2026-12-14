@@ -24,10 +24,16 @@ import com.afrinuts.farmos.R;
 /** The shared Warehouse action sheet: modal, dimmed, and positioned like Farm dialogs. */
 final class WarehouseSheet {
     interface Confirm { boolean onConfirm(Dialog dialog); }
+    interface Ready { void onReady(Button confirmButton); }
     private WarehouseSheet() { }
 
     static Dialog show(Activity activity, String title, String subtitle, View content,
                        String cancelText, String confirmText, Confirm confirm) {
+        return show(activity,title,subtitle,content,cancelText,confirmText,confirm,null);
+    }
+
+    static Dialog show(Activity activity, String title, String subtitle, View content,
+                       String cancelText, String confirmText, Confirm confirm, Ready ready) {
         Context c = activity;
         float d = c.getResources().getDisplayMetrics().density;
         Dialog dialog = new Dialog(c);
@@ -109,6 +115,7 @@ final class WarehouseSheet {
         cancel.setOnClickListener(v->dialog.dismiss());
         save.setOnClickListener(v->{if(confirm==null||confirm.onConfirm(dialog))dialog.dismiss();});
         dialog.show();
+        if(ready!=null)ready.onReady(save);
         return dialog;
     }
 
