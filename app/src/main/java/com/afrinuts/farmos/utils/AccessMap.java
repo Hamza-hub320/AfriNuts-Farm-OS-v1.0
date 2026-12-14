@@ -31,8 +31,8 @@ public final class AccessMap {
                         || role == UserRole.COMPLIANCE_OFFICER;
             case "PlantHubActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
-                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
-                        || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR || role == UserRole.FORKLIFT_OPERATOR
+                        || role == UserRole.MANAGER;
             case "LotDetailActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
                         || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
@@ -123,8 +123,8 @@ public final class AccessMap {
             case 4: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
                     || role == UserRole.COMPLIANCE_OFFICER;
             case 5: return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
-                    || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
-                    || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+                    || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR || role == UserRole.FORKLIFT_OPERATOR
+                    || role == UserRole.MANAGER;
             default: return false;
         }
     }
@@ -134,7 +134,7 @@ public final class AccessMap {
             case 1: return "Farm operations are only accessible to Owners, Managers, CEO, Workers, and Field Officers";
             case 2: return "Expenses are only accessible to Owners, Managers and CEO";
             case 4: return "Compliance is only accessible to Owners, Managers, CEO and Compliance Officers";
-            case 5: return "Plant is only accessible to Owners, CEO, Compliance Officers, Supervisors, QC Officers and Operators";
+            case 5: return "Plant is only accessible to Owners, CEO, Compliance Officers, Supervisors, QC Officers, Operators and Forklift Operators";
             default: return "You don't have permission to access this section";
         }
     }
@@ -163,7 +163,12 @@ public final class AccessMap {
             case 2: return new String[]{"REVENUE", "EXPENSES"};
             case 3: return new String[]{"QUALITY", "TRACEABILITY", "BULK", "REPORTS"};
             case 4: return new String[]{"PROGRAMMES", "CHECKS", "DOCUMENTS", "DUE_EXPIRING"};
-            case 5: return new String[]{"LINE", "INVENTORY", "MACHINES"};
+            case 5:
+                if (role == UserRole.FORKLIFT_OPERATOR) return new String[]{"WAREHOUSE"};
+                if (role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
+                        || role == UserRole.SUPERVISOR || role == UserRole.OPERATOR)
+                    return new String[]{"LINE", "INVENTORY", "MACHINES", "WAREHOUSE"};
+                return new String[]{"LINE", "INVENTORY", "MACHINES"};
             default: return new String[0];
         }
     }
@@ -193,6 +198,10 @@ public final class AccessMap {
             case "RECORD_STAGE":
                 return role == UserRole.OPERATOR || role == UserRole.SUPERVISOR || role == UserRole.OWNER || role == UserRole.CEO
                         || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+            case "WAREHOUSE_CONFIRM":
+                return role == UserRole.FORKLIFT_OPERATOR || role == UserRole.OPERATOR || role == UserRole.SUPERVISOR || role == UserRole.MANAGER || role == UserRole.CEO || role == UserRole.OWNER;
+            case "WAREHOUSE_SETUP":
+                return role == UserRole.MANAGER || role == UserRole.CEO || role == UserRole.OWNER;
             case "ANALYTICS_EDIT":
                 return canEditData(role);
             default:

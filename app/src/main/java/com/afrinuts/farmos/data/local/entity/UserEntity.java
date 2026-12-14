@@ -67,6 +67,7 @@ public class UserEntity {
         SUPERVISOR("Supervisor", "Records attendance; app-based; no Manager privileges", 60),
         QC_OFFICER("QC Officer", "Records RCN intake QC and kernel QC; Quality tab only", 60),
         OPERATOR("Operator", "Records processing stages on the line; Plant hub only", 60),
+        FORKLIFT_OPERATOR("Forklift Operator", "Warehouse putaway, picking and moves", 55),
         FIELD_OFFICER("Field Officer", "Supplier onboarding: profiles, commitments, inspections", 50),
         WORKER("Worker", "View and update assigned tasks", 30),
         INVESTOR("Investor", "View-only reports and analytics", 10);

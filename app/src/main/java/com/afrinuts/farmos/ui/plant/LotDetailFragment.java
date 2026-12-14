@@ -127,6 +127,8 @@ public class LotDetailFragment extends Fragment {
         if(latest==null)return;
         LinearLayout card=mobileCard(24,18,12);sectionHeaderMobile(card,"Lot in process","Stage "+latest.getStage()+" of 9");
         dataRowMobile(card,"Current stage","Stage "+latest.getStage()+" of 9 — "+stageName(latest.getStage()));
+        dataRowMobile(card,"Location",batch==null||batch.getLocationCode()==null||batch.getLocationCode().trim().isEmpty()?"No location":batch.getLocationCode());
+        if(batch!=null&&(batch.getLocationCode()==null||batch.getLocationCode().trim().isEmpty())&&AccessMap.canUseFab("WAREHOUSE_CONFIRM",new SessionManager(requireContext()).getUserRole())){Button putaway=button("Putaway",false);putaway.setOnClickListener(v->{if(getActivity() instanceof PlantHubActivity)((PlantHubActivity)getActivity()).onPutawayBatchSelected(String.valueOf(batch.getId()));else android.widget.Toast.makeText(requireContext(),"Open Plant → Warehouse to put away this lot.",android.widget.Toast.LENGTH_SHORT).show();});card.addView(putaway,new LinearLayout.LayoutParams(-1,dp(48)));}
         dataRowMobile(card,"Weight",fmt(latest.getOutputWeightKg())+" kg");dataRowMobile(card,"Machine",latest.getMachine());dataRowMobile(card,"FIFO position",fifoPosition+" of "+fifoTotal+" — oldest first");
         dataRowMobile(card,"Age since intake",batch==null?"—":ageSince(batch.getProcessingDate()));
         dataRowMobile(card,"Intake date",batch==null?"—":new SimpleDateFormat("d MMM yyyy",Locale.getDefault()).format(new Date(batch.getProcessingDate())));

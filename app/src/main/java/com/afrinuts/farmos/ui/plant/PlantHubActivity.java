@@ -129,7 +129,10 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         AppDatabase.getInstance(this).getInvalidationTracker().addObserver(stageRecordsObserver);
         if (fab != null) {
             fab.setContentDescription("Record a stage");
-            fab.setOnClickListener(v -> openRecordDialog());
+            fab.setOnClickListener(v -> {
+                if (isWarehouseSelected()) { if (adapter != null) adapter.openWarehouseSetup(); }
+                else openRecordDialog();
+            });
             fab.setOnLongClickListener(v -> {
                 if (canStartProcessing()) openSendToProcessing();
                 return true;
@@ -166,11 +169,14 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         if (fab == null || adapter == null) return;
         boolean lineSelected = position >= 0 && position < adapter.keys.size()
                 && "LINE".equals(adapter.keys.get(position));
-        // Machines gets its own downtime/add FAB in Plant Brief 3.
-        fab.setVisibility(canRecordStage && lineSelected ? View.VISIBLE : View.GONE);
+        boolean warehouseSelected=position>=0&&position<adapter.keys.size()&&"WAREHOUSE".equals(adapter.keys.get(position));
+        boolean canSetup=AccessMap.canUseFab("WAREHOUSE_SETUP",sessionManager.getUserRole());
+        fab.setContentDescription(warehouseSelected?"Add warehouse location":"Record a stage");
+        fab.setVisibility((canRecordStage&&lineSelected)||(warehouseSelected&&canSetup)?View.VISIBLE:View.GONE);
     }
 
-    private String title(String key) { return "LINE".equals(key) ? "Line" : "INVENTORY".equals(key) ? "Inventory" : "Machines"; }
+    private boolean isWarehouseSelected(){return adapter!=null&&pager!=null&&pager.getCurrentItem()<adapter.keys.size()&&"WAREHOUSE".equals(adapter.keys.get(pager.getCurrentItem()));}
+    private String title(String key) { return "LINE".equals(key) ? "Line" : "INVENTORY".equals(key) ? "Inventory" : "MACHINES".equals(key)?"Machines":"Warehouse"; }
 
     private void insertLineStatusUnderTabs() {
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600) return;
@@ -570,7 +576,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 int index=-1;for(int n=0;n<queue.lots.size();n++)if(String.valueOf(queue.lots.get(n).getId()).equals(batchId)){index=n;break;}
                 if(index<0){host.runOnUiThread(()->Toast.makeText(host,"This lot is no longer available in RCN inventory.",Toast.LENGTH_SHORT).show());return;}
                 QualityBatchEntity lot=queue.lots.get(index),oldest=index>0?queue.lots.get(0):null;
-                host.runOnUiThread(()->{if(oldest==null)persistSentLot(host,user,lot,null,null);else FifoOverrideDialog.show(host,lot,oldest,reason->persistSentLot(host,user,lot,reason,oldest));});
+                host.runOnUiThread(()->{if(oldest==null)WarehouseFragment.confirmProcessingPick(host,lot,()->persistSentLot(host,user,lot,null,null));else FifoOverrideDialog.show(host,lot,oldest,reason->WarehouseFragment.confirmProcessingPick(host,lot,()->persistSentLot(host,user,lot,reason,oldest)));});
             });
         }).start();
     }
@@ -596,11 +602,18 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     }
 
     @Override public void onSendLotToProcessing() { openSendToProcessing(); }
+    @Override public void onPutawayBatchSelected(String batchId) {
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",sessionManager.getUserRole()))return;
+        if(adapter==null||pager==null)return;int index=adapter.keys.indexOf("WAREHOUSE");if(index<0){Toast.makeText(this,"Warehouse access is not available for this role.",Toast.LENGTH_SHORT).show();return;}
+        pager.setCurrentItem(index,false);pager.post(()->{if(adapter!=null)adapter.openPutawayForBatch(batchId);});
+    }
 
     static class PlantPagerAdapter extends FragmentStateAdapter {
-        final PlantHubActivity host; final List<String> keys; final PlantHomeFragment line = new PlantHomeFragment(); final InventoryFragment inventory = new InventoryFragment(); final List<Fragment> fragments = new ArrayList<>(); PlantPagerAdapter(PlantHubActivity a,List<String> k){super(a);host=a;keys=k;for(String key:k)fragments.add("LINE".equals(key)?line:"INVENTORY".equals(key)?inventory:PlantHomeFragment.empty("Nothing here yet."));}
+        final PlantHubActivity host; final List<String> keys; final PlantHomeFragment line = new PlantHomeFragment(); final InventoryFragment inventory = new InventoryFragment(); final WarehouseFragment warehouse; final List<Fragment> fragments = new ArrayList<>(); PlantPagerAdapter(PlantHubActivity a,List<String> k){super(a);host=a;keys=k;warehouse=WarehouseFragment.newInstance(a.localUser==null?1:a.localUser.getFarmId());for(String key:k)fragments.add("LINE".equals(key)?line:"INVENTORY".equals(key)?inventory:"WAREHOUSE".equals(key)?warehouse:PlantHomeFragment.empty("Nothing here yet."));}
         void refreshLine(){line.refresh(); host.refreshLineStatus();}
         void refreshInventory(){inventory.refresh();}
+        void openWarehouseSetup(){if(warehouse.isAdded())warehouse.openSetup();}
+        void openPutawayForBatch(String batchId){warehouse.openPutawayForBatch(batchId);}
         @NonNull @Override public Fragment createFragment(int p){return fragments.get(p);}
         @Override public int getItemCount(){return keys.size();}
     }

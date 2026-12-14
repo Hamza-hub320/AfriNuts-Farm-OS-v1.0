@@ -86,6 +86,7 @@ public class QualityBatchEntity {
 
     // "RCN" or "KERNEL". Defaults to "KERNEL" for legacy rows (see migration).
     private String productType;
+    private String locationCode;
 
     // ✅ Step 1: RCN-only fields (null/0 for KERNEL batches)
     private double mouldyRate;           // %
@@ -270,6 +271,8 @@ public class QualityBatchEntity {
     public void setProductType(String productType) {
         this.productType = productType;
     }
+    public String getLocationCode() { return locationCode; }
+    public void setLocationCode(String locationCode) { this.locationCode = locationCode; }
 
     public long getInspectionDate() { return inspectionDate; }
     public void setInspectionDate(long inspectionDate) { this.inspectionDate = inspectionDate; }

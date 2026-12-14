@@ -880,6 +880,7 @@ public class EntityMapper {
         map.put("sustainableHarvesting", batch.isSustainableHarvesting());
         map.put("verifiedAt", batch.getVerifiedAt());
         map.put("productType", batch.getProductType());
+        map.put("locationCode", batch.getLocationCode());
         map.put("mouldyRate", batch.getMouldyRate());
         map.put("immatureRate", batch.getImmatureRate());
         map.put("insectDamagedRate", batch.getInsectDamagedRate());
@@ -990,6 +991,7 @@ public class EntityMapper {
                 batch.setProductType(doc.getString("productType"));
             }
             batch.setProductType(productType);
+            batch.setLocationCode(doc.getString("locationCode"));
 
             batch.setMouldyRate(getDoubleSafe(doc, "mouldyRate"));
             batch.setImmatureRate(getDoubleSafe(doc, "immatureRate"));

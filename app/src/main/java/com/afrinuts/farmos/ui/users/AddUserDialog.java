@@ -264,6 +264,7 @@ public class AddUserDialog extends FarmDialogFragment {
                 R.drawable.ic_assignment
         ));
         roleItems.add(new RoleItem(UserEntity.UserRole.OPERATOR, "Operator", R.drawable.ic_factory));
+        roleItems.add(new RoleItem(UserEntity.UserRole.FORKLIFT_OPERATOR, "Forklift Operator", R.drawable.ic_factory));
         roleItems.add(new RoleItem(
                 UserEntity.UserRole.FIELD_OFFICER,
                 "Field Officer",

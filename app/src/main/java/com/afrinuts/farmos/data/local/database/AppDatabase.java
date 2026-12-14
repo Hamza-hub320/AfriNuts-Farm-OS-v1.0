@@ -37,6 +37,7 @@ import com.afrinuts.farmos.data.local.dao.TaskDao;
 import com.afrinuts.farmos.data.local.dao.UserDao;
 import com.afrinuts.farmos.data.local.dao.VerificationDao;
 import com.afrinuts.farmos.data.local.dao.WeatherDao;
+import com.afrinuts.farmos.data.local.dao.WarehouseDao;
 import com.afrinuts.farmos.data.local.entity.AuditEntity;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.BlockEntity;
@@ -66,6 +67,8 @@ import com.afrinuts.farmos.data.local.entity.TaskEntity;
 import com.afrinuts.farmos.data.local.entity.UserEntity;
 import com.afrinuts.farmos.data.local.entity.VerificationEntity;
 import com.afrinuts.farmos.data.local.entity.WeatherCacheEntity;
+import com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity;
+import com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity;
 
 /**
  * Main database configuration for AfriNuts Farm OS.
@@ -107,9 +110,11 @@ import com.afrinuts.farmos.data.local.entity.WeatherCacheEntity;
                 IntegrityScanRunEntity.class,
                 IntegrityFindingEntity.class,
                 StageRecordEntity.class,
+                WarehouseLocationEntity.class,
+                WarehouseMoveEntity.class,
 
         },
-        version = 62,
+        version = 63,
         exportSchema = true
 )
 @TypeConverters({Converters.class})
@@ -156,6 +161,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract IntegrityScanRunDao integrityScanRunDao();
     public abstract IntegrityFindingDao integrityFindingDao();
     public abstract StageRecordDao stageRecordDao();
+    public abstract WarehouseDao warehouseDao();
 
     private static volatile AppDatabase INSTANCE;
 
@@ -229,7 +235,8 @@ public abstract class AppDatabase extends RoomDatabase {
                                     new Migration58To59(),
                                     new Migration59To60(),
                                     new Migration60To61(),
-                                    new Migration61To62()
+                                    new Migration61To62(),
+                                    new Migration62To63()
 
                             )
                             .build();

@@ -34,6 +34,20 @@ service cloud.firestore {
       return hasRole('FIELD_OFFICER');
     }
 
+    function canWarehouseView() {
+      return isInternal() || hasRole('SUPERVISOR') || hasRole('QC_OFFICER')
+        || hasRole('OPERATOR') || hasRole('FORKLIFT_OPERATOR');
+    }
+
+    function canWarehouseConfirm() {
+      return isOwner() || hasRole('CEO') || isManager() || hasRole('SUPERVISOR')
+        || hasRole('OPERATOR') || hasRole('FORKLIFT_OPERATOR');
+    }
+
+    function canWarehouseSetup() {
+      return isOwner() || hasRole('CEO') || isManager();
+    }
+
     function hasNoValidationStamps() {
       return (request.resource.data.get('validatedAt', null) == null
           || request.resource.data.get('validatedAt', 0) <= 0)
@@ -112,10 +126,30 @@ service cloud.firestore {
 
       match /rcn_quality_batches/{batchId} {
         allow read, write: if isInternal();
+        allow update: if canWarehouseConfirm()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locationCode']);
       }
 
       match /kernel_quality_batches/{batchId} {
         allow read, write: if isInternal();
+        allow update: if canWarehouseConfirm()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locationCode']);
+      }
+
+      match /warehouse_locations/{locationCode} {
+        allow read: if canWarehouseView();
+        allow create: if canWarehouseSetup();
+        allow update: if canWarehouseSetup() || (canWarehouseConfirm()
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['currentBatchId', 'status', 'updatedAt']));
+        allow delete: if canWarehouseSetup();
+      }
+
+      match /location_moves/{moveId} {
+        allow read: if canWarehouseView();
+        allow create: if canWarehouseConfirm() && request.resource.data.reason is string
+          && request.resource.data.reason.size() > 0;
+        allow update, delete: if false;
       }
 
       match /processing_stage_records/{stageRecordId} {
