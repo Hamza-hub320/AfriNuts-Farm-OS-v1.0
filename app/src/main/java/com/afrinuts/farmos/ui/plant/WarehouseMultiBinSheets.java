@@ -168,21 +168,42 @@ final class WarehouseMultiBinSheets {
         StringBuilder others=new StringBuilder();for(WarehousePartEntity other:parts)if(!other.code.equals(p.code)){if(others.length()>0)others.append(", ");others.append(other.code);}
         String prog="ORG".equals(programme)?"ORG (in conversion)":programme;
         boolean held="HELD".equals(bin.getZone());
-        return "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:sans-serif;color:#1c1b1a;margin:0}section{padding:18px;border-radius:16px;margin:0 0 12px;box-sizing:border-box}.rack{background:#0a5530;color:white}.label{border:2px solid #1c1b1a}small{font-weight:bold;color:inherit}h1{font-size:30px;margin:8px 0}h2{font-size:24px;margin:8px 0}p{margin:8px 0}.band{background:"+(held?"#b3402a":"#0e6b3c")+";color:white;padding:12px;border-radius:10px;text-align:center;font-weight:bold}img{width:100px;height:100px;image-rendering:pixelated} @media print{section{border-radius:0;break-inside:avoid}.rack{display:none}.label{break-after:page;border:0;padding:5mm;min-height:130mm}body{margin:0}}</style></head><body>"+
-                "<section class='rack'><small>RACK PLATE · PERMANENT · FIXED TO THE RACK</small><h1>"+escape(p.code)+"</h1><p>"+escape(path(bin)+" · "+prog)+"</p></section>"+
-                "<section class='label' style='"+(held?"border-color:#b3402a":"")+"'><small>BATCH LABEL · TEMPORARY · ON THE PALLET</small><h2>"+escape(shortId(b.getBatchNumber()))+"</h2><small>"+escape(b.getBatchNumber())+"</small><hr>"+
-                "<p>Supplier · "+escape(supplier)+"</p><p>Programme · grade · "+escape(held?"HELD — FAIL":prog+" · "+grade)+"</p>"+
-                (held?"<p class='band'>HELD — FAIL · "+escape(failure)+"</p>":"")+
-                "<p>In this bin · "+p.bags+" "+(b.isKernel()?"cartons · ":"bags · ")+amount(p.kg)+" kg</p><p>Batch total · "+parts.stream().mapToInt(x->x.bags).sum()+" "+(b.isKernel()?"cartons":"bags")+" · "+amount(parts.stream().mapToDouble(x->x.kg).sum())+" kg</p>"+
-                "<p>Putaway · "+escape(date)+" · "+escape(p.shift)+"</p>"+
-                (p.totalParts>1?"<p class='band'>"+p.partIndex+" of "+p.totalParts+" — pick all "+p.totalParts+" bins<br>Other bin: "+escape(others.toString())+"</p>":"")+
-                "<p>Belongs in bin · <b>"+escape(p.code)+"</b></p><img src='data:image/png;base64,"+encoded+"'><p>Internal record · login required</p></section></body></html>";
+        String unit=b.isKernel()?"cartons":"bags";
+        String style="body{font-family:sans-serif;color:#1c1b1a;margin:0}"
+                +"section{padding:18px;border-radius:16px;margin:0 0 12px;box-sizing:border-box}"
+                +".rack{background:#0a5530;color:white}.label{border:2px solid #1c1b1a}"
+                +"small{font-weight:700;color:inherit;overflow-wrap:anywhere}"
+                +"h1{font-size:30px;margin:8px 0}h2{font-size:26px;margin:8px 0;overflow-wrap:anywhere}"
+                +"p{margin:8px 0}.rows{width:100%;border-collapse:collapse;margin:12px 0}"
+                +".rows td{vertical-align:top;padding:5px 0;font-size:15px;overflow-wrap:anywhere}"
+                +".rows td:first-child{width:42%;color:#59544c}.rows td:last-child{text-align:right;font-weight:700}"
+                +".band{background:"+(held?"#b3402a":"#0e6b3c")+";color:white;padding:12px;border-radius:10px;text-align:center;font-weight:bold}"
+                +".foot{width:100%;border-collapse:collapse;margin-top:14px}.foot td{vertical-align:bottom}"
+                +".qr{text-align:center;width:110px;font-size:12px;font-weight:700;color:#59544c}"
+                +"img{width:86px;height:86px;image-rendering:pixelated}"
+                +"@media print{section{border-radius:0;break-inside:avoid}.rack{display:none}.label{break-after:page;border:0;padding:5mm;min-height:130mm}body{margin:0}}";
+        return "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>"+style+"</style></head><body>"
+                +"<section class='rack'><small>RACK PLATE · PERMANENT · FIXED TO THE RACK</small><h1>"+escape(p.code)+"</h1><p>"+escape(path(bin)+" · "+prog)+"</p></section>"
+                +"<section class='label' style='"+(held?"border-color:#b3402a":"")+"'><small>BATCH LABEL · TEMPORARY · ON THE PALLET</small>"
+                +"<h2>"+escape(shortId(b.getBatchNumber()))+"</h2><small>"+escape(b.getBatchNumber())+"</small><hr>"
+                +"<table class='rows'>"
+                +row("Supplier",supplier)+row("Programme · grade",held?"HELD — FAIL":prog+" · "+grade)
+                +row("In this bin",p.bags+" "+unit+" · "+amount(p.kg)+" kg")
+                +row("Batch total",parts.stream().mapToInt(x->x.bags).sum()+" "+unit+" · "+amount(parts.stream().mapToDouble(x->x.kg).sum())+" kg")
+                +row("Putaway",date+" · "+p.shift)+"</table>"
+                +(held?"<p class='band'>HELD — FAIL · "+escape(failure)+"</p>":"")
+                +(p.totalParts>1?"<p class='band'>"+p.partIndex+" of "+p.totalParts+" — pick all "+p.totalParts+" bins<br>Other bin: "+escape(others.toString())+"</p>":"")
+                +"<table class='foot'><tr><td>Belongs in bin<br><h2>"+escape(p.code)+"</h2></td>"
+                +"<td class='qr'><img src='data:image/png;base64,"+encoded+"'><br>Internal record<br>login required</td></tr></table></section></body></html>";
     }
-    private static String shortId(String id){if(id==null)return "—";return id.length()>24?"LOT-…"+id.substring(id.length()-6):id;}
+    private static String row(String label,String value){return "<tr><td>"+escape(label)+"</td><td>"+escape(value)+"</td></tr>";}
+    private static String shortId(String id){if(id==null)return "—";return id.length()>24?"LOT-"+id.substring(id.length()-6):id;}
     void labels(String subtitle,QualityBatchEntity batch,List<WarehousePartEntity> parts,Map<String,WarehouseLocationEntity> bins,
                 String programme,String grade,String supplier,String failure,boolean reprint,String focus,LabelPrinted printed){
         if(parts.isEmpty())return;
-        LinearLayout body=column(),switcher=new LinearLayout(a);if(parts.size()>1)add(body,switcher,0);
+        LinearLayout body=column(),switcher=new LinearLayout(a);
+        switcher.setPadding(dp(4),dp(4),dp(4),dp(4));switcher.setBackground(round(0xffeeeeee,99));
+        if(parts.size()>1)add(body,switcher,0);
         WebView web=new WebView(a);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
         web.getSettings().setBlockNetworkLoads(true);web.setMinimumHeight(dp(470));
         web.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
@@ -199,12 +220,15 @@ final class WarehouseMultiBinSheets {
             html[i]=reprint&&p.labelSnapshot!=null?p.labelSnapshot:labelHtml(batch,p,parts,bin,programme,grade,supplier,failure,date);
         }
         Runnable redraw=()->{web.loadDataWithBaseURL(null,html[selected[0]],"text/html","UTF-8",null);
-            for(int i=0;i<switcher.getChildCount();i++){Button b=(Button)switcher.getChildAt(i);b.setBackground(round(i==selected[0]?GREEN:SAND,99));b.setTextColor(i==selected[0]?0xffffffff:INK);}};
-        if(parts.size()>1)for(int i=0;i<parts.size();i++){final int ix=i;Button b=pill(parts.get(i).partIndex+" of "+parts.size()+" · "+parts.get(i).code,false);
+            for(int i=0;i<switcher.getChildCount();i++){TextView v=(TextView)switcher.getChildAt(i);
+                boolean active=i==selected[0];v.setBackground(round(active?0xffffffff:0xffeeeeee,99));
+                v.setTextColor(active?GREEN:MUTED);v.setElevation(active?dp(2):0);}};
+        if(parts.size()>1)for(int i=0;i<parts.size();i++){final int ix=i;TextView b=text(parts.get(i).partIndex+" of "+parts.size()+" · "+parts.get(i).code,13,MUTED,true);
+            b.setGravity(Gravity.CENTER);b.setPadding(dp(4),0,dp(4),0);
             switcher.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));b.setEnabled(parts.get(ix).confirmed);b.setOnClickListener(v->{selected[0]=ix;redraw.run();});}
         redraw.run();
         int printCount=focus==null?(int)parts.stream().filter(p->p.confirmed).count():1;
-        WarehouseSheet.show(a,"Print labels",subtitle+" · "+printCount+" batch label"+(printCount==1?"":"s"),body,"Cancel","Print "+printCount+" batch label"+(printCount==1?"":"s"),d->{
+        WarehouseSheet.showScrollableActions(a,"Print labels",subtitle+" · "+printCount+" batch label"+(printCount==1?"":"s"),body,"Cancel","Print "+printCount+" batch label"+(printCount==1?"":"s"),d->{
             PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);if(pm==null)return false;
             // A separate document contains every part, regardless of the active preview tab.
             StringBuilder document=new StringBuilder("<html><body>");
