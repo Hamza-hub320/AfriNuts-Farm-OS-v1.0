@@ -283,7 +283,34 @@ public class WarehouseFragment extends Fragment {
         TreeSet<Integer> levels=new TreeSet<>(Comparator.reverseOrder());for(WarehouseLocationEntity l:items)levels.add(l.getLevel());
         for(int level:levels){LinearLayout row=new LinearLayout(requireContext());row.setGravity(Gravity.CENTER_VERTICAL);TextView levelLabel=text("L"+level,11,0xFF8C867C,true);levelLabel.setGravity(Gravity.CENTER);row.addView(levelLabel,new LinearLayout.LayoutParams(dp(30),dp(70)));for(String rack:racks){WarehouseLocationEntity found=null;for(WarehouseLocationEntity l:items)if(l.getRack().equals(rack)&&l.getLevel()==level)found=l;View cell=found==null?new View(requireContext()):binCell(found);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(70),1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(cell,lp);}parent.addView(row);}
     }
-    private View binCell(WarehouseLocationEntity l){QualityBatchEntity b=l.getCurrentBatchId()==null?null:batches.get(l.getCurrentBatchId());LinearLayout cell=new LinearLayout(requireContext());cell.setGravity(Gravity.CENTER_VERTICAL);cell.setOrientation(LinearLayout.VERTICAL);cell.setPadding(dp(6),dp(5),dp(6),dp(4));boolean proposed=l.getCode().equals(proposedLocationCode),picked=l.getCode().equals(pickedLocationCode),empty=b==null;int fill=empty?0xFFF7F3E9:"HELD".equals(l.getZone())?0xFFF9E3DE:"ORG".equals(programme(b))?0xFFE2F0E7:0xFFF3EAD8;int border="HELD".equals(l.getZone())?0xFFB3402A:"ORG".equalsIgnoreCase(l.getProgrammeRestriction())?0xFF0E6B3C:"CONV".equalsIgnoreCase(l.getProgrammeRestriction())?0xFFC9A96B:0xFFD8CBB5;GradientDrawable cellBg=empty?indicator(fill,0xFFD8CBB5,true):bg(fill,12,border);if(proposed)cellBg.setStroke(dp(2),0xFF0E6B3C,dp(4),dp(3));else if(picked||(selected!=null&&l.getCode().equals(selected.getCode())))cellBg.setStroke(dp(2),0xFF1C1B1A);cell.setBackground(cellBg);TextView code=text(shortCode(l.getCode()),10,proposed?0xFF0E6B3C:0xFF625D55,true);code.setSingleLine(true);code.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(code);TextView lot=text(b==null?("blocked".equalsIgnoreCase(l.getStatus())?"Blocked":"Empty"):"LOT-"+shortCellLotId(b.getBatchNumber()),11,b==null?0xFF8C867C:0xFF1C1B1A,true);lot.setSingleLine(true);lot.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(lot);if(b!=null){TextView grade=text(locationGradeLabel(l,b),9,"HELD — FAIL".equals(locationGradeLabel(l,b))?0xFFB3402A:0xFF625D55,true);grade.setSingleLine(true);grade.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(grade);}TextView weight=text((b==null?fmt(l.getCapacityKg()):fmt(batchWeight(b)))+" kg",10,0xFF625D55,false);weight.setSingleLine(true);cell.addView(weight);ProgressBar bar=new ProgressBar(requireContext(),null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgress(b==null||l.getCapacityKg()<=0?0:(int)Math.min(100,batchWeight(b)*100/l.getCapacityKg()));bar.setProgressTintList(android.content.res.ColorStateList.valueOf("HELD".equals(l.getZone())?0xFFB3402A:0xFF0E6B3C));bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFE1D9C9));cell.addView(bar,new LinearLayout.LayoutParams(-1,dp(4)));cell.setOnClickListener(v->{selected=l;render();});return cell;}
+    private static final class CapacityBar extends View {
+        private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final float fraction;
+        private final int fillColor;
+        CapacityBar(Context context,double fraction,int fillColor){
+            super(context);
+            this.fraction=(float)fraction;
+            this.fillColor=fillColor;
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        @Override protected void onDraw(android.graphics.Canvas canvas){
+            super.onDraw(canvas);
+            float width=getWidth(),height=getHeight(),radius=height/2f;
+            paint.setColor(0xFFDCD5C8);
+            canvas.drawRoundRect(0,0,width,height,radius,radius,paint);
+            if(fraction>0){
+                float end=width*fraction;
+                paint.setColor(fillColor);
+                float fillRadius=Math.min(radius,end/2f);
+                canvas.drawRoundRect(0,0,end,height,fillRadius,fillRadius,paint);
+            }
+        }
+    }
+    private View binCell(WarehouseLocationEntity l){QualityBatchEntity b=l.getCurrentBatchId()==null?null:batches.get(l.getCurrentBatchId());LinearLayout cell=new LinearLayout(requireContext());cell.setGravity(Gravity.CENTER_VERTICAL);cell.setOrientation(LinearLayout.VERTICAL);cell.setPadding(dp(6),dp(5),dp(6),dp(4));boolean proposed=l.getCode().equals(proposedLocationCode),picked=l.getCode().equals(pickedLocationCode),empty=b==null;int fill=empty?0xFFF7F3E9:"HELD".equals(l.getZone())?0xFFF9E3DE:"ORG".equals(programme(b))?0xFFE2F0E7:0xFFF3EAD8;int border="HELD".equals(l.getZone())?0xFFB3402A:"ORG".equalsIgnoreCase(l.getProgrammeRestriction())?0xFF0E6B3C:"CONV".equalsIgnoreCase(l.getProgrammeRestriction())?0xFFC9A96B:0xFFD8CBB5;GradientDrawable cellBg=empty?indicator(fill,0xFFD8CBB5,true):bg(fill,12,border);if(proposed)cellBg.setStroke(dp(2),0xFF0E6B3C,dp(4),dp(3));else if(picked||(selected!=null&&l.getCode().equals(selected.getCode())))cellBg.setStroke(dp(2),0xFF1C1B1A);cell.setBackground(cellBg);TextView code=text(shortCode(l.getCode()),10,proposed?0xFF0E6B3C:0xFF625D55,true);code.setSingleLine(true);code.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(code);TextView lot=text(b==null?("blocked".equalsIgnoreCase(l.getStatus())?"Blocked":"Empty"):"LOT-"+shortCellLotId(b.getBatchNumber()),11,b==null?0xFF8C867C:0xFF1C1B1A,true);lot.setSingleLine(true);lot.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(lot);if(b!=null){TextView grade=text(locationGradeLabel(l,b),9,"HELD — FAIL".equals(locationGradeLabel(l,b))?0xFFB3402A:0xFF625D55,true);grade.setSingleLine(true);grade.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(grade);}TextView weight=text((b==null?fmt(l.getCapacityKg()):fmt(batchWeight(b)))+" kg",10,0xFF625D55,false);weight.setSingleLine(true);cell.addView(weight);if(b!=null){
+            double fraction=l.getCapacityKg()>0?Math.max(0,Math.min(1,batchWeight(b)/l.getCapacityKg())):0;
+            int barColor="HELD".equals(l.getZone())?0xFF74301F:"ORG".equals(programme(b))?0xFF0E6B3C:0xFF806323;
+            cell.addView(new CapacityBar(requireContext(),fraction,barColor),margin(-1,5,0,5,0,0));
+        }cell.setOnClickListener(v->{selected=l;render();});return cell;}
     private String shortCellLotId(String value){if(value==null)return "—";String raw=value.replaceFirst("^LOT-","");String[] parts=raw.split("-");return parts.length>1?parts[parts.length-1]:raw;}
     private String shortCode(String code){String[] p=code.split("-");return p.length>=4?p[1]+"-"+p[2]+"-"+p[3]:code;}
     private void renderDetail(LinearLayout target,WarehouseLocationEntity l){
