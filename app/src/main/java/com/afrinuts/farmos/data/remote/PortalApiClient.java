@@ -86,6 +86,7 @@ public class PortalApiClient {
 
     public static class SaleOfferBatch {
         public final String batchId;
+        public final String buyerId;
         public final String offerReference;
         public final String productType;
         public final double saleWeightKg;
@@ -93,9 +94,10 @@ public class PortalApiClient {
         public final String status;
         public final double pricePerKgFcfa;
 
-        SaleOfferBatch(String batchId, String offerReference, String productType, double saleWeightKg,
+        SaleOfferBatch(String batchId, String buyerId, String offerReference, String productType, double saleWeightKg,
                        String buyerName, String status, double pricePerKgFcfa) {
             this.batchId = batchId;
+            this.buyerId = buyerId;
             this.offerReference = offerReference;
             this.productType = productType;
             this.saleWeightKg = saleWeightKg;
@@ -255,6 +257,7 @@ public class PortalApiClient {
                             if (batchId == null) continue;
                             batches.add(new SaleOfferBatch(
                                     batchId,
+                                    stringValue(offer, "buyerId"),
                                     firstNonBlank(stringValue(offer, "offerNumber"), stringValue(offer, "offerId"), stringValue(offer, "id")),
                                     stringValue(batch, "productType"),
                                     numberValue(batch, "saleWeightKg"),
@@ -272,6 +275,47 @@ public class PortalApiClient {
             public void onError(String message) {
                 callback.onError(message);
             }
+        });
+    }
+
+    public interface ApprovedAssignmentsCallback {
+        void onSuccess(Map<String, java.util.Set<String>> batchesByBuyer);
+        void onError(String message);
+    }
+
+    /** Only current assignments with an approval audit entry count as Set Export approval. */
+    public void listApprovedBatchAssignments(ApprovedAssignmentsCallback callback) {
+        post(FUNCTION_URL, "admin_listBuyers", new JsonObject(), new ResponseCallback() {
+            @Override public void onSuccess(JsonObject response) {
+                Map<String, java.util.Set<String>> approved = new HashMap<>();
+                if (response.has("buyers") && response.get("buyers").isJsonArray()) {
+                    for (com.google.gson.JsonElement element : response.getAsJsonArray("buyers")) {
+                        if (!element.isJsonObject()) continue;
+                        JsonObject buyer = element.getAsJsonObject();
+                        String id = stringValue(buyer, "id");
+                        if (id == null || !buyer.has("allowedBatchIds") || !buyer.get("allowedBatchIds").isJsonArray()
+                                || !buyer.has("auditTrail") || !buyer.get("auditTrail").isJsonArray()) continue;
+                        java.util.Set<String> allowed = new java.util.HashSet<>(), confirmed = new java.util.HashSet<>();
+                        for (com.google.gson.JsonElement item : buyer.getAsJsonArray("allowedBatchIds"))
+                            if (item.isJsonPrimitive()) allowed.add(item.getAsString());
+                        for (com.google.gson.JsonElement entry : buyer.getAsJsonArray("auditTrail")) {
+                            if (!entry.isJsonObject()) continue;
+                            JsonObject audit = entry.getAsJsonObject();
+                            if (!"pending_assign_approved".equals(stringValue(audit, "action"))
+                                    || !audit.has("payload") || !audit.get("payload").isJsonObject()) continue;
+                            JsonObject payload = audit.getAsJsonObject("payload");
+                            if (!"batch".equals(stringValue(payload, "kind"))
+                                    || "remove".equals(stringValue(payload, "mode"))
+                                    || !payload.has("items") || !payload.get("items").isJsonArray()) continue;
+                            for (com.google.gson.JsonElement item : payload.getAsJsonArray("items"))
+                                if (item.isJsonPrimitive() && allowed.contains(item.getAsString())) confirmed.add(item.getAsString());
+                        }
+                        approved.put(id, confirmed);
+                    }
+                }
+                callback.onSuccess(approved);
+            }
+            @Override public void onError(String message) { callback.onError(message); }
         });
     }
 

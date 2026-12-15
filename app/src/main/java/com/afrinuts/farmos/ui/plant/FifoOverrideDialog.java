@@ -32,6 +32,7 @@ public final class FifoOverrideDialog extends FarmDialogFragment {
     @Override protected boolean shouldSeparateSheetActions() { return false; }
     @Override protected int maxSheetBodyHeightDp() { return 560; }
 
+    private static final String ARG_DISPATCH = "dispatch";
     private static final String ARG_PICKED = "picked";
     private static final String ARG_GRADE = "grade";
     private static final String ARG_WEIGHT = "weight";
@@ -42,9 +43,14 @@ public final class FifoOverrideDialog extends FarmDialogFragment {
 
     static void show(android.app.Activity host, QualityBatchEntity picked, QualityBatchEntity oldest, Listener listener) {
         if (!(host instanceof FragmentActivity)) return;
+        show(host,picked,oldest,false,listener);
+    }
+    static void show(android.app.Activity host, QualityBatchEntity picked, QualityBatchEntity oldest, boolean dispatch, Listener listener) {
+        if (!(host instanceof FragmentActivity)) return;
         FragmentActivity activity = (FragmentActivity) host;
         FifoOverrideDialog dialog = new FifoOverrideDialog();
         Bundle args = new Bundle();
+        args.putBoolean(ARG_DISPATCH, dispatch);
         args.putString(ARG_PICKED, picked.getBatchNumber());
         args.putString(ARG_GRADE, BatchGradeDisplay.quality(picked));
         args.putDouble(ARG_WEIGHT, picked.getWeightKg());
@@ -80,12 +86,12 @@ public final class FifoOverrideDialog extends FarmDialogFragment {
         LinearLayout fields = new LinearLayout(requireContext());
         fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(dp(2), dp(2), dp(2), dp(8));
-        TextView warning = text("Not the oldest lot. " + picked + " goes to processing before " + oldest + ", the oldest lot in store.", 15, 0xFF604711, true);
+        TextView warning = text("Not the oldest lot. " + picked + (args.getBoolean(ARG_DISPATCH) ? " goes to dispatch before " : " goes to processing before ") + oldest + ", the oldest lot in store.", 15, 0xFF604711, true);
         warning.setPadding(dp(14), dp(12), dp(14), dp(12));
         warning.setBackground(round(0xFFF7ECCE, 20));
         fields.addView(warning, margins(-1, -2, 0, 0, 0, 18));
 
-        fieldLabel(fields, "Lot to process");
+        fieldLabel(fields, args.getBoolean(ARG_DISPATCH) ? "Lot to dispatch" : "Lot to process");
         displayField(fields, picked + " · " + grade + " · " + kg(weight));
         fieldLabel(fields, "Oldest lot it jumps");
         displayField(fields, oldest + " · " + kg(oldestWeight) + " · " + age(oldestDate));
