@@ -5,10 +5,7 @@ import java.util.*;
 
 /** Whole-bag allocation. Physical capacity is always checked against each part. */
 final class WarehouseSplitPlanner {
-    // Pending the warehouse's measured standard. Actual counted packages and
-    // recorded batch kg are used while the standard remains unconfirmed.
-    static final Double STANDARD_JUTE_BAG_KG = null;
-    static final Integer STANDARD_BIN_CAPACITY_BAGS = null;
+    static final double STANDARD_JUTE_BAG_KG = 80.0;
     static final class Part {
         final WarehouseLocationEntity bin;
         final int bags;

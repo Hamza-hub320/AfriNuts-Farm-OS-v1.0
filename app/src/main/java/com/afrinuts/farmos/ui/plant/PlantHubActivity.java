@@ -456,33 +456,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 runOnUiThread(() -> RecordStageDialog.newInstance(selectedKey, nextStage, false).show(getSupportFragmentManager(), "record_stage"));
             }).start();
         } else if ("processing".equals(action)) {
-            long selectedId, oldestId;
-            try {
-                selectedId = Long.parseLong(selectedKey);
-                oldestId = Long.parseLong(result.getString(PlantBatchPickerDialog.ARG_OLDEST_KEY, selectedKey));
-            } catch (NumberFormatException ignored) { return; }
-            boolean fifoOverride = result.getInt(PlantBatchPickerDialog.ARG_SELECTED_INDEX) > 0;
-            new Thread(() -> {
-                AppDatabase db = AppDatabase.getInstance(getApplicationContext());
-                QualityBatchEntity picked = db.qualityBatchDao().getBatchById(selectedId);
-                QualityBatchEntity oldest = fifoOverride ? db.qualityBatchDao().getBatchById(oldestId) : null;
-                List<StageRecordEntity> stageRecords = db.stageRecordDao().getAll();
-                StageRecordEntity latestShiftRecord = null;
-                for (StageRecordEntity record : stageRecords) {
-                    if (record.getShift() != null && !record.getShift().trim().isEmpty()
-                            && (latestShiftRecord == null || record.getDate() > latestShiftRecord.getDate())) {
-                        latestShiftRecord = record;
-                    }
-                }
-                final String activeShift = latestShiftRecord == null ? "Shift not recorded" : latestShiftRecord.getShift().trim();
-                runOnUiThread(() -> {
-                    if (picked == null) { Toast.makeText(this, "That lot is no longer available.", Toast.LENGTH_SHORT).show(); return; }
-                    if (fifoOverride && oldest != null) {
-                        FifoOverrideDialog.show(this, picked, oldest,
-                                reason -> saveSentLot(picked, reason, oldest, activeShift));
-                    } else saveSentLot(picked, null, null, activeShift);
-                });
-            }).start();
+            sendRcnLotFromDetail(this, selectedKey);
         }
     }
     private void batchLabels(List<String> ids, java.util.function.Consumer<List<String>> callback) {
@@ -548,10 +522,6 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         String value = status.trim().toUpperCase(Locale.ROOT);
         return !"REJECTED".equals(value) && !"CANCELLED".equals(value) && !"CANCELED".equals(value) && !"EXPIRED".equals(value);
     }
-    private void saveSentLot(QualityBatchEntity batch, String overrideReason, QualityBatchEntity skippedOldest, String shift) {
-        persistSentLot(this, localUser, batch, overrideReason, skippedOldest, shift);
-    }
-
     @Override public void onLotSelected(String batchId) {
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600 && detailHost != null) {
             selectedLotId = batchId;
@@ -618,7 +588,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 int index=-1;for(int n=0;n<queue.lots.size();n++)if(String.valueOf(queue.lots.get(n).getId()).equals(batchId)){index=n;break;}
                 if(index<0){host.runOnUiThread(()->Toast.makeText(host,"This lot is no longer available in RCN inventory.",Toast.LENGTH_SHORT).show());return;}
                 QualityBatchEntity lot=queue.lots.get(index),oldest=index>0?queue.lots.get(0):null;
-                host.runOnUiThread(()->{if(oldest==null)WarehouseFragment.confirmProcessingPick(host,lot,()->persistSentLot(host,user,lot,null,null,activeShift));else FifoOverrideDialog.show(host,lot,oldest,reason->WarehouseFragment.confirmProcessingPick(host,lot,()->persistSentLot(host,user,lot,reason,oldest,activeShift)));});
+                host.runOnUiThread(()->{if(oldest==null)WarehouseFragment.confirmProcessingPick(host,lot,()->persistSentLot(host,user,lot,null,null,activeShift));else FifoOverrideDialog.show(host,lot,oldest,reason->WarehouseFragment.confirmProcessingPick(host,lot,"FIFO override: "+reason,()->persistSentLot(host,user,lot,reason,oldest,activeShift)));});
             });
         }).start();
     }

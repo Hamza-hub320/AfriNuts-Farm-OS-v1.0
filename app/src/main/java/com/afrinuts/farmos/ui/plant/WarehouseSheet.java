@@ -34,6 +34,17 @@ final class WarehouseSheet {
 
     static Dialog show(Activity activity, String title, String subtitle, View content,
                        String cancelText, String confirmText, Confirm confirm, Ready ready) {
+        return showInternal(activity,title,subtitle,content,cancelText,confirmText,confirm,ready,false);
+    }
+
+    static Dialog showScrollableActions(Activity activity,String title,String subtitle,View content,
+                                        String cancelText,String confirmText,Confirm confirm) {
+        return showInternal(activity,title,subtitle,content,cancelText,confirmText,confirm,null,true);
+    }
+
+    private static Dialog showInternal(Activity activity,String title,String subtitle,View content,
+                                       String cancelText,String confirmText,Confirm confirm,Ready ready,
+                                       boolean scrollActions) {
         Context c = activity;
         float d = c.getResources().getDisplayMetrics().density;
         Dialog dialog = new Dialog(c);
@@ -73,7 +84,12 @@ final class WarehouseSheet {
         scroll.setClipToPadding(false);
         scroll.setPadding(0,dp(d,24),0,0);
         scroll.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
-        scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
+        LinearLayout scrollContent=new LinearLayout(c);
+        scrollContent.setOrientation(LinearLayout.VERTICAL);
+        if(scrollActions) {
+            scrollContent.addView(content,new LinearLayout.LayoutParams(-1,-2));
+            scroll.addView(scrollContent,new ScrollView.LayoutParams(-1,-2));
+        } else scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         sheet.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
 
         LinearLayout actions=new LinearLayout(c);
@@ -86,7 +102,8 @@ final class WarehouseSheet {
         actions.addView(save,saveParams);
         LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,dp(d,52));
         actionParams.topMargin=dp(d,24);
-        sheet.addView(actions,actionParams);
+        if(scrollActions) scrollContent.addView(actions,actionParams);
+        else sheet.addView(actions,actionParams);
 
         Window window;
         FrameLayout container=new FrameLayout(c);
