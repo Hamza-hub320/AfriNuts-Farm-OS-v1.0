@@ -145,6 +145,11 @@ service cloud.firestore {
         allow delete: if canWarehouseSetup();
       }
 
+      match /warehouse_parts/{partId} {
+        allow read: if canWarehouseView();
+        allow create, update, delete: if canWarehouseConfirm();
+      }
+
       match /location_moves/{moveId} {
         allow read: if canWarehouseView();
         allow create: if canWarehouseConfirm() && request.resource.data.reason is string

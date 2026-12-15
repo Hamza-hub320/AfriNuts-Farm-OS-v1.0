@@ -78,6 +78,24 @@ public class QRScannerActivity extends AppCompatActivity {
     }
 
     private void handleScanResult(String scanResult) {
+        if(scanResult!=null&&scanResult.matches("farmos://warehouse/batch/[0-9]+")){
+            long id;
+            try{id=Long.parseLong(scanResult.substring(scanResult.lastIndexOf('/')+1));}
+            catch(NumberFormatException e){barcodeView.resume();return;}
+            com.afrinuts.farmos.utils.SessionManager session=new com.afrinuts.farmos.utils.SessionManager(this);
+            new Thread(()->{
+                com.afrinuts.farmos.data.local.database.AppDatabase db=com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(getApplicationContext());
+                com.afrinuts.farmos.data.local.entity.UserEntity user=db.userDao().getUserByUid(session.getUserUid());
+                com.afrinuts.farmos.data.local.entity.QualityBatchEntity batch=db.qualityBatchDao().getBatchById(id);
+                boolean allowed=session.isLoggedIn()&&user!=null&&batch!=null&&batch.getFarmId()==user.getFarmId()
+                    &&com.afrinuts.farmos.utils.AccessMap.canOpenHub(5,session.getUserRole(),user.getBusinessRoles());
+                runOnUiThread(()->{
+                    if(allowed){startActivity(new Intent(this,com.afrinuts.farmos.ui.plant.LotDetailActivity.class)
+                            .putExtra(com.afrinuts.farmos.ui.plant.LotDetailActivity.EXTRA_BATCH_ID,String.valueOf(id)));finish();}
+                    else{Toast.makeText(this,"Internal batch unavailable for this account.",Toast.LENGTH_LONG).show();barcodeView.resume();}
+                });
+            }).start();return;
+        }
         String batchNumber = BatchNumberUtils.extractBatchNumber(scanResult);
 
         if (batchNumber != null) {

@@ -121,7 +121,9 @@ final class WarehouseSheet {
 
     private static Button action(Context c,String label,boolean primary,float d){
         Button b=new Button(c);b.setText(label);b.setAllCaps(false);b.setTextSize(16);b.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
-        b.setTextColor(primary?Color.WHITE:0xFF1C1B1A);b.setGravity(Gravity.CENTER);b.setPadding(dp(d,12),0,dp(d,12),0);
+        b.setTextColor(primary?Color.WHITE:0xFF1C1B1A);b.setGravity(Gravity.CENTER);b.setPadding(dp(d,6),0,dp(d,6),0);
+        b.setSingleLine(true);b.setHorizontallyScrolling(false);
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(b,11,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         b.setMinHeight(0);b.setMinimumHeight(0);b.setBackground(round(primary?0xFF0E6B3C:0xFFF3EAD8,dp(d,999),0));b.setElevation(0);b.setStateListAnimator(null);return b;
     }
     private static TextView text(Context c,String value,int size,int color,boolean bold){TextView t=new TextView(c);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));return t;}

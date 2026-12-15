@@ -1,0 +1,203 @@
+package com.afrinuts.farmos.ui.plant;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.print.PrintJob;
+import android.print.PrintManager;
+import android.view.Gravity;
+import android.view.View;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.*;
+import com.afrinuts.farmos.data.local.entity.*;
+import com.afrinuts.farmos.utils.QRCodeGenerator;
+import java.io.ByteArrayOutputStream;
+import java.util.*;
+import java.util.function.Consumer;
+
+/** Phone sheets for physical parts. No action changes stock until its confirmation callback. */
+final class WarehouseMultiBinSheets {
+    interface SplitConfirm { void accept(List<WarehouseSplitPlanner.Part> parts,String reason); }
+    interface LabelPrinted { void accept(WarehousePartEntity part,String snapshot,boolean reprint); }
+    private static final int INK=0xff1c1b1a,GREEN=0xff0e6b3c,TINT=0xffe2f0e7,SAND=0xfff6f1e7,MUTED=0xff59544c;
+    private final Activity a;
+    WarehouseMultiBinSheets(Activity a){this.a=a;}
+    private int dp(float n){return Math.round(a.getResources().getDisplayMetrics().density*n);}
+    private LinearLayout column(){LinearLayout v=new LinearLayout(a);v.setOrientation(1);return v;}
+    private TextView text(String s,int size,int color,boolean bold){TextView v=new TextView(a);v.setText(s);v.setTextSize(size);v.setTextColor(color);if(bold)v.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));return v;}
+    private GradientDrawable round(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
+    private void add(LinearLayout parent,View child,int top){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(top);parent.addView(child,p);}
+    private TextView box(String s){TextView v=text(s,16,INK,false);v.setPadding(dp(14),dp(12),dp(14),dp(12));v.setBackground(round(SAND,16));return v;}
+    private Button pill(String s,boolean green){Button b=new Button(a);b.setText(s);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(green?0xffffffff:INK);b.setBackground(round(green?GREEN:0xfff3ead8,99));b.setStateListAnimator(null);b.setPadding(dp(6),0,dp(6),0);
+        b.setSingleLine(true);b.setHorizontallyScrolling(false);
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(b,10,15,1,android.util.TypedValue.COMPLEX_UNIT_SP);return b;}
+    private String kg(double n){return String.format(Locale.US,n==Math.rint(n)?"%,.0f":"%,.2f",n);}
+    private String path(WarehouseLocationEntity l){return zone(l.getZone())+" · Bay "+l.getBay()+" · Rack "+l.getRack()+" · Level "+l.getLevel();}
+    private String zone(String z){switch(z){case "RCN":return "RCN store";case "STAGING":return "Processing staging";case "FINISHED":return "Finished kernels";case "HELD":return "Held / quarantine";default:return "Dispatch";}}
+    private LinearLayout card(LinearLayout body,String heading,String code,String description,String amount,int index,int total){
+        LinearLayout c=column();c.setPadding(dp(16),dp(14),dp(16),dp(14));c.setBackground(round(TINT,18));
+        TextView h=text(heading+"     ·     "+index+" of "+total,13,GREEN,true);add(c,h,0);
+        add(c,text(code,23,INK,true),5);add(c,text(description,14,0xff244331,false),5);
+        if(amount!=null)add(c,text(amount,14,INK,true),10);add(body,c,10);return c;
+    }
+    private void field(LinearLayout body,String label,View v){add(body,text(label,14,MUTED,true),14);add(body,v,5);}
+    private String summary(String id,String programme,String grade,int bags,double kg,boolean kernel){
+        return id+" · "+programme+" · "+grade+" · "+bags+(kernel?" cartons":" bags")+" · "+kg(kg)+" kg";
+    }
+    void countBags(String subtitle,double weight,int minimum,boolean kernel,Consumer<Integer> callback){
+        LinearLayout body=column();EditText count=new EditText(a);count.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        count.setHint(kernel?"Counted whole cartons":"Counted whole bags");field(body,"Physical package count",count);
+        add(body,text("Record the actual count for "+kg(weight)+" kg. This batch has no stored package count.",14,MUTED,false),10);
+        WarehouseSheet.show(a,"Count packages",subtitle,body,"Cancel","Continue",d->{
+            try{int n=Integer.parseInt(count.getText().toString());if(n<minimum)throw new NumberFormatException();callback.accept(n);return true;}
+            catch(NumberFormatException e){count.setError("Enter the actual count, at least "+minimum);return false;}
+        });
+    }
+    void split(String subtitle,String id,String programme,String grade,int bags,double weight,
+               boolean kernel,List<WarehouseSplitPlanner.Part> proposed,List<List<WarehouseSplitPlanner.Part>> alternatives,SplitConfirm confirm){
+        LinearLayout body=column();field(body,"Batch to store — needs "+proposed.size()+" bins",box(summary(id,programme,grade,bags,weight,kernel)));
+        add(body,text("Split evenly by whole packages. Each part uses its physical bin capacity. One batch occupies all the bins.",14,MUTED,false),10);
+        LinearLayout cards=column();add(body,cards,0);
+        Consumer<List<WarehouseSplitPlanner.Part>> draw=parts->{
+            cards.removeAllViews();
+            for(int i=0;i<parts.size();i++){
+                WarehouseSplitPlanner.Part p=parts.get(i);
+                LinearLayout c=card(cards,"PROPOSED BIN · LEVEL "+p.bin.getLevel(),p.bin.getCode(),path(p.bin)+" — "+programme+", "+("HELD".equals(p.bin.getZone())?"Held":"Ready")+", empty.",
+                        p.bags+(kernel?" cartons · ":" bags · ")+kg(p.kg)+" of "+kg(p.bin.getCapacityKg())+" kg",i+1,parts.size());
+                ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);
+                bar.setProgress((int)Math.round(1000*p.kg/p.bin.getCapacityKg()));bar.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));
+                add(c,bar,6);
+            }
+        };
+        draw.accept(proposed);add(body,box(bags+(kernel?" cartons":" bags")+" · parts sum to the batch      "+kg(weight)+" kg"),10);
+        List<List<WarehouseSplitPlanner.Part>> options=new ArrayList<>();options.add(proposed);options.addAll(alternatives);
+        String[] labels=new String[options.size()];labels[0]="No override — use proposed bins";
+        for(int i=1;i<labels.length;i++){StringJoiner j=new StringJoiner(" + ");for(WarehouseSplitPlanner.Part p:options.get(i))j.add(p.bin.getCode());labels[i]=j.toString();}
+        Spinner spinner=new Spinner(a);spinner.setAdapter(new ArrayAdapter<>(a,android.R.layout.simple_spinner_dropdown_item,labels));field(body,"Override bins",spinner);
+        EditText reason=new EditText(a);reason.setHint("Why not the proposed bins?");reason.setMinLines(2);reason.setGravity(Gravity.TOP);field(body,"Reason (required if overriding)",reason);
+        spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(AdapterView<?> p){}
+            public void onItemSelected(AdapterView<?> p,View v,int pos,long l){draw.accept(options.get(pos));}
+        });
+        add(body,text("Only eligible empty "+programme+" bins are listed. Each part is confirmed at its bin. The batch remains part-confirmed until all parts are stored.",13,MUTED,false),10);
+        WarehouseSheet.show(a,"Split putaway",subtitle,body,"Cancel","Confirm split putaway",d->{
+            int pos=spinner.getSelectedItemPosition();String why=reason.getText().toString().trim();
+            if(pos>0&&why.isEmpty()){reason.setError("An override reason is required");return false;}
+            confirm.accept(options.get(Math.max(0,pos)),pos==0?"Directed bins accepted":why);return true;
+        });
+    }
+    void confirmPart(String subtitle,String summary,WarehousePartEntity part,WarehouseLocationEntity bin,boolean kernel,Runnable confirm){
+        LinearLayout body=column();field(body,"Batch to store",box(summary));
+        card(body,"PROPOSED BIN",bin.getCode(),path(bin),part.bags+(kernel?" cartons · ":" bags · ")+kg(part.kg)+" of "+kg(bin.getCapacityKg())+" kg",part.partIndex,part.totalParts);
+        WarehouseSheet.show(a,"Confirm putaway",subtitle,body,"Cancel","Confirm putaway",d->{confirm.run();return true;});
+    }
+    void pick(String subtitle,String summary,String why,boolean kernel,List<WarehousePartEntity> parts,
+              Map<String,WarehouseLocationEntity> bins,String destination,Runnable confirm){
+        LinearLayout body=column();field(body,"Batch to pick — "+why+" · pick all "+parts.size()+" bins",box(summary));
+        boolean[] checked=new boolean[parts.size()];Button[] finalButton={null};
+        TextView progress=box("");Runnable update=()->{int count=0;double kg=0;int bags=0;for(int i=0;i<checked.length;i++)if(checked[i]){count++;kg+=parts.get(i).kg;bags+=parts.get(i).bags;}
+            progress.setText(count+" of "+parts.size()+" bins confirmed · "+bags+(kernel?" cartons · ":" bags · ")+kg(kg)+" kg");if(finalButton[0]!=null){boolean ready=count==parts.size();finalButton[0].setEnabled(ready);finalButton[0].setAlpha(ready?1f:.45f);}};
+        for(int i=0;i<parts.size();i++){
+            final int index=i;WarehousePartEntity p=parts.get(i);WarehouseLocationEntity bin=bins.get(p.code);
+            if(bin==null)return;
+            LinearLayout c=card(body,"PICK FROM BIN · LEVEL "+bin.getLevel(),p.code,path(bin)+" — "+p.bags+(kernel?" cartons · ":" bags · ")+kg(p.kg)+" kg. Check the pallet label reads “"+p.partIndex+" of "+p.totalParts+" — pick all "+p.totalParts+" bins”.",null,p.partIndex,p.totalParts);
+            Button b=pill("Confirm picked — "+p.code,false);add(c,b,10);
+            b.setOnClickListener(v->{checked[index]=!checked[index];b.setText(checked[index]?"Picked ✓ — "+p.code:"Confirm picked — "+p.code);
+                b.setBackground(round(checked[index]?GREEN:0xfff3ead8,99));b.setTextColor(checked[index]?0xffffffff:INK);update.run();});
+        }
+        add(body,progress,10);field(body,"Deliver to",box(destination));
+        add(body,text("Whole batch only. If a pallet is missing or damaged, cancel and escalate. No bin empties until every pallet is confirmed.",14,GREEN,true),12);
+        update.run();
+        WarehouseSheet.show(a,"Pick all "+parts.size()+" bins",subtitle,body,"Cancel","Confirm pick — all "+parts.size()+" bins",d->{
+            for(boolean flag:checked)if(!flag)return false;confirm.run();return true;
+        },b->{finalButton[0]=b;b.setEnabled(false);b.setAlpha(.45f);});
+    }
+
+    void rackPlate(WarehouseLocationEntity bin,String programme,Runnable printed){
+        LinearLayout body=column();
+        LinearLayout plate=column();plate.setPadding(dp(18),dp(18),dp(18),dp(18));plate.setBackground(round(0xff0a5530,18));
+        add(plate,text("RACK PLATE · PERMANENT",13,0xffdceee2,true),0);
+        add(plate,text(bin.getCode(),26,0xffffffff,true),5);
+        add(plate,text(path(bin)+" · "+programme,15,0xffffffff,false),5);add(body,plate,0);
+        add(body,text("Fix the plate to the rack. Reprint only when the plate is damaged or lost.",14,MUTED,false),12);
+        WarehouseSheet.show(a,"Print rack plate","Location setup · "+bin.getCode(),body,"Cancel","Print rack plate",d->{
+            PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);if(pm==null)return false;
+            WebView doc=new WebView(a);doc.getSettings().setBlockNetworkLoads(true);
+            doc.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
+                PrintJob job=pm.print("Warehouse rack plate",view.createPrintDocumentAdapter("Warehouse rack plate"),null);
+                android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+                handler.post(new Runnable(){int tries;public void run(){if(job.isCompleted()){printed.run();doc.destroy();}
+                    else if(job.isCancelled()||job.isFailed()||++tries>600)doc.destroy();else handler.postDelayed(this,1000);}});
+            }});
+            String html="<html><body style='font-family:sans-serif'><h3>RACK PLATE · PERMANENT</h3><h1>"+escape(bin.getCode())+"</h1><p>"+escape(path(bin)+" · "+programme)+"</p></body></html>";
+            doc.loadDataWithBaseURL(null,html,"text/html","UTF-8",null);return true;
+        });
+    }
+    private static String escape(String s){return s==null?"—":android.text.TextUtils.htmlEncode(s);}
+    private static String amount(double n){return String.format(Locale.US,n==Math.rint(n)?"%,.0f":"%,.2f",n);}
+    private String labelHtml(QualityBatchEntity b,WarehousePartEntity p,List<WarehousePartEntity> parts,WarehouseLocationEntity bin,String programme,String grade,String supplier,String failure,String date){
+        String qrData="farmos://warehouse/batch/"+b.getId();
+        Bitmap qr=QRCodeGenerator.generateQRCode(qrData);String encoded="";
+        if(qr!=null){ByteArrayOutputStream out=new ByteArrayOutputStream();qr.compress(Bitmap.CompressFormat.PNG,100,out);encoded=android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);}
+        StringBuilder others=new StringBuilder();for(WarehousePartEntity other:parts)if(!other.code.equals(p.code)){if(others.length()>0)others.append(", ");others.append(other.code);}
+        String prog="ORG".equals(programme)?"ORG (in conversion)":programme;
+        boolean held="HELD".equals(bin.getZone());
+        return "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:sans-serif;color:#1c1b1a;margin:0}section{padding:18px;border-radius:16px;margin:0 0 12px;box-sizing:border-box}.rack{background:#0a5530;color:white}.label{border:2px solid #1c1b1a}small{font-weight:bold;color:inherit}h1{font-size:30px;margin:8px 0}h2{font-size:24px;margin:8px 0}p{margin:8px 0}.band{background:"+(held?"#b3402a":"#0e6b3c")+";color:white;padding:12px;border-radius:10px;text-align:center;font-weight:bold}img{width:100px;height:100px;image-rendering:pixelated} @media print{section{border-radius:0;break-inside:avoid}.rack{display:none}.label{break-after:page;border:0;padding:5mm;min-height:130mm}body{margin:0}}</style></head><body>"+
+                "<section class='rack'><small>RACK PLATE · PERMANENT · FIXED TO THE RACK</small><h1>"+escape(p.code)+"</h1><p>"+escape(path(bin)+" · "+prog)+"</p></section>"+
+                "<section class='label' style='"+(held?"border-color:#b3402a":"")+"'><small>BATCH LABEL · TEMPORARY · ON THE PALLET</small><h2>"+escape(shortId(b.getBatchNumber()))+"</h2><small>"+escape(b.getBatchNumber())+"</small><hr>"+
+                "<p>Supplier · "+escape(supplier)+"</p><p>Programme · grade · "+escape(held?"HELD — FAIL":prog+" · "+grade)+"</p>"+
+                (held?"<p class='band'>HELD — FAIL · "+escape(failure)+"</p>":"")+
+                "<p>In this bin · "+p.bags+" "+(b.isKernel()?"cartons · ":"bags · ")+amount(p.kg)+" kg</p><p>Batch total · "+parts.stream().mapToInt(x->x.bags).sum()+" "+(b.isKernel()?"cartons":"bags")+" · "+amount(parts.stream().mapToDouble(x->x.kg).sum())+" kg</p>"+
+                "<p>Putaway · "+escape(date)+" · "+escape(p.shift)+"</p>"+
+                (p.totalParts>1?"<p class='band'>"+p.partIndex+" of "+p.totalParts+" — pick all "+p.totalParts+" bins<br>Other bin: "+escape(others.toString())+"</p>":"")+
+                "<p>Belongs in bin · <b>"+escape(p.code)+"</b></p><img src='data:image/png;base64,"+encoded+"'><p>Internal record · login required</p></section></body></html>";
+    }
+    private static String shortId(String id){if(id==null)return "—";return id.length()>24?"LOT-…"+id.substring(id.length()-6):id;}
+    void labels(String subtitle,QualityBatchEntity batch,List<WarehousePartEntity> parts,Map<String,WarehouseLocationEntity> bins,
+                String programme,String grade,String supplier,String failure,boolean reprint,String focus,LabelPrinted printed){
+        if(parts.isEmpty())return;
+        LinearLayout body=column(),switcher=new LinearLayout(a);if(parts.size()>1)add(body,switcher,0);
+        WebView web=new WebView(a);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
+        web.getSettings().setBlockNetworkLoads(true);web.setMinimumHeight(dp(470));
+        web.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
+            view.postDelayed(()->{int height=Math.round(view.getContentHeight()*view.getScale());
+                if(height>0){android.view.ViewGroup.LayoutParams lp=view.getLayoutParams();lp.height=Math.max(dp(470),height+dp(4));view.setLayoutParams(lp);}
+            },300);
+        }});add(body,web,10);
+        add(body,text("The rack plate stays on the rack. The batch label goes on the pallet and is removed when the bin empties. Reprints use the saved label contents.",13,MUTED,false),10);
+        final int[] selected={0};final String[] html=new String[parts.size()];
+        if(focus!=null)for(int i=0;i<parts.size();i++)if(focus.equals(parts.get(i).code))selected[0]=i;
+        for(int i=0;i<parts.size();i++){
+            WarehousePartEntity p=parts.get(i);WarehouseLocationEntity bin=bins.get(p.code);if(bin==null)return;
+            String date=new java.text.SimpleDateFormat("d MMM yyyy",Locale.getDefault()).format(new Date(p.confirmedAt>0?p.confirmedAt:System.currentTimeMillis()));
+            html[i]=reprint&&p.labelSnapshot!=null?p.labelSnapshot:labelHtml(batch,p,parts,bin,programme,grade,supplier,failure,date);
+        }
+        Runnable redraw=()->{web.loadDataWithBaseURL(null,html[selected[0]],"text/html","UTF-8",null);
+            for(int i=0;i<switcher.getChildCount();i++){Button b=(Button)switcher.getChildAt(i);b.setBackground(round(i==selected[0]?GREEN:SAND,99));b.setTextColor(i==selected[0]?0xffffffff:INK);}};
+        if(parts.size()>1)for(int i=0;i<parts.size();i++){final int ix=i;Button b=pill(parts.get(i).partIndex+" of "+parts.size()+" · "+parts.get(i).code,false);
+            switcher.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));b.setEnabled(parts.get(ix).confirmed);b.setOnClickListener(v->{selected[0]=ix;redraw.run();});}
+        redraw.run();
+        int printCount=focus==null?(int)parts.stream().filter(p->p.confirmed).count():1;
+        WarehouseSheet.show(a,"Print labels",subtitle+" · "+printCount+" batch label"+(printCount==1?"":"s"),body,"Cancel","Print "+printCount+" batch label"+(printCount==1?"":"s"),d->{
+            PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);if(pm==null)return false;
+            // A separate document contains every part, regardless of the active preview tab.
+            StringBuilder document=new StringBuilder("<html><body>");
+            for(int i=0;i<html.length;i++){if((focus!=null&&i!=selected[0])||!parts.get(i).confirmed)continue;String h=html[i];int start=h.indexOf("<body>")+6,end=h.indexOf("</body>");document.append(h,start,end).append("<div style='page-break-after:always'></div>");}
+            WebView doc=new WebView(a);doc.getSettings().setBlockNetworkLoads(true);
+            doc.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
+                PrintJob job=pm.print("Warehouse batch labels",view.createPrintDocumentAdapter("Warehouse batch labels"),null);
+                android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+                handler.post(new Runnable(){int tries;public void run(){if(job.isCompleted()){for(int i=0;i<parts.size();i++)if(parts.get(i).confirmed&&(focus==null||i==selected[0]))printed.accept(parts.get(i),html[i],reprint);doc.destroy();}
+                    else if(job.isCancelled()||job.isFailed()||++tries>600){doc.destroy();}else handler.postDelayed(this,1000);}});
+            }});
+            // Preserve the preview styles in the printed document.
+            String style=html[0].substring(html[0].indexOf("<style>"),html[0].indexOf("</style>")+8);
+            doc.loadDataWithBaseURL(null,document.toString().replace("<html><body>","<html><head>"+style+"</head><body>")+"</body></html>","text/html","UTF-8",null);
+            return true;
+        });
+    }
+}

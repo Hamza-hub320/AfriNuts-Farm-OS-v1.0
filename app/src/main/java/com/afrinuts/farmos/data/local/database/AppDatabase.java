@@ -69,6 +69,7 @@ import com.afrinuts.farmos.data.local.entity.VerificationEntity;
 import com.afrinuts.farmos.data.local.entity.WeatherCacheEntity;
 import com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity;
 import com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity;
+import com.afrinuts.farmos.data.local.entity.WarehousePartEntity;
 
 /**
  * Main database configuration for AfriNuts Farm OS.
@@ -112,9 +113,10 @@ import com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity;
                 StageRecordEntity.class,
                 WarehouseLocationEntity.class,
                 WarehouseMoveEntity.class,
+                WarehousePartEntity.class,
 
         },
-        version = 64,
+        version = 65,
         exportSchema = true
 )
 @TypeConverters({Converters.class})
@@ -237,7 +239,8 @@ public abstract class AppDatabase extends RoomDatabase {
                                     new Migration60To61(),
                                     new Migration61To62(),
                                     new Migration62To63(),
-                                    new Migration63To64()
+                                    new Migration63To64(),
+                                    new Migration64To65()
 
                             )
                             .build();
