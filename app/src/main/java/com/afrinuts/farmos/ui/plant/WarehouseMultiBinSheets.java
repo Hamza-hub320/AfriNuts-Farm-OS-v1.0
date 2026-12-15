@@ -48,10 +48,34 @@ final class WarehouseMultiBinSheets {
     private String summary(String id,String programme,String grade,int bags,double kg,boolean kernel){
         return id+" · "+programme+" · "+grade+" · "+bags+(kernel?" cartons":" bags")+" · "+kg(kg)+" kg";
     }
+    static View capacityBar(Context context,double fraction) {
+        return new View(context) {
+            final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                float radius=getHeight()/2f;
+                paint.setColor(0xffeee5d5);
+                canvas.drawRoundRect(0,0,getWidth(),getHeight(),radius,radius,paint);
+                float width=(float)(getWidth()*Math.max(0,Math.min(1,fraction)));
+                if(width>0) {
+                    paint.setColor(GREEN);
+                    canvas.drawRoundRect(0,0,width,getHeight(),radius,radius,paint);
+                }
+            }
+            @Override protected void onMeasure(int width,int height) {
+                int h=Math.round(getResources().getDisplayMetrics().density*8);
+                setMeasuredDimension(MeasureSpec.getSize(width),resolveSize(h,height));
+            }
+        };
+    }
     void countBags(String subtitle,double weight,int minimum,boolean kernel,Consumer<Integer> callback){
         LinearLayout body=column();EditText count=new EditText(a);count.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        if(!kernel) {
+            count.setText(String.valueOf(Math.round(weight/WarehouseSplitPlanner.STANDARD_JUTE_BAG_KG)));
+            count.setSelection(count.length());
+        }
         count.setHint(kernel?"Counted whole cartons":"Counted whole bags");field(body,"Physical package count",count);
-        add(body,text("Record the actual count for "+kg(weight)+" kg. This batch has no stored package count.",14,MUTED,false),10);
+        add(body,text(kernel?"Record the actual carton count for "+kg(weight)+" kg.":
+                "Prefilled at "+kg(WarehouseSplitPlanner.STANDARD_JUTE_BAG_KG)+" kg/bag — correct it to the counted bags.",14,MUTED,false),10);
         WarehouseSheet.show(a,"Count packages",subtitle,body,"Cancel","Continue",d->{
             try{int n=Integer.parseInt(count.getText().toString());if(n<minimum)throw new NumberFormatException();callback.accept(n);return true;}
             catch(NumberFormatException e){count.setError("Enter the actual count, at least "+minimum);return false;}
@@ -68,9 +92,7 @@ final class WarehouseMultiBinSheets {
                 WarehouseSplitPlanner.Part p=parts.get(i);
                 LinearLayout c=card(cards,"PROPOSED BIN · LEVEL "+p.bin.getLevel(),p.bin.getCode(),path(p.bin)+" — "+programme+", "+("HELD".equals(p.bin.getZone())?"Held":"Ready")+", empty.",
                         p.bags+(kernel?" cartons · ":" bags · ")+kg(p.kg)+" of "+kg(p.bin.getCapacityKg())+" kg",i+1,parts.size());
-                ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);
-                bar.setProgress((int)Math.round(1000*p.kg/p.bin.getCapacityKg()));bar.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));
-                add(c,bar,6);
+                add(c,capacityBar(a,p.kg/p.bin.getCapacityKg()),6);
             }
         };
         draw.accept(proposed);add(body,box(bags+(kernel?" cartons":" bags")+" · parts sum to the batch      "+kg(weight)+" kg"),10);
@@ -84,7 +106,7 @@ final class WarehouseMultiBinSheets {
             public void onItemSelected(AdapterView<?> p,View v,int pos,long l){draw.accept(options.get(pos));}
         });
         add(body,text("Only eligible empty "+programme+" bins are listed. Each part is confirmed at its bin. The batch remains part-confirmed until all parts are stored.",13,MUTED,false),10);
-        WarehouseSheet.show(a,"Split putaway",subtitle,body,"Cancel","Confirm split putaway",d->{
+        WarehouseSheet.showScrollableActions(a,"Split putaway",subtitle,body,"Cancel","Confirm split putaway",d->{
             int pos=spinner.getSelectedItemPosition();String why=reason.getText().toString().trim();
             if(pos>0&&why.isEmpty()){reason.setError("An override reason is required");return false;}
             confirm.accept(options.get(Math.max(0,pos)),pos==0?"Directed bins accepted":why);return true;
