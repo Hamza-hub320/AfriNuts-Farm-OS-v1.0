@@ -87,6 +87,7 @@ public class FirestoreSyncManager {
     private ListenerRegistration auditsListener;
     private ListenerRegistration organicInputsListener;
     private ListenerRegistration stageRecordsListener;
+    private ListenerRegistration stageOneListener;
     private ListenerRegistration processingPicksListener;
     private ListenerRegistration employeesListener;
     private ListenerRegistration attendanceListener;
@@ -160,6 +161,7 @@ public class FirestoreSyncManager {
         listenToAudits();
         listenToOrganicInputs();
         listenToStageRecords();
+        listenToStageOne();
         listenToProcessingPicks();
         listenToEmployees();
         listenToAttendance();
@@ -194,6 +196,7 @@ public class FirestoreSyncManager {
         if (auditsListener != null) auditsListener.remove();
         if (organicInputsListener != null) organicInputsListener.remove();
         if (stageRecordsListener != null) stageRecordsListener.remove();
+        if (stageOneListener != null) stageOneListener.remove();
         if (processingPicksListener != null) processingPicksListener.remove();
         if (employeesListener != null) employeesListener.remove();
         if (attendanceListener != null) attendanceListener.remove();
@@ -1833,6 +1836,30 @@ public class FirestoreSyncManager {
     private void listenToStageRecords() {
         stageRecordsListener = db.collection("farms").document(farmId)
                 .collection(FirebaseManager.SUBCOLLECTION_STAGE_RECORDS)
+                .addSnapshotListener((snapshots, error) -> {
+                    if (error != null) { Log.e(TAG, "Stage records listener failed", error); return; }
+                    if (snapshots == null) return;
+                    executor.execute(() -> {
+                        for (DocumentChange change : snapshots.getDocumentChanges()) {
+                            if (change.getType() == DocumentChange.Type.REMOVED) continue;
+                            StageRecordEntity remote = EntityMapper.mapToStageRecord(change.getDocument());
+                            if (remote == null) continue;
+                            try {
+                                isApplyingRemoteUpdate = true;
+                                StageRecordEntity local = database.stageRecordDao().getById(remote.getId());
+                                if (local == null) database.stageRecordDao().insert(remote);
+                                else if (remote.getUpdatedAt() > local.getUpdatedAt()) database.stageRecordDao().update(remote);
+                            } catch (Exception e) {
+                                Log.e(TAG, "Failed applying stage record update " + remote.getId(), e);
+                            } finally { isApplyingRemoteUpdate = false; }
+                        }
+                    });
+                });
+    }
+
+    private void listenToStageOne() {
+        stageOneListener = db.collection("farms").document(farmId)
+                .collection(FirebaseManager.SUBCOLLECTION_STAGE_RECORDS).whereEqualTo("stage", 1)
                 .addSnapshotListener((snapshots, error) -> {
                     if (error != null) { Log.e(TAG, "Stage records listener failed", error); return; }
                     if (snapshots == null) return;

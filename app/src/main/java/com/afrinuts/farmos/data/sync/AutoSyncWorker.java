@@ -410,6 +410,16 @@ public class AutoSyncWorker extends Worker {
                 com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity p=database.processingPickDao().get(id);
                 if(p==null)throw new IllegalStateException("Processing pick missing");
                 com.google.firebase.firestore.DocumentReference ref=base.collection("warehouse_processing_picks").document(id);
+                // A device may have confirmed a locally queued pick before its first upload.
+                // Publish the original pending order first; rules reserve creation for its requester.
+                if("CONFIRMED".equals(p.status)){
+                    com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity initial=
+                        new com.google.gson.Gson().fromJson(new com.google.gson.Gson().toJson(p),
+                            com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity.class);
+                    initial.status="PENDING";initial.confirmedAt=0;initial.confirmedBy=null;
+                    initial.confirmedById=null;initial.confirmedShift=null;initial.updatedAt=initial.createdAt;
+                    Tasks.await(fs.runTransaction(tx->{if(!tx.get(ref).exists())tx.set(ref,initial);return null;}));
+                }
                 Tasks.await(fs.runTransaction(tx->{
                     com.google.firebase.firestore.DocumentSnapshot old=tx.get(ref);
                     Number stamp=old.getLong("updatedAt");

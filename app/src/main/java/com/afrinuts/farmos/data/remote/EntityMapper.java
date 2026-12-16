@@ -2109,6 +2109,7 @@ public class EntityMapper {
     public static Map<String, Object> stageRecordToMap(StageRecordEntity record) {
         Map<String, Object> map = new HashMap<>();
         map.put("id", record.getId()); map.put("batchId", record.getBatchId());
+        map.put("processingPickId", record.getProcessingPickId());
         map.put("stage", record.getStage()); map.put("inputWeightKg", record.getInputWeightKg());
         map.put("outputWeightKg", record.getOutputWeightKg()); map.put("lossKg", record.getLossKg());
         map.put("moisturePct", record.getMoisturePct()); map.put("operatorId", record.getOperatorId());
@@ -2141,6 +2142,7 @@ public class EntityMapper {
 
             StageRecordEntity record = new StageRecordEntity();
             record.setId(id);
+            record.setProcessingPickId(doc.getString("processingPickId"));
             record.setBatchId(batchId);
             record.setStage(stage.intValue());
             record.setInputWeightKg(inputWeightKg.doubleValue());

@@ -143,6 +143,9 @@ final class ProcessingPicks {
             try{
                 WarehouseProcessingPickEntity p=db.processingPickDao().get(id);
                 if(p==null||!"PENDING".equals(p.status))throw new IllegalStateException("Pick task changed.");
+                for(WarehouseProcessingPickEntity earlier:db.processingPickDao().request(p.requestId))
+                    if(earlier.partIndex<p.partIndex&&!"CONFIRMED".equals(earlier.status))
+                        throw new IllegalStateException("Confirm earlier parts first.");
                 host.runOnUiThread(()->{
                     LinearLayout form=new LinearLayout(host);form.setOrientation(1);
                     TextView info=new TextView(host);info.setTextSize(16);
@@ -169,6 +172,9 @@ final class ProcessingPicks {
                 ||"blocked".equalsIgnoreCase(to.getStatus())||to.getCapacityKg()+0.000001<p.kg
                 ||!Objects.equals(to.getProgrammeRestriction(),"ANY")&&!Objects.equals(to.getProgrammeRestriction(),programme(b)))
                 throw new IllegalStateException("Source or staging bin changed. Refresh before picking.");
+            List<WarehouseProcessingPickEntity> ordered=db.processingPickDao().request(p.requestId);
+            for(WarehouseProcessingPickEntity earlier:ordered)if(earlier.partIndex<p.partIndex&&!"CONFIRMED".equals(earlier.status))
+                throw new IllegalStateException("Confirm earlier parts first.");
             long now=System.currentTimeMillis();
             if(db.warehouseDao().releaseBatch(p.sourceBin,p.batchId,now)!=1||db.warehouseDao().claimPart(p.stagingBin,p.batchId,now)!=1)
                 throw new IllegalStateException("Bin changed.");
@@ -181,7 +187,7 @@ final class ProcessingPicks {
             part.code=p.stagingBin;part.proposal=p.stagingBin;part.printedAt=0;part.labelSnapshot=null;
             db.warehouseDao().putPart(part);enqueue(db,p.farmId,"warehouse_parts",part.id);
             p.status="CONFIRMED";p.confirmedAt=now;p.confirmedBy=session.getUserName();p.confirmedById=session.getUserUid();
-            p.confirmedShift=WarehouseFragment.currentShift(db,b);p.updatedAt=now;save(db,p);
+            p.confirmedShift=WarehouseFragment.currentShift(db,b);p.updatedAt=Math.max(now,p.updatedAt+1);save(db,p);
             WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),p.farmId,p.batchId,p.sourceBin,p.stagingBin,
                 p.reason==null?"FIFO directed pick — processing":p.reason,session.getUserName(),p.confirmedShift,now,false);
             db.warehouseDao().addMove(move);enqueue(db,p.farmId,"location_moves",move.getId());
@@ -195,7 +201,7 @@ final class ProcessingPicks {
                 for(StageRecordEntity old:db.stageRecordDao().getByBatchId(String.valueOf(p.batchId)))
                     if(old.getStage()==1)return;
                 StageRecordEntity stage=new StageRecordEntity();stage.setId("STAGE-"+p.requestId+"-1");
-                stage.setBatchId(String.valueOf(p.batchId));stage.setStage(1);stage.setInputWeightKg(b.getWeightKg());
+                stage.setBatchId(String.valueOf(p.batchId));stage.setProcessingPickId(p.id);stage.setStage(1);stage.setInputWeightKg(b.getWeightKg());
                 stage.setOutputWeightKg(b.getWeightKg());stage.setLossKg(0);stage.setOperatorId(p.requestedById);
                 stage.setOperatorName(p.requestedBy);stage.setShift(p.shift);stage.setMachine("Intake / storage");
                 stage.setDate(now);stage.setCreatedAt(now);stage.setUpdatedAt(now);

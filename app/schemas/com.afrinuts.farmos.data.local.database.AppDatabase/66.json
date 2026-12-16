@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 66,
-    "identityHash": "59d3fed09fb08f61cf5b85b6e55cceac",
+    "identityHash": "0a92abc034c1db5418153b586e3508a9",
     "entities": [
       {
         "tableName": "farms",
@@ -4428,7 +4428,7 @@
       },
       {
         "tableName": "processing_stage_records",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `batchId` TEXT, `stage` INTEGER NOT NULL, `inputWeightKg` REAL NOT NULL, `outputWeightKg` REAL NOT NULL, `lossKg` REAL NOT NULL, `moisturePct` REAL, `operatorId` TEXT, `operatorName` TEXT, `shift` TEXT, `machine` TEXT, `date` INTEGER NOT NULL, `lotAgeDays` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `stageDataJson` TEXT, `correctionsJson` TEXT, `fifoOverrideJson` TEXT, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `batchId` TEXT, `processingPickId` TEXT, `stage` INTEGER NOT NULL, `inputWeightKg` REAL NOT NULL, `outputWeightKg` REAL NOT NULL, `lossKg` REAL NOT NULL, `moisturePct` REAL, `operatorId` TEXT, `operatorName` TEXT, `shift` TEXT, `machine` TEXT, `date` INTEGER NOT NULL, `lotAgeDays` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `stageDataJson` TEXT, `correctionsJson` TEXT, `fifoOverrideJson` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -4439,6 +4439,12 @@
           {
             "fieldPath": "batchId",
             "columnName": "batchId",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "processingPickId",
+            "columnName": "processingPickId",
             "affinity": "TEXT",
             "notNull": false
           },
@@ -5049,7 +5055,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '59d3fed09fb08f61cf5b85b6e55cceac')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0a92abc034c1db5418153b586e3508a9')"
     ]
   }
 }
