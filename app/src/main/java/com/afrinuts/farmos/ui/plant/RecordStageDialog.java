@@ -1,7 +1,6 @@
 package com.afrinuts.farmos.ui.plant;
 
 import android.app.Dialog;
-import android.app.DatePickerDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -66,6 +65,19 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
     private boolean configuringLots,configuringMachines;
     public static RecordStageDialog newInstance(String batchId,int stage,boolean edit){RecordStageDialog f=new RecordStageDialog();Bundle b=new Bundle();b.putString(A_BATCH,batchId);b.putInt(A_STAGE,Math.max(1,Math.min(9,stage)));b.putBoolean(A_EDIT,edit);f.setArguments(b);return f;}
     public static RecordStageDialog editInstance(String batchId,int stage,StageRecordEntity record){RecordStageDialog f=newInstance(batchId,stage,true);f.requireArguments().putString(A_RECORD,new Gson().toJson(record));return f;}
+    @Override public void onCreate(@Nullable Bundle state){
+        super.onCreate(state);
+        getChildFragmentManager().setFragmentResultListener(StageDateDialog.RESULT,this,(key,result)->{
+            selectedDate=result.getLong("date");
+            if(dateText!=null)dateText.setText(new SimpleDateFormat("d MMM yyyy",Locale.US).format(new Date(selectedDate))+"     ▦");
+            if(stageSpinner!=null&&stageSpinner.getSelectedItemPosition()==8&&batch!=null)
+                setReadOnlyGenerated("Date code",new SimpleDateFormat("yyyyMMdd",Locale.US).format(new Date(selectedDate)));
+        });
+        getChildFragmentManager().setFragmentResultListener(StagingReleaseGateDialog.RESULT,this,(key,result)->{
+            if(result.getString("batch","").equals(batchId)&&stageSpinner!=null&&stageSpinner.getSelectedItemPosition()==1)
+                saveRecord(new SessionManager(requireContext()),result.getString("reason"));
+        });
+    }
     @NonNull @Override public Dialog onCreateDialog(@Nullable Bundle state){
         Bundle a=getArguments();batchId=a==null?"":a.getString(A_BATCH,"");initialStage=a==null?1:a.getInt(A_STAGE,1);edit=a!=null&&a.getBoolean(A_EDIT);
         if(edit&&a.getString(A_RECORD)!=null)try{existing=new Gson().fromJson(a.getString(A_RECORD),StageRecordEntity.class);selectedDate=existing.getDate();}catch(Exception ignored){}
@@ -224,7 +236,7 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
     private boolean showMoisture(int s){return stageHasMoisture(s);}
     private TextWatcher watcher(){return new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int st,int before,int count){updateCalculated();}public void afterTextChanged(Editable e){}};}
     private void updateCalculated(){if(lossText==null)return;double i=number(input),o=number(output);String line="Loss "+fmt(i-o)+" kg · calculated from weights, not typed in";if(stageSpinner!=null&&stageSpinner.getSelectedItemPosition()==8&&batch!=null&&batch.getWeightKg()>0)line+=" · Production KOR "+fmt(o/batch.getWeightKg()*1000)+" g/kg";lossText.setText(line);}
-    private void pickDate(){Calendar c=Calendar.getInstance();c.setTimeInMillis(selectedDate);new DatePickerDialog(requireContext(),(v,y,m,d)->{Calendar x=Calendar.getInstance();x.set(y,m,d,12,0,0);selectedDate=x.getTimeInMillis();dateText.setText(new SimpleDateFormat("d MMM yyyy",Locale.US).format(new Date(selectedDate))+"     ▦");if(stageSpinner.getSelectedItemPosition()==8&&batch!=null)setReadOnlyGenerated("Date code",new SimpleDateFormat("yyyyMMdd",Locale.US).format(new Date(selectedDate)));},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show();}
+    private void pickDate(){StageDateDialog.newInstance(selectedDate).show(getChildFragmentManager(),"stage_date");}
     private void saveRecord(SessionManager session){
         if(!edit && stageSpinner.getSelectedItemPosition()==1 && !recordsByBatchStage.containsKey(batchId+":2")){
             String selected=batchId;
@@ -238,19 +250,9 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
                         if(!selected.equals(batchId)||stageSpinner.getSelectedItemPosition()!=1)return;
                         if(b==null){Toast.makeText(requireContext(),"Batch unavailable",Toast.LENGTH_LONG).show();return;}
                         if(bins.isEmpty()){saveRecord(session,null);return;}
-                        EditText reason=new EditText(requireContext());reason.setHint("Reason for override");
-                        reason.setMinLines(2);reason.setGravity(Gravity.TOP|Gravity.START);
-                        androidx.appcompat.app.AlertDialog dialog=new MaterialAlertDialogBuilder(requireContext())
-                            .setTitle("Release staging pallets first")
-                            .setMessage("Still occupied: "+android.text.TextUtils.join(", ",bins)+
-                                "\nRelease them first or enter an override reason.")
-                            .setView(reason).setNegativeButton("Release them first",(d,w)->d.dismiss())
-                            .setPositiveButton("Override",null).create();
-                        dialog.setOnShowListener(d->dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
-                            String why=reason.getText().toString().trim();
-                            if(why.isEmpty()){reason.setError("A reason is required");return;}
-                            dialog.dismiss();saveRecord(session,why);
-                        }));dialog.show();
+                        if(getChildFragmentManager().findFragmentByTag("staging_release_gate")==null)
+                            StagingReleaseGateDialog.newInstance(selected,android.text.TextUtils.join(", ",bins))
+                                    .show(getChildFragmentManager(),"staging_release_gate");
                     });
                 }catch(Exception e){if(isAdded())requireActivity().runOnUiThread(()->Toast.makeText(requireContext(),"Could not check staging bins",Toast.LENGTH_LONG).show());}
             }).start();return;

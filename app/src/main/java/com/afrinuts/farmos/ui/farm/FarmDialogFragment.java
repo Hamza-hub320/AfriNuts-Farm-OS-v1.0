@@ -117,10 +117,7 @@ public abstract class FarmDialogFragment extends DialogFragment {
         }
         slot.removeView(content);
         FrameLayout sheet = new FrameLayout(requireContext());
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.WHITE);
-        bg.setCornerRadius(28 * density);
-        sheet.setBackground(bg);
+        sheet.setBackground(FarmDialogStyle.sheetBackground(requireContext()));
         sheet.setClipToOutline(true);
         sheet.setElevation(28 * density);
         int pad = Math.round(24 * density);
@@ -256,11 +253,7 @@ public abstract class FarmDialogFragment extends DialogFragment {
     }
 
     private GradientDrawable circleBackground(float density) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFFF6F1E7);
-        bg.setCornerRadius(999 * density);
-        bg.setStroke(Math.max(1, Math.round(density)), 0xFFE9E1CF);
-        return bg;
+        return FarmDialogStyle.closeBackground(requireContext());
     }
 
     private void styleCardSurfaces(View view, float density) {
@@ -449,37 +442,6 @@ public abstract class FarmDialogFragment extends DialogFragment {
     }
 
     private void styleAction(Button button, boolean primary, float density, boolean destructive) {
-        if (button == null) return;
-        int fill = destructive ? 0xFFF8E4DD : primary ? 0xFF0E6B3C : 0xFFF3EAD8;
-        if (button instanceof com.google.android.material.button.MaterialButton) {
-            com.google.android.material.button.MaterialButton materialButton =
-                    (com.google.android.material.button.MaterialButton) button;
-            materialButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(fill));
-            materialButton.setCornerRadius(Math.round(999 * density));
-            materialButton.setInsetTop(0);
-            materialButton.setInsetBottom(0);
-            materialButton.setStrokeWidth(0);
-            materialButton.setIcon(null);
-            materialButton.setStateListAnimator(null);
-        } else {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(fill);
-            bg.setCornerRadius(999 * density);
-            button.setBackground(bg);
-        }
-        button.setTextColor(destructive ? 0xFFB3402A : primary ? Color.WHITE : 0xFF1C1B1A);
-        button.setTextSize(15);
-        button.setTypeface(android.graphics.Typeface.create(ResourcesCompat.getFont(requireContext(), R.font.manrope), android.graphics.Typeface.BOLD));
-        button.setTextSize(15);
-            button.setMinHeight(Math.round(60 * density));
-        button.setAllCaps(false);
-        button.setSingleLine(false);
-        button.setMaxLines(2);
-        button.setEllipsize(null);
-        button.setGravity(Gravity.CENTER);
-        button.setElevation(0);
-        button.setTranslationZ(0);
-        button.setStateListAnimator(null);
-        button.setCompoundDrawables(null, null, null, null);
+        FarmDialogStyle.styleAction(requireContext(), button, primary, destructive);
     }
 }

@@ -1,6 +1,5 @@
 package com.afrinuts.farmos.ui.plant;
 
-import android.app.AlertDialog;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
@@ -18,7 +17,6 @@ import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.*;
 import com.afrinuts.farmos.utils.AccessMap;
 import com.afrinuts.farmos.utils.SessionManager;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputLayout;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -208,9 +206,9 @@ public class WarehouseFragment extends Fragment {
         });
     }
 
-    private void load(){new Thread(()->{List<WarehouseLocationEntity> initialLocations=db.warehouseDao().locations(farmId);if(removeLegacyDemoLocations(initialLocations))initialLocations=db.warehouseDao().locations(farmId);List<WarehouseLocationEntity> ls=initialLocations;List<QualityBatchEntity> bs=db.qualityBatchDao().getBatchesByFarmId(farmId);List<BatchTraceabilityEntity> traces=db.batchTraceabilityDao().getByFarmId(farmId);List<StageRecordEntity> ss=db.stageRecordDao().getAll();List<WarehouseMoveEntity> moves=db.warehouseDao().moves(farmId);List<WarehousePartEntity> parts=db.warehouseDao().parts(farmId);
+    private void load(){android.app.Activity host=getActivity();if(host==null)return;new Thread(()->{List<WarehouseLocationEntity> initialLocations=db.warehouseDao().locations(farmId);if(removeLegacyDemoLocations(initialLocations))initialLocations=db.warehouseDao().locations(farmId);List<WarehouseLocationEntity> ls=initialLocations;List<QualityBatchEntity> bs=db.qualityBatchDao().getBatchesByFarmId(farmId);List<BatchTraceabilityEntity> traces=db.batchTraceabilityDao().getByFarmId(farmId);List<StageRecordEntity> ss=db.stageRecordDao().getAll();List<WarehouseMoveEntity> moves=db.warehouseDao().moves(farmId);List<WarehousePartEntity> parts=db.warehouseDao().parts(farmId);
         for(QualityBatchEntity b:bs)if(b.getSupplierId()!=null){SupplierEntity supplier=db.supplierDao().getSupplierById(b.getSupplierId());if(supplier!=null){b.setSupplierName(supplier.getName());b.setSupplierCooperativeName(supplier.getCooperativeName());}}Map<Long,StageRecordEntity> lm=new HashMap<>(),gm=new HashMap<>();Set<Long> ids=new HashSet<>();for(QualityBatchEntity b:bs)ids.add(b.getId());for(StageRecordEntity s:ss){try{long bid=Long.parseLong(s.getBatchId());if(!ids.contains(bid))continue;StageRecordEntity old=lm.get(bid);if(old==null||s.getStage()>old.getStage()||(s.getStage()==old.getStage()&&s.getDate()>old.getDate()))lm.put(bid,s);if(s.getStage()==8){StageRecordEntity grade=gm.get(bid);if(grade==null||s.getDate()>grade.getDate())gm.put(bid,s);}}catch(Exception ignored){}}
-        requireActivity().runOnUiThread(()->{if(!isAdded())return;partsByBatch.clear();partsByCode.clear();for(WarehousePartEntity part:parts){partsByBatch.computeIfAbsent(part.batchId,k->new ArrayList<>()).add(part);partsByCode.put(part.code,part);}
+        host.runOnUiThread(()->{if(!isAdded())return;partsByBatch.clear();partsByCode.clear();for(WarehousePartEntity part:parts){partsByBatch.computeIfAbsent(part.batchId,k->new ArrayList<>()).add(part);partsByCode.put(part.code,part);}
         locations.clear();locations.addAll(ls);movementHistory.clear();movementHistory.addAll(moves);batches.clear();for(QualityBatchEntity b:bs)batches.put(b.getId(),b);traceabilityByBatch.clear();for(BatchTraceabilityEntity trace:traces)if(trace.getQualityBatchId()!=null)traceabilityByBatch.put(trace.getQualityBatchId(),trace);latest.clear();latest.putAll(lm);gradeStages.clear();gradeStages.putAll(gm);render();if(pendingPutawayId!=null)openPendingPutaway();});}).start(); }
 
     private void render(){
@@ -741,11 +739,13 @@ public class WarehouseFragment extends Fragment {
         return out;
     }
     private boolean canSplit(QualityBatchEntity b){
+        if(inProcess(b)||awaitingIntakeQc(b)||awaitingKernelQc(b)||isRejectRcn(b))return false;
         List<WarehouseLocationEntity> bins=splitCandidates(b);
         return bins.size()>1&&bins.stream().mapToDouble(WarehouseLocationEntity::getCapacityKg).sum()+0.000001>=batchWeight(b);
     }
     private String operatorSubtitle(QualityBatchEntity b){return session.getUserName()+" · "+currentShift(b);}
     private void openSplit(QualityBatchEntity b){
+        if(inProcess(b)){toast("This lot is in process. Release staging pallets from Location details.");return;}
         if(awaitingIntakeQc(b)){toast("Awaiting intake QC");return;}
         if(awaitingKernelQc(b)){toast("Awaiting Kernel QC");return;}
         if(tablet){toast("Split putaway is available on the phone layout");return;}
@@ -891,9 +891,10 @@ public class WarehouseFragment extends Fragment {
     private void choosePutaway(){List<QualityBatchEntity> waiting=unlocatedBatches();if(waiting.isEmpty()){toast("No unlocated lots");return;}proposePutaway(waiting.get(0),firstAvailableProposal(waiting.get(0),Collections.emptySet()));}
     private void openPendingPutaway(){String id=pendingPutawayId;pendingPutawayId=null;if(id==null)return;QualityBatchEntity b=null;try{b=batches.get(Long.parseLong(id));}catch(NumberFormatException ignored){}if(b==null)for(QualityBatchEntity candidate:batches.values())if(id.equals(candidate.getBatchNumber())){b=candidate;break;}if(b!=null){WarehouseLocationEntity proposal=firstAvailableProposal(b,Collections.emptySet());if(proposal==null&&canSplit(b))openSplit(b);else proposePutaway(b,proposal);}}
     private Map<QualityBatchEntity,WarehouseLocationEntity> allocatePutawayProposals(){Map<QualityBatchEntity,WarehouseLocationEntity> allocated=new LinkedHashMap<>();Set<String> reserved=new HashSet<>();for(QualityBatchEntity batch:unlocatedBatches()){WarehouseLocationEntity proposal=firstAvailableProposal(batch,reserved);allocated.put(batch,proposal);if(proposal!=null)reserved.add(proposal.getCode());}return allocated;}
-    private WarehouseLocationEntity firstAvailableProposal(QualityBatchEntity batch,Set<String> reserved){if(awaitingIntakeQc(batch)||awaitingKernelQc(batch)||isRejectRcn(batch))return null;for(WarehouseLocationEntity candidate:eligible(batch,targetZone(batch),programme(batch)))if(!reserved.contains(candidate.getCode()))return candidate;return null;}
+    private WarehouseLocationEntity firstAvailableProposal(QualityBatchEntity batch,Set<String> reserved){if(inProcess(batch)||awaitingIntakeQc(batch)||awaitingKernelQc(batch)||isRejectRcn(batch))return null;for(WarehouseLocationEntity candidate:eligible(batch,targetZone(batch),programme(batch)))if(!reserved.contains(candidate.getCode()))return candidate;return null;}
     private void proposePutaway(QualityBatchEntity b){proposePutaway(b,firstAvailableProposal(b,Collections.emptySet()));}
     private void proposePutaway(QualityBatchEntity b,WarehouseLocationEntity assignedProposal){
+        if(inProcess(b)){toast("This lot is in process. Release staging pallets from Location details.");return;}
         if(awaitingIntakeQc(b)){toast("Awaiting intake QC");return;}
         if(awaitingKernelQc(b)){toast("Awaiting Kernel QC");return;}
         if(isRejectRcn(b)){toast(REJECT_BLOCK_REASON);return;}
@@ -1305,7 +1306,7 @@ public class WarehouseFragment extends Fragment {
     private int numeric(String s){try{return Integer.parseInt(s);}catch(Exception ignored){return 0;}}
     private boolean restrictionFits(WarehouseLocationEntity l,String p){return "ANY".equals(l.getProgrammeRestriction())||p.equals(l.getProgrammeRestriction());}
     private boolean readyHeldCompatible(WarehouseLocationEntity l,QualityBatchEntity b){if(isRejectRcn(b)&&!"HELD".equals(l.getZone()))return false;boolean batchHeld="FAIL".equalsIgnoreCase(b.getKernelQcVerdict());boolean destinationHeld="HELD".equals(l.getZone());if(batchHeld!=destinationHeld)return false;for(WarehouseLocationEntity x:locations){if(!Objects.equals(x.getZone(),l.getZone())||!Objects.equals(x.getBay(),l.getBay())||x.getCurrentBatchId()==null)continue;boolean otherHeld="HELD".equals(x.getZone());if(batchHeld!=otherHeld)return false;}return true;}
-    private String targetZone(QualityBatchEntity b){if(isRejectRcn(b)||awaitingKernelQc(b))return null;if("FAIL".equalsIgnoreCase(b.getKernelQcVerdict()))return "HELD";if(isPacked(b))return "FINISHED";StageRecordEntity s=latest.get(b.getId());if(s!=null&&s.getStage()>0&&s.getStage()<9)return "STAGING";return "RCN";}
+    private String targetZone(QualityBatchEntity b){if(isRejectRcn(b)||awaitingKernelQc(b))return null;if("FAIL".equalsIgnoreCase(b.getKernelQcVerdict()))return "HELD";if(isPacked(b))return "FINISHED";StageRecordEntity s=latest.get(b.getId());if(s!=null&&s.getStage()>0&&s.getStage()<9)return null;return "RCN";}
     private boolean isRcn(QualityBatchEntity b){return b.isRcn();}
     private boolean isPacked(QualityBatchEntity b){StageRecordEntity s=latest.get(b.getId());return s!=null&&s.getStage()>=9||"KERNEL".equalsIgnoreCase(b.getProductType());}
     private String programme(QualityBatchEntity b){return b.getSourceType()!=null&&b.getSourceType().isOrganicStream()?"ORG":"CONV";}
