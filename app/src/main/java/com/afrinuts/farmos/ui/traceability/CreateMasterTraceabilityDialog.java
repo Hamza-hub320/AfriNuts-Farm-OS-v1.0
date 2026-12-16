@@ -109,7 +109,7 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
             if (all != null) {
                 for (BatchTraceabilityEntity batch : all) {
                     if (batch == null || batch.getMasterBatchId() != null
-                            || batch.isExported() || isDispatched(batch) || !isSold(batch)) continue;
+                            || isDispatched(batch) || !isSold(batch)) continue;
 
                     QualityBatchEntity qualityBatch = batch.getQualityBatchId() == null ? null
                             : database.qualityBatchDao().getBatchById(batch.getQualityBatchId());
@@ -211,7 +211,7 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
         activeBatchCandidates.sort((first, second) -> Long.compare(
                 second.traceability.getProcessingDate(), first.traceability.getProcessingDate()));
         if (activeBatchCandidates.isEmpty()) {
-            Toast.makeText(getContext(), "No unassigned, unexported invoiced batches for this buyer", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), "No unassigned, undispatched invoiced batches for this buyer", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -446,6 +446,17 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
         btnSelectBatches.setText("Select Batches (" + count + " selected)");
     }
 
+    private double bulkWeight(BatchTraceabilityEntity trace) {
+        Long id=trace.getQualityBatchId();
+        if(id!=null){
+            for(com.afrinuts.farmos.data.local.entity.StageRecordEntity stage:database.stageRecordDao().getByBatchId(String.valueOf(id)))
+                if(stage.getStage()==9&&stage.getOutputWeightKg()>0)return stage.getOutputWeightKg();
+            QualityBatchEntity batch=database.qualityBatchDao().getBatchById(id);
+            if(batch!=null&&batch.getKernelOutputKg()>0)return batch.getKernelOutputKg();
+        }
+        return trace.getWeightKg();
+    }
+
     private boolean isDispatched(BatchTraceabilityEntity batch) {
         Long id=batch.getQualityBatchId();
         if(id==null)return false;
@@ -647,7 +658,7 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
                                 + " is already in bulk " + batch.getMasterBatchId());
                         return;
                     }
-                    if (batch.isExported() || isDispatched(batch)) {
+                    if (isDispatched(batch)) {
                         rejectCreation("Batch " + batch.getBatchNumber()
                                 + " has already been dispatched or exported");
                         return;
@@ -680,7 +691,7 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
 
                 for (BatchTraceabilityEntity batch : selectedBatches) {
                     if (batch != null) {
-                        totalWeight += batch.getWeightKg();
+                        totalWeight += bulkWeight(batch);
                         batchNumbers.add(batch.getBatchNumber());
                         batchIds.add(batch.getId());
                         if (batch.getGrade() != null && !grades.contains(batch.getGrade())) {

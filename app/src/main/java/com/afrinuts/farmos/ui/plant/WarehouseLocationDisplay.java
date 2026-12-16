@@ -7,7 +7,7 @@ import com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity;
 import com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity;
 
 /** Displays confirmed physical locations without changing the batch's primary code. */
-final class WarehouseLocationDisplay {
+public final class WarehouseLocationDisplay {
     private WarehouseLocationDisplay() {}
     static List<WarehousePartEntity> confirmed(List<WarehousePartEntity> parts) {
         List<WarehousePartEntity> result=new ArrayList<>();
@@ -15,7 +15,7 @@ final class WarehouseLocationDisplay {
         result.sort(Comparator.comparingInt(p->p.partIndex));
         return result;
     }
-    static boolean dispatched(long batchId,List<WarehouseMoveEntity> moves) {
+    public static boolean dispatched(long batchId,List<WarehouseMoveEntity> moves) {
         if(moves==null)return false;
         for(WarehouseMoveEntity m:moves)if(m.getBatchId()==batchId && m.getFromCode()!=null
                 && m.getFromCode().startsWith("DSP-") && m.getToCode()==null)return true;

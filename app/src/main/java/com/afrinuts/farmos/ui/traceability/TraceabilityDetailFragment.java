@@ -48,6 +48,7 @@ public class TraceabilityDetailFragment extends Fragment {
     private BatchTraceabilityEntity traceability;
     private QualityBatchEntity qualityBatch;
     private boolean qualityDisposed;
+    private boolean physicallyDispatched;
     private SessionManager session;
     private RevenueRepository revenueRepository;
     private View root;
@@ -327,6 +328,9 @@ public class TraceabilityDetailFragment extends Fragment {
                     }
                 }
             }
+            physicallyDispatched = loaded != null && loaded.getQualityBatchId() != null
+                    && com.afrinuts.farmos.ui.plant.WarehouseLocationDisplay.dispatched(loaded.getQualityBatchId(),
+                    AppDatabase.getInstance(requireContext()).warehouseDao().moves(loaded.getFarmId()));
             BatchTraceabilityEntity finalLoaded = loaded;
             QualityBatchEntity finalBatch = batch;
             boolean finalDisposed = disposed;
@@ -342,18 +346,18 @@ public class TraceabilityDetailFragment extends Fragment {
         setText(R.id.tvBatchNumber, item.getBatchNumber());
         setText(R.id.tvHeroSubtitle, value(item.getBuyer(), "Buyer not set") + " · "
                 + value(item.getDestination(), "Destination not set") + " · "
-                + (item.isExported() ? item.getFormattedExportDate() : item.getFormattedProcessingDate()));
+                + (physicallyDispatched ? item.getFormattedExportDate() : item.getFormattedProcessingDate()));
         setText(R.id.tvHeroWeight, item.getFormattedWeight());
         setText(R.id.tvHeroQualityGrade, value(item.getQualityGrade(), item.getGrade()));
-        String date = item.isExported() ? item.getFormattedExportDate() : "Not exported";
+        String date = physicallyDispatched ? item.getFormattedExportDate() : "Not exported";
         setText(R.id.tvHeroExportDate, date);
         boolean held = batch != null && "FAIL".equalsIgnoreCase(batch.getKernelQcVerdict());
-        setText(R.id.tvStatus, disposed ? "• DISPOSED" : held ? "• HELD — FAIL" : item.isExported() ? "• EXPORTED" : "• PROCESSING");
+        setText(R.id.tvStatus, disposed ? "• DISPOSED" : held ? "• HELD — FAIL" : physicallyDispatched ? "• EXPORTED" : "• PROCESSING");
         TextView status = root.findViewById(R.id.tvStatus);
         status.setBackground(held ? new android.graphics.drawable.GradientDrawable() : null);
         if (held) { android.graphics.drawable.GradientDrawable heldBg=new android.graphics.drawable.GradientDrawable();heldBg.setColor(0xFFF8E4DD);heldBg.setCornerRadius(dp(999));status.setBackground(heldBg); }
-        else status.setBackgroundResource(item.isExported() ? R.drawable.bg_traceability_status_exported : R.drawable.bg_traceability_status_processing);
-        status.setTextColor(held || disposed ? 0xFFB3402A : item.isExported() ? 0xFF0A5530 : 0xFF8A6414);
+        else status.setBackgroundResource(physicallyDispatched ? R.drawable.bg_traceability_status_exported : R.drawable.bg_traceability_status_processing);
+        status.setTextColor(held || disposed ? 0xFFB3402A : physicallyDispatched ? 0xFF0A5530 : 0xFF8A6414);
         setText(R.id.tvGrade, (value(item.getGrade(), "—") + " GRADE").toUpperCase(Locale.getDefault()));
         setText(R.id.tvSupplierName, value(item.getSupplierName(), "—"));
         setText(R.id.tvQualityGrade, value(item.getQualityGrade(), item.getGrade()));
@@ -361,8 +365,8 @@ public class TraceabilityDetailFragment extends Fragment {
         setText(R.id.tvOriginProcessingDate, item.getFormattedProcessingDate());
         setText(R.id.tvShippingDestination, value(item.getDestination(), "Not set"));
         setText(R.id.tvBuyerShipping, value(item.getBuyer(), "Not set"));
-        setText(R.id.tvShippingExportDate, item.isExported() ? item.getFormattedExportDate() : "Not set");
-        setText(R.id.tvExportStatus, disposed || held ? "Held — quality investigation" : item.isExported() ? "Exported" : "Processing");
+        setText(R.id.tvShippingExportDate, physicallyDispatched ? item.getFormattedExportDate() : "Not set");
+        setText(R.id.tvExportStatus, disposed || held ? "Held — quality investigation" : physicallyDispatched ? "Exported" : "Processing");
         TextView exportStatus = root.findViewById(R.id.tvExportStatus);
         if (exportStatus != null) {
             exportStatus.setBackgroundResource(R.drawable.status_background);

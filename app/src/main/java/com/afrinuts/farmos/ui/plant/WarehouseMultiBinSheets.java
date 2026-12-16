@@ -67,9 +67,11 @@ final class WarehouseMultiBinSheets {
             }
         };
     }
-    void countBags(String subtitle,double weight,int minimum,boolean kernel,Consumer<Integer> callback){
+    void countBags(String subtitle,double weight,int minimum,boolean kernel,int recordedCartons,Consumer<Integer> callback){
         LinearLayout body=column();EditText count=new EditText(a);count.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        if(!kernel) {
+        if(kernel&&recordedCartons>0){
+            count.setText(String.valueOf(recordedCartons));count.setSelection(count.length());
+        } else if(!kernel) {
             count.setText(String.valueOf(Math.round(weight/WarehouseSplitPlanner.STANDARD_JUTE_BAG_KG)));
             count.setSelection(count.length());
         }
