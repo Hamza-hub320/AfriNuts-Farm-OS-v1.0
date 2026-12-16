@@ -195,10 +195,13 @@ public class SupplierDetailFragment extends Fragment {
         for (int i = 0; i < labels.length; i++) {
             CardView card = new CardView(requireContext()); card.setRadius(dp(20)); card.setCardElevation(0);
             card.setCardBackgroundColor(i == 0 ? 0xFF0E6B3C : 0xFFF6F1E7);
-            LinearLayout box = new LinearLayout(requireContext()); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(16), dp(14), dp(12), dp(14));
+            LinearLayout box = new LinearLayout(requireContext()); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(10), dp(14), dp(10), dp(14));
             TextView label = text(labels[i], 13, i == 0 ? 0xFFD2E6DA : 0xFF59544C, false);
             TextView value = text(values[i], 21, i == 0 ? 0xFFFFFFFF : 0xFF1C1B1A, true); value.setTag("supplier-pane-stat-" + i);
-            box.addView(label); box.addView(value); card.addView(box);
+            value.setMaxLines(2);
+            if (android.os.Build.VERSION.SDK_INT >= 26) value.setAutoSizeTextTypeUniformWithConfiguration(
+                    10, 21, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            box.addView(label); box.addView(value, new LinearLayout.LayoutParams(-1, -2)); card.addView(box);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.setMarginEnd(i < 2 ? dp(10) : 0); stats.addView(card, lp);
         }
         content.addView(stats, 1, statsLp);

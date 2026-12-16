@@ -76,6 +76,7 @@ public class TraceabilityFragment extends Fragment {
     private Map<String, PortalApiClient.SaleOfferBatch> activeSaleOffers = new HashMap<>();
     private volatile boolean saleOffersLoaded;
     private volatile boolean saleOffersLoading;
+    private int offerRequestGeneration;
 
     private String currentFilter = "ALL"; // ALL, IN_STORE, PROCESSING, PACKED, HELD, SALE_OFFERED, EXPORTED
     private boolean tablet;
@@ -309,7 +310,6 @@ public class TraceabilityFragment extends Fragment {
 
     private void loadTraceabilities() {
         executor.execute(() -> {
-            loadSaleOffersIfNeeded();
             List<BatchTraceabilityEntity> traceabilities = repository.getAllTraceabilitiesSync();
             Map<String, String> productTypes = new HashMap<>();
             Map<String, String> states = new HashMap<>();
@@ -347,6 +347,7 @@ public class TraceabilityFragment extends Fragment {
             }
 
             requireActivity().runOnUiThread(() -> {
+                loadSaleOffersIfNeeded();
                 allTraceabilities.clear();
                 if (traceabilities != null) {
                     allTraceabilities.addAll(traceabilities);
@@ -374,15 +375,17 @@ public class TraceabilityFragment extends Fragment {
     private void loadSaleOffersIfNeeded() {
         if (saleOffersLoaded || saleOffersLoading) return;
         saleOffersLoading = true;
+        int request = ++offerRequestGeneration;
         portalApiClient.listSaleOffers(new PortalApiClient.SaleOffersCallback() {
             @Override
             public void onSuccess(List<PortalApiClient.SaleOfferBatch> batches) {
+                if (request != offerRequestGeneration) return;
                 Map<String, PortalApiClient.SaleOfferBatch> offers = new HashMap<>();
                 Map<String, PortalApiClient.SaleOfferBatch> active = new HashMap<>();
                 if (batches != null) {
                     for (PortalApiClient.SaleOfferBatch batch : batches) {
                         if (batch.batchId == null) continue;
-                        String key = batch.batchId.trim();
+                        String key = offerKey(batch.batchId);
                         if (key.isEmpty()) continue;
                         if (isActiveOffer(batch.status)) {
                             active.put(key, batch);
@@ -403,16 +406,27 @@ public class TraceabilityFragment extends Fragment {
 
             @Override
             public void onError(String message) {
-                // The trace list remains local and usable; a later list load can retry.
+                if (request != offerRequestGeneration) return;
+                // Keep the local list usable and retry on the next resume.
                 saleOffersLoading = false;
             }
         });
     }
 
+    static String offerKey(String value) {
+        return value == null ? "" : value.trim().toUpperCase(Locale.ROOT).replaceFirst("^LOT-", "");
+    }
+
+    static PortalApiClient.SaleOfferBatch offerFor(Map<String, PortalApiClient.SaleOfferBatch> offers,
+                                                  String batchNumber, String id) {
+        PortalApiClient.SaleOfferBatch offer = offers.get(offerKey(batchNumber));
+        return offer != null ? offer : offers.get(offerKey(id));
+    }
+
     private boolean isActiveOffer(String status) {
-        if (status == null) return true;
+        if (status == null) return false;
         String value = status.trim().toUpperCase(Locale.ROOT);
-        return !value.equals("REJECTED") && !value.equals("CANCELLED") && !value.equals("CANCELED") && !value.equals("EXPIRED");
+        return value.equals("PENDING") || value.equals("SENT") || value.equals("ACCEPTED");
     }
 
     private void applyFilter() {
@@ -430,8 +444,7 @@ public class TraceabilityFragment extends Fragment {
             else if ("EXPORTED".equals(storedState)) {
                 state = "EXPORTED";
             } else {
-                PortalApiClient.SaleOfferBatch offer = activeSaleOffers.get(idKey);
-                if (offer == null) offer = activeSaleOffers.get(batchKey);
+                PortalApiClient.SaleOfferBatch offer = offerFor(activeSaleOffers, batchKey, idKey);
                 state = offer != null ? "SALE_OFFERED" : stageStatusByBatch.getOrDefault(idKey,
                         stageStatusByBatch.getOrDefault(batchKey, "IN_STORE"));
             }
@@ -446,8 +459,7 @@ public class TraceabilityFragment extends Fragment {
         if ("SALE_OFFERED".equals(currentFilter)) {
             Collections.sort(filteredTraceabilities, Comparator
                     .comparing((BatchTraceabilityEntity traceability) -> {
-                        PortalApiClient.SaleOfferBatch offer = activeSaleOffers.get(traceability.getBatchNumber());
-                        if (offer == null && traceability.getQualityBatchId() != null) offer = activeSaleOffers.get(String.valueOf(traceability.getQualityBatchId()));
+                        PortalApiClient.SaleOfferBatch offer = offerFor(activeSaleOffers, traceability.getBatchNumber(), String.valueOf(traceability.getQualityBatchId()));
                         return offer == null || offer.buyerName == null ? "" : offer.buyerName;
                     }, String.CASE_INSENSITIVE_ORDER)
                     .thenComparing(traceability -> traceability.getBatchNumber() == null
@@ -538,6 +550,11 @@ public class TraceabilityFragment extends Fragment {
     public void onResume() {
         super.onResume();
         if (currentFarm != null) {
+            // Portal approvals can change while Trace is in the background.
+            ++offerRequestGeneration;
+            saleOffersLoaded = false;
+            saleOffersLoading = false;
+            loadSaleOffersIfNeeded();
             loadTraceabilities();
         }
     }
