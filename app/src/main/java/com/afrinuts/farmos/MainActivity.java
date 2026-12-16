@@ -411,7 +411,8 @@ public class MainActivity extends AppCompatActivity {
         int inactiveColor = Color.rgb(201, 194, 180);
         int activeColor = ContextCompat.getColor(this, android.R.color.white);
         boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
-        if (navFinance != null) navFinance.setVisibility(tablet ? View.VISIBLE : View.GONE);
+        boolean financeAllowed=com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole());
+        if (navFinance != null) navFinance.setVisibility((tablet || financeAllowed) ? View.VISIBLE : View.GONE);
         setHomeNavState(navHome, navHomeIcon, navHomeText, position == 0, inactiveColor, activeColor);
         setHomeNavState(navFarm, navFarmIcon, navFarmText, position == 1, inactiveColor, activeColor);
         if (navFinance != null) setHomeNavState(navFinance, navFinanceIcon, navFinanceText, position == 2, inactiveColor, activeColor);
@@ -456,7 +457,9 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, 1, 1f);
         LinearLayout[] items = getResources().getConfiguration().smallestScreenWidthDp >= 600
                 ? new LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
-                : new LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
+                : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole())
+                    ? new LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
+                    : new LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
         row.setWeightSum(items.length - 1f);
         for (int i = 0; i < items.length; i++) {
             LinearLayout item = items[i];

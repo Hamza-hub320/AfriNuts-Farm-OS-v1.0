@@ -278,6 +278,24 @@ public class PortalApiClient {
         });
     }
 
+    /** Read-only warehouse projection. The portal validates role and farm membership. */
+    public void listWarehouseDispatches(long farmId, SaleOffersCallback callback) {
+        JsonObject body=new JsonObject();body.addProperty("farmId",farmId);
+        post("https://www.afrinutsexport.com/.netlify/functions/warehouseDispatch","list",body,new ResponseCallback(){
+            @Override public void onSuccess(JsonObject response){
+                List<SaleOfferBatch> result=new ArrayList<>();
+                if(response.has("dispatches")&&response.get("dispatches").isJsonArray())
+                    for(com.google.gson.JsonElement item:response.getAsJsonArray("dispatches")){
+                        if(!item.isJsonObject())continue;JsonObject row=item.getAsJsonObject();
+                        result.add(new SaleOfferBatch(stringValue(row,"batchId"),stringValue(row,"buyerId"),
+                            stringValue(row,"offerReference"),null,0,stringValue(row,"buyerName"),"ACCEPTED",0));
+                    }
+                callback.onSuccess(result);
+            }
+            @Override public void onError(String message){callback.onError(message);}
+        });
+    }
+
     public interface ApprovedAssignmentsCallback {
         void onSuccess(Map<String, java.util.Set<String>> batchesByBuyer);
         void onError(String message);

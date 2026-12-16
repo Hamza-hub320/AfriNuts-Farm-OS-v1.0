@@ -161,14 +161,14 @@ final class WarehouseMultiBinSheets {
     }
     private static String escape(String s){return s==null?"—":android.text.TextUtils.htmlEncode(s);}
     private static String amount(double n){return String.format(Locale.US,n==Math.rint(n)?"%,.0f":"%,.2f",n);}
-    private String labelHtml(QualityBatchEntity b,WarehousePartEntity p,List<WarehousePartEntity> parts,WarehouseLocationEntity bin,String programme,String grade,String supplier,String failure,String date){
+    private String labelHtml(QualityBatchEntity b,WarehousePartEntity p,List<WarehousePartEntity> parts,WarehouseLocationEntity bin,String programme,String grade,String supplier,String failure,String date,boolean packed){
         String qrData="farmos://warehouse/batch/"+b.getId();
         Bitmap qr=QRCodeGenerator.generateQRCode(qrData);String encoded="";
         if(qr!=null){ByteArrayOutputStream out=new ByteArrayOutputStream();qr.compress(Bitmap.CompressFormat.PNG,100,out);encoded=android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);}
         StringBuilder others=new StringBuilder();for(WarehousePartEntity other:parts)if(!other.code.equals(p.code)){if(others.length()>0)others.append(", ");others.append(other.code);}
         String prog="ORG".equals(programme)?"ORG (in conversion)":programme;
         boolean held="HELD".equals(bin.getZone());
-        String unit=b.isKernel()?"cartons":"bags";
+        String unit=packed?"cartons":"bags";
         String style="body{font-family:sans-serif;color:#1c1b1a;margin:0}"
                 +"section{padding:18px;border-radius:16px;margin:0 0 12px;box-sizing:border-box}"
                 +".rack{background:#0a5530;color:white}.label{border:2px solid #1c1b1a}"
@@ -199,11 +199,14 @@ final class WarehouseMultiBinSheets {
     private static String row(String label,String value){return "<tr><td>"+escape(label)+"</td><td>"+escape(value)+"</td></tr>";}
     private static String shortId(String id){if(id==null)return "—";return id.length()>24?"LOT-"+id.substring(id.length()-6):id;}
     void labels(String subtitle,QualityBatchEntity batch,List<WarehousePartEntity> parts,Map<String,WarehouseLocationEntity> bins,
-                String programme,String grade,String supplier,String failure,boolean reprint,String focus,LabelPrinted printed){
+                String programme,String grade,String supplier,String failure,boolean packed,boolean reprint,String focus,LabelPrinted printed){
         if(parts.isEmpty())return;
         LinearLayout body=column(),switcher=new LinearLayout(a);
         switcher.setPadding(dp(4),dp(4),dp(4),dp(4));switcher.setBackground(round(0xffeeeeee,99));
-        if(parts.size()>1)add(body,switcher,0);
+        if(parts.size()>1){
+            HorizontalScrollView tabs=new HorizontalScrollView(a);tabs.setHorizontalScrollBarEnabled(true);tabs.setScrollbarFadingEnabled(false);
+            tabs.addView(switcher,new FrameLayout.LayoutParams(-2,-2));add(body,tabs,0);
+        }
         WebView web=new WebView(a);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
         web.getSettings().setBlockNetworkLoads(true);web.setMinimumHeight(dp(470));
         web.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
@@ -213,11 +216,13 @@ final class WarehouseMultiBinSheets {
         }});add(body,web,10);
         add(body,text("The rack plate stays on the rack. The batch label goes on the pallet and is removed when the bin empties. Reprints use the saved label contents.",13,MUTED,false),10);
         final int[] selected={0};final String[] html=new String[parts.size()];
+        final boolean[] identicalReprint=new boolean[parts.size()];
         if(focus!=null)for(int i=0;i<parts.size();i++)if(focus.equals(parts.get(i).code))selected[0]=i;
         for(int i=0;i<parts.size();i++){
             WarehousePartEntity p=parts.get(i);WarehouseLocationEntity bin=bins.get(p.code);if(bin==null)return;
             String date=new java.text.SimpleDateFormat("d MMM yyyy",Locale.getDefault()).format(new Date(p.confirmedAt>0?p.confirmedAt:System.currentTimeMillis()));
-            html[i]=reprint&&p.labelSnapshot!=null?p.labelSnapshot:labelHtml(batch,p,parts,bin,programme,grade,supplier,failure,date);
+            identicalReprint[i]=reprint&&p.labelSnapshot!=null&&!(packed&&p.labelSnapshot.contains(" bags"));
+            html[i]=identicalReprint[i]?p.labelSnapshot:labelHtml(batch,p,parts,bin,programme,grade,supplier,failure,date,packed);
         }
         Runnable redraw=()->{web.loadDataWithBaseURL(null,html[selected[0]],"text/html","UTF-8",null);
             for(int i=0;i<switcher.getChildCount();i++){TextView v=(TextView)switcher.getChildAt(i);
@@ -225,7 +230,7 @@ final class WarehouseMultiBinSheets {
                 v.setTextColor(active?GREEN:MUTED);v.setElevation(active?dp(2):0);}};
         if(parts.size()>1)for(int i=0;i<parts.size();i++){final int ix=i;TextView b=text(parts.get(i).partIndex+" of "+parts.size()+" · "+parts.get(i).code,13,MUTED,true);
             b.setGravity(Gravity.CENTER);b.setPadding(dp(4),0,dp(4),0);
-            switcher.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));b.setEnabled(parts.get(ix).confirmed);b.setOnClickListener(v->{selected[0]=ix;redraw.run();});}
+            b.setMinWidth(dp(150));switcher.addView(b,new LinearLayout.LayoutParams(-2,dp(52)));b.setEnabled(parts.get(ix).confirmed);b.setOnClickListener(v->{selected[0]=ix;redraw.run();});}
         redraw.run();
         int printCount=focus==null?(int)parts.stream().filter(p->p.confirmed).count():1;
         WarehouseSheet.showScrollableActions(a,"Print labels",subtitle+" · "+printCount+" batch label"+(printCount==1?"":"s"),body,"Cancel","Print "+printCount+" batch label"+(printCount==1?"":"s"),d->{
@@ -237,7 +242,7 @@ final class WarehouseMultiBinSheets {
             doc.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
                 PrintJob job=pm.print("Warehouse batch labels",view.createPrintDocumentAdapter("Warehouse batch labels"),null);
                 android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
-                handler.post(new Runnable(){int tries;public void run(){if(job.isCompleted()){for(int i=0;i<parts.size();i++)if(parts.get(i).confirmed&&(focus==null||i==selected[0]))printed.accept(parts.get(i),html[i],reprint);doc.destroy();}
+                handler.post(new Runnable(){int tries;public void run(){if(job.isCompleted()){for(int i=0;i<parts.size();i++)if(parts.get(i).confirmed&&(focus==null||i==selected[0]))printed.accept(parts.get(i),html[i],identicalReprint[i]);doc.destroy();}
                     else if(job.isCancelled()||job.isFailed()||++tries>600){doc.destroy();}else handler.postDelayed(this,1000);}});
             }});
             // Preserve the preview styles in the printed document.

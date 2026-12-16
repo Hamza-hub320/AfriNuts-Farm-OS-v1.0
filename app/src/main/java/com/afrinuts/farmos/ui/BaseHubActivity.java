@@ -260,7 +260,8 @@ public abstract class BaseHubActivity extends BaseActivity {
 
     protected void updateNavSelection(int selectedPosition) {
         boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
-        if (navFinance != null) navFinance.setVisibility(tablet ? View.VISIBLE : View.GONE);
+        boolean financeAllowed=com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole());
+        if (navFinance != null) navFinance.setVisibility((tablet || financeAllowed) ? View.VISIBLE : View.GONE);
         setNavItemState(navHome, navHomeIcon, navHomeText, selectedPosition == 0);
         setNavItemState(navFarm, navFarmIcon, navFarmText, selectedPosition == 1);
         setNavItemState(navFinance, navFinanceIcon, navFinanceText, selectedPosition == 2);
@@ -305,7 +306,9 @@ public abstract class BaseHubActivity extends BaseActivity {
         android.widget.LinearLayout.LayoutParams gap = new android.widget.LinearLayout.LayoutParams(0, 1, 1f);
         android.widget.LinearLayout[] items = getResources().getConfiguration().smallestScreenWidthDp >= 600
                 ? new android.widget.LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
-                : new android.widget.LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
+                : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole())
+                    ? new android.widget.LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
+                    : new android.widget.LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
         row.setWeightSum(items.length - 1f);
         for (int i = 0; i < items.length; i++) {
             android.widget.LinearLayout item = items[i];
