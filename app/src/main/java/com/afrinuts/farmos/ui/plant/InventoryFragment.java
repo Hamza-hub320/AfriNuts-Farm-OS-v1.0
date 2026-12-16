@@ -66,6 +66,7 @@ public class InventoryFragment extends Fragment {
     private UserEntity user;
     private UserEntity.UserRole role;
     private volatile Map<Long,List<com.afrinuts.farmos.data.local.entity.WarehousePartEntity>> locationParts=Collections.emptyMap();
+    private volatile List<com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity> stockBins=Collections.emptyList();
     private boolean offerCheckFailed;
     private boolean tablet;
     private String selectedBatchId, selectedKind;
@@ -113,6 +114,8 @@ public class InventoryFragment extends Fragment {
             for(com.afrinuts.farmos.data.local.entity.WarehousePartEntity part:db.warehouseDao().parts(fid))
                 loadedParts.computeIfAbsent(part.batchId,k->new ArrayList<>()).add(part);
             locationParts=loadedParts;
+            stockBins=db.warehouseDao().locations(fid);
+            List<com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity> stockMoves=db.warehouseDao().moves(fid);
             List<StageRecordEntity> allStages = db.stageRecordDao().getAll();
             Map<String, List<StageRecordEntity>> stages = new HashMap<>();
             for (StageRecordEntity record : allStages) stages.computeIfAbsent(record.getBatchId(), k -> new ArrayList<>()).add(record);
@@ -140,7 +143,7 @@ public class InventoryFragment extends Fragment {
                         statuses.activeOffers, statuses.received);
                 List<QualityBatchEntity> wip = new ArrayList<>(), packed = new ArrayList<>(), held = new ArrayList<>();
                 for (QualityBatchEntity batch : batches) {
-                    if (Boolean.TRUE.equals(statuses.received.get(batch.getBatchNumber()))) continue;
+                    if (exportedIds.contains(batch.getId()) || WarehouseLocationDisplay.dispatched(batch.getId(),stockMoves) || Boolean.TRUE.equals(statuses.received.get(batch.getBatchNumber()))) continue;
                     List<StageRecordEntity> records=stages.getOrDefault(String.valueOf(batch.getId()),new ArrayList<>());
                     if(records.stream().anyMatch(s->s.getStage()==9)) {
                         if ("FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())) held.add(batch);
@@ -339,7 +342,7 @@ public class InventoryFragment extends Fragment {
             if ("WIP".equals(kind)) source = latest == null ? "—" : latest.getMachine() + " · Stage " + latest.getStage() + " of 9 — " + stageName(latest.getStage());
             if ("PACKED".equals(kind) || "HELD".equals(kind)) source += " · packed " + date(packed == null ? batch.getProcessingDate() : packed.getDate());
             TextView sourceLine = text(source, 14, 0xFF59544C, false); LinearLayout.LayoutParams sourceParams = new LinearLayout.LayoutParams(-1, -2); sourceParams.topMargin = dp(6); c.addView(sourceLine, sourceParams);
-            String code=WarehouseLocationDisplay.location(batch,locationParts.get(batch.getId()),false);String locationLabel=code==null?"No location · Putaway":"Location · "+code;
+            String code=WarehouseLocationDisplay.stockLocation(batch,locationParts.get(batch.getId()),stockBins,"PACKED".equals(kind)||"HELD".equals(kind),false);String locationLabel=code==null?"No location · Putaway":"Location · "+code;
             TextView locationLine=text(locationLabel,12,0xFF0E6B3C,true);locationLine.setPadding(0,dp(4),0,dp(2));c.addView(locationLine,new LinearLayout.LayoutParams(-1,-2));
             if(locationLabel.startsWith("No location")&&(role==UserEntity.UserRole.FORKLIFT_OPERATOR||role==UserEntity.UserRole.OPERATOR||role==UserEntity.UserRole.SUPERVISOR||role==UserEntity.UserRole.MANAGER||role==UserEntity.UserRole.CEO||role==UserEntity.UserRole.OWNER))locationLine.setOnClickListener(v->{if(getActivity() instanceof Listener)((Listener)getActivity()).onPutawayBatchSelected(String.valueOf(batch.getId()));});
             if (!qualityOnly && !compliance) {
@@ -420,7 +423,7 @@ public class InventoryFragment extends Fragment {
         LinearLayout left=new LinearLayout(requireContext()); left.setOrientation(LinearLayout.VERTICAL); left.setMinimumWidth(0);
         TextView name=tabletText(title,15,0xFF1C1B1A,true); name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE); name.setLineHeight(dp(22)); name.setContentDescription(batch.getBatchNumber()); left.addView(name,new LinearLayout.LayoutParams(-1,-2));
         TextView detail=tabletText(meta,12.5f,0xFF59544C,false); detail.setSingleLine(true); detail.setEllipsize(android.text.TextUtils.TruncateAt.END); detail.setLineHeight(dp(18)); LinearLayout.LayoutParams dpms=new LinearLayout.LayoutParams(-1,-2); dpms.topMargin=dp(4); left.addView(detail,dpms);
-        String code=WarehouseLocationDisplay.location(batch,locationParts.get(batch.getId()),false);String locationText=code==null?"No location · Putaway":"Location · "+code;TextView loc=tabletText(locationText,11,0xFF0E6B3C,true);left.addView(loc,new LinearLayout.LayoutParams(-1,-2));if(locationText.startsWith("No location")&&(role==UserEntity.UserRole.FORKLIFT_OPERATOR||role==UserEntity.UserRole.OPERATOR||role==UserEntity.UserRole.SUPERVISOR||role==UserEntity.UserRole.MANAGER||role==UserEntity.UserRole.CEO||role==UserEntity.UserRole.OWNER))loc.setOnClickListener(v->{if(getActivity() instanceof Listener)((Listener)getActivity()).onPutawayBatchSelected(String.valueOf(batch.getId()));});
+        String code=WarehouseLocationDisplay.stockLocation(batch,locationParts.get(batch.getId()),stockBins,"PACKED".equals(kind)||"HELD".equals(kind),false);String locationText=code==null?"No location · Putaway":"Location · "+code;TextView loc=tabletText(locationText,11,0xFF0E6B3C,true);left.addView(loc,new LinearLayout.LayoutParams(-1,-2));if(locationText.startsWith("No location")&&(role==UserEntity.UserRole.FORKLIFT_OPERATOR||role==UserEntity.UserRole.OPERATOR||role==UserEntity.UserRole.SUPERVISOR||role==UserEntity.UserRole.MANAGER||role==UserEntity.UserRole.CEO||role==UserEntity.UserRole.OWNER))loc.setOnClickListener(v->{if(getActivity() instanceof Listener)((Listener)getActivity()).onPutawayBatchSelected(String.valueOf(batch.getId()));});
         row.addView(left,new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout right=new LinearLayout(requireContext()); right.setOrientation(LinearLayout.VERTICAL); right.setGravity(Gravity.END|Gravity.CENTER_VERTICAL); LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-2,-2);rp.leftMargin=dp(14);row.addView(right,rp);
         TextView badge=tabletText(tag,10.5f,tagFg,true); badge.setLetterSpacing(.04f); badge.setPadding(dp(9),dp(3),dp(9),dp(3)); badge.setGravity(Gravity.CENTER); badge.setBackground(round(tagBg,999)); LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.topMargin=dp(4);right.addView(badge,bp);
