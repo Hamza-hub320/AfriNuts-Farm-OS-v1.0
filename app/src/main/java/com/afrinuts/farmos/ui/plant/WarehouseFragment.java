@@ -355,8 +355,8 @@ public class WarehouseFragment extends Fragment {
         return q;
     }
     private boolean dispatchedOut(QualityBatchEntity batch){
-        BatchTraceabilityEntity trace=traceabilityByBatch.get(batch.getId());
-        return (trace!=null&&trace.isExported())||WarehouseLocationDisplay.dispatched(batch.getId(),movementHistory);
+        // Set Export approval can stamp the trace before the pallets leave the warehouse.
+        return WarehouseLocationDisplay.dispatched(batch.getId(),movementHistory);
     }
     private void addTriggeredPicks(List<WarehouseTask> rows){
         for(WarehouseProcessingPickEntity p:processingPicks){
@@ -393,10 +393,21 @@ public class WarehouseFragment extends Fragment {
                 if(strandedPackedDestination(batch)!=null||from==null||!hasPickSource(batch,packed)||offer==null)continue;
                 boolean override=queue.get(0).getId()!=batch.getId();
                 boolean blocked=override&&!canOverrideDispatch();
-                String detail="Pick from "+from.getCode()+" for dispatch · "+offer.buyerName+" · "+offer.offerReference
-                        +(override?" · FIFO override required":"");
-                rows.add(new WarehouseTask("PICK",shortBatchId(batch.getBatchNumber())+" · Sale dispatch",detail,batch,blocked,
-                        ()->{if(blocked)toast("A supervisor must approve the FIFO override");else showDispatchPick(batch,from);}));
+                List<WarehouseLocationEntity> occupied=dispatchBins(batch,packed);
+                List<WarehousePartEntity> parts=completeParts(batch);
+                for(int i=0;i<occupied.size();i++){
+                    WarehouseLocationEntity bin=occupied.get(i);
+                    WarehousePartEntity part=null;
+                    for(WarehousePartEntity p:parts)if(p.code.equals(bin.getCode())){part=p;break;}
+                    String detail=(occupied.size()>1?(i+1)+" of "+occupied.size()+" · ":"")
+                            +"Pick from "+bin.getCode()+" for dispatch · "+offer.buyerName+" · "+offer.offerReference;
+                    if(part!=null)detail+=" · "+part.bags+(packed?" cartons":" bags")+" · "+fmt(part.kg)+" kg";
+                    else detail+=" · "+fmt(batchWeight(batch))+" kg";
+                    if(override)detail+=" · FIFO override required";
+                    rows.add(new WarehouseTask("PICK",shortBatchId(batch.getBatchNumber())+" · Sale dispatch"
+                            +(occupied.size()>1?" · "+(i+1)+" of "+occupied.size():""),detail,batch,blocked,
+                            ()->{if(blocked)toast("A supervisor must approve the FIFO override");else showDispatchPick(batch,bin);}));
+                }
             }
         }
         // Approved sales must remain visible even when a prerequisite prevents a pick.
@@ -418,6 +429,14 @@ public class WarehouseFragment extends Fragment {
             rows.add(new WarehouseTask("PICK",shortBatchId(batch.getBatchNumber())+" · Sale dispatch",
                     "Blocked: "+why+" · "+offer.buyerName+" · "+offer.offerReference,batch,true,()->{}));
         }
+    }
+    private List<WarehouseLocationEntity> dispatchBins(QualityBatchEntity batch,boolean packed){
+        String zone=packed?"FINISHED":"RCN";
+        List<WarehouseLocationEntity> bins=new ArrayList<>();
+        for(WarehouseLocationEntity l:locations)if(zone.equals(l.getZone())
+                &&Objects.equals(l.getCurrentBatchId(),batch.getId())&&!"blocked".equalsIgnoreCase(l.getStatus()))bins.add(l);
+        bins.sort(Comparator.comparing(WarehouseLocationEntity::getCode));
+        return bins;
     }
     private boolean canOverrideDispatch(){
         UserEntity.UserRole role=session.getUserRole();
@@ -483,7 +502,10 @@ public class WarehouseFragment extends Fragment {
             }
         }
     }
-    private View binCell(WarehouseLocationEntity l){QualityBatchEntity b=l.getCurrentBatchId()==null?null:batches.get(l.getCurrentBatchId());LinearLayout cell=new LinearLayout(requireContext());cell.setGravity(Gravity.CENTER_VERTICAL);cell.setOrientation(LinearLayout.VERTICAL);cell.setPadding(dp(6),dp(5),dp(6),dp(4));boolean proposed=l.getCode().equals(proposedLocationCode),picked=l.getCode().equals(pickedLocationCode),empty=b==null;int fill=empty?0xFFF7F3E9:"HELD".equals(l.getZone())?0xFFF9E3DE:"ORG".equals(programme(b))?0xFFE2F0E7:0xFFF3EAD8;int border="HELD".equals(l.getZone())?0xFFB3402A:"ORG".equalsIgnoreCase(l.getProgrammeRestriction())?0xFF0E6B3C:"CONV".equalsIgnoreCase(l.getProgrammeRestriction())?0xFFC9A96B:0xFFD8CBB5;GradientDrawable cellBg=empty?indicator(fill,0xFFD8CBB5,true):bg(fill,12,border);if(proposed)cellBg.setStroke(dp(2),0xFF0E6B3C,dp(4),dp(3));else if(picked||(selected!=null&&l.getCode().equals(selected.getCode())))cellBg.setStroke(dp(2),0xFF1C1B1A);cell.setBackground(cellBg);TextView code=text(shortCode(l.getCode()),10,proposed?0xFF0E6B3C:0xFF625D55,true);code.setSingleLine(true);code.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(code);TextView lot=text(b==null?("blocked".equalsIgnoreCase(l.getStatus())?"Blocked":"Empty"):"LOT-"+shortCellLotId(b.getBatchNumber()),11,b==null?0xFF8C867C:0xFF1C1B1A,true);lot.setSingleLine(true);lot.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(lot);if(b!=null){TextView grade=text(locationGradeLabel(l,b),9,"HELD — FAIL".equals(locationGradeLabel(l,b))?0xFFB3402A:0xFF625D55,true);grade.setSingleLine(true);grade.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(grade);WarehousePartEntity part=partsByCode.get(l.getCode());if(part!=null&&part.confirmed&&part.totalParts>1)cell.addView(text(part.partIndex+" of "+part.totalParts,9,0xff0e6b3c,true));}TextView weight=text((b==null?fmt(l.getCapacityKg()):fmt(binWeight(l,b)))+" kg",10,0xFF625D55,false);weight.setSingleLine(true);cell.addView(weight);if(b!=null){
+    private View binCell(WarehouseLocationEntity l){QualityBatchEntity b=l.getCurrentBatchId()==null?null:batches.get(l.getCurrentBatchId());LinearLayout cell=new LinearLayout(requireContext());cell.setGravity(Gravity.CENTER_VERTICAL);cell.setOrientation(LinearLayout.VERTICAL);cell.setPadding(dp(6),dp(5),dp(6),dp(4));boolean proposed=l.getCode().equals(proposedLocationCode),picked=l.getCode().equals(pickedLocationCode),empty=b==null;int fill=empty?0xFFF7F3E9:"HELD".equals(l.getZone())?0xFFF9E3DE:"ORG".equals(programme(b))?0xFFE2F0E7:0xFFF3EAD8;int border="HELD".equals(l.getZone())?0xFFB3402A:"ORG".equalsIgnoreCase(l.getProgrammeRestriction())?0xFF0E6B3C:"CONV".equalsIgnoreCase(l.getProgrammeRestriction())?0xFFC9A96B:0xFFD8CBB5;GradientDrawable cellBg=empty?indicator(fill,0xFFD8CBB5,true):bg(fill,12,border);if(proposed)cellBg.setStroke(dp(2),0xFF0E6B3C,dp(4),dp(3));else if(picked||(selected!=null&&l.getCode().equals(selected.getCode())))cellBg.setStroke(dp(2),0xFF1C1B1A);cell.setBackgroundTintList(null);cell.setBackground(cellBg);cell.setAlpha(1f);
+        cell.setSelected(false);cell.setActivated(false);cell.setStateListAnimator(null);
+        if(android.os.Build.VERSION.SDK_INT>=26)cell.setDefaultFocusHighlightEnabled(false);
+        TextView code=text(shortCode(l.getCode()),10,proposed?0xFF0E6B3C:0xFF625D55,true);code.setSingleLine(true);code.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(code);TextView lot=text(b==null?("blocked".equalsIgnoreCase(l.getStatus())?"Blocked":"Empty"):"LOT-"+shortCellLotId(b.getBatchNumber()),11,b==null?0xFF8C867C:0xFF1C1B1A,true);lot.setSingleLine(true);lot.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(lot);if(b!=null){TextView grade=text(locationGradeLabel(l,b),9,"HELD — FAIL".equals(locationGradeLabel(l,b))?0xFFB3402A:0xFF625D55,true);grade.setSingleLine(true);grade.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(grade);WarehousePartEntity part=partsByCode.get(l.getCode());if(part!=null&&part.confirmed&&part.totalParts>1)cell.addView(text(part.partIndex+" of "+part.totalParts,9,0xff0e6b3c,true));}TextView weight=text((b==null?fmt(l.getCapacityKg()):fmt(binWeight(l,b)))+" kg",10,0xFF625D55,false);weight.setSingleLine(true);cell.addView(weight);if(b!=null){
             double fraction=l.getCapacityKg()>0?Math.max(0,Math.min(1,binWeight(l,b)/l.getCapacityKg())):0;
             int barColor="HELD".equals(l.getZone())?0xFF74301F:"ORG".equals(programme(b))?0xFF0E6B3C:0xFF806323;
             cell.addView(new CapacityBar(requireContext(),fraction,barColor),margin(-1,7,0,5,0,0));
@@ -606,7 +628,8 @@ public class WarehouseFragment extends Fragment {
     private void openBinLabels(WarehouseLocationEntity l,QualityBatchEntity b,boolean reprint){
         List<WarehousePartEntity> existing=partsByBatch.get(b.getId());
         if(existing!=null&&!existing.isEmpty()){showLabels(b,existing,reprint,l.getCode());return;}
-        new WarehouseMultiBinSheets(requireActivity()).countBags(operatorSubtitle(b),batchWeight(b),1,isPacked(b),count->new Thread(()->{
+        new WarehouseMultiBinSheets(requireActivity()).countBags(operatorSubtitle(b),batchWeight(b),1,isPacked(b),
+                isPacked(b)&&latest.get(b.getId())!=null?WarehouseConsolidation.cartons(latest.get(b.getId())):0,count->new Thread(()->{
             WarehousePartEntity p=new WarehousePartEntity(UUID.randomUUID().toString(),farmId,b.getId(),l.getCode(),1,1,count,batchWeight(b),true,System.currentTimeMillis(),session.getUserName(),currentShift(b),l.getCode(),"Existing location",0,null,null);
             try{db.runInTransaction(()->{if(!db.warehouseDao().batchParts(farmId,b.getId()).isEmpty())throw new IllegalStateException();db.warehouseDao().insertPart(p);});uploadPart(farmId,p);
                 if(isAdded())requireActivity().runOnUiThread(()->{showLabels(b,Collections.singletonList(p),false,l.getCode());load();});
@@ -701,7 +724,9 @@ public class WarehouseFragment extends Fragment {
         if(tablet){toast("Split putaway is available on the phone layout");return;}
         if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
         WarehouseMultiBinSheets sheets=new WarehouseMultiBinSheets(requireActivity());
-        sheets.countBags(operatorSubtitle(b),batchWeight(b),2,isPacked(b),bags->showSplitProposal(b,bags));
+        sheets.countBags(operatorSubtitle(b),batchWeight(b),2,isPacked(b),
+                isPacked(b)&&latest.get(b.getId())!=null?WarehouseConsolidation.cartons(latest.get(b.getId())):0,
+                bags->showSplitProposal(b,bags));
     }
     private void showSplitProposal(QualityBatchEntity b,int bags){
         List<WarehouseLocationEntity> candidates=splitCandidates(b);

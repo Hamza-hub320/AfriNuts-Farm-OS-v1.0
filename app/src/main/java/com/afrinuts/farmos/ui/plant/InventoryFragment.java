@@ -67,6 +67,8 @@ public class InventoryFragment extends Fragment {
     private UserEntity.UserRole role;
     private volatile Map<Long,List<com.afrinuts.farmos.data.local.entity.WarehousePartEntity>> locationParts=Collections.emptyMap();
     private volatile List<com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity> stockBins=Collections.emptyList();
+    private Set<String> displayOffers=Collections.emptySet();
+    private boolean offered(QualityBatchEntity b){return displayOffers.contains(String.valueOf(b.getId()))||displayOffers.contains(b.getBatchNumber());}
     private boolean offerCheckFailed;
     private boolean tablet;
     private String selectedBatchId, selectedKind;
@@ -128,7 +130,8 @@ public class InventoryFragment extends Fragment {
             for (QualityBatchEntity batch : batches) {
                 if (!db.revenueDao().getRevenuesByBatchId(batch.getId()).isEmpty()) revenueIds.add(batch.getId());
                 com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity trace = db.batchTraceabilityDao().getByQualityBatchId(batch.getId());
-                if (trace != null) { traceIds.add(batch.getId()); if (trace.isExported()) exportedIds.add(batch.getId()); }
+                if (trace != null) traceIds.add(batch.getId());
+                if(WarehouseLocationDisplay.dispatched(batch.getId(),stockMoves))exportedIds.add(batch.getId());
                 List<StageRecordEntity> records=stages.get(String.valueOf(batch.getId()));
                 if(records!=null)records.sort(Comparator.comparingInt(StageRecordEntity::getStage).thenComparingLong(StageRecordEntity::getDate));
             }
@@ -139,11 +142,17 @@ public class InventoryFragment extends Fragment {
                 if (statuses.isKnown()) cacheQueueStatuses(statuses);
                 if (!isAdded() || content == null) return;
                 offerCheckFailed = !statuses.isKnown();
+                displayOffers=new HashSet<>(statuses.activeOffers);
                 RcnQueue queue = buildRcnQueue(batches, stages, revenueIds, traceIds, exportedIds,
                         statuses.activeOffers, statuses.received);
+                // Offered raw lots remain visible in inventory while excluded from the processing FIFO.
+                for(QualityBatchEntity b:batches)if(b.isRcn()&&!exportedIds.contains(b.getId())
+                        &&stages.getOrDefault(String.valueOf(b.getId()),Collections.emptyList()).isEmpty()
+                        &&offered(b)&&!queue.contains(b.getId())
+                        &&!Boolean.TRUE.equals(statuses.received.get(b.getBatchNumber())))queue.lots.add(b);
                 List<QualityBatchEntity> wip = new ArrayList<>(), packed = new ArrayList<>(), held = new ArrayList<>();
                 for (QualityBatchEntity batch : batches) {
-                    if (exportedIds.contains(batch.getId()) || WarehouseLocationDisplay.dispatched(batch.getId(),stockMoves) || Boolean.TRUE.equals(statuses.received.get(batch.getBatchNumber()))) continue;
+                    if (exportedIds.contains(batch.getId()) || Boolean.TRUE.equals(statuses.received.get(batch.getBatchNumber()))) continue;
                     List<StageRecordEntity> records=stages.getOrDefault(String.valueOf(batch.getId()),new ArrayList<>());
                     if(records.stream().anyMatch(s->s.getStage()==9)) {
                         if ("FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())) held.add(batch);
@@ -333,8 +342,8 @@ public class InventoryFragment extends Fragment {
             TextView lot = text(shortLotLabel(batch.getBatchNumber()), 16, 0xFF1C1B1A, true); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(8); head.addView(lot, lp);
             boolean breached = !qualityOnly && "RCN".equals(kind) && breachedIds.contains(batch.getId());
             boolean fifoOverride = "WIP".equals(kind) && hasFifoOverride(records);
-            String badge = breached ? "FIFO BREACH" : fifoOverride ? "FIFO OVERRIDE" : "RCN".equals(kind) ? BatchGradeDisplay.quality(batch).toUpperCase(Locale.ROOT)
-                    : "WIP".equals(kind) ? "Stage " + (latest == null ? 0 : latest.getStage()) : "HELD".equals(kind) ? (isDisposed(packed) ? "DISPOSED" : "HELD — FAIL") : "PACKED";
+            String badge = breached ? "FIFO BREACH" : fifoOverride ? "FIFO OVERRIDE" : "RCN".equals(kind) ? (offered(batch)?"SALE OFFERED":BatchGradeDisplay.quality(batch).toUpperCase(Locale.ROOT))
+                    : "WIP".equals(kind) ? "Stage " + (latest == null ? 0 : latest.getStage()) : "HELD".equals(kind) ? (isDisposed(packed) ? "DISPOSED" : "HELD — FAIL") : offered(batch)?"SALE OFFERED":"PACKED";
             pill(head, badge, breached || "HELD".equals(kind) ? 0xFFF8E4DD : fifoOverride || "PACKED".equals(kind) ? 0xFFF3EAD8 : 0xFFE3F0E7, breached || "HELD".equals(kind) ? 0xFFB3402A : fifoOverride || "PACKED".equals(kind) ? 0xFF7A5F22 : 0xFF0A5530);
             c.addView(head);
             SupplierEntity supplier = batch.getSupplierId() == null ? null : suppliers.get(batch.getSupplierId());
@@ -385,7 +394,7 @@ public class InventoryFragment extends Fragment {
             boolean breach=!qualityOnly&&"RCN".equals(kind)&&breachedIds.contains(batch.getId());
             String tag, meta, side="";
             if ("RCN".equals(kind)) {
-                tag=breach?"FIFO BREACH":BatchGradeDisplay.quality(batch).toUpperCase(Locale.ROOT);
+                tag=breach?"FIFO BREACH":offered(batch)?"SALE OFFERED":BatchGradeDisplay.quality(batch).toUpperCase(Locale.ROOT);
                 meta=(qualityOnly||compliance)?supplierRegion:supplierRegion+" · "+age(batch.getProcessingDate()).toLowerCase(Locale.ROOT);
                 if(!qualityOnly&&!compliance) side=number(batch.getWeightKg())+" kg"+(breach?" · "+BatchGradeDisplay.quality(batch):"");
                 else if(qualityOnly) side="Moisture "+batch.getMoistureContent()+"%";
@@ -403,6 +412,7 @@ public class InventoryFragment extends Fragment {
                 String packedMeta="Today".equals(packedAge)?"packed today":packedAge+" since packing";
                 meta=(qualityOnly||compliance)?supplierRegion:supplierRegion+" · "+packedMeta;
                 if ("HELD".equals(kind)) tag=isDisposed(packed)?"DISPOSED":"HELD — FAIL";
+                else if(offered(batch))tag="SALE OFFERED";
                 if(!qualityOnly&&!compliance) side=number(packed==null?batch.getWeightKg():packed.getOutputWeightKg())+" kg";
                 else if(qualityOnly) { String verdict=batch.getKernelQcVerdict(); side="Kernel QC "+(verdict==null||verdict.trim().isEmpty()?"Not yet tested":verdict); }
             }

@@ -320,6 +320,7 @@ public class TraceabilityFragment extends Fragment {
                 hasStages.put(key, true);
                 if (stage.getStage() == 9) hasPacking.put(key, true);
             }
+            Map<Long,List<com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity>> movesByFarm=new HashMap<>();
             if (traceabilities != null) {
                 for (BatchTraceabilityEntity traceability : traceabilities) {
                     Long qualityBatchId = traceability.getQualityBatchId();
@@ -330,7 +331,10 @@ public class TraceabilityFragment extends Fragment {
                     if (productType != null && !productType.trim().isEmpty()) productTypes.put(traceability.getBatchNumber(), productType);
                     String id = String.valueOf(qualityBatchId);
                     String state;
-                    if (hasDisposed(batchByIdForTraceability(id)) ) state="DISPOSED";
+                    List<com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity> moves=movesByFarm.computeIfAbsent(
+                            qualityBatch.getFarmId(),farm->database.warehouseDao().moves(farm));
+                    if (com.afrinuts.farmos.ui.plant.WarehouseLocationDisplay.dispatched(qualityBatchId,moves)) state="EXPORTED";
+                    else if (hasDisposed(batchByIdForTraceability(id)) ) state="DISPOSED";
                     else if ("FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict())) state="HELD";
                     else state = hasPacking.containsKey(id) ? "PACKED" : hasStages.containsKey(id) ? "PROCESSING" : "IN_STORE";
                     if (hasPacking.containsKey(id)) {
@@ -423,7 +427,7 @@ public class TraceabilityFragment extends Fragment {
             String storedState=stageStatusByBatch.getOrDefault(idKey,stageStatusByBatch.getOrDefault(batchKey,"IN_STORE"));
             if ("DISPOSED".equals(storedState)) state="DISPOSED";
             else if ("HELD".equals(storedState)) state="HELD";
-            else if (traceability.isExported()) {
+            else if ("EXPORTED".equals(storedState)) {
                 state = "EXPORTED";
             } else {
                 PortalApiClient.SaleOfferBatch offer = activeSaleOffers.get(idKey);
@@ -493,7 +497,7 @@ public class TraceabilityFragment extends Fragment {
         double totalWeight = 0;
 
         for (BatchTraceabilityEntity traceability : allTraceabilities) {
-            if (traceability.isExported()) exported++;
+            if ("EXPORTED".equals(statusByBatch.get(traceability.getBatchNumber()))) exported++;
             totalWeight += traceability.getWeightKg();
         }
 

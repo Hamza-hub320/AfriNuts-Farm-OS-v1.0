@@ -67,6 +67,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
     private BatchTraceabilityEntity traceability;
     private QualityBatchEntity qualityBatch;
     private boolean qualityDisposed;
+    private boolean physicallyDispatched;
 
     private AppDatabase database;
     private BatchTraceabilityRepository repository;
@@ -480,6 +481,9 @@ public class TraceabilityDetailActivity extends BaseActivity {
                 return;
             }
 
+            physicallyDispatched = traceability.getQualityBatchId() != null
+                    && com.afrinuts.farmos.ui.plant.WarehouseLocationDisplay.dispatched(traceability.getQualityBatchId(),
+                    database.warehouseDao().moves(traceability.getFarmId()));
             qualityBatch = null;
             qualityDisposed = false;
             if (traceability.getQualityBatchId() != null) {
@@ -518,18 +522,18 @@ public class TraceabilityDetailActivity extends BaseActivity {
         ((TextView) findViewById(R.id.tvOriginSourceType)).setText(sourceType);
         ((TextView) findViewById(R.id.tvOriginProcessingDate)).setText(traceability.getFormattedProcessingDate());
         boolean held = isHeldOrDisposed();
-        tvStatus.setText(qualityDisposed ? "• DISPOSED" : held ? "• HELD — FAIL" : traceability.isExported() ? "• Exported" : "• Processing");
+        tvStatus.setText(qualityDisposed ? "• DISPOSED" : held ? "• HELD — FAIL" : physicallyDispatched ? "• Exported" : "• Processing");
         tvStatus.setBackgroundResource(held ? R.drawable.bg_traceability_status_held
-                : traceability.isExported() ? R.drawable.bg_traceability_status_exported
+                : physicallyDispatched ? R.drawable.bg_traceability_status_exported
                 : R.drawable.bg_traceability_status_processing);
-        tvStatus.setTextColor(held ? 0xFFB3402A : traceability.isExported() ? 0xFF0A5530 : 0xFF8A6414);
+        tvStatus.setTextColor(held ? 0xFFB3402A : physicallyDispatched ? 0xFF0A5530 : 0xFF8A6414);
         tvGrade.setText(traceability.getGrade());
 
         String buyer = traceability.getBuyer() != null && !traceability.getBuyer().isEmpty()
                 ? traceability.getBuyer() : "Buyer not set";
         String destination = traceability.getDestination() != null && !traceability.getDestination().isEmpty()
                 ? traceability.getDestination() : "Destination not set";
-        String heroDate = traceability.isExported()
+        String heroDate = physicallyDispatched
                 ? traceability.getFormattedExportDate() : traceability.getFormattedProcessingDate();
         tvHeroSubtitle.setText(buyer + " · " + destination + " · " + heroDate);
         tvHeroWeight.setText(traceability.getFormattedWeight());
@@ -1419,7 +1423,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
 
         shareText.append("Processing Date: ").append(traceability.getFormattedProcessingDate()).append("\n");
 
-        if (traceability.isExported()) {
+        if (physicallyDispatched) {
             shareText.append("Export Date: ").append(traceability.getFormattedExportDate()).append("\n");
             if (traceability.getBuyer() != null) {
                 shareText.append("Buyer: ").append(traceability.getBuyer()).append("\n");
