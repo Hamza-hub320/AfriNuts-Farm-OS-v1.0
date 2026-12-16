@@ -37,8 +37,20 @@ public class StageRecordRepository {
             long now = System.currentTimeMillis();
             if (item.getCreatedAt() == 0) item.setCreatedAt(now);
             item.setUpdatedAt(now);
-            if (action == SyncEntity.SyncAction.CREATE) db.stageRecordDao().insert(item);
-            else db.stageRecordDao().update(item);
+            db.runInTransaction(()->{
+                if(action==SyncEntity.SyncAction.CREATE && item.getStage()==2
+                        && !com.afrinuts.farmos.ui.plant.StagingReleases.occupied(db,farmId,Long.parseLong(item.getBatchId())).isEmpty()){
+                    boolean reason=false;
+                    try{
+                        com.google.gson.JsonObject data=com.google.gson.JsonParser.parseString(item.getStageDataJson()).getAsJsonObject();
+                        reason=data.has("Staging release override")&&!data.getAsJsonObject("Staging release override")
+                                .get("reason").getAsString().trim().isEmpty();
+                    }catch(Exception ignored){}
+                    if(!reason)throw new IllegalStateException("Release staging pallets first or provide an override reason.");
+                }
+                if(action==SyncEntity.SyncAction.CREATE) db.stageRecordDao().insert(item);
+                else db.stageRecordDao().update(item);
+            });
             if (!firestoreSync.isRemoteUpdate()) {
                 sync.queueForSync("processing_stage_records", item.getId(), action);
                 sync.triggerAutoSync();
