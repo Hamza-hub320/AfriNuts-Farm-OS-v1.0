@@ -62,7 +62,7 @@ final class ProcessingPicks {
         new Thread(()->{
             try{
                 QualityBatchEntity fresh=db.qualityBatchDao().getBatchById(batch.getId());
-                if(fresh==null||!fresh.isInspected()||WarehouseFragment.isRejectRcn(fresh))
+                if(fresh==null||DisposalExits.isDisposed(db,batch.getId())||!fresh.isInspected()||WarehouseFragment.isRejectRcn(fresh))
                     throw new IllegalStateException("An eligible inspected RCN lot is required.");
                 if(!db.processingPickDao().pending(fresh.getFarmId(),fresh.getId()).isEmpty())
                     throw new IllegalStateException("Processing picks already exist for this lot.");
@@ -82,7 +82,7 @@ final class ProcessingPicks {
                             try{
                                 db.runInTransaction(()->{
                                     QualityBatchEntity b=db.qualityBatchDao().getBatchById(batch.getId());
-                                    if(b==null||!db.processingPickDao().pending(b.getFarmId(),b.getId()).isEmpty())
+                                    if(b==null||DisposalExits.isDisposed(db,batch.getId())||!db.processingPickDao().pending(b.getFarmId(),b.getId()).isEmpty())
                                         throw new IllegalStateException("A processing request already exists.");
                                     for(StageRecordEntity s:db.stageRecordDao().getByBatchId(String.valueOf(b.getId())))
                                         if(s.getStage()>=1)throw new IllegalStateException("Processing has already started.");
@@ -167,7 +167,7 @@ final class ProcessingPicks {
             if(p==null||!"PENDING".equals(p.status))throw new IllegalStateException("Pick task changed.");
             QualityBatchEntity b=db.qualityBatchDao().getBatchById(p.batchId);
             WarehouseLocationEntity from=db.warehouseDao().location(p.sourceBin),to=db.warehouseDao().location(p.stagingBin);
-            if(b==null||from==null||to==null||!"RCN".equals(from.getZone())||!"STAGING".equals(to.getZone())
+            if(b==null||DisposalExits.isDisposed(db,p.batchId)||from==null||to==null||!"RCN".equals(from.getZone())||!"STAGING".equals(to.getZone())
                 ||!Objects.equals(from.getCurrentBatchId(),p.batchId)||to.getCurrentBatchId()!=null
                 ||"blocked".equalsIgnoreCase(to.getStatus())||to.getCapacityKg()+0.000001<p.kg
                 ||!Objects.equals(to.getProgrammeRestriction(),"ANY")&&!Objects.equals(to.getProgrammeRestriction(),programme(b)))

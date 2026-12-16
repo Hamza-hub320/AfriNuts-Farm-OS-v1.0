@@ -417,7 +417,8 @@ public class AddRevenueDialog extends FarmDialogFragment {
                         && existingRevenue.getBatchId() != null
                         && existingRevenue.getBatchId() == batch.getId();
 
-                if (!isCurrentBatchInEdit && "FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())) continue;
+                if (!isCurrentBatchInEdit && ("FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())
+                        || com.afrinuts.farmos.ui.plant.DisposalExits.isDisposed(database,batch.getId()))) continue;
                 for (com.afrinuts.farmos.data.local.entity.StageRecordEntity stage : database.stageRecordDao().getByBatchId(String.valueOf(batch.getId())))
                     if (stage.getStage()==9) { packedWeightByBatch.put(batch.getId(),stage.getOutputWeightKg()); break; }
 
@@ -691,7 +692,16 @@ public class AddRevenueDialog extends FarmDialogFragment {
             Toast.makeText(getContext(), selectedBatch.getSaleBlockReason(), Toast.LENGTH_LONG).show();
             return;
         }
-        revenueRepository.insertRevenue(revenue, new BaseRepository.InsertCallback() {
+        final Long checkingBatch = selectedBatchId;
+        executor.execute(() -> {
+            if (checkingBatch != null && com.afrinuts.farmos.ui.plant.DisposalExits.isDisposed(database,checkingBatch)) {
+                if (getActivity() != null) getActivity().runOnUiThread(() -> {
+                    btnSave.setEnabled(true); btnSave.setText("Add Revenue");
+                    Toast.makeText(getContext(), "Disposed lots cannot be sold.", Toast.LENGTH_LONG).show();
+                });
+                return;
+            }
+            revenueRepository.insertRevenue(revenue, new BaseRepository.InsertCallback() {
             @Override
             public void onSuccess(long id) {
                 if (getActivity() != null) {
@@ -717,6 +727,7 @@ public class AddRevenueDialog extends FarmDialogFragment {
                     });
                 }
             }
+        });
         });
     }
 

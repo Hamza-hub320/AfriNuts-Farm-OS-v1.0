@@ -146,13 +146,13 @@ public class InventoryFragment extends Fragment {
                 RcnQueue queue = buildRcnQueue(batches, stages, revenueIds, traceIds, exportedIds,
                         statuses.activeOffers, statuses.received);
                 // Offered raw lots remain visible in inventory while excluded from the processing FIFO.
-                for(QualityBatchEntity b:batches)if(b.isRcn()&&!exportedIds.contains(b.getId())
+                for(QualityBatchEntity b:batches)if(!disposedRecords(stages.get(String.valueOf(b.getId())))&&b.isRcn()&&!exportedIds.contains(b.getId())
                         &&stages.getOrDefault(String.valueOf(b.getId()),Collections.emptyList()).isEmpty()
                         &&offered(b)&&!queue.contains(b.getId())
                         &&!Boolean.TRUE.equals(statuses.received.get(b.getBatchNumber())))queue.lots.add(b);
                 List<QualityBatchEntity> wip = new ArrayList<>(), packed = new ArrayList<>(), held = new ArrayList<>();
                 for (QualityBatchEntity batch : batches) {
-                    if (exportedIds.contains(batch.getId()) || Boolean.TRUE.equals(statuses.received.get(batch.getBatchNumber()))) continue;
+                    if (exportedIds.contains(batch.getId()) || disposedRecords(stages.get(String.valueOf(batch.getId()))) || Boolean.TRUE.equals(statuses.received.get(batch.getBatchNumber()))) continue;
                     List<StageRecordEntity> records=stages.getOrDefault(String.valueOf(batch.getId()),new ArrayList<>());
                     if(records.stream().anyMatch(s->s.getStage()==9)) {
                         if ("FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())) held.add(batch);
@@ -479,6 +479,10 @@ public class InventoryFragment extends Fragment {
     private void pill(LinearLayout row,String label,int bg,int fg){TextView t=text(label,11,fg,true);t.setPadding(dp(9),dp(5),dp(9),dp(5));t.setBackground(round(bg,999));row.addView(t);}
     private boolean hasFifoOverride(StageRecordEntity stage){if(stage==null||stage.getFifoOverrideJson()==null||stage.getFifoOverrideJson().trim().isEmpty()||"{}".equals(stage.getFifoOverrideJson().trim()))return false;try{return JsonParser.parseString(stage.getFifoOverrideJson()).isJsonObject()&&JsonParser.parseString(stage.getFifoOverrideJson()).getAsJsonObject().has("reason");}catch(Exception ignored){return false;}}
     private boolean hasFifoOverride(List<StageRecordEntity> records){if(records==null)return false;for(StageRecordEntity stage:records)if(hasFifoOverride(stage))return true;return false;}
+    private static boolean disposedRecords(List<StageRecordEntity> records){
+        if(records!=null)for(StageRecordEntity stage:records)if(DisposalExits.disposal(stage)!=null)return true;
+        return false;
+    }
     private boolean isDisposed(StageRecordEntity stage){if(stage==null)return false;try{com.google.gson.JsonArray events=JsonParser.parseString(stage.getCorrectionsJson()).getAsJsonArray();for(int i=0;i<events.size();i++){JsonObject event=events.get(i).getAsJsonObject();if(event.has("event")&&"DISPOSED".equals(event.get("event").getAsString()))return true;}}catch(Exception ignored){}return false;}
     private void addText(ViewGroup group,String value,int size,int color,boolean bold){group.addView(text(value,size,color,bold),new LinearLayout.LayoutParams(-1,-2));}
     private TextView text(String value,float size,int color,boolean bold){TextView t=new TextView(requireContext());t.setText(value==null?"—":value);t.setTextSize(size);t.setTextColor(color);t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));t.setPadding(0,dp(3),0,dp(3));return t;}
