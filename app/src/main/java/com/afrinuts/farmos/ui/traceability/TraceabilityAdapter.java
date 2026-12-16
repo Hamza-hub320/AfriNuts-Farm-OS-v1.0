@@ -220,8 +220,7 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
 
             String productType = productTypes.get(traceability.getBatchNumber());
             String idKey = traceability.getQualityBatchId() == null ? "" : String.valueOf(traceability.getQualityBatchId());
-            PortalApiClient.SaleOfferBatch offer = saleOffers.get(traceability.getBatchNumber());
-            if (offer == null) offer = saleOffers.get(idKey);
+            PortalApiClient.SaleOfferBatch offer = TraceabilityFragment.offerFor(saleOffers, traceability.getBatchNumber(), idKey);
             if ((productType == null || productType.trim().isEmpty())
                     && "SALE_OFFERED".equals(currentFilter) && offer != null) {
                 productType = offer.productType;
@@ -236,8 +235,10 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
                 tvProductType.setVisibility(View.VISIBLE);
             }
 
-            tvBuyer.setText(traceability.getBuyer() != null ?
-                    traceability.getBuyer() : "No buyer");
+            String buyer = "SALE_OFFERED".equals(statuses.get(traceability.getBatchNumber())) && offer != null
+                    && offer.buyerName != null && !offer.buyerName.trim().isEmpty()
+                    ? offer.buyerName : traceability.getBuyer();
+            tvBuyer.setText(buyer == null || buyer.trim().isEmpty() ? "No buyer" : buyer);
 
             // Match the mutually-exclusive state used by the list filters.
             String derivedStatus = statuses.getOrDefault(traceability.getBatchNumber(), statuses.getOrDefault(idKey, "IN_STORE"));

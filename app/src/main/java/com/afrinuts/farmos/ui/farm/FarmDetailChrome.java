@@ -250,7 +250,7 @@ public final class FarmDetailChrome {
         for (int i = 0; i < Math.min(labels.length, sourceIds.length); i++) {
             LinearLayout card = new LinearLayout(activity);
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(card, 14), dp(card, 14), dp(card, 14), dp(card, 14));
+            card.setPadding(dp(card, 10), dp(card, 14), dp(card, 10), dp(card, 14));
             GradientDrawable bg = new GradientDrawable();
             if (i == 0) {
                 bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -265,6 +265,9 @@ public final class FarmDetailChrome {
             value.setTag("farm-detail-stat-value:" + sourceIds[i]);
             value.setTextColor(i == 0 ? Color.WHITE : 0xFF1C1B1A);
             value.setTextSize(22);
+            value.setMaxLines(2);
+            if (android.os.Build.VERSION.SDK_INT >= 26) value.setAutoSizeTextTypeUniformWithConfiguration(
+                    10, 22, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
             value.setTypeface(android.graphics.Typeface.create(ResourcesCompat.getFont(value.getContext(), com.afrinuts.farmos.R.font.manrope_extrabold), android.graphics.Typeface.NORMAL));
             TextView unit = new TextView(activity);
             unit.setTag("farm-detail-stat-unit:" + sourceIds[i]);
@@ -280,7 +283,7 @@ public final class FarmDetailChrome {
             LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(0, dp(card, 96), 1f);
             cardParams.setMargins(i == 0 ? 0 : dp(card, 10), 0, 0, 0);
             row.addView(card, cardParams);
-            card.addView(value);
+            card.addView(value, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             card.addView(caption);
         }
         content.addView(row, Math.min(1, content.getChildCount()), rowParams);
