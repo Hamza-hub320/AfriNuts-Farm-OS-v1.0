@@ -21,7 +21,7 @@ final class WarehouseConsolidation {
         Result result=new Result();
         db.runInTransaction(()->{
             QualityBatchEntity batch=db.qualityBatchDao().getBatchById(id);
-            if(batch==null||batch.getFarmId()!=farm)throw new IllegalStateException("Batch changed");
+            if(batch==null||batch.getFarmId()!=farm||DisposalExits.isDisposed(db,id))throw new IllegalStateException("Batch changed or disposed");
             StageRecordEntity packed=null;
             for(StageRecordEntity stage:db.stageRecordDao().getByBatchId(String.valueOf(id)))
                 if(stage.getStage()==9&&(packed==null||stage.getDate()>packed.getDate()))packed=stage;

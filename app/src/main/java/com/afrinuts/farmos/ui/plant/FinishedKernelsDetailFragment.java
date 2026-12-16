@@ -215,7 +215,13 @@ public class FinishedKernelsDetailFragment extends Fragment {
         event.addProperty("note",note);event.addProperty("intakeWeightKg",batch.getWeightKg());
         event.addProperty("pricePaidPerKgXof",recordedRate);event.addProperty("lossXof",batch.getWeightKg()*recordedRate);
         event.addProperty("who",new SessionManager(requireContext()).getUserName());event.addProperty("when",System.currentTimeMillis());
-        appendAudit(pack,event,()->{dialog.dismiss();recordDisposalLoss(recordedRate,parseDateMillis(when));load();});
+        appendAudit(pack,event,()->{
+            dialog.dismiss();recordDisposalLoss(recordedRate,parseDateMillis(when));
+            android.content.Context app=requireContext().getApplicationContext();
+            long farm=batch.getFarmId();SessionManager session=new SessionManager(app);
+            new Thread(()->DisposalExits.prepare(app,farm,session)).start();
+            load();
+        });
     }
     private void appendAudit(StageRecordEntity pack,JsonObject event,Runnable done){JsonArray events;try{events=JsonParser.parseString(pack.getCorrectionsJson()).getAsJsonArray();}catch(Exception ignored){events=new JsonArray();}events.add(event);pack.setCorrectionsJson(events.toString());long farmId=batch.getFarmId();new StageRecordRepository(requireContext().getApplicationContext(),farmId).updateStageRecord(pack,new StageRecordRepository.Callback(){public void onSuccess(){if(done!=null)done.run();}public void onError(String error){if(isAdded())Toast.makeText(requireContext(),"Could not save audit record: "+error,Toast.LENGTH_LONG).show();}});}
     private double disposalPricePerKg(){QualityBatchEntity.QualityGrade grade=batch.getIntakeGrade();if(grade==QualityBatchEntity.QualityGrade.PREMIUM)return 500d;if(grade==QualityBatchEntity.QualityGrade.STANDARD)return 450d;if(grade==QualityBatchEntity.QualityGrade.REJECT)return 350d;return 400d;}
