@@ -63,7 +63,7 @@
                 android:id="@+id/btnMasterPickerClose"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
-                android:backgroundTint="@color/primary"
+                android:backgroundTint="#F6F1E7"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
                 android:padding="0dp"

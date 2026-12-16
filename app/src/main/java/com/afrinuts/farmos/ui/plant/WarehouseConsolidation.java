@@ -29,7 +29,10 @@ final class WarehouseConsolidation {
             double kg=packed.getOutputWeightKg();
             int cartons=cartons(packed);
             if(kg<=0||cartons<=0)throw new IllegalStateException("Packed weight and carton count required");
-            String zone="FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())?"HELD":"FINISHED";
+            String verdict=batch.getKernelQcVerdict();
+            if(!"PASS".equalsIgnoreCase(verdict)&&!"FAIL".equalsIgnoreCase(verdict))
+                throw new IllegalStateException("Awaiting Kernel QC");
+            String zone="FAIL".equalsIgnoreCase(verdict)?"HELD":"FINISHED";
             WarehouseLocationEntity dest=db.warehouseDao().location(destination);
             String programme=batch.getSourceType()!=null&&batch.getSourceType().isOrganicStream()?"ORG":"CONV";
             if(dest==null||dest.getFarmId()!=farm||!zone.equals(dest.getZone())||dest.getCapacityKg()+0.000001<kg
@@ -46,6 +49,7 @@ final class WarehouseConsolidation {
                 if(Objects.equals(l.getCurrentBatchId(),id))occupied.add(l);
             List<WarehousePartEntity> old=db.warehouseDao().batchParts(farm,id);
             if(occupied.isEmpty())throw new IllegalStateException("No occupied source bins");
+            occupied.sort(Comparator.comparing(WarehouseLocationEntity::getCode));
             Set<String> occupiedCodes=new HashSet<>();
             for(WarehouseLocationEntity l:occupied){
                 occupiedCodes.add(l.getCode());
@@ -72,18 +76,26 @@ final class WarehouseConsolidation {
             long now=System.currentTimeMillis();
             result.removed.addAll(old);
             db.warehouseDao().deleteParts(farm,id);
-            for(WarehouseLocationEntity l:occupied){
+            for(int index=0;index<occupied.size();index++){
+                WarehouseLocationEntity l=occupied.get(index);
                 result.touched.add(l.getCode());
                 if(recovery&&l.getCode().equals(destination))continue;
                 if(db.warehouseDao().releaseBatch(l.getCode(),id,now)!=1)throw new IllegalStateException("Source changed");
                 if("blocked".equalsIgnoreCase(l.getStatus()))db.warehouseDao().occupy(l.getCode(),null,"blocked",now);
                 WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),farm,id,
-                        l.getCode(),destination,reason,who,shift,now,false);
+                        l.getCode(),destination,("STAGING".equals(l.getZone())?"Staging released":"Source released")
+                        +" on "+("HELD".equals(zone)?"Held":"Finished")+" putaway · source "+(index+1)+" of "+occupied.size()
+                        +" · lot total "+String.format(Locale.US,"%,.0f",kg)+" kg / "+cartons+" cartons",who,shift,now,false);
                 db.warehouseDao().addMove(move);result.moves.add(move);
             }
             if(!recovery&&db.warehouseDao().claimEmpty(destination,id,now)!=1)
                 throw new IllegalStateException("Destination changed");
             result.touched.add(destination);
+            if(!recovery){
+                WarehouseMoveEntity putaway=new WarehouseMoveEntity(UUID.randomUUID().toString(),farm,id,
+                        null,destination,reason,who,shift,now,false);
+                db.warehouseDao().addMove(putaway);result.moves.add(putaway);
+            }
             WarehousePartEntity part=new WarehousePartEntity(UUID.randomUUID().toString(),farm,id,destination,
                     1,1,cartons,kg,true,now,who,shift,destination,reason,0,null,null);
             db.warehouseDao().insertPart(part);
@@ -94,7 +106,7 @@ final class WarehouseConsolidation {
         return result;
     }
 
-    private static int cartons(StageRecordEntity stage) {
+    static int cartons(StageRecordEntity stage) {
         try {
             JsonObject data=JsonParser.parseString(stage.getStageDataJson()).getAsJsonObject();
             double count=data.get("Carton count").getAsDouble();

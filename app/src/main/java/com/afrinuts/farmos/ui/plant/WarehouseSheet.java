@@ -48,7 +48,7 @@ final class WarehouseSheet {
         Context c = activity;
         float d = c.getResources().getDisplayMetrics().density;
         Dialog dialog = new Dialog(c);
-        LinearLayout sheet = new LinearLayout(c);
+        AdaptiveSheet sheet = new AdaptiveSheet(activity,d);
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setPadding(dp(d,24),dp(d,24),dp(d,24),dp(d,24));
         sheet.setBackground(round(Color.WHITE,dp(d,28),0));
@@ -73,13 +73,16 @@ final class WarehouseSheet {
         close.setContentDescription("Close dialog");
         close.setScaleType(android.widget.ImageView.ScaleType.CENTER);
         close.setPadding(0,0,0,0);
+        close.setBackgroundTintList(null);
+        close.clearColorFilter();
         close.setBackground(round(0xFFF6F1E7,dp(d,999),0));
         FrameLayout.LayoutParams closeParams=new FrameLayout.LayoutParams(dp(d,36),dp(d,36),Gravity.TOP|Gravity.END);
         header.addView(close,closeParams);
         sheet.addView(header,new LinearLayout.LayoutParams(-1,-2));
+        sheet.header=header;
 
-        int maxHeight=Math.max(dp(d,260),c.getResources().getDisplayMetrics().heightPixels-dp(d,300));
-        ScrollView scroll = new BoundedScrollView(c,maxHeight);
+        BoundedScrollView scroll = new BoundedScrollView(c);
+        sheet.scroll=scroll;
         scroll.setFillViewport(false);
         scroll.setClipToPadding(false);
         scroll.setPadding(0,dp(d,24),0,0);
@@ -103,7 +106,7 @@ final class WarehouseSheet {
         LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,dp(d,52));
         actionParams.topMargin=dp(d,24);
         if(scrollActions) scrollContent.addView(actions,actionParams);
-        else sheet.addView(actions,actionParams);
+        else { sheet.addView(actions,actionParams); sheet.actions=actions; }
 
         Window window;
         FrameLayout container=new FrameLayout(c);
@@ -147,12 +150,40 @@ final class WarehouseSheet {
     private static TextView text(Context c,String value,int size,int color,boolean bold){TextView t=new TextView(c);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));return t;}
     private static GradientDrawable round(int color,int radius,int stroke){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(radius);if(stroke!=0)g.setStroke(1,stroke);return g;}
     private static int dp(float density,float value){return (int)(density*value+.5f);}
+    /** Reserve the measured fixed controls before bounding the scrollable content. */
+    private static final class AdaptiveSheet extends LinearLayout {
+        final Activity activity;
+        final float density;
+        View header,actions;
+        BoundedScrollView scroll;
+        AdaptiveSheet(Activity activity,float density){super(activity);this.activity=activity;this.density=density;}
+        @Override protected void onMeasure(int widthSpec,int heightSpec){
+            if(scroll!=null){
+                android.graphics.Rect visible=new android.graphics.Rect();
+                activity.getWindow().getDecorView().getWindowVisibleDisplayFrame(visible);
+                int available=visible.height()>0?visible.height():getResources().getDisplayMetrics().heightPixels;
+                if(View.MeasureSpec.getMode(heightSpec)!=View.MeasureSpec.UNSPECIFIED)
+                    available=Math.min(available,View.MeasureSpec.getSize(heightSpec));
+                int width=Math.max(0,View.MeasureSpec.getSize(widthSpec)-getPaddingLeft()-getPaddingRight());
+                int exactWidth=View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY);
+                int unspecified=View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED);
+                int reserved=getPaddingTop()+getPaddingBottom()+dp(density,24);
+                if(header!=null){header.measure(exactWidth,unspecified);reserved+=header.getMeasuredHeight();}
+                if(actions!=null){actions.measure(exactWidth,unspecified);reserved+=actions.getMeasuredHeight()+dp(density,24);}
+                // The window has a 16dp bottom offset and a 4dp container inset.
+                scroll.maxHeight=Math.max(0,available-reserved);
+            }
+            super.onMeasure(widthSpec,heightSpec);
+        }
+    }
     private static final class BoundedScrollView extends ScrollView {
-        private final int maxHeight;
-        BoundedScrollView(Context c,int maxHeight){super(c);this.maxHeight=maxHeight;}
+        int maxHeight=Integer.MAX_VALUE;
+        BoundedScrollView(Context c){super(c);}
         @Override protected void onMeasure(int widthMeasureSpec,int heightMeasureSpec){
-            int bounded=MeasureSpec.makeMeasureSpec(maxHeight,MeasureSpec.AT_MOST);
-            super.onMeasure(widthMeasureSpec,bounded);
+            int bound=maxHeight;
+            if(View.MeasureSpec.getMode(heightMeasureSpec)!=View.MeasureSpec.UNSPECIFIED)
+                bound=Math.min(bound,View.MeasureSpec.getSize(heightMeasureSpec));
+            super.onMeasure(widthMeasureSpec,View.MeasureSpec.makeMeasureSpec(bound,View.MeasureSpec.AT_MOST));
         }
     }
 }

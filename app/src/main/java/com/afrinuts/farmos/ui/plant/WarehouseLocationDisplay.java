@@ -3,6 +3,8 @@ package com.afrinuts.farmos.ui.plant;
 import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
 import com.afrinuts.farmos.data.local.entity.WarehousePartEntity;
 import java.util.*;
+import com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity;
+import com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity;
 
 /** Displays confirmed physical locations without changing the batch's primary code. */
 final class WarehouseLocationDisplay {
@@ -12,6 +14,30 @@ final class WarehouseLocationDisplay {
         if(parts!=null)for(WarehousePartEntity p:parts)if(p.confirmed)result.add(p);
         result.sort(Comparator.comparingInt(p->p.partIndex));
         return result;
+    }
+    static boolean dispatched(long batchId,List<WarehouseMoveEntity> moves) {
+        if(moves==null)return false;
+        for(WarehouseMoveEntity m:moves)if(m.getBatchId()==batchId && m.getFromCode()!=null
+                && m.getFromCode().startsWith("DSP-") && m.getToCode()==null)return true;
+        return false;
+    }
+    static String stockLocation(QualityBatchEntity batch,List<WarehousePartEntity> parts,
+                                List<WarehouseLocationEntity> bins,boolean packed,boolean detail) {
+        if(!packed)return location(batch,parts,detail);
+        StringJoiner codes=new StringJoiner(" + ");
+        int count=0;
+        if(bins!=null){
+            List<String> found=new ArrayList<>();
+            for(WarehouseLocationEntity bin:bins)if(Objects.equals(bin.getCurrentBatchId(),batch.getId())
+                    && ("FINISHED".equals(bin.getZone())||"HELD".equals(bin.getZone())||"DISPATCH".equals(bin.getZone())))
+                found.add(bin.getCode());
+            Collections.sort(found);
+            for(String code:found){codes.add(code);count++;}
+        }
+        if(count>0)return codes+(count>1?" · "+count+" bins":"");
+        String verdict=batch.getKernelQcVerdict();
+        return "Packing area · awaiting "+("PASS".equalsIgnoreCase(verdict)?"Finished putaway":
+                "FAIL".equalsIgnoreCase(verdict)?"Held putaway":"Kernel QC");
     }
     static String location(QualityBatchEntity batch,List<WarehousePartEntity> parts,boolean detail) {
         List<WarehousePartEntity> confirmed=confirmed(parts);

@@ -102,14 +102,14 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
 
         loadReceivedBatchStatus();
 
-        // Load exported, invoiced batches that are not already in a master.
+        // Load invoiced batches still available for a bulk shipment.
         new Thread(() -> {
             List<MasterBatchCandidate> eligible = new ArrayList<>();
             List<BatchTraceabilityEntity> all = batchRepository.getAllTraceabilitiesSync();
             if (all != null) {
                 for (BatchTraceabilityEntity batch : all) {
                     if (batch == null || batch.getMasterBatchId() != null
-                            || !batch.isExported() || !isSold(batch)) continue;
+                            || batch.isExported() || isDispatched(batch) || !isSold(batch)) continue;
 
                     QualityBatchEntity qualityBatch = batch.getQualityBatchId() == null ? null
                             : database.qualityBatchDao().getBatchById(batch.getQualityBatchId());
@@ -211,7 +211,7 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
         activeBatchCandidates.sort((first, second) -> Long.compare(
                 second.traceability.getProcessingDate(), first.traceability.getProcessingDate()));
         if (activeBatchCandidates.isEmpty()) {
-            Toast.makeText(getContext(), "No eligible exported and invoiced batches for this buyer", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), "No unassigned, unexported invoiced batches for this buyer", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -446,6 +446,17 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
         btnSelectBatches.setText("Select Batches (" + count + " selected)");
     }
 
+    private boolean isDispatched(BatchTraceabilityEntity batch) {
+        Long id=batch.getQualityBatchId();
+        if(id==null)return false;
+        QualityBatchEntity quality=database.qualityBatchDao().getBatchById(id);
+        if(quality==null)return false;
+        for(com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity move:database.warehouseDao().moves(quality.getFarmId()))
+            if(move.getBatchId()==id && move.getFromCode()!=null && move.getFromCode().startsWith("DSP-")
+                    && move.getToCode()==null)return true;
+        return false;
+    }
+
     private boolean isSold(BatchTraceabilityEntity batch) {
         if (batch.getRevenueId() != null
                 && database.revenueDao().getRevenueById(batch.getRevenueId()) != null) {
@@ -636,9 +647,9 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
                                 + " is already in bulk " + batch.getMasterBatchId());
                         return;
                     }
-                    if (!batch.isExported()) {
+                    if (batch.isExported() || isDispatched(batch)) {
                         rejectCreation("Batch " + batch.getBatchNumber()
-                                + " must be exported before it can be added to a bulk");
+                                + " has already been dispatched or exported");
                         return;
                     }
                     if (!isSold(batch)) {
