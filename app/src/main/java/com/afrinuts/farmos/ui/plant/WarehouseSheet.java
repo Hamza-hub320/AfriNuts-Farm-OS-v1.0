@@ -20,6 +20,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.afrinuts.farmos.R;
+import com.afrinuts.farmos.ui.farm.FarmDialogStyle;
 
 /** The shared Warehouse action sheet: modal, dimmed, and positioned like Farm dialogs. */
 final class WarehouseSheet {
@@ -51,13 +52,14 @@ final class WarehouseSheet {
         AdaptiveSheet sheet = new AdaptiveSheet(activity,d);
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setPadding(dp(d,24),dp(d,24),dp(d,24),dp(d,24));
-        sheet.setBackground(round(Color.WHITE,dp(d,28),0));
+        sheet.setBackground(FarmDialogStyle.sheetBackground(c));
         sheet.setElevation(dp(d,28));
 
         FrameLayout header = new FrameLayout(c);
         LinearLayout heading = new LinearLayout(c);
         heading.setOrientation(LinearLayout.VERTICAL);
         TextView titleView = text(c,title,20,0xFF1C1B1A,true);
+        titleView.setTypeface(FarmDialogStyle.bold(c));
         titleView.setGravity(Gravity.CENTER_VERTICAL);
         heading.addView(titleView,new LinearLayout.LayoutParams(-1,dp(d,36)));
         TextView subtitleView = text(c,subtitle,14,0xFF625D55,true);
@@ -75,7 +77,7 @@ final class WarehouseSheet {
         close.setPadding(0,0,0,0);
         close.setBackgroundTintList(null);
         close.clearColorFilter();
-        close.setBackground(round(0xFFF6F1E7,dp(d,999),0));
+        close.setBackground(FarmDialogStyle.closeBackground(c));
         FrameLayout.LayoutParams closeParams=new FrameLayout.LayoutParams(dp(d,36),dp(d,36),Gravity.TOP|Gravity.END);
         header.addView(close,closeParams);
         sheet.addView(header,new LinearLayout.LayoutParams(-1,-2));
@@ -99,11 +101,11 @@ final class WarehouseSheet {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         Button cancel=action(c,cancelText,false,d);
         Button save=action(c,confirmText,true,d);
-        actions.addView(cancel,new LinearLayout.LayoutParams(0,dp(d,52),1));
-        LinearLayout.LayoutParams saveParams=new LinearLayout.LayoutParams(0,dp(d,52),1);
+        actions.addView(cancel,new LinearLayout.LayoutParams(0,dp(d,60),1));
+        LinearLayout.LayoutParams saveParams=new LinearLayout.LayoutParams(0,dp(d,60),1);
         saveParams.leftMargin=dp(d,12);
         actions.addView(save,saveParams);
-        LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,dp(d,52));
+        LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,dp(d,60));
         actionParams.topMargin=dp(d,24);
         if(scrollActions) scrollContent.addView(actions,actionParams);
         else { sheet.addView(actions,actionParams); sheet.actions=actions; }
@@ -140,12 +142,11 @@ final class WarehouseSheet {
     }
 
     private static Button action(Context c,String label,boolean primary,float d){
-        Button b=new Button(c);b.setText(label);b.setAllCaps(false);b.setTextSize(16);b.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
-        b.setTextColor(primary?Color.WHITE:0xFF1C1B1A);b.setGravity(Gravity.CENTER);b.setPadding(dp(d,6),0,dp(d,6),0);
-        b.setSingleLine(true);b.setMaxLines(1);b.setHorizontallyScrolling(false);
-        b.setMinWidth(0);b.setMinimumWidth(0);b.setIncludeFontPadding(false);
-        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(b,9,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        b.setMinHeight(0);b.setMinimumHeight(0);b.setBackground(round(primary?0xFF0E6B3C:0xFFF3EAD8,dp(d,999),0));b.setElevation(0);b.setStateListAnimator(null);return b;
+        Button b=new Button(c);
+        b.setText(label);
+        FarmDialogStyle.styleAction(c,b,primary,false);
+        b.setPadding(dp(d,6),0,dp(d,6),0);
+        return b;
     }
     private static TextView text(Context c,String value,int size,int color,boolean bold){TextView t=new TextView(c);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));return t;}
     private static GradientDrawable round(int color,int radius,int stroke){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(radius);if(stroke!=0)g.setStroke(1,stroke);return g;}
