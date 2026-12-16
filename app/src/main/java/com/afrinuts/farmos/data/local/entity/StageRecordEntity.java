@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey;
 public class StageRecordEntity {
     @PrimaryKey @NonNull private String id = "";
     private String batchId = "";
+    private String processingPickId;
     private int stage;
     private double inputWeightKg;
     private double outputWeightKg;
@@ -25,6 +26,8 @@ public class StageRecordEntity {
     private String stageDataJson = "{}";
     private String correctionsJson = "[]";
     private String fifoOverrideJson = "{}";
+    public String getProcessingPickId() { return processingPickId; }
+    public void setProcessingPickId(String value) { processingPickId = value; }
     public StageRecordEntity() {}
     @NonNull public String getId() { return id; }
     public void setId(@NonNull String v) { id = v; }

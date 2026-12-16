@@ -201,6 +201,13 @@ public class AutoSyncWorker extends Worker {
                     case "organic_inputs":
                         syncOrganicInput(syncItem);
                         break;
+                    case "warehouse_processing_picks":
+                    case "warehouse_parts":
+                    case "warehouse_locations":
+                    case "location_moves":
+                    case "warehouse_batch_location":
+                        syncWarehouseRecord(syncItem);
+                        break;
                     case "stage_record":
                     case "processing_stage_records":
                         syncStageRecord(syncItem);
@@ -391,6 +398,69 @@ public class AutoSyncWorker extends Worker {
             case DELETE:
                 firebaseManager.deleteOrganicInput(farmId, inputId);
                 break;
+        }
+    }
+
+    private void syncWarehouseRecord(SyncEntity item) throws Exception {
+        String id=item.getEntityStringId(), farm=item.getFarmId();
+        com.google.firebase.firestore.FirebaseFirestore fs=FirebaseFirestore.getInstance();
+        com.google.firebase.firestore.DocumentReference base=fs.collection("farms").document(farm);
+        switch(item.getEntityType()){
+            case "warehouse_processing_picks": {
+                com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity p=database.processingPickDao().get(id);
+                if(p==null)throw new IllegalStateException("Processing pick missing");
+                com.google.firebase.firestore.DocumentReference ref=base.collection("warehouse_processing_picks").document(id);
+                // A device may have confirmed a locally queued pick before its first upload.
+                // Publish the original pending order first; rules reserve creation for its requester.
+                if("CONFIRMED".equals(p.status)){
+                    com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity initial=
+                        new com.google.gson.Gson().fromJson(new com.google.gson.Gson().toJson(p),
+                            com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity.class);
+                    initial.status="PENDING";initial.confirmedAt=0;initial.confirmedBy=null;
+                    initial.confirmedById=null;initial.confirmedShift=null;initial.updatedAt=initial.createdAt;
+                    Tasks.await(fs.runTransaction(tx->{if(!tx.get(ref).exists())tx.set(ref,initial);return null;}));
+                }
+                Tasks.await(fs.runTransaction(tx->{
+                    com.google.firebase.firestore.DocumentSnapshot old=tx.get(ref);
+                    Number stamp=old.getLong("updatedAt");
+                    if(stamp==null||stamp.longValue()<p.updatedAt)tx.set(ref,p);
+                    return null;
+                }));
+                break;
+            }
+            case "warehouse_parts": {
+                com.afrinuts.farmos.data.local.entity.WarehousePartEntity part=null;
+                for(com.afrinuts.farmos.data.local.entity.WarehousePartEntity p:database.warehouseDao().parts(Long.parseLong(farm)))
+                    if(p.id.equals(id)){part=p;break;}
+                if(part==null)throw new IllegalStateException("Warehouse part missing");
+                Tasks.await(base.collection("warehouse_parts").document(id).set(part));
+                break;
+            }
+            case "warehouse_locations": {
+                com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity l=database.warehouseDao().location(id);
+                if(l==null)throw new IllegalStateException("Warehouse location missing");
+                java.util.Map<String,Object> fields=new java.util.HashMap<>();
+                fields.put("currentBatchId",l.getCurrentBatchId());fields.put("status",l.getStatus());fields.put("updatedAt",l.getUpdatedAt());
+                Tasks.await(base.collection("warehouse_locations").document(id).update(fields));
+                break;
+            }
+            case "location_moves": {
+                com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity move=null;
+                for(com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity m:database.warehouseDao().moves(Long.parseLong(farm)))
+                    if(m.getId().equals(id)){move=m;break;}
+                if(move==null)throw new IllegalStateException("Warehouse movement missing");
+                com.google.firebase.firestore.DocumentReference ref=base.collection("location_moves").document(id);
+                final com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity saved=move;
+                Tasks.await(fs.runTransaction(tx->{if(!tx.get(ref).exists())tx.set(ref,saved);return null;}));
+                break;
+            }
+            case "warehouse_batch_location": {
+                QualityBatchEntity b=database.qualityBatchDao().getBatchById(Long.parseLong(id));
+                if(b==null)throw new IllegalStateException("Batch missing");
+                String collection=b.isKernel()?"kernel_quality_batches":"rcn_quality_batches";
+                Tasks.await(base.collection(collection).document(id).update("locationCode",b.getLocationCode()));
+                break;
+            }
         }
     }
 

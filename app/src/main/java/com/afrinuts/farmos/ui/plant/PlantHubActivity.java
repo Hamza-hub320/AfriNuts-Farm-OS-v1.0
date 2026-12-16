@@ -483,6 +483,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 }
             }
             available.removeIf(b -> {
+                if (!db.processingPickDao().pending(farmId,b.getId()).isEmpty()) return true;
                 if (!"RCN".equalsIgnoreCase(b.getProductType()) || b.getQualityGrade() == QualityBatchEntity.QualityGrade.REJECT) return true;
                 for (StageRecordEntity record : inProcess) if (String.valueOf(b.getId()).equals(record.getBatchId())) return true;
                 if (!db.revenueDao().getRevenuesByBatchId(b.getId()).isEmpty()) return true;
@@ -588,25 +589,9 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 int index=-1;for(int n=0;n<queue.lots.size();n++)if(String.valueOf(queue.lots.get(n).getId()).equals(batchId)){index=n;break;}
                 if(index<0){host.runOnUiThread(()->Toast.makeText(host,"This lot is no longer available in RCN inventory.",Toast.LENGTH_SHORT).show());return;}
                 QualityBatchEntity lot=queue.lots.get(index),oldest=index>0?queue.lots.get(0):null;
-                host.runOnUiThread(()->{if(oldest==null)WarehouseFragment.confirmProcessingPick(host,lot,()->persistSentLot(host,user,lot,null,null,activeShift));else FifoOverrideDialog.show(host,lot,oldest,reason->WarehouseFragment.confirmProcessingPick(host,lot,"FIFO override: "+reason,()->persistSentLot(host,user,lot,reason,oldest,activeShift)));});
+                host.runOnUiThread(()->{if(oldest==null)ProcessingPicks.request(host,lot,null,activeShift,null);else FifoOverrideDialog.show(host,lot,oldest,reason->ProcessingPicks.request(host,lot,"FIFO override: "+reason,activeShift,oldest.getBatchNumber()));});
             });
         }).start();
-    }
-
-    private static void persistSentLot(android.app.Activity host, UserEntity user, QualityBatchEntity batch,
-                                       String overrideReason, QualityBatchEntity skippedOldest, String shift) {
-        SessionManager session = new SessionManager(host);
-        StageRecordEntity record=new StageRecordEntity(); long now=System.currentTimeMillis();
-        record.setId("STAGE-"+batch.getBatchNumber()+"-1-"+now); record.setBatchId(String.valueOf(batch.getId()));
-        record.setStage(1); record.setInputWeightKg(batch.getWeightKg()); record.setOutputWeightKg(batch.getWeightKg());
-        record.setLossKg(0); record.setOperatorId(session.getUserUid()); record.setOperatorName(session.getUserName());
-        record.setShift(shift); record.setMachine("Intake / storage"); record.setDate(now);
-        record.setLotAgeDays((int)Math.max(0,(now-batch.getProcessingDate())/86400000L));
-        if(overrideReason!=null&&skippedOldest!=null){com.google.gson.JsonObject audit=new com.google.gson.JsonObject();audit.addProperty("reason",overrideReason);audit.addProperty("pickedBatchId",batch.getBatchNumber());audit.addProperty("oldestBatchId",skippedOldest.getBatchNumber());audit.addProperty("who",session.getUserName());audit.addProperty("whoId",session.getUserUid());audit.addProperty("when",now);record.setFifoOverrideJson(audit.toString());}
-        new StageRecordRepository(host,user==null?1:user.getFarmId()).insertStageRecord(record,new StageRecordRepository.Callback(){
-            @Override public void onSuccess(){host.runOnUiThread(()->{Toast.makeText(host,"Lot sent to processing",Toast.LENGTH_SHORT).show();if(host instanceof PlantHubActivity){PlantHubActivity activity=(PlantHubActivity)host;if(activity.adapter!=null){activity.adapter.refreshLine();activity.adapter.refreshInventory();}activity.refreshPlantSummary();}else host.finish();});}
-            @Override public void onError(String error){host.runOnUiThread(()->Toast.makeText(host,"Could not save: "+error,Toast.LENGTH_LONG).show());}
-        });
     }
 
     private void showSelectLotMessage() {

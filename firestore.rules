@@ -44,6 +44,58 @@ service cloud.firestore {
         || hasRole('OPERATOR') || hasRole('FORKLIFT_OPERATOR');
     }
 
+    function warehouseMember(farmId) {
+      return canWarehouseConfirm()
+        && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId;
+    }
+    function canRequestProcessing(farmId) {
+      return warehouseMember(farmId)
+        && (isOwner() || hasRole('CEO') || isManager() || hasRole('SUPERVISOR'));
+    }
+    function previousProcessingPartConfirmed(farmId, pick) {
+      return pick.partIndex == 1 || (
+        getAfter(/databases/$(database)/documents/farms/$(farmId)/warehouse_processing_picks/$(pick.requestId + '-' + string(pick.partIndex - 1))).data.status == 'CONFIRMED'
+        && getAfter(/databases/$(database)/documents/farms/$(farmId)/warehouse_processing_picks/$(pick.requestId + '-' + string(pick.partIndex - 1))).data.batchId == pick.batchId
+        && getAfter(/databases/$(database)/documents/farms/$(farmId)/warehouse_processing_picks/$(pick.requestId + '-' + string(pick.partIndex - 1))).data.totalParts == pick.totalParts
+      );
+    }
+    function validProcessingPickCreate(farmId, pickId) {
+      let p = request.resource.data;
+      return canRequestProcessing(farmId)
+        && p.farmId == int(farmId) && p.requestedById == request.auth.uid
+        && p.partIndex is int && p.totalParts is int
+        && p.partIndex >= 1 && p.partIndex <= p.totalParts
+        && p.requestId is string && p.requestId.matches('^[a-f0-9-]{36}$')
+        && pickId == p.requestId + '-' + string(p.partIndex) && p.id == pickId
+        && p.batchId is int && p.sourceBin is string && p.kg > 0
+        && p.status in ['PENDING', 'BLOCKED'] && p.confirmedAt == 0
+        && p.confirmedById == null;
+    }
+    function validProcessingPickUpdate(farmId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      return warehouseMember(farmId) && before.farmId == int(farmId)
+        && after.updatedAt > before.updatedAt && (
+          (before.status == 'BLOCKED' && after.status == 'PENDING'
+            && after.stagingBin is string
+            && after.diff(before).affectedKeys().hasOnly(['status', 'stagingBin', 'updatedAt']))
+          || (before.status == 'PENDING' && after.status == 'CONFIRMED'
+            && after.confirmedById == request.auth.uid && after.confirmedAt > 0
+            && before.stagingBin is string && previousProcessingPartConfirmed(farmId, before)
+            && after.diff(before).affectedKeys().hasOnly(['status', 'confirmedAt', 'confirmedBy', 'confirmedById', 'confirmedShift', 'updatedAt']))
+        );
+    }
+    function completedProcessingStage(farmId, stageRecordId) {
+      let s = request.resource.data;
+      let p = getAfter(/databases/$(database)/documents/farms/$(farmId)/warehouse_processing_picks/$(s.processingPickId)).data;
+      let batch = get(/databases/$(database)/documents/farms/$(farmId)/rcn_quality_batches/$(s.batchId)).data;
+      return warehouseMember(farmId) && s.stage == 1
+        && p.farmId == int(farmId) && p.status == 'CONFIRMED'
+        && p.partIndex == p.totalParts && p.confirmedById == request.auth.uid
+        && s.batchId == string(p.batchId) && stageRecordId == 'STAGE-' + p.requestId + '-1'
+        && s.id == stageRecordId && s.operatorId == p.requestedById
+        && s.inputWeightKg == batch.weightKg && s.outputWeightKg == batch.weightKg && s.lossKg == 0;
+    }
     function canWarehouseSetup() {
       return isOwner() || hasRole('CEO') || isManager();
     }
@@ -145,6 +197,13 @@ service cloud.firestore {
         allow delete: if canWarehouseSetup();
       }
 
+      match /warehouse_processing_picks/{pickId} {
+        allow read: if warehouseMember(farmId);
+        allow create: if validProcessingPickCreate(farmId, pickId);
+        allow update: if validProcessingPickUpdate(farmId);
+        allow delete: if false;
+      }
+
       match /warehouse_parts/{partId} {
         allow read: if canWarehouseView();
         allow create, update, delete: if canWarehouseConfirm();
@@ -159,6 +218,10 @@ service cloud.firestore {
 
       match /processing_stage_records/{stageRecordId} {
         allow read, write: if isInternal();
+        allow read: if warehouseMember(farmId) && resource.data.stage == 1;
+        allow create: if completedProcessingStage(farmId, stageRecordId);
+        allow update: if warehouseMember(farmId) && resource.data.get('processingPickId', null) != null
+          && request.resource.data == resource.data;
       }
 
       match /batch_traceability/{traceabilityId} {
