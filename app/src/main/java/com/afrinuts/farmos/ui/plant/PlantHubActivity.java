@@ -131,6 +131,10 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         canRecordStage = AccessMap.canUseFab("RECORD_STAGE", sessionManager.getUserRole(), businessRoles);
         setupTabs();
         insertLineStatusUnderTabs();
+        if (getResources().getConfiguration().smallestScreenWidthDp >= 600 && pager != null)
+            pager.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+                if (isWarehouseSelected() && fab != null) fab.setTranslationX(-0.42f * Math.max(0,r-l-dp(16))-dp(12));
+            });
         AppDatabase.getInstance(this).getInvalidationTracker().addObserver(stageRecordsObserver);
         if (fab != null) {
             fab.setContentDescription("Record a stage");
@@ -176,8 +180,8 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 && "LINE".equals(adapter.keys.get(position));
         boolean warehouseSelected=position>=0&&position<adapter.keys.size()&&"WAREHOUSE".equals(adapter.keys.get(position));
         boolean canSetup=AccessMap.canUseFab("WAREHOUSE_SETUP",sessionManager.getUserRole(),businessRoles);
-        fab.setContentDescription(warehouseSelected?"Add warehouse location":"Record a stage");
-        boolean detail=warehouseSelected&&warehouseDetailVisible;
+        fab.setContentDescription(warehouseSelected?"Add location":"Record a stage");
+        boolean detail=warehouseSelected&&warehouseDetailVisible&&getResources().getConfiguration().smallestScreenWidthDp<600;
         fab.setVisibility(!detail&&((canRecordStage&&lineSelected)||(warehouseSelected&&canSetup))?View.VISIBLE:View.GONE);
     }
 
@@ -191,7 +195,37 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         int position = pager.getCurrentItem();
         boolean warehouse = position >= 0 && position < adapter.keys.size() && "WAREHOUSE".equals(adapter.keys.get(position));
         boolean line = position >= 0 && position < adapter.keys.size() && "LINE".equals(adapter.keys.get(position));
-        boolean detail = warehouse && warehouseDetailVisible;
+        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        boolean detail = warehouse && warehouseDetailVisible && !tablet;
+        if (tablet && pager.getParent() instanceof ViewGroup) {
+            View pane = (View) pager.getParent();
+            ViewGroup.LayoutParams params = pane.getLayoutParams();
+            if (params instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams row = (LinearLayout.LayoutParams) params;
+                int width = warehouse ? 0 : dp(380);
+                float weight = warehouse ? 1f : 0f;
+                if (row.width != width || row.weight != weight) {
+                    row.width = width; row.weight = weight; pane.setLayoutParams(row);
+                    pane.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                        @Override public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob) {
+                            if (r-l == or-ol) return;
+                            v.removeOnLayoutChangeListener(this);
+                            pager.post(() -> {
+                                if (pager == null) return;
+                                int current = pager.getCurrentItem();
+                                pager.setCurrentItem(current, false);
+                                if (pager.getChildAt(0) instanceof androidx.recyclerview.widget.RecyclerView)
+                                    ((androidx.recyclerview.widget.RecyclerView) pager.getChildAt(0)).scrollToPosition(current);
+                            });
+                        }
+                    });
+                }
+            }
+            View outerDetail = findViewById(R.id.detailContainer);
+            if (outerDetail != null) outerDetail.setVisibility(warehouse ? View.GONE : View.VISIBLE);
+            pane.setBackgroundResource(warehouse ? 0 : R.drawable.bg_plant_tablet_pane);
+            if (fab != null) fab.setTranslationX(warehouse ? -0.42f * Math.max(0, pager.getWidth()-dp(16))-dp(12) : 0);
+        }
         if (plantHeaderRow != null) plantHeaderRow.setVisibility(detail ? View.GONE : View.VISIBLE);
         if (tabs != null) tabs.setVisibility(detail ? View.GONE : View.VISIBLE);
         if (lineStatusContainer != null) lineStatusContainer.setVisibility((line || warehouse) && !detail ? View.VISIBLE : View.GONE);
