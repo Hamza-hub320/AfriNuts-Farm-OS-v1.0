@@ -87,6 +87,7 @@ public class FirestoreSyncManager {
     private ListenerRegistration auditsListener;
     private ListenerRegistration organicInputsListener;
     private ListenerRegistration stageRecordsListener;
+    private ListenerRegistration processingPicksListener;
     private ListenerRegistration employeesListener;
     private ListenerRegistration attendanceListener;
     private ListenerRegistration inspectionsListener;
@@ -159,6 +160,7 @@ public class FirestoreSyncManager {
         listenToAudits();
         listenToOrganicInputs();
         listenToStageRecords();
+        listenToProcessingPicks();
         listenToEmployees();
         listenToAttendance();
         listenToInspections();
@@ -192,6 +194,7 @@ public class FirestoreSyncManager {
         if (auditsListener != null) auditsListener.remove();
         if (organicInputsListener != null) organicInputsListener.remove();
         if (stageRecordsListener != null) stageRecordsListener.remove();
+        if (processingPicksListener != null) processingPicksListener.remove();
         if (employeesListener != null) employeesListener.remove();
         if (attendanceListener != null) attendanceListener.remove();
         if (inspectionsListener != null) inspectionsListener.remove();
@@ -1803,6 +1806,28 @@ public class FirestoreSyncManager {
                         }
                     });
                 });
+    }
+
+    private void listenToProcessingPicks() {
+        processingPicksListener=db.collection("farms").document(farmId).collection("warehouse_processing_picks")
+            .addSnapshotListener((snapshots,error)->{
+                if(error!=null){Log.w(TAG,"Processing picks listener failed",error);return;}
+                if(snapshots==null||snapshots.getMetadata().isFromCache()||snapshots.getMetadata().hasPendingWrites())return;
+                executor.execute(()->{
+                    for(DocumentChange change:snapshots.getDocumentChanges()){
+                        if(change.getType()==DocumentChange.Type.REMOVED)continue;
+                        try{
+                            com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity remote=
+                                change.getDocument().toObject(com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity.class);
+                            if(remote==null||remote.id==null||!String.valueOf(remote.farmId).equals(farmId))continue;
+                            database.runInTransaction(()->{
+                                com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity local=database.processingPickDao().get(remote.id);
+                                if(local==null||remote.updatedAt>local.updatedAt)database.processingPickDao().put(remote);
+                            });
+                        }catch(Exception e){Log.w(TAG,"Could not apply processing pick",e);}
+                    }
+                });
+            });
     }
 
     private void listenToStageRecords() {

@@ -114,9 +114,10 @@ import com.afrinuts.farmos.data.local.entity.WarehousePartEntity;
                 WarehouseLocationEntity.class,
                 WarehouseMoveEntity.class,
                 WarehousePartEntity.class,
+                com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity.class,
 
         },
-        version = 65,
+        version = 66,
         exportSchema = true
 )
 @TypeConverters({Converters.class})
@@ -164,6 +165,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract IntegrityFindingDao integrityFindingDao();
     public abstract StageRecordDao stageRecordDao();
     public abstract WarehouseDao warehouseDao();
+    public abstract com.afrinuts.farmos.data.local.dao.WarehouseProcessingPickDao processingPickDao();
 
     private static volatile AppDatabase INSTANCE;
 
@@ -240,7 +242,8 @@ public abstract class AppDatabase extends RoomDatabase {
                                     new Migration61To62(),
                                     new Migration62To63(),
                                     new Migration63To64(),
-                                    new Migration64To65()
+                                    new Migration64To65(),
+                                    new Migration65To66()
 
                             )
                             .build();
