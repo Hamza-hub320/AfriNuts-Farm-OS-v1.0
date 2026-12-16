@@ -429,6 +429,9 @@ public class AutoSyncWorker extends Worker {
                 break;
             }
             case "warehouse_parts": {
+                if(item.getAction()==SyncEntity.SyncAction.DELETE){
+                    Tasks.await(base.collection("warehouse_parts").document(id).delete());break;
+                }
                 com.afrinuts.farmos.data.local.entity.WarehousePartEntity part=null;
                 for(com.afrinuts.farmos.data.local.entity.WarehousePartEntity p:database.warehouseDao().parts(Long.parseLong(farm)))
                     if(p.id.equals(id)){part=p;break;}
