@@ -208,9 +208,9 @@ public class KernelQcDialog extends FarmDialogFragment {
             Toast.makeText(requireContext(), "You cannot record Kernel QC.", Toast.LENGTH_LONG).show(); dismiss(); return;
         }
         if (batch.getKernelQcDate()>0 && "FAIL".equalsIgnoreCase(batch.getKernelQcVerdict()) && failedCorrectionCount>=2 && finalOverrideReason.trim().isEmpty()) {
-            if (session.getUserRole()!=UserEntity.UserRole.CEO) { Toast.makeText(requireContext(),"This lot is final after two failed corrections. CEO override required.",Toast.LENGTH_LONG).show();return; }
-            TextInputEditText reason=new TextInputEditText(requireContext());reason.setHint("CEO override reason (required)");
-            new MaterialAlertDialogBuilder(requireContext()).setTitle("CEO override").setMessage("This lot has failed two corrective QC attempts.").setView(reason).setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{String value=reason.getText()==null?"":reason.getText().toString().trim();if(value.isEmpty()){Toast.makeText(requireContext(),"A typed reason is required",Toast.LENGTH_LONG).show();return;}finalOverrideReason=value;savePanel();}).show();return;
+            if (session.getUserRole()!=UserEntity.UserRole.CEO && session.getUserRole()!=UserEntity.UserRole.OWNER) { Toast.makeText(requireContext(),"This lot is final after two failed corrections. Owner or CEO override required.",Toast.LENGTH_LONG).show();return; }
+            TextInputEditText reason=new TextInputEditText(requireContext());reason.setHint("Owner or CEO override reason (required)");
+            new MaterialAlertDialogBuilder(requireContext()).setTitle("Owner or CEO override").setMessage("This lot has failed two corrective QC attempts.").setView(reason).setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{String value=reason.getText()==null?"":reason.getText().toString().trim();if(value.isEmpty()){Toast.makeText(requireContext(),"A typed reason is required",Toast.LENGTH_LONG).show();return;}finalOverrideReason=value;savePanel();}).show();return;
         }
         clearErrors();
         if (!validateRequired(moisture, moistureLayout, "Required measurement", 0, 100, true)
