@@ -31,4 +31,13 @@ public class WarehouseSplitPlannerTest {
             Arrays.asList(bin("A","01",1,1500),bin("B","01",2,6000)),24,2000);
         assertEquals(1,parts.size());assertEquals("B",parts.get(0).bin.getCode());
     }
+    @Test public void twentyFiveBagsKeepExactWeightsAndProgrammeBins(){
+        List<WarehouseSplitPlanner.Part> parts=WarehouseSplitPlanner.allocate(
+            Arrays.asList(bin("RCN-B-01-1","01",1,1500),bin("RCN-B-01-2","01",2,1500)),25,2000);
+        assertEquals(2,parts.size());
+        assertEquals("RCN-B-01-1",parts.get(0).bin.getCode());
+        assertEquals(13,parts.get(0).bags);assertEquals(1040,parts.get(0).kg,0.00001);
+        assertEquals("RCN-B-01-2",parts.get(1).bin.getCode());
+        assertEquals(12,parts.get(1).bags);assertEquals(960,parts.get(1).kg,0.00001);
+    }
 }

@@ -57,17 +57,24 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         final String farm=noticeFarm,uid=noticeUid;
         final java.util.List<DocumentSnapshot> docs=new java.util.ArrayList<>(rawEvents);
         try{
-            com.afrinuts.farmos.ui.plant.WarehouseFragment.actionableNotices(app,Long.parseLong(farm),"",docs,taskIo,matches->
+            com.afrinuts.farmos.ui.plant.WarehouseFragment.actionableNotices(app,Long.parseLong(farm),"",docs,taskIo,(matches,count)->
                 main.post(()->{
                     if(generation!=projectionGeneration||!java.util.Objects.equals(uid,noticeUid))return;
                     activeEvents=java.util.Collections.unmodifiableList(new java.util.ArrayList<>(matches));
-                    openCount=matches.size();
+                    openCount=count;
                     Activity a=foreground.get();if(a==null)return;
                     if(activeBanner!=null){
                         boolean found=false;for(DocumentSnapshot d:matches)if(d.getId().equals(activeBanner.get("eventId")))found=true;
                         if(!found){activeBanner=null;removeBanner();}
                     }
-                    for(DocumentSnapshot d:matches)showBanner(a,WarehouseTaskNotice.from(d,uid,farm));
+                    // One banner represents the newest actionable event. Older tasks remain in the list.
+                    DocumentSnapshot newest=null;
+                    for(DocumentSnapshot d:matches){
+                        Long at=d.getLong("createdAt"),prev=newest==null?null:newest.getLong("createdAt");
+                        if(newest==null||(at!=null&&(prev==null||at>prev))||
+                                (java.util.Objects.equals(at,prev)&&d.getId().compareTo(newest.getId())>0))newest=d;
+                    }
+                    if(newest!=null)showBanner(a,WarehouseTaskNotice.from(newest,uid,farm));
                     tasksChanged();
                     TextView badge=a.findViewById(R.id.warehouseNotificationBadge);
                     if(badge!=null)NotificationBell.refresh(a,badge);
@@ -181,7 +188,13 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         t.setPadding(dp(a,16),dp(a,10),dp(a,16),dp(a,10));t.setBackground(round(bg,dp(a,30)));return t;
     }
     private static void showBanner(Activity a,Map<String,String> d){
-        if(foreground.get()!=a||!permitted(d))return;
+        if(foreground.get()!=a||!permitted(d)||prefs().getBoolean("dismiss:"+deliveryKey(d),false))return;
+        if(banner!=null && activeBanner!=null && !deliveryKey(activeBanner).equals(deliveryKey(d))){
+            removeBanner();activeBanner=null;
+        }
+        if(banner!=null && activeBanner!=null && !activeBanner.equals(d)){
+            removeBanner();activeBanner=null;
+        }
         if(banner!=null && activeBanner!=null
                 && java.util.Objects.equals(activeBanner.get("eventId"),d.get("eventId"))
                 && !deliveryKey(activeBanner).equals(deliveryKey(d))){
@@ -194,16 +207,16 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         if(a instanceof PlantHubActivity && new SessionManager(a).getUserRole()==
                 com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR){
             boolean restore=activeBanner!=null&&deliveryKey(activeBanner).equals(deliveryKey(d));
-            if(!restore&&!claim(d,"banner"))return;
+            boolean first=claim(d,"banner");
             activeBanner=new HashMap<>(d);
             banner=new View(a);
-            if(!restore)sound();
+            if(first)sound();
             tasksChanged();
             return;
         }
         ViewGroup root=a.findViewById(android.R.id.content);if(root==null)return;
         boolean restore=activeBanner!=null&&deliveryKey(activeBanner).equals(deliveryKey(d));
-        if(!restore&&!claim(d,"banner"))return;
+        boolean first=claim(d,"banner");
         activeBanner=new HashMap<>(d);
         LinearLayout box=buildBanner(a,d);
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
@@ -226,51 +239,72 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
                 }
             }
         });
-        root.addView(box,lp);banner=box;if(!restore)sound();
+        root.addView(box,lp);banner=box;if(first)sound();
+    }
+    public static Map<String,String> bannerEvent(){
+        return activeBanner==null?null:new HashMap<>(activeBanner);
     }
     /** Insert the active banner into the scrolling Warehouse content. */
-    public static void addInlineBanner(Activity a,LinearLayout host){
+    public static void addInlineBanner(Activity a,LinearLayout host,Map<String,String> projected){
         if(foreground.get()!=a||activeBanner==null||!permitted(activeBanner))return;
-        LinearLayout box=buildBanner(a,activeBanner);
+        LinearLayout box=buildBanner(a,projected==null?activeBanner:projected);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
         p.bottomMargin=dp(a,12);
         host.addView(box,p);banner=box;
+    }
+    private static LinearLayout routeColumn(Activity a,String title,String subtitle){
+        LinearLayout col=new LinearLayout(a);col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(bannerText(a,title,14,0xFFFFFFFF,true));
+        TextView sub=bannerText(a,subtitle,12,0xFFE1EEE5,false);
+        sub.setPadding(0,dp(a,2),0,0);col.addView(sub);return col;
     }
     private static LinearLayout buildBanner(Activity a,Map<String,String> d){
         boolean blocked=WarehouseTaskNotice.blocked(d);
         int seq=WarehouseTaskNotice.sequence(d), white=0xFFFFFFFF;
         LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(a,16),dp(a,16),dp(a,16),dp(a,16));
+        box.setPadding(dp(a,20),dp(a,24),dp(a,20),dp(a,24));
         GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
           blocked?new int[]{0xFFB3402A,0xFF8F2F1D}:seq>0?new int[]{0xFF9A7218,0xFF7A5A10}:new int[]{0xFF0E6B3C,0xFF0A5530});
         bg.setCornerRadius(dp(a,24));box.setBackground(bg);box.setElevation(dp(a,8));
-        String kicker=blocked?"⚠  BLOCKED TASK · SUPERVISOR NOTIFIED":seq>0?"◷  REMINDER "+seq+" OF 3 · 15 MIN":"♧  NEW WAREHOUSE TASK";
-        box.addView(bannerText(a,kicker,12,0xFFE1EEE5,true));
+        String kicker=blocked?"⚠  BLOCKED TASK · SUPERVISOR NOTIFIED":seq>0?"◷  REMINDER "+seq+" OF 3 · 15 MIN":"NEW WAREHOUSE TASK";
+        LinearLayout kickerRow=new LinearLayout(a);kickerRow.setGravity(Gravity.CENTER_VERTICAL);
+        if(!blocked && seq==0){
+            ImageView bell=new ImageView(a);bell.setImageResource(R.drawable.ic_notification);
+            bell.setColorFilter(0xFFE1EEE5);kickerRow.addView(bell,new LinearLayout.LayoutParams(dp(a,18),dp(a,18)));
+        }
+        TextView kickerText=bannerText(a,kicker,12,0xFFE1EEE5,true);
+        kickerText.setLetterSpacing(.08f);
+        LinearLayout.LayoutParams kp=new LinearLayout.LayoutParams(-2,-2);
+        if(!blocked && seq==0)kp.leftMargin=dp(a,7);
+        kickerRow.addView(kickerText,kp);box.addView(kickerRow);
         String title=blocked?WarehouseTaskNotice.type(d)+" blocked — no eligible bin":
           seq>0?("true".equals(d.get("seen"))?"Seen, not confirmed":"Not yet seen"):
           WarehouseTaskNotice.type(d)+" — "+WarehouseTaskNotice.value(d,"lot","Lot")+" · "+WarehouseTaskNotice.value(d,"partIndex","1")+" of "+WarehouseTaskNotice.value(d,"totalParts","1");
-        TextView heading=bannerText(a,title,18,white,true);heading.setPadding(0,dp(a,8),0,dp(a,4));box.addView(heading);
+        TextView heading=bannerText(a,title,18,white,true);heading.setPadding(0,dp(a,12),0,dp(a,6));box.addView(heading);
         String body=WarehouseTaskNotice.quantity(d)+" · "+WarehouseTaskNotice.value(d,"programme","")+" · "+WarehouseTaskNotice.value(d,"grade","");
         if(blocked)body+=". "+WarehouseTaskNotice.value(d,"reason","");
         if(seq>0)body=WarehouseTaskNotice.type(d)+" — "+WarehouseTaskNotice.value(d,"lot","Lot")+" · "+body+". Also sent to the Supervisor";
         box.addView(bannerText(a,body,14,white,false));
         String from=WarehouseTaskNotice.routeFrom(d),to=WarehouseTaskNotice.routeTo(d),prog=WarehouseTaskNotice.value(d,"programme","");
         LinearLayout route=new LinearLayout(a);route.setGravity(Gravity.CENTER_VERTICAL);
-        route.setPadding(dp(a,12),dp(a,10),dp(a,12),dp(a,10));route.setBackground(round(0x33FFFFFF,dp(a,16)));
-        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(a,12);box.addView(route,rp);
+        route.setPadding(dp(a,14),dp(a,14),dp(a,14),dp(a,14));route.setBackground(round(0x33FFFFFF,dp(a,16)));
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(a,16);box.addView(route,rp);
         String fromSub=WarehouseTaskNotice.routeDescription(from,prog);
         if(seq>0)try{fromSub="Waiting since "+new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(Long.parseLong(d.get("createdAt"))));}catch(Exception ignored){}
-        route.addView(bannerText(a,from+"\n"+fromSub,13,white,true),new LinearLayout.LayoutParams(0,-2,1));
-        route.addView(bannerText(a,"  →  ",18,white,true));
-        route.addView(bannerText(a,to+"\n"+(blocked?WarehouseTaskNotice.value(d,"reason","Needs a bin"):WarehouseTaskNotice.routeDescription(to,prog)),13,white,true),new LinearLayout.LayoutParams(0,-2,1));
+        route.addView(routeColumn(a,from,fromSub),new LinearLayout.LayoutParams(0,-2,1));
+        route.addView(bannerText(a,"  →  ",18,0xFFBFE3CC,true));
+        route.addView(routeColumn(a,to,blocked?WarehouseTaskNotice.value(d,"reason","Needs a bin"):WarehouseTaskNotice.routeDescription(to,prog)),new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout actions=new LinearLayout(a);actions.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);ap.topMargin=dp(a,12);box.addView(actions,ap);
-        TextView view=bannerPill(a,blocked?"Open Warehouse map":"View task",white,0xFF0A5530);
+        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);ap.topMargin=dp(a,16);box.addView(actions,ap);
+        TextView view=bannerPill(a,blocked && new SessionManager(a).getUserRole()!=
+            com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR?"Open Warehouse map":"View task",white,0xFF0A5530);
         actions.addView(view);
         TextView dismiss=bannerPill(a,"Dismiss",0x33FFFFFF,white);
         LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-2,-2);dp.leftMargin=dp(a,8);actions.addView(dismiss,dp);
-        view.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));activeBanner=null;removeBanner();tasksChanged();open(a,d);});
-        dismiss.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));activeBanner=null;removeBanner();tasksChanged();showNext(a);});
+        view.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));open(a,d);});
+        dismiss.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));
+            prefs().edit().putBoolean("dismiss:"+deliveryKey(d),true).apply();
+            activeBanner=null;removeBanner();tasksChanged();});
         return box;
     }
     private static void showNext(Activity a){

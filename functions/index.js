@@ -26,6 +26,7 @@ async function writeEvent(f, trigger, b, index, total, fields) {
     const grades=['W180','W240','W320','W450','Broken','Splits'].sort((x,y)=>(Number(mix[y])||0)-(Number(mix[x])||0));
     if(Number(mix[grades[0]])>0)fields.grade=grades[0];
   }
+  if(fields.type==='PUTAWAY')fields.planVersion=2;
   const id=D.key(trigger,String(b.id),index), ref=events(f).doc(id);
   await db.runTransaction(async tx=>{
     const old=await tx.get(ref);
@@ -44,7 +45,8 @@ async function writeEvent(f, trigger, b, index, total, fields) {
     if(old.exists){
       if(old.data().state==='DONE')return;
       if(fields.type==='PUTAWAY' && fields.to &&
-         (old.data().to!==fields.to || old.data().totalParts!==total || old.data().units!==fields.units))
+         (old.data().to!==fields.to || old.data().totalParts!==total || old.data().units!==fields.units ||
+          old.data().kg!==fields.kg || old.data().estimatedUnits!==fields.estimatedUnits || old.data().planVersion!==fields.planVersion))
         tx.update(ref,{...fields,partIndex:index,totalParts:total});
       return;
     }
@@ -64,7 +66,14 @@ async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
       blocked:false,reason:'',createdBy:actor||'QC',zone});
     return;
   }
-  const bin=D.bestBin(all,zone,D.programme(b),kg);
+  // Reserve directed bins for other open putaways, in the same way the
+  // Warehouse task list reserves proposals before planning the next lot.
+  const pending=await events(f).where('state','==','OPEN').get();
+  const reserved=new Set(pending.docs.map(d=>d.data())
+    .filter(e=>e.type==='PUTAWAY' && e.planVersion===2 && !e.blocked
+      && String(e.batchId)!==String(b.id) && e.to).map(e=>e.to));
+  const available=all.filter(l=>!reserved.has(l.code));
+  const bin=D.bestBin(available,zone,D.programme(b),kg);
   let units=0;
   if(b.kernelQcVerdict){
     const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
@@ -72,10 +81,16 @@ async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
     units=Number(D.json(pack?.stageDataJson,{})['Carton count'])||0;
   }
   const unit=zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags';
-  const estimatedUnits=unit==='bags' && !(Number(b.bagCount)>0);
-  if(unit==='bags')units=Number(b.bagCount)||D.estimatedBags(kg);
+  let recordedBags=Number(b.bagCount)||0;
+  if(unit==='bags' && !(recordedBags>0)){
+    const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
+    const intake=stages.docs.map(d=>d.data()).find(s=>s.stage===1);
+    recordedBags=Number(D.json(intake?.stageDataJson,{})['Bag count'])||0;
+  }
+  const estimatedUnits=unit==='bags' && !(recordedBags>0);
+  if(unit==='bags')units=recordedBags||D.estimatedBags(kg);
   const from=b.kernelQcVerdict?'Packing area':'Intake';
-  const split=bin?[]:D.splitBins(all,zone,D.programme(b),kg,units);
+  const split=bin?[]:D.splitBins(available,zone,D.programme(b),kg,units);
   if(split.length){
     for(let i=0;i<split.length;i++)await writeEvent(f,trigger,b,i+1,split.length,{type:'PUTAWAY',
       from,to:split[i].bin.code,kg:split[i].kg,units:split[i].units,unit,estimatedUnits,provisional:true,
@@ -284,12 +299,25 @@ exports.remind = onSchedule('* * * * *',async()=>{
   const farms=await db.collection('farms').get();
   for(const f of farms.docs) {
     const open=await events(f.ref).where('state','==','OPEN').get();
-    // Repair pre-fix split events in place. Existing deliveries remain deduplicated.
+    // Upgrade open legacy plans once, keeping stable event IDs for existing parts.
+    const repaired=new Set(), legacy=[];
     for(const doc of open.docs){
-      const a=doc.data();
-      if(a.type!=='PUTAWAY'||a.to||a.blocked||a.reason!=='Split putaway required')continue;
+      const a=doc.data(), key=String(a.batchId)+':'+a.trigger;
+      if(a.type!=='PUTAWAY'||a.planVersion===2||repaired.has(key))continue;
+      repaired.add(key);
       const b=await batch(f.ref,a.batchId);
-      if(b)await putaway(f.ref,b,a.trigger,a.zone,a.kg,a.createdBy,{createdAt:a.createdAt});
+      if(b&&a.zone)legacy.push({a,b});
+    }
+    legacy.sort((x,y)=>(Number(x.b.processingDate)||0)-(Number(y.b.processingDate)||0)
+      ||String(x.a.batchId).localeCompare(String(y.a.batchId)));
+    for(const {a,b} of legacy){
+      let kg=Number(b.weightKg);
+      if(b.kernelQcVerdict){
+        const stages=await f.ref.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
+        const pack=stages.docs.map(d=>d.data()).find(s=>s.stage===9);
+        kg=Number(pack?.outputWeightKg)||Number(b.kernelOutputKg);
+      }
+      await putaway(f.ref,b,a.trigger,a.zone,kg,a.createdBy);
     }
     for(const doc of open.docs) await db.runTransaction(async tx=>{
       const s=await tx.get(doc.ref); if(!s.exists)return;

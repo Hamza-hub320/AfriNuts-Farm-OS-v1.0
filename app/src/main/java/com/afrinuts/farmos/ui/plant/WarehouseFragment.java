@@ -55,7 +55,37 @@ public class WarehouseFragment extends Fragment {
     private com.google.firebase.firestore.ListenerRegistration locationListener,moveListener;
     private String pendingPutawayId;
     private final Runnable notificationRefresh=()->{if(isAdded() && mapColumn!=null)render();};
-    private static boolean matchesEvent(WarehouseTask row,com.google.firebase.firestore.DocumentSnapshot e){
+    private final Map<Long,Integer> recordedBags=new HashMap<>();
+    private void recordBags(StageRecordEntity stage,long batchId){
+        if(stage.getStage()!=1)return;
+        try{
+            int count=com.google.gson.JsonParser.parseString(stage.getStageDataJson()).getAsJsonObject().get("Bag count").getAsInt();
+            if(count>0)recordedBags.put(batchId,count);
+        }catch(Exception ignored){}
+    }
+    private int recordedUnits(QualityBatchEntity b){
+        Integer local=recordedBags.get(b.getId());if(local!=null)return local;
+        // A directed event can carry the physical count from the remote batch record.
+        Map<Integer,Integer> counts=new HashMap<>();Map<Integer,Double> weights=new HashMap<>();int total=0;
+        for(com.google.firebase.firestore.DocumentSnapshot e:com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents()){
+            if(!"PUTAWAY".equals(e.getString("type"))||!String.valueOf(b.getId()).equals(String.valueOf(e.get("batchId")))
+                    ||!Boolean.FALSE.equals(e.getBoolean("estimatedUnits"))||!"bags".equals(e.getString("unit")))continue;
+            Long index=e.getLong("partIndex"),parts=e.getLong("totalParts"),units=e.getLong("units");
+            Object kg=e.get("kg");
+            if(index==null||parts==null||units==null||units<=0||!(kg instanceof Number))continue;
+            total=parts.intValue();counts.put(index.intValue(),units.intValue());weights.put(index.intValue(),((Number)kg).doubleValue());
+        }
+        if(total<=0||counts.size()!=total)return 0;
+        int count=0;double kg=0;
+        for(int i=1;i<=total;i++){if(!counts.containsKey(i))return 0;count+=counts.get(i);kg+=weights.get(i);}
+        return Math.abs(kg-batchWeight(b))<0.01?count:0;
+    }
+    private int plannedUnits(QualityBatchEntity b){
+        if(isPacked(b)&&latest.get(b.getId())!=null)return WarehouseConsolidation.cartons(latest.get(b.getId()));
+        int count=recordedUnits(b);
+        return count>0?count:(int)Math.max(1,Math.round(batchWeight(b)/WarehouseSplitPlanner.STANDARD_JUTE_BAG_KG));
+    }
+    private static boolean matchesTaskType(WarehouseTask row,com.google.firebase.firestore.DocumentSnapshot e){
         if(!String.valueOf(row.batch.getId()).equals(String.valueOf(e.get("batchId"))))return false;
         String type=e.getString("type");
         if("PUTAWAY".equals(type) != "PUTAWAY".equals(row.kind))return false;
@@ -63,8 +93,12 @@ public class WarehouseFragment extends Fragment {
         if("EXIT".equals(type) && !row.detail.toLowerCase(Locale.ROOT).contains("disposal"))return false;
         if("PICK".equals(type) && !row.detail.toLowerCase(Locale.ROOT).contains("staging")
                 && !row.title.contains("Processing"))return false;
-        Long part=e.getLong("partIndex"),total=e.getLong("totalParts");
-        return total==null||total<=1||part==null||row.title.contains(part+" of ")||row.detail.contains(part+" of ");
+        return true;
+    }
+    private static boolean matchesEvent(WarehouseTask row,com.google.firebase.firestore.DocumentSnapshot e){
+        if(!matchesTaskType(row,e))return false;
+        Long part=e.getLong("partIndex");
+        return row.partIndex==(part==null?1:part.intValue());
     }
     private boolean notified(WarehouseTask row){
         for(com.google.firebase.firestore.DocumentSnapshot e:
@@ -92,9 +126,8 @@ public class WarehouseFragment extends Fragment {
         if("DISPATCH".equals(highlightedType) && !row.detail.contains("dispatch"))return false;
         if("EXIT".equals(highlightedType) && !row.detail.contains("disposal"))return false;
         if("PICK".equals(highlightedType) && !row.detail.contains("staging") && !row.title.contains("Processing"))return false;
-        if(highlightedPart==null || "1".equals(highlightedPart) && !row.title.contains(" of ") && !row.detail.contains(" of "))return true;
-        String prefix=highlightedPart+" of ";
-        return row.title.contains(prefix)||row.detail.contains(prefix);
+        if(highlightedPart==null)return true;
+        try{return row.partIndex==Integer.parseInt(highlightedPart);}catch(NumberFormatException ignored){return false;}
     }
     public void openSetup(){showSetup();}
     public void openPutawayForBatch(String batchId){pendingPutawayId=batchId;if(!locations.isEmpty())openPendingPutaway();}
@@ -215,7 +248,7 @@ public class WarehouseFragment extends Fragment {
 
 
     @Nullable @Override public View onCreateView(@NonNull android.view.LayoutInflater inflater,@Nullable ViewGroup parent,@Nullable Bundle state){
-        Context c=requireContext(); db=AppDatabase.getInstance(c); session=new SessionManager(c); farmId=getArguments()==null?1:getArguments().getLong("farm_id",1); tablet=getResources().getConfiguration().smallestScreenWidthDp>=600;
+        Context c=requireContext(); db=AppDatabase.getInstance(c); session=new SessionManager(c); farmId=getArguments()==null?1:getArguments().getLong("farm_id",1); tablet=getResources().getConfiguration().smallestScreenWidthDp>=600&&!driver();
         LinearLayout root=new LinearLayout(c);root.setOrientation(tablet?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);root.setPadding(dp(8),dp(4),dp(8),dp(8));root.setBackgroundColor(0x00FFFFFF);
         // The pager can restore keyboard focus to the fragment root after a dialog closes.
         // Android's default focus drawable otherwise shades the entire Warehouse pane.
@@ -261,7 +294,7 @@ public class WarehouseFragment extends Fragment {
 
     private void load(){android.app.Activity host=getActivity();if(host==null)return;new Thread(()->{DisposalExits.prepare(host.getApplicationContext(),farmId,session);List<WarehouseLocationEntity> initialLocations=db.warehouseDao().locations(farmId);if(removeLegacyDemoLocations(initialLocations))initialLocations=db.warehouseDao().locations(farmId);List<WarehouseLocationEntity> ls=initialLocations;List<QualityBatchEntity> bs=db.qualityBatchDao().getBatchesByFarmId(farmId);List<BatchTraceabilityEntity> traces=db.batchTraceabilityDao().getByFarmId(farmId);List<StageRecordEntity> ss=db.stageRecordDao().getAll();List<WarehouseMoveEntity> moves=db.warehouseDao().moves(farmId);List<WarehousePartEntity> parts=db.warehouseDao().parts(farmId);
         for(QualityBatchEntity b:bs)if(b.getSupplierId()!=null){SupplierEntity supplier=db.supplierDao().getSupplierById(b.getSupplierId());if(supplier!=null){b.setSupplierName(supplier.getName());b.setSupplierCooperativeName(supplier.getCooperativeName());}}Map<Long,StageRecordEntity> lm=new HashMap<>(),gm=new HashMap<>();Set<Long> ids=new HashSet<>();for(QualityBatchEntity b:bs)ids.add(b.getId());for(StageRecordEntity s:ss){try{long bid=Long.parseLong(s.getBatchId());if(!ids.contains(bid))continue;StageRecordEntity old=lm.get(bid);if(old==null||s.getStage()>old.getStage()||(s.getStage()==old.getStage()&&s.getDate()>old.getDate()))lm.put(bid,s);if(s.getStage()==8){StageRecordEntity grade=gm.get(bid);if(grade==null||s.getDate()>grade.getDate())gm.put(bid,s);}}catch(Exception ignored){}}
-        host.runOnUiThread(()->{if(!isAdded())return;partsByBatch.clear();partsByCode.clear();for(WarehousePartEntity part:parts){partsByBatch.computeIfAbsent(part.batchId,k->new ArrayList<>()).add(part);partsByCode.put(part.code,part);}
+        host.runOnUiThread(()->{if(!isAdded())return;recordedBags.clear();for(StageRecordEntity stage:ss)try{recordBags(stage,Long.parseLong(stage.getBatchId()));}catch(Exception ignored){}partsByBatch.clear();partsByCode.clear();for(WarehousePartEntity part:parts){partsByBatch.computeIfAbsent(part.batchId,k->new ArrayList<>()).add(part);partsByCode.put(part.code,part);}
         locations.clear();locations.addAll(ls);movementHistory.clear();movementHistory.addAll(moves);batches.clear();for(QualityBatchEntity b:bs)batches.put(b.getId(),b);traceabilityByBatch.clear();for(BatchTraceabilityEntity trace:traces)if(trace.getQualityBatchId()!=null)traceabilityByBatch.put(trace.getQualityBatchId(),trace);latest.clear();latest.putAll(lm);gradeStages.clear();gradeStages.putAll(gm);render();if(pendingPutawayId!=null)openPendingPutaway();});}).start(); }
 
     private void render(){
@@ -290,14 +323,13 @@ public class WarehouseFragment extends Fragment {
         if(phoneDetailVisible){renderDetail(mapColumn,selected);restoreMapScroll(wasPhoneDetail?previousY:0,generation,false);return;}
         if(session.getUserRole()==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER)mapColumn.addView(text("Held view · other zones read-only",13,0xFF625D55,true),margin(-1,-2,4,0,0,6));
         if(driver()){
-            com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.addInlineBanner(requireActivity(),mapColumn);
+            com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.addInlineBanner(requireActivity(),mapColumn,projectBanner());
             renderTasks(mapColumn);
-            renderSummary(mapColumn);
         }else{
             renderSummary(mapColumn);
             renderTasks(mapColumn);
+            for(String zone:ZONES)renderZone(mapColumn,zone);
         }
-        for(String zone:ZONES)renderZone(mapColumn,zone);
         restoreMapScroll(mapScrollY,generation,true);
         if(pendingMapZone!=null){
             String zone=pendingMapZone;pendingMapZone=null;
@@ -308,6 +340,26 @@ public class WarehouseFragment extends Fragment {
                 mapScroll.offsetDescendantRectToMyCoords(target,r);mapScroll.smoothScrollTo(0,r.top);
             },150);
         }
+    }
+    private Map<String,String> projectBanner(){
+        Map<String,String> notice=com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.bannerEvent();
+        if(notice==null)return null;
+        for(com.google.firebase.firestore.DocumentSnapshot event:com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents()){
+            if(!event.getId().equals(notice.get("eventId")))continue;
+            for(WarehouseTask row:collectTasks()){
+                if(!"PUTAWAY".equals(row.kind)||!matchesEvent(row,event))continue;
+                notice.put("partIndex",String.valueOf(row.partIndex));
+                notice.put("totalParts",String.valueOf(row.totalParts));
+                notice.put("units",String.valueOf(row.units));notice.put("kg",String.valueOf(row.kg));
+                notice.put("unit",isPacked(row.batch)?"cartons":"bags");
+                notice.put("estimatedUnits",String.valueOf(row.estimated));
+                notice.put("to",row.destination);notice.put("from",isPacked(row.batch)?"Packing area":"Intake");
+                notice.put("blocked",String.valueOf(row.blocked));
+                if(!row.blocked)notice.put("reason","");
+                break;
+            }
+        }
+        return notice;
     }
     private void restoreMapScroll(int y,int generation,boolean map){
         ScrollView scroll=mapScroll;
@@ -384,13 +436,13 @@ public class WarehouseFragment extends Fragment {
         if(!driver())c.addView(text(taskBreakdown(),13,0xFF625D55,false),margin(-1,-2,0,4,0,8));
         if(saleLookupError!=null)c.addView(text("Sale lookup unavailable — "+saleLookupError,13,0xFFB3402A,false),margin(-1,-2,0,0,0,8));
         List<WarehouseTask> rows=collectTasks();
-        rows.sort(Comparator.comparing((WarehouseTask row)->!notified(row)).thenComparing((WarehouseTask row)->row.blocked).thenComparingInt(row->"PUTAWAY".equals(row.kind)?0:"PICK".equals(row.kind)?1:2).thenComparing(row->row.batch.getProcessingDate()).thenComparing(row->String.valueOf(row.batch.getBatchNumber())));
+        rows.sort(Comparator.comparing((WarehouseTask row)->!highlightedDriver(row)).thenComparing((WarehouseTask row)->row.blocked).thenComparingInt(row->"PUTAWAY".equals(row.kind)?0:"PICK".equals(row.kind)?1:2).thenComparing(row->row.batch.getProcessingDate()).thenComparing(row->String.valueOf(row.batch.getBatchNumber())));
         for(int i=0;i<rows.size();i++){
             WarehouseTask row=rows.get(i);
             int before=c.getChildCount();
             if(driver())driverTaskRow(c,row,i<rows.size()-1);
             else taskRow(c,row.kind,row.title,row.detail,row.batch,row.blocked,row.action,i<rows.size()-1);
-            boolean isNew=notified(row);
+            boolean isNew=driver()?highlightedDriver(row):notified(row);
             if(isNew || matchesNotification(row)){
                 View selectedRow=c.getChildAt(before);
                 selectedRow.setBackground(row.blocked?bg(0xFFF8E2DC,16,0xFFB3402A):bg(0xFFE2F0E7,16,0xFF0E6B3C));
@@ -425,7 +477,7 @@ public class WarehouseFragment extends Fragment {
                     String detail=p.bags+" "+(isPacked(batch)?"cartons":"bags")+" · "+fmt(p.kg)+" kg · "+done+" of "+parts.size()+" confirmed · "+p.code;
                     if(blocked)detail+=" · Planned bin unavailable";
                     rows.add(new WarehouseTask("PUTAWAY",shortBatchId(batch.getBatchNumber())+" · "+p.partIndex+" of "+p.totalParts,
-                            detail,batch,blocked,()->confirmPart(batch,p)));
+                            detail,batch,blocked,()->confirmPart(batch,p)).part(p.partIndex,p.totalParts,p.bags,p.kg,p.code,false));
                 }
                 continue;
             }
@@ -433,9 +485,7 @@ public class WarehouseFragment extends Fragment {
             if(split){
                 List<WarehouseLocationEntity> candidates=splitCandidates(batch);
                 candidates.removeIf(l->reserved.contains(l.getCode()));
-                int count=isPacked(batch)&&latest.get(batch.getId())!=null
-                        ?WarehouseConsolidation.cartons(latest.get(batch.getId()))
-                        :(int)Math.max(1,Math.round(batchWeight(batch)/WarehouseSplitPlanner.STANDARD_JUTE_BAG_KG));
+                int count=plannedUnits(batch);
                 List<WarehouseSplitPlanner.Part> plan=WarehouseSplitPlanner.allocate(candidates,count,batchWeight(batch));
                 if(plan.size()>1){
                     for(int i=0;i<plan.size();i++){
@@ -443,7 +493,7 @@ public class WarehouseFragment extends Fragment {
                         String detail=(i+1)+" of "+plan.size()+" · "+p.bags+(isPacked(batch)?" cartons":" bags")
                                 +" · "+fmt(p.kg)+" kg → "+p.bin.getCode()+" · Proposed split";
                         rows.add(new WarehouseTask("PUTAWAY",shortBatchId(batch.getBatchNumber())+" · "+(i+1)+" of "+plan.size(),
-                                detail,batch,false,()->openSplit(batch)));
+                                detail,batch,false,()->openSplitPart(batch,p.bin.getCode(),plan.indexOf(p)+1,plan.size())).part(i+1,plan.size(),p.bags,p.kg,p.bin.getCode(),!isPacked(batch)&&recordedUnits(batch)==0));
                     }
                     continue;
                 }
@@ -451,7 +501,8 @@ public class WarehouseFragment extends Fragment {
             boolean blocked=proposal==null&&!split;
             String detail=split?"Split putaway required":blocked?putawayBlockReason(batch):"Directed to "+proposal.getCode()+" — confirm or override";
             rows.add(new WarehouseTask("PUTAWAY",shortBatchId(batch.getBatchNumber())+" · "+fmt(batchWeight(batch))+" kg",detail,batch,blocked,
-                    ()->{if(split)openSplit(batch);else if(proposal==null)toast(detail);else proposePutaway(batch,proposal);}));
+                    ()->{if(split)openSplit(batch);else if(proposal==null)toast(detail);else proposePutaway(batch,proposal);})
+                    .part(1,1,plannedUnits(batch),batchWeight(batch),proposal==null?"":proposal.getCode(),!isPacked(batch)&&recordedUnits(batch)==0));
         }
         addTriggeredPicks(rows);
         return rows;
@@ -549,7 +600,7 @@ public class WarehouseFragment extends Fragment {
                 rows.add(new WarehouseTask("PICK",shortBatchId(batch.getBatchNumber())+" · Disposal · "+index+" of "+total,
                         "Pick from "+bin.getCode()+" for disposal · "+index+" of "+total+quantity
                                 +(blocked?" · Part record changed — refresh":""),
-                        batch,blocked,()->{if(blocked)toast("Bins changed. Refresh and retry.");else showDisposalExit(batch,bin);}));
+                        batch,blocked,()->{if(blocked)toast("Bins changed. Refresh and retry.");else showDisposalExit(batch,bin);}).part(index,total,part==null?0:part.bags,part==null?0:part.kg,bin.getCode(),false));
             }
         }
         for(WarehouseProcessingPickEntity p:processingPicks){
@@ -561,7 +612,7 @@ public class WarehouseFragment extends Fragment {
                 (p.bags>0?p.bags+" bags · ":"")+fmt(p.kg)+" kg";
             rows.add(new WarehouseTask("PICK",shortBatchId(b.getBatchNumber())+" · Processing",detail,b,blocked,()->
                 {if(blocked)ProcessingPicks.replan(requireActivity(),p.requestId,this::load);
-                 else ProcessingPicks.confirm(requireActivity(),p.id,this::load);}));
+                 else ProcessingPicks.confirm(requireActivity(),p.id,this::load);}).part(p.partIndex,p.totalParts,p.bags,p.kg,p.stagingBin,false));
         }
         for(QualityBatchEntity b:batches.values()){
             if(disposed(b))continue;
@@ -600,7 +651,8 @@ public class WarehouseFragment extends Fragment {
                     if(override)detail+=" · FIFO override required";
                     rows.add(new WarehouseTask("PICK",shortBatchId(batch.getBatchNumber())+" · Sale dispatch"
                             +(occupied.size()>1?" · "+(i+1)+" of "+occupied.size():""),detail,batch,blocked,
-                            ()->{if(blocked)toast("A supervisor must approve the FIFO override");else showDispatchPick(batch,bin);}));
+                            ()->{if(blocked)toast("A supervisor must approve the FIFO override");else showDispatchPick(batch,bin);})
+                            .part(i+1,occupied.size(),part==null?0:part.bags,part==null?0:part.kg,bin.getCode(),false));
                 }
             }
         }
@@ -661,6 +713,7 @@ public class WarehouseFragment extends Fragment {
                     try {
                         long batchId = Long.parseLong(stage.getBatchId());
                         if (!snapshot.batches.containsKey(batchId)) continue;
+                        snapshot.recordBags(stage,batchId);
                         StageRecordEntity old = snapshot.latest.get(batchId);
                         if (old == null || stage.getStage() > old.getStage()
                                 || (stage.getStage() == old.getStage() && stage.getDate() > old.getDate()))
@@ -672,7 +725,7 @@ public class WarehouseFragment extends Fragment {
     /** Filter notices against the very same local directed rows used by Today's tasks. */
     public static void actionableNotices(Context context,long farmId,String roles,
             List<com.google.firebase.firestore.DocumentSnapshot> notices,java.util.concurrent.Executor executor,
-            java.util.function.Consumer<List<com.google.firebase.firestore.DocumentSnapshot>> result){
+            java.util.function.BiConsumer<List<com.google.firebase.firestore.DocumentSnapshot>,Integer> result){
         Context app=context.getApplicationContext();
         executor.execute(()->{
             try{
@@ -680,9 +733,27 @@ public class WarehouseFragment extends Fragment {
                 Runnable publish=()->{
                     List<WarehouseTask> tasks=snapshot.collectTasks();
                     List<com.google.firebase.firestore.DocumentSnapshot> matches=new ArrayList<>();
-                    for(com.google.firebase.firestore.DocumentSnapshot doc:notices)
-                        for(WarehouseTask row:tasks)if(matchesEvent(row,doc)){matches.add(doc);break;}
-                    result.accept(matches);
+                    int actionableParts=0;
+                    for(WarehouseTask row:tasks){
+                        boolean hasTask=false;
+                        for(com.google.firebase.firestore.DocumentSnapshot doc:notices)
+                            if(matchesTaskType(row,doc)){hasTask=true;break;}
+                        // Count each directed physical part once, including a legacy split
+                        // whose second event has not yet been backfilled by the server.
+                        if(hasTask)actionableParts++;
+                        com.google.firebase.firestore.DocumentSnapshot best=null;
+                        for(com.google.firebase.firestore.DocumentSnapshot doc:notices){
+                            if(!matchesEvent(row,doc))continue;
+                            boolean blocked=Boolean.TRUE.equals(doc.getBoolean("blocked"));
+                            boolean bestBlocked=best!=null&&Boolean.TRUE.equals(best.getBoolean("blocked"));
+                            Long at=doc.getLong("createdAt"),prev=best==null?null:best.getLong("createdAt");
+                            if(best==null || (bestBlocked&&!blocked) || (bestBlocked==blocked &&
+                                    ((at!=null&&(prev==null||at>prev)) ||
+                                    (Objects.equals(at,prev)&&doc.getId().compareTo(best.getId())>0))))best=doc;
+                        }
+                        if(best!=null&&!matches.contains(best))matches.add(best);
+                    }
+                    result.accept(matches,actionableParts);
                 };
                 publish.run();
                 snapshot.portalApiClient.listWarehouseDispatches(farmId,
@@ -699,7 +770,7 @@ public class WarehouseFragment extends Fragment {
                         }
                         @Override public void onError(String message){}
                     });
-            }catch(Exception e){result.accept(Collections.emptyList());}
+            }catch(Exception e){result.accept(Collections.emptyList(),0);}
         });
     }
     public static void loadOverviewCounts(Context context, long farmId, java.util.concurrent.Executor executor,
@@ -745,7 +816,28 @@ public class WarehouseFragment extends Fragment {
     private int putawayTaskCount(){int n=0;for(WarehouseTask row:collectTasks())if("PUTAWAY".equals(row.kind))n++;return n;}
     private int taskCount(){return collectTasks().size();}
     private String taskBreakdown(){int puts=0,picks=0;for(WarehouseTask row:collectTasks())if("PUTAWAY".equals(row.kind))puts++;else if("PICK".equals(row.kind))picks++;return puts+" putaway tasks · "+picks+" picks";}
-    private static final class WarehouseTask{final String kind,title,detail;final QualityBatchEntity batch;final boolean blocked;final Runnable action;WarehouseTask(String kind,String title,String detail,QualityBatchEntity batch,boolean blocked,Runnable action){this.kind=kind;this.title=title;this.detail=detail;this.batch=batch;this.blocked=blocked;this.action=action;}}
+    private static final class WarehouseTask{
+        final String kind,title,detail;final QualityBatchEntity batch;final boolean blocked;final Runnable action;
+        int partIndex=1,totalParts=1,units;double kg;String destination="";boolean estimated;
+        WarehouseTask(String kind,String title,String detail,QualityBatchEntity batch,boolean blocked,Runnable action){
+            this.kind=kind;this.title=title;this.detail=detail;this.batch=batch;this.blocked=blocked;this.action=action;
+        }
+        WarehouseTask part(int index,int total,int units,double kg,String destination,boolean estimated){
+            this.partIndex=index;this.totalParts=total;this.units=units;this.kg=kg;
+            this.destination=destination;this.estimated=estimated;return this;
+        }
+    }
+    private boolean highlightedDriver(WarehouseTask row){
+        if(!driver())return notified(row);
+        if(highlightedBatch!=null)return matchesNotification(row);
+        com.google.firebase.firestore.DocumentSnapshot newest=null;
+        for(com.google.firebase.firestore.DocumentSnapshot e:com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents()){
+            Long at=e.getLong("createdAt"),previous=newest==null?null:newest.getLong("createdAt");
+            if(newest==null||(at!=null&&(previous==null||at>previous))||
+                    (Objects.equals(at,previous)&&e.getId().compareTo(newest.getId())>0))newest=e;
+        }
+        return newest!=null&&matchesEvent(row,newest);
+    }
     private boolean driver(){return session.getUserRole()==UserEntity.UserRole.FORKLIFT_OPERATOR;}
     private com.google.firebase.firestore.DocumentSnapshot noticeFor(WarehouseTask row){
         for(com.google.firebase.firestore.DocumentSnapshot e:
@@ -761,17 +853,29 @@ public class WarehouseFragment extends Fragment {
             "PUTAWAY".equals(row.kind)?"Putaway":row.detail.toLowerCase(Locale.ROOT).contains("dispatch")?"Dispatch pick":"Pick";
         String lot=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.shortLot(row.batch.getBatchNumber(),programme(row.batch));
         LinearLayout item=new LinearLayout(requireContext());item.setOrientation(LinearLayout.VERTICAL);
-        item.setPadding(dp(10),dp(9),dp(10),dp(9));
+        item.setPadding(dp(12),dp(14),dp(12),dp(14));
+        item.setMinimumHeight(dp(92));
+        item.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout heading=new LinearLayout(requireContext());heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.addView(text(type+" · "+lot,15,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));
-        if(event!=null||row.blocked||matchesNotification(row)){
+        TextView title=text(type+" · "+lot,15,0xFF1C1B1A,true);
+        title.setMaxWidth(Math.max(dp(110),getResources().getDisplayMetrics().widthPixels-dp(135)));
+        heading.addView(title,new LinearLayout.LayoutParams(-2,-2));
+        if(highlightedDriver(row)||row.blocked){
             TextView badge=text(row.blocked?"BLOCKED":"NEW",10,row.blocked?0xFFFFFFFF:0xFFFFFFFF,true);
             badge.setPadding(dp(8),dp(4),dp(8),dp(4));badge.setBackground(bg(row.blocked?0xFFB3402A:0xFF0E6B3C,999,0));
             LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.leftMargin=dp(6);heading.addView(badge,bp);
         }
+        heading.addView(new View(requireContext()),new LinearLayout.LayoutParams(0,1,1));
+        heading.addView(text("›",22,0xFF8C867C,false),new LinearLayout.LayoutParams(-2,-2));
         item.addView(heading);
         String detail;
-        if(n!=null){
+        if("PUTAWAY".equals(row.kind)){
+            String unit=isPacked(row.batch)?"cartons":"bags";
+            detail="Part "+row.partIndex+" of "+row.totalParts+" · "+row.units+" "+unit+
+                    (row.estimated?" (est.)":"")+" · "+fmt(row.kg)+" kg → "+
+                    (row.destination.isEmpty()?"No bin yet":row.destination);
+            if(row.blocked)detail+=" · "+putawayBlockReason(row.batch);
+        }else if(n!=null){
             if(row.blocked)detail=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.value(n,"reason","No eligible bin");
             else detail=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.part(n)+" · "+
                 com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.quantity(n)+" · "+
@@ -1189,6 +1293,18 @@ public class WarehouseFragment extends Fragment {
         return bins.size()>1&&bins.stream().mapToDouble(WarehouseLocationEntity::getCapacityKg).sum()+0.000001>=batchWeight(b);
     }
     private String operatorSubtitle(QualityBatchEntity b){return session.getUserName()+" · "+currentShift(b);}
+    private void openSplitPart(QualityBatchEntity b,String code,int index,int total){
+        if(disposed(b)||inProcess(b)||awaitingIntakeQc(b)||awaitingKernelQc(b))return;
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
+        String route=(isPacked(b)?"Packing area":"Intake")+" → "+code+" · "+index+" of "+total;
+        if(recordedUnits(b)>0&&!isPacked(b)){
+            showSplitProposal(b,recordedUnits(b));return;
+        }
+        new WarehouseMultiBinSheets(requireActivity()).countBags(operatorSubtitle(b)+" · "+route,
+                batchWeight(b),2,isPacked(b),isPacked(b)&&latest.get(b.getId())!=null?
+                    WarehouseConsolidation.cartons(latest.get(b.getId())):0,
+                bags->showSplitProposal(b,bags));
+    }
     private void openSplit(QualityBatchEntity b){
         if(disposed(b)){toast("Disposed lot — no putaway allowed.");return;}
         if(inProcess(b)){toast("This lot is in process. Release staging pallets from Location details.");return;}
@@ -1268,7 +1384,7 @@ public class WarehouseFragment extends Fragment {
         if(bin==null){toast("Planned bin not found");return;}
         final WarehousePartEntity part=next;
         new WarehouseMultiBinSheets(requireActivity()).confirmPart(operatorSubtitle(b),
-                shortBatchId(b.getBatchNumber())+" · "+programme(b)+" · "+part.bags+(isPacked(b)?" cartons · ":" bags · ")+fmt(part.kg)+" kg",part,bin,isPacked(b),()->storePart(b,part));
+                (isPacked(b)?"Packing area":"Intake")+" → "+bin.getCode()+" · "+shortBatchId(b.getBatchNumber())+" · "+programme(b)+" · "+part.bags+(isPacked(b)?" cartons · ":" bags · ")+fmt(part.kg)+" kg",part,bin,isPacked(b),()->storePart(b,part));
     }
     private void storePart(QualityBatchEntity b,WarehousePartEntity part){
         if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper()){new Thread(()->storePart(b,part)).start();return;}

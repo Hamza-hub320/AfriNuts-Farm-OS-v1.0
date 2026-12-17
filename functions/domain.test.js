@@ -67,5 +67,6 @@ test('estimated bag splits preserve whole units and total weight',()=>{
   const bins=[1,2].map(i=>({code:'RCN-B-0'+i+'-1',bay:'B',zone:'RCN',capacityKg:1500,programmeRestriction:'CONV'}));
   const parts=D.splitBins(bins,'RCN','CONV',2000,D.estimatedBags(2000));
   assert.deepEqual(parts.map(p=>p.units),[13,12]);
+  assert.deepEqual(parts.map(p=>p.kg),[1040,960]);
   assert.equal(parts.reduce((n,p)=>n+p.kg,0),2000);
 });
