@@ -26,13 +26,19 @@ const dueSequence = (created, clock) => {
   if(!Number.isFinite(n)||!Number.isFinite(t)||n<=0)return 0;
   return Math.min(3,Math.max(0,Math.floor((t-n)/900000)));
 };
+// Count published reminders independently of elapsed 15-minute intervals.
 const reminderPlan = (event, createdTime, clock) => {
   if(event.state!=='OPEN'||event.blocked)return null;
   const anchor=reminderAnchor(event,createdTime,clock);
-  const current=Math.max(0,Math.min(3,Number(event.deliverySequence)||0));
-  const due=dueSequence(anchor,clock);
-  return {anchor,current,due:Math.max(current,due)};
+  const generation=Math.max(0,Math.floor(Number(event.deliverySequence)||0));
+  const count=event.reminderCount==null ? (generation>0?1:0)
+    : Math.max(0,Math.min(3,Math.floor(Number(event.reminderCount)||0)));
+  const last=millis(event.remindedAt);
+  const nextAt=Math.max(anchor+(count+1)*900000,
+    count>0 && last>0 ? last+900000 : 0);
+  return {anchor,generation,count,sendDue:count<3 && clock>=nextAt,nextAt};
 };
+const splitUnits = (total,index,parts) => Math.floor(total/parts)+(index<=total%parts?1:0);
 const eligible = (l, zone, prog, kg) => l && l.zone === zone && l.currentBatchId == null
   && String(l.status).toLowerCase() !== 'blocked' && Number(l.capacityKg) >= kg
   && (!l.programmeRestriction || l.programmeRestriction === 'ANY' || l.programmeRestriction === prog);
@@ -82,4 +88,4 @@ const warehouseMessage = (token,title,body,data) => ({
     clickAction:'com.afrinuts.farmos.WAREHOUSE_TASK',visibility:'public',
     sound:'warehouse_task_tone',defaultVibrateTimings:true}}
 });
-module.exports={millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};
+module.exports={splitUnits,millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};

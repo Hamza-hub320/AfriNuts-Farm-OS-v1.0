@@ -17,6 +17,12 @@ async function batch(f,id) {
 }
 async function bins(f) { return (await f.collection('warehouse_locations').get()).docs.map(d=>({...d.data(),code:d.data().code||d.id})); }
 async function parts(f,id) { return (await f.collection('warehouse_parts').where('batchId','==',Number(id)).get()).docs.map(d=>d.data()).sort((a,b)=>a.partIndex-b.partIndex); }
+async function recordedBags(f,b) {
+  if(Number(b?.bagCount)>0)return Math.floor(Number(b.bagCount));
+  const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
+  const intake=stages.docs.map(d=>d.data()).find(s=>s.stage===1);
+  return Math.max(0,Math.floor(Number(D.json(intake?.stageDataJson,{})['Bag count'])||0));
+}
 async function writeEvent(f, trigger, b, index, total, fields) {
   if(b.kernelQcVerdict==='PASS') {
     const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
@@ -34,7 +40,7 @@ async function writeEvent(f, trigger, b, index, total, fields) {
     const ready=old.exists && old.data().blocked && !fields.blocked ? await tx.get(readyRef) : null;
     const values={trigger,batchId:b.id,lot:b.batchNumber||String(b.id),programme:D.programme(b),
       grade:D.grade(b),partIndex:index,totalParts:total,recipientRole:'FORKLIFT_OPERATOR',
-      state:'OPEN',seenAt:0,createdAt:now(),deliverySequence:0,revision:0,supervisorVisible:!!fields.blocked,...fields};
+      state:'OPEN',seenAt:0,createdAt:now(),deliverySequence:0,reminderCount:0,revision:0,supervisorVisible:!!fields.blocked,...fields};
     if(ready){
       if(old.data().state!=='DONE')tx.update(ref,{state:'DONE',resolution:'UNBLOCKED'});
       if(!ready.exists)tx.create(readyRef,values);
@@ -61,9 +67,10 @@ async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
       && !(await parts(f,b.id)).some(p=>!p.confirmed))return;
   const ps=(await parts(f,b.id)).filter(p=>!p.confirmed && p.proposal);
   if(ps.length) {
+    const count=zone==='RCN'||(!b.kernelQcVerdict && zone==='HELD')?await recordedBags(f,b):0;
     for(const p of ps) await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',
-      from:b.kernelQcVerdict?'Packing area':'Intake',to:p.code,kg:p.kg,units:p.bags,unit:zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags',
-      blocked:false,reason:'',createdBy:actor||'QC',zone});
+      from:b.kernelQcVerdict?'Packing area':'Intake',to:p.code,kg:p.kg,units:count?D.splitUnits(count,p.partIndex,p.totalParts):p.bags,unit:zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags',
+      estimatedUnits:!b.kernelQcVerdict && !count,blocked:false,reason:'',createdBy:actor||'QC',zone});
     return;
   }
   // Reserve directed bins for other open putaways, in the same way the
@@ -81,14 +88,9 @@ async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
     units=Number(D.json(pack?.stageDataJson,{})['Carton count'])||0;
   }
   const unit=zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags';
-  let recordedBags=Number(b.bagCount)||0;
-  if(unit==='bags' && !(recordedBags>0)){
-    const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
-    const intake=stages.docs.map(d=>d.data()).find(s=>s.stage===1);
-    recordedBags=Number(D.json(intake?.stageDataJson,{})['Bag count'])||0;
-  }
-  const estimatedUnits=unit==='bags' && !(recordedBags>0);
-  if(unit==='bags')units=recordedBags||D.estimatedBags(kg);
+  const bagCount=unit==='bags'?await recordedBags(f,b):0;
+  const estimatedUnits=unit==='bags' && !(bagCount>0);
+  if(unit==='bags')units=bagCount||D.estimatedBags(kg);
   const from=b.kernelQcVerdict?'Packing area':'Intake';
   const split=bin?[]:D.splitBins(available,zone,D.programme(b),kg,units);
   if(split.length){
@@ -246,7 +248,8 @@ exports.plan = onDocumentWritten({document:'farms/{farmId}/warehouse_parts/{id}'
     : 'intake:'+b.inspectionDate+':'+(b.regradeDate||0);
   // Only a QC-triggered batch may acquire split task events.
   if(!(await events(f).doc(D.key(trigger,String(b.id),1)).get()).exists)return;
-  await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',from:b.kernelQcVerdict?'Packing area':'Intake',to:p.code,kg:p.kg,units:p.bags,provisional:false,
+  const count=b.kernelQcVerdict?0:await recordedBags(f,b);
+  await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',from:b.kernelQcVerdict?'Packing area':'Intake',to:p.code,kg:p.kg,units:count?D.splitUnits(count,p.partIndex,p.totalParts):p.bags,estimatedUnits:!b.kernelQcVerdict && !count,provisional:false,
     unit:b.kernelQcVerdict?'cartons':'bags',blocked:false,reason:'',createdBy:'Warehouse',
     zone:b.kernelQcVerdict?(b.kernelQcVerdict==='PASS'?'FINISHED':'HELD'):'RCN'});
   if(p.partIndex===1){
@@ -289,7 +292,7 @@ async function sendWarehouseEvent(f,farmId,eventId,a,seq,reminderRef=null) {
       programme:String(a.programme||''),grade:String(a.grade||''),sourceBin:String(a.from||(a.type==='PUTAWAY'?'Intake':'Source')),
       to:String(a.to||''),zone:String(a.zone||''),reason:String(a.reason||''),
       seen:String(!!a.seenAt),createdAt:String(a.createdAt||0),
-      delivery:revision+'-'+seq,title,body,blocked:String(!!a.blocked)};
+      delivery:revision+'-'+seq,reminderCount:String(a.reminderCount||0),title,body,blocked:String(!!a.blocked)};
     try {
       await getMessaging().send(D.warehouseMessage(token.token,title,body,payload));
       sent++;
@@ -355,7 +358,22 @@ exports.remind = onSchedule('* * * * *',async()=>{
           await putaway(f.ref,b,a.trigger,a.zone,kg,a.createdBy);
         }catch(err){stats.errors++;console.error('Warehouse plan repair failed',a.batchId,err.message);}
       }
+      const bagCounts=new Map();
       for(const doc of open.docs){
+        const event=doc.data();
+        if(event.type==='PUTAWAY' && event.unit==='bags' && event.estimatedUnits!==false){
+          try {
+            const id=String(event.batchId);
+            if(!bagCounts.has(id)){
+              const b=await batch(f.ref,id);
+              bagCounts.set(id,b?await recordedBags(f.ref,b):0);
+            }
+            const count=bagCounts.get(id);
+            if(count>0 && event.partIndex>0 && event.totalParts>=event.partIndex){
+              await doc.ref.update({units:D.splitUnits(count,event.partIndex,event.totalParts),estimatedUnits:false});
+            }
+          }catch(err){stats.errors++;console.error('Recorded bag reconciliation failed',doc.id,err.message);}
+        }
         stats.eventsScanned++;
         const lease=randomUUID();
         try {
@@ -363,16 +381,19 @@ exports.remind = onSchedule('* * * * *',async()=>{
             const s=await tx.get(doc.ref);if(!s.exists)return null;
             const a=s.data(),clock=now(),plan=D.reminderPlan(a,s.createTime,clock);
             if(!plan)return null;
-            const update={reminderAnchorAt:plan.anchor};
-            if(plan.due>plan.current){
-              update.deliverySequence=plan.due;
+            const update={reminderAnchorAt:plan.anchor,reminderCount:plan.count};
+            // A delayed run publishes one reminder, even if several intervals elapsed.
+            // The next interval starts at publication, avoiding a catch-up burst.
+            if(plan.sendDue && !a.reminderPendingSequence){
+              update.deliverySequence=plan.generation+1;
+              update.reminderCount=plan.count+1;
               update.supervisorVisible=true;
               update.remindedAt=clock;
-              update.reminderPendingSequence=plan.due;
+              update.reminderPendingSequence=plan.generation+1;
             }
             const pending=update.reminderPendingSequence||a.reminderPendingSequence||0;
             if(!pending || Number(a.reminderLeaseUntil||0)>clock){
-              if(a.reminderAnchorAt!==plan.anchor)tx.update(doc.ref,update);
+              if(a.reminderAnchorAt!==plan.anchor || a.reminderCount!==plan.count)tx.update(doc.ref,update);
               return null;
             }
             update.reminderLease=lease;

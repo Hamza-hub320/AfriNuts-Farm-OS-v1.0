@@ -350,9 +350,13 @@ public class WarehouseFragment extends Fragment {
                 if(!"PUTAWAY".equals(row.kind)||!matchesEvent(row,event))continue;
                 notice.put("partIndex",String.valueOf(row.partIndex));
                 notice.put("totalParts",String.valueOf(row.totalParts));
-                notice.put("units",String.valueOf(row.units));notice.put("kg",String.valueOf(row.kg));
+                // Preserve a recorded count from the event when the local row only has an estimate.
+                boolean eventExact="false".equals(notice.get("estimatedUnits")) && row.estimated;
+                if(!eventExact){
+                    notice.put("units",String.valueOf(row.units));notice.put("kg",String.valueOf(row.kg));
+                    notice.put("estimatedUnits",String.valueOf(row.estimated));
+                }
                 notice.put("unit",isPacked(row.batch)?"cartons":"bags");
-                notice.put("estimatedUnits",String.valueOf(row.estimated));
                 notice.put("to",row.destination);notice.put("from",isPacked(row.batch)?"Packing area":"Intake");
                 notice.put("blocked",String.valueOf(row.blocked));
                 if(!row.blocked)notice.put("reason","");

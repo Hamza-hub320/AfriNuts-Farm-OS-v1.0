@@ -194,6 +194,8 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         t.setPadding(dp(a,16),dp(a,10),dp(a,16),dp(a,10));t.setBackground(round(bg,dp(a,30)));return t;
     }
     private static void showBanner(Activity a,Map<String,String> d){
+        // The inbox already presents these events. Banners belong to Overview and Plant.
+        if(!(a instanceof MainActivity) && !(a instanceof PlantHubActivity))return;
         if(foreground.get()!=a||!permitted(d)||prefs().getBoolean("dismiss:"+deliveryKey(d),false))return;
         if(banner!=null && activeBanner!=null && !deliveryKey(activeBanner).equals(deliveryKey(d))){
             removeBanner();activeBanner=null;
@@ -288,7 +290,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
           blocked?new int[]{0xFFB3402A,0xFF8F2F1D}:seq>0?new int[]{0xFF9A7218,0xFF7A5A10}:new int[]{0xFF0E6B3C,0xFF0A5530});
         bg.setCornerRadius(dp(a,24));box.setBackground(bg);box.setElevation(dp(a,8));
-        String kicker=blocked?"⚠  BLOCKED TASK · SUPERVISOR NOTIFIED":seq>0?"◷  REMINDER "+seq+" OF 3 · 15 MIN":"NEW WAREHOUSE TASK";
+        String kicker=blocked?"⚠  BLOCKED TASK · SUPERVISOR NOTIFIED":seq>0?"◷  REMINDER "+WarehouseTaskNotice.reminderNumber(d)+" OF 3 · 15 MIN":"NEW WAREHOUSE TASK";
         LinearLayout kickerRow=new LinearLayout(a);kickerRow.setGravity(Gravity.CENTER_VERTICAL);
         if(!blocked && seq==0){
             ImageView bell=new ImageView(a);bell.setImageResource(R.drawable.ic_notification);

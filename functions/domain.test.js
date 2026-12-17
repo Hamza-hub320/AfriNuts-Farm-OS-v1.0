@@ -72,21 +72,32 @@ test('estimated bag splits preserve whole units and total weight',()=>{
 });
 test('reminders use a stable server fallback for absent and future legacy clocks',()=>{
   const t=1800000000000,created=t-16*60000;
-  assert.equal(D.reminderPlan({state:'OPEN',createdAt:t+3600000}, {toMillis:()=>created},t).due,1);
+  assert.equal(D.reminderPlan({state:'OPEN',createdAt:t+3600000}, {toMillis:()=>created},t).sendDue,true);
   assert.equal(D.reminderPlan({state:'OPEN'}, {toMillis:()=>created},t).anchor,created);
-  assert.equal(D.reminderPlan({state:'OPEN',createdAt:'invalid'}, {toMillis:()=>created},t).due,1);
+  assert.equal(D.reminderPlan({state:'OPEN',createdAt:'invalid'}, {toMillis:()=>created},t).sendDue,true);
   assert.equal(D.reminderPlan({state:'OPEN',reminderAnchorAt:created,readyAt:t},null,t).anchor,created);
-  assert.equal(D.reminderPlan({state:'OPEN',createdAt:new Date(created).toISOString()},null,t).due,1);
+  assert.equal(D.reminderPlan({state:'OPEN',createdAt:new Date(created).toISOString()},null,t).sendDue,true);
 });
-test('seen and dismissed tasks still remind at 15, 30 and 45 minutes until confirmed',()=>{
+test('reminders count publications, including after an outage, and stop on confirmation',()=>{
   const t=1800000000000;
-  const event={state:'OPEN',createdAt:t,seenAt:t+1000,dismissed:true,deliverySequence:0};
-  for(let n=1;n<=3;n++){
-    assert.equal(D.reminderPlan(event,null,t+n*900000-1).due,n-1);
-    assert.equal(D.reminderPlan(event,null,t+n*900000).due,n);
-    event.deliverySequence=n;
-  }
-  assert.equal(D.reminderPlan(event,null,t+3600000).due,3);
-  assert.equal(D.reminderPlan({...event,state:'DONE'},null,t+3600000),null);
-  assert.equal(D.reminderPlan({...event,blocked:true},null,t+3600000),null);
+  const event={state:'OPEN',createdAt:t,seenAt:t+1000,dismissed:true,deliverySequence:0,reminderCount:0};
+  assert.equal(D.reminderPlan(event,null,t+899999).sendDue,false);
+  assert.equal(D.reminderPlan(event,null,t+900000).sendDue,true);
+  // An index outage lasting 46 minutes produces the first reminder only.
+  assert.equal(D.reminderPlan(event,null,t+46*60000).count,0);
+  assert.equal(D.reminderPlan(event,null,t+46*60000).sendDue,true);
+  Object.assign(event,{deliverySequence:1,reminderCount:1,remindedAt:t+46*60000});
+  assert.equal(D.reminderPlan(event,null,t+60*60000).sendDue,false);
+  assert.equal(D.reminderPlan(event,null,t+61*60000).sendDue,true);
+  Object.assign(event,{deliverySequence:2,reminderCount:2,remindedAt:t+61*60000});
+  assert.equal(D.reminderPlan(event,null,t+76*60000).sendDue,true);
+  Object.assign(event,{deliverySequence:3,reminderCount:3,remindedAt:t+76*60000});
+  assert.equal(D.reminderPlan(event,null,t+100*60000).sendDue,false);
+  assert.equal(D.reminderPlan({...event,state:'DONE'},null,t+100*60000),null);
+  assert.equal(D.reminderPlan({...event,blocked:true},null,t+100*60000),null);
+  assert.equal(D.reminderPlan({state:'OPEN',createdAt:t,deliverySequence:3,remindedAt:t+900000},null,t+900000).count,1);
+});
+test('recorded bags split into whole units without inflating totals',()=>{
+  assert.equal(D.splitUnits(25,1,2),13);
+  assert.equal(D.splitUnits(25,2,2),12);
 });

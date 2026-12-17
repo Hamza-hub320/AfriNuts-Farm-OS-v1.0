@@ -28,6 +28,8 @@ public final class WarehouseTaskNotice {
         m.put("lot",shortLot(d.getString("lot"),d.getString("programme")));
         Long rev=d.getLong("revision"),seq=d.getLong("deliverySequence"),seen=d.getLong("seenAt");
         m.put("delivery",(rev==null?0:rev)+"-"+(seq==null?0:seq));
+        Long count=d.getLong("reminderCount");
+        m.put("reminderCount",String.valueOf(count==null?(seq!=null&&seq>0?1:0):count));
         m.put("blocked",String.valueOf(Boolean.TRUE.equals(d.getBoolean("blocked"))));
         m.put("seen",String.valueOf(seen!=null&&seen>0));
         m.put("estimatedUnits",String.valueOf(Boolean.TRUE.equals(d.getBoolean("estimatedUnits"))));
@@ -52,6 +54,10 @@ public final class WarehouseTaskNotice {
     public static boolean blocked(Map<String,String> m){return "true".equals(m.get("blocked"));}
     public static int sequence(Map<String,String> m){
         try{return Integer.parseInt(value(m,"delivery","0-0").split("-")[1]);}catch(Exception e){return 0;}
+    }
+    public static int reminderNumber(Map<String,String> m){
+        try{return Math.max(1,Math.min(3,Integer.parseInt(value(m,"reminderCount","1"))));}
+        catch(Exception e){return 1;}
     }
     public static String part(Map<String,String> m){return "Part "+value(m,"partIndex","1")+" of "+value(m,"totalParts","1");}
     public static String quantity(Map<String,String> m){
