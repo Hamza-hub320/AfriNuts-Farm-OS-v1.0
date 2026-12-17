@@ -204,6 +204,22 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
             if(!prefs().getBoolean("banner:"+deliveryKey(d),false))pending.put(deliveryKey(d),d);
             return;
         }
+        if(a instanceof MainActivity){
+            View header=a.findViewById(R.id.homeOverviewHeader);
+            if(header==null || !(header.getParent() instanceof LinearLayout))return;
+            LinearLayout content=(LinearLayout)header.getParent();
+            int index=content.indexOfChild(header);
+            if(index<0)return;
+            boolean first=claim(d,"banner");
+            activeBanner=new HashMap<>(d);
+            LinearLayout box=buildBanner(a,d);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+            lp.bottomMargin=dp(a,12);
+            content.addView(box,index+1,lp);
+            banner=box;
+            if(first)sound();
+            return;
+        }
         if(a instanceof PlantHubActivity && new SessionManager(a).getUserRole()==
                 com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR){
             boolean restore=activeBanner!=null&&deliveryKey(activeBanner).equals(deliveryKey(d));

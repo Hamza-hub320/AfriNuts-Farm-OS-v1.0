@@ -25,6 +25,7 @@
 
             <!-- Home header: date and title with visual notification and account controls. -->
             <LinearLayout
+                android:id="@+id/homeOverviewHeader"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="18dp"
