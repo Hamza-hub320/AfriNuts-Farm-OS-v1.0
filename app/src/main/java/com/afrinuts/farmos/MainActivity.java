@@ -220,6 +220,7 @@ public class MainActivity extends AppCompatActivity {
         setNavItemSelected(0);
         loadFarmData();
         refreshWarehouseRoleOverview();
+        refreshQcOverview();
 
         if (sessionManager.isLoggedIn()) {
             loadCurrentUser();
@@ -469,59 +470,32 @@ public class MainActivity extends AppCompatActivity {
                 || !(((View) date.getParent()).getParent().getParent() instanceof LinearLayout)) return;
         LinearLayout content = (LinearLayout) ((View) date.getParent()).getParent().getParent();
         for (int i = 1; i < content.getChildCount(); i++) content.getChildAt(i).setVisibility(View.GONE);
-        if (role == UserEntity.UserRole.FORKLIFT_OPERATOR || role == UserEntity.UserRole.OPERATOR) {
-            View cards = getLayoutInflater().inflate(R.layout.view_forklift_overview, content, false);
-            content.addView(cards);
-            View hero = cards.findViewById(R.id.forkliftHero);
-            hero.setOnClickListener(v -> navigateToPlant());
-            if (role == UserEntity.UserRole.OPERATOR) {
-                ((TextView) cards.findViewById(R.id.roleOverviewTitle)).setText("Plant Operator");
-                ((TextView) cards.findViewById(R.id.roleOverviewPurpose)).setText("Run your assigned stage on the line.");
-                android.widget.ImageView icon = cards.findViewById(R.id.roleOverviewIcon);
-                icon.setImageResource(R.drawable.ic_factory);
-                icon.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
-                ((TextView) cards.findViewById(R.id.roleOverviewAction)).setText("Open Plant · Line ›");
+        View cards = getLayoutInflater().inflate(R.layout.view_forklift_overview, content, false);
+        content.addView(cards);
+        cards.findViewById(R.id.forkliftHero).setOnClickListener(v -> navigateToPlant());
+        if (role == UserEntity.UserRole.OPERATOR || role == UserEntity.UserRole.QC_OFFICER) {
+            boolean qc = role == UserEntity.UserRole.QC_OFFICER;
+            ((TextView) cards.findViewById(R.id.roleOverviewTitle)).setText(qc ? "QC Officer" : "Plant Operator");
+            ((TextView) cards.findViewById(R.id.roleOverviewPurpose)).setText(qc
+                    ? "Check finished kernels and held lots." : "Run your assigned stage on the line.");
+            android.widget.ImageView icon = cards.findViewById(R.id.roleOverviewIcon);
+            icon.setImageResource(qc ? R.drawable.ic_overview_shield_check : R.drawable.ic_factory);
+            icon.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+            ((TextView) cards.findViewById(R.id.roleOverviewAction)).setText(qc
+                    ? "Open Plant · Inventory ›" : "Open Plant · Line ›");
+            if (!qc) {
                 TextView stage = cards.findViewById(R.id.roleOverviewStage);
                 stage.setVisibility(View.VISIBLE);
                 stage.setText("No stage assigned");
             }
-            ((TextView) cards.findViewById(R.id.forkliftTasksCaption)).setText("Warehouse tasks still open");
-            return;
+            if (qc) {
+                ((TextView) cards.findViewById(R.id.roleOverviewFirstLabel)).setText("Quality batches");
+                ((TextView) cards.findViewById(R.id.roleOverviewSecondLabel)).setText("Held bins");
+                ((TextView) cards.findViewById(R.id.forkliftOccupiedCaption)).setText("Loading local work…");
+            }
         }
-        LinearLayout cards = new LinearLayout(this);
-        cards.setOrientation(LinearLayout.VERTICAL);
-        content.addView(cards, new LinearLayout.LayoutParams(-1, -2));
-        String title = role == UserEntity.UserRole.QC_OFFICER ? "Quality" : "Warehouse";
-        TextView summary = new TextView(this);
-        summary.setTextSize(18); summary.setTextColor(0xFF1C1B1A);
-        summary.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        summary.setPadding(dp(20), dp(20), dp(20), dp(20));
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xFFFFFFFF); bg.setCornerRadius(dp(24)); summary.setBackground(bg);
-        summary.setText(title + "\nOpen Plant to view your work");
-        summary.setOnClickListener(v -> navigateToPlant());
-        cards.addView(summary, new LinearLayout.LayoutParams(-1, -2));
-        TextView counts = new TextView(this);
-        counts.setText("Loading local work…"); counts.setTextSize(16);
-        counts.setTextColor(0xFF59544C);
-        counts.setPadding(dp(20), dp(16), dp(20), dp(16)); cards.addView(counts);
-        cards.post(() -> {
-            if (database == null || databaseExecutor.isShutdown()) return;
-            databaseExecutor.execute(() -> {
-                try {
-                    com.afrinuts.farmos.data.local.entity.FarmEntity farm = database.farmDao().getFirstFarm();
-                    if (farm == null) return;
-                    long id = farm.getId();
-                    int occupied = 0, held = 0;
-                    for (com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity bin : database.warehouseDao().locations(id))
-                        if (bin.getCurrentBatchId() != null) { occupied++; if ("HELD".equals(bin.getZone())) held++; }
-                    String result = role == UserEntity.UserRole.QC_OFFICER
-                            ? "Quality batches · " + database.qualityBatchDao().getTotalBatchCount(id) + "\nHeld bins · " + held
-                            : "Occupied bins · " + occupied + "\nOpen tasks · " + database.taskDao().getPendingTaskCount();
-                    runOnUiThread(() -> counts.setText(result));
-                } catch (Exception ignored) { runOnUiThread(() -> counts.setText("Work data unavailable")); }
-            });
-        });
+        if (role != UserEntity.UserRole.QC_OFFICER)
+            ((TextView) cards.findViewById(R.id.forkliftTasksCaption)).setText("Warehouse tasks still open");
     }
 
     private int warehouseOverviewGeneration;
@@ -587,6 +561,43 @@ public class MainActivity extends AppCompatActivity {
         return names[stage];
     }
 
+    private void refreshQcOverview() {
+        if (sessionManager == null || sessionManager.getUserRole() != UserEntity.UserRole.QC_OFFICER
+                || findViewById(R.id.forkliftHero) == null) return;
+        int generation = ++warehouseOverviewGeneration;
+        showForkliftCounts(null, null, "Loading local work…");
+        if (database == null || databaseExecutor.isShutdown()) {
+            showForkliftCounts(null, null, "Work data unavailable");
+            return;
+        }
+        try {
+            databaseExecutor.execute(() -> {
+                Integer quality = null, held = null;
+                try {
+                    UserEntity user = sessionManager.getUserUid() == null
+                            ? database.userDao().getUserById(sessionManager.getUserId())
+                            : database.userDao().getUserByUid(sessionManager.getUserUid());
+                    FarmEntity farm = user == null ? database.farmDao().getFirstFarm() : null;
+                    if (user != null || farm != null) {
+                        long farmId = user != null ? user.getFarmId() : farm.getId();
+                        int total = database.qualityBatchDao().getTotalBatchCount(farmId);
+                        int heldCount = 0;
+                        for (com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity bin
+                                : database.warehouseDao().locations(farmId))
+                            if ("HELD".equals(bin.getZone()) && bin.getCurrentBatchId() != null) heldCount++;
+                        quality = total;
+                        held = heldCount;
+                    }
+                } catch (Exception e) { Log.w(TAG, "Could not load QC overview counts", e); }
+                final Integer qualityCount = quality, heldCount = held;
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && generation == warehouseOverviewGeneration)
+                        showForkliftCounts(qualityCount, heldCount, "Work data unavailable");
+                });
+            });
+        } catch (RejectedExecutionException e) { showForkliftCounts(null, null, "Work data unavailable"); }
+    }
+
     private void showForkliftCounts(Integer occupied, Integer tasks, String status) {
         TextView binValue = findViewById(R.id.forkliftOccupiedValue);
         TextView taskValue = findViewById(R.id.forkliftTasksValue);
@@ -600,8 +611,9 @@ public class MainActivity extends AppCompatActivity {
             binValue.setText(String.format(Locale.getDefault(), "%,d", occupied));
             taskValue.setText(String.format(Locale.getDefault(), "%,d", tasks));
         }
-        binCaption.setText(loaded ? "Bins holding a batch or part" : status);
-        taskCaption.setText(loaded ? "Warehouse tasks still open" : "");
+        boolean qc = sessionManager.getUserRole() == UserEntity.UserRole.QC_OFFICER;
+        binCaption.setText(loaded ? (qc ? "Batches with a quality record" : "Bins holding a batch or part") : status);
+        taskCaption.setText(loaded ? (qc ? "Bins in Held / quarantine" : "Warehouse tasks still open") : "");
     }
 
     private void setNavItemSelected(int position) {
@@ -661,6 +673,9 @@ public class MainActivity extends AppCompatActivity {
         if (sessionManager.getUserRole() == UserEntity.UserRole.FORKLIFT_OPERATOR
                 || sessionManager.getUserRole() == UserEntity.UserRole.OPERATOR) {
             items = new LinearLayout[]{navHome, navPlant};
+        }
+        if (sessionManager.getUserRole() == UserEntity.UserRole.QC_OFFICER) {
+            items = new LinearLayout[]{navHome, navPlant, navAnalytics};
         }
         if (!sessionManager.canViewAnalytics()) {
             java.util.ArrayList<android.widget.LinearLayout> allowed = new java.util.ArrayList<>();
