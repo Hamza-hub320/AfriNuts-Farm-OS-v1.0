@@ -96,6 +96,7 @@ public class SessionManager {
     public boolean canViewAnalytics() { return AccessMap.canViewAnalytics(getUserRole()); }
 
     public void logout() {
+        com.afrinuts.farmos.data.sync.FirestoreSyncManager.stopIfRunning();
         Log.d("SessionManager", "Session cleared");
         editor.clear();
         editor.apply();

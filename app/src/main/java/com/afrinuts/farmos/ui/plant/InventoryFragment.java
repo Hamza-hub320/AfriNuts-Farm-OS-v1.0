@@ -135,7 +135,7 @@ public class InventoryFragment extends Fragment {
                 List<StageRecordEntity> records=stages.get(String.valueOf(batch.getId()));
                 if(records!=null)records.sort(Comparator.comparingInt(StageRecordEntity::getStage).thenComparingLong(StageRecordEntity::getDate));
             }
-            loadQueueStatuses(statuses -> {
+            QueueStatusCallback renderStatuses = statuses -> {
                 android.app.Activity activity=getActivity();
                 if(activity==null)return;
                 activity.runOnUiThread(()->{
@@ -170,7 +170,14 @@ public class InventoryFragment extends Fragment {
                 if (!statuses.isKnown()) queue = new RcnQueue(new ArrayList<>(), new HashSet<>());
                 render(queue.lots, wip, packed, held, stages, suppliers, queue.breachedIds);
                 });
-            });
+            };
+            if (role == UserEntity.UserRole.QC_OFFICER || role == UserEntity.UserRole.OPERATOR
+                    || role == UserEntity.UserRole.FORKLIFT_OPERATOR) {
+                QueueStatuses local = new QueueStatuses();
+                local.offersKnown = true;
+                local.receiptsKnown = true;
+                renderStatuses.onLoaded(local);
+            } else loadQueueStatuses(renderStatuses);
         }).start();
     }
 

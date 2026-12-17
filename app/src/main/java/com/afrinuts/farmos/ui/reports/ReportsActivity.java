@@ -77,6 +77,17 @@ public class ReportsActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (isFinishing()) return;
+        if (sessionManager.isSupervisor()) {
+            android.widget.FrameLayout pane = new android.widget.FrameLayout(this);
+            pane.setId(com.afrinuts.farmos.R.id.detailContainer);
+            setContentView(pane);
+            if (savedInstanceState == null) getSupportFragmentManager().beginTransaction()
+                    .replace(pane.getId(), ReportDetailFragment.newInstance(
+                            getIntent().getStringExtra("report_type") == null ? "SUMMARY" : getIntent().getStringExtra("report_type")))
+                    .commit();
+            return;
+        }
         setContentView(R.layout.activity_reports);
 
         initViews();
