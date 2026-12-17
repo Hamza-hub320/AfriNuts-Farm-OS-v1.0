@@ -311,6 +311,9 @@ public abstract class BaseHubActivity extends BaseActivity {
                 : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole())
                     ? new android.widget.LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
                     : new android.widget.LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
+        if (sessionManager.getUserRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR) {
+            items = new android.widget.LinearLayout[]{navHome, navPlant};
+        }
         if (!sessionManager.canViewAnalytics()) {
             java.util.ArrayList<android.widget.LinearLayout> allowed = new java.util.ArrayList<>();
             for (android.widget.LinearLayout item : items) if (item != navAnalytics) allowed.add(item);
