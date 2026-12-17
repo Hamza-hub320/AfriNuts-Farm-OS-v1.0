@@ -29,6 +29,7 @@ public class WarehouseFragment extends Fragment {
     private AppDatabase db; private SessionManager session; private long farmId=1; private LinearLayout mapColumn,detailColumn,detailHeaderHost; private ScrollView mapScroll,detailScroll; private WarehouseLocationEntity selected; private String proposedLocationCode,pickedLocationCode;
     private final List<WarehouseLocationEntity> locations=new ArrayList<>(); private final List<WarehouseMoveEntity> movementHistory=new ArrayList<>(); private final Map<Long,StageRecordEntity> latest=new HashMap<>(),gradeStages=new HashMap<>(); private final Map<Long,QualityBatchEntity> batches=new HashMap<>(); private final Map<Long,BatchTraceabilityEntity> traceabilityByBatch=new HashMap<>(); private final Map<String,com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch> saleOffersByBatch=new HashMap<>(); private final com.afrinuts.farmos.data.remote.PortalApiClient portalApiClient=new com.afrinuts.farmos.data.remote.PortalApiClient(); private boolean saleOffersRequested; private Map<String,Set<String>> approvedAssignments=new HashMap<>();
     private boolean tablet;
+    private String overviewBusinessRoles;
     private List<WarehouseProcessingPickEntity> processingPicks=Collections.emptyList();
     private final Map<Long,List<WarehousePartEntity>> partsByBatch=new HashMap<>();
     private final Map<String,WarehousePartEntity> partsByCode=new HashMap<>();
@@ -523,6 +524,69 @@ public class WarehouseFragment extends Fragment {
         UserEntity.UserRole role=session.getUserRole();
         return role==UserEntity.UserRole.SUPERVISOR||AccessMap.canManageWarehouseLocation(role,businessRoles());
     }
+    /** Read-only projection using the same task rules as the Warehouse header. */
+    public interface OverviewCountsCallback {
+        void onCounts(int occupied, int tasks);
+        void onUnavailable();
+    }
+    public static void loadOverviewCounts(Context context, long farmId, java.util.concurrent.Executor executor,
+                                          String businessRoles, OverviewCountsCallback callback) {
+        Context app = context.getApplicationContext();
+        executor.execute(() -> {
+            try {
+                AppDatabase db = AppDatabase.getInstance(app);
+                long id = farmId;
+                WarehouseFragment snapshot = new WarehouseFragment();
+                snapshot.session = new SessionManager(app);
+                snapshot.overviewBusinessRoles = businessRoles == null ? "" : businessRoles;
+                snapshot.farmId = id;
+                snapshot.locations.addAll(db.warehouseDao().locations(id));
+                snapshot.movementHistory.addAll(db.warehouseDao().moves(id));
+                snapshot.processingPicks = db.processingPickDao().all(id);
+                for (QualityBatchEntity batch : db.qualityBatchDao().getBatchesByFarmId(id))
+                    snapshot.batches.put(batch.getId(), batch);
+                for (WarehousePartEntity part : db.warehouseDao().parts(id)) {
+                    snapshot.partsByBatch.computeIfAbsent(part.batchId, k -> new ArrayList<>()).add(part);
+                    snapshot.partsByCode.put(part.code, part);
+                }
+                for (StageRecordEntity stage : db.stageRecordDao().getAll()) {
+                    try {
+                        long batchId = Long.parseLong(stage.getBatchId());
+                        if (!snapshot.batches.containsKey(batchId)) continue;
+                        StageRecordEntity old = snapshot.latest.get(batchId);
+                        if (old == null || stage.getStage() > old.getStage()
+                                || (stage.getStage() == old.getStage() && stage.getDate() > old.getDate()))
+                            snapshot.latest.put(batchId, stage);
+                    } catch (NumberFormatException ignored) { }
+                }
+                int occupied = 0;
+                for (WarehouseLocationEntity bin : snapshot.locations)
+                    if (bin.getCurrentBatchId() != null) occupied++;
+                final int occupiedCount = occupied;
+                // Warehouse renders local work first, then adds approved dispatches when loaded.
+                callback.onCounts(occupiedCount, snapshot.taskCount());
+                snapshot.portalApiClient.listWarehouseDispatches(id,
+                    new com.afrinuts.farmos.data.remote.PortalApiClient.SaleOffersCallback() {
+                        @Override public void onSuccess(List<com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch> offers) {
+                            try {
+                                executor.execute(() -> {
+                                    try {
+                                        if (offers != null) for (com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer : offers) {
+                                            if (isBlank(offer.batchId) || isBlank(offer.buyerId)) continue;
+                                            snapshot.saleOffersByBatch.put(snapshot.batchKey(offer.batchId), offer);
+                                            snapshot.approvedAssignments.computeIfAbsent(offer.buyerId, k -> new HashSet<>()).add(offer.batchId);
+                                        }
+                                        callback.onCounts(occupiedCount, snapshot.taskCount());
+                                    } catch (Exception e) { callback.onUnavailable(); }
+                                });
+                            } catch (java.util.concurrent.RejectedExecutionException e) { callback.onUnavailable(); }
+                        }
+                        @Override public void onError(String message) { /* Keep the local Warehouse count. */ }
+                    });
+            } catch (Exception e) { callback.onUnavailable(); }
+        });
+    }
+
     private int triggeredPickCount(){
         List<WarehouseTask> rows=new ArrayList<>();addTriggeredPicks(rows);int count=0;
         for(WarehouseTask row:rows)if("PICK".equals(row.kind))count++;return count;
@@ -1622,6 +1686,6 @@ public class WarehouseFragment extends Fragment {
         com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer=saleOfferFor(batch);
         return isApprovedOffer(offer)?offer:null;
     }
-    private String businessRoles(){return requireActivity() instanceof PlantHubActivity?((PlantHubActivity)requireActivity()).getBusinessRoles():"";}
+    private String businessRoles(){if(overviewBusinessRoles!=null)return overviewBusinessRoles;return requireActivity() instanceof PlantHubActivity?((PlantHubActivity)requireActivity()).getBusinessRoles():"";}
     private void toast(String s){if(!isAdded())return;if(android.os.Looper.myLooper()!=android.os.Looper.getMainLooper()){requireActivity().runOnUiThread(()->toast(s));return;}Toast.makeText(requireContext(),s,Toast.LENGTH_SHORT).show();}
 }

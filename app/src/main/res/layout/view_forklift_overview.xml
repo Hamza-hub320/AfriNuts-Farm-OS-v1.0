@@ -10,19 +10,26 @@
         android:clickable="true" android:focusable="true"
         android:paddingStart="20dp" android:paddingEnd="20dp"
         android:paddingTop="22dp" android:paddingBottom="22dp">
-        <ImageView android:layout_width="48dp" android:layout_height="48dp"
+        <ImageView android:id="@+id/roleOverviewIcon" android:layout_width="48dp" android:layout_height="48dp"
             android:background="@drawable/bg_overview_role_icon"
             android:padding="12dp" android:src="@drawable/ic_overview_cube"
             android:importantForAccessibility="no" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        <TextView android:id="@+id/roleOverviewTitle" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="14dp" android:text="Forklift Operator"
             android:textColor="#FFFFFF" android:textSize="24sp"
             android:fontFamily="@font/manrope_extrabold" android:includeFontPadding="false" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        <TextView android:id="@+id/roleOverviewPurpose" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="5dp" android:text="Move batches between bins and staging."
             android:textColor="#E0FFFFFF" android:textSize="14.5sp"
             android:fontFamily="@font/manrope_medium" android:includeFontPadding="false" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        <TextView android:id="@+id/roleOverviewStage" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:visibility="gone"
+            android:background="@drawable/bg_overview_role_icon"
+            android:paddingStart="14dp" android:paddingEnd="14dp"
+            android:paddingTop="8dp" android:paddingBottom="8dp"
+            android:textColor="#FFFFFF" android:textSize="13.5sp"
+            android:fontFamily="@font/manrope_extrabold" android:includeFontPadding="false" />
+        <TextView android:id="@+id/roleOverviewAction" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="16dp" android:background="@drawable/bg_overview_role_action"
             android:paddingStart="14dp" android:paddingEnd="14dp"
             android:paddingTop="8dp" android:paddingBottom="8dp"

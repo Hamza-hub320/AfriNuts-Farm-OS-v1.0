@@ -311,7 +311,8 @@ public abstract class BaseHubActivity extends BaseActivity {
                 : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole())
                     ? new android.widget.LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
                     : new android.widget.LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
-        if (sessionManager.getUserRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR) {
+        if (sessionManager.getUserRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR
+                || sessionManager.getUserRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR) {
             items = new android.widget.LinearLayout[]{navHome, navPlant};
         }
         if (!sessionManager.canViewAnalytics()) {
