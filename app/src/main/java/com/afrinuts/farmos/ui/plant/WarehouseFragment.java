@@ -80,8 +80,9 @@ public class WarehouseFragment extends Fragment {
     }
     private String highlightedBatch, highlightedType, highlightedPart;
     private boolean scrollToHighlighted;
+    private View pendingHighlightView;
     public void highlightTask(String batch,String type,String part) {
-        highlightedBatch=batch;highlightedType=type;highlightedPart=part;scrollToHighlighted=true;
+        selected=null;pendingMapZone=null;highlightedBatch=batch;highlightedType=type;highlightedPart=part;scrollToHighlighted=true;
         if(isAdded() && mapColumn!=null)render();
     }
     private boolean matchesNotification(WarehouseTask row) {
@@ -287,10 +288,15 @@ public class WarehouseFragment extends Fragment {
             empty.setGravity(Gravity.CENTER);detailColumn.addView(empty,new LinearLayout.LayoutParams(-1,-2));
         }
         if(phoneDetailVisible){renderDetail(mapColumn,selected);restoreMapScroll(wasPhoneDetail?previousY:0,generation,false);return;}
-        if(session.getUserRole()==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR)mapColumn.addView(text("Showing your warehouse tasks",13,0xFF625D55,true),margin(-1,-2,4,0,0,6));
         if(session.getUserRole()==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER)mapColumn.addView(text("Held view · other zones read-only",13,0xFF625D55,true),margin(-1,-2,4,0,0,6));
-        renderSummary(mapColumn);
-        renderTasks(mapColumn);
+        if(driver()){
+            com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.addInlineBanner(requireActivity(),mapColumn);
+            renderTasks(mapColumn);
+            renderSummary(mapColumn);
+        }else{
+            renderSummary(mapColumn);
+            renderTasks(mapColumn);
+        }
         for(String zone:ZONES)renderZone(mapColumn,zone);
         restoreMapScroll(mapScrollY,generation,true);
         if(pendingMapZone!=null){
@@ -311,10 +317,18 @@ public class WarehouseFragment extends Fragment {
             @Override public void onGlobalLayout(){
                 if(scroll.getViewTreeObserver().isAlive())scroll.getViewTreeObserver().removeOnGlobalLayoutListener(this);
                 if(scroll!=mapScroll||generation!=renderGeneration)return;
-                scroll.scrollTo(0,y);
+                int targetY=y;
+                if(map && pendingHighlightView!=null && pendingHighlightView.getParent()!=null){
+                    View target=pendingHighlightView;pendingHighlightView=null;scrollToHighlighted=false;
+                    android.graphics.Rect r=new android.graphics.Rect(0,0,target.getWidth(),target.getHeight());
+                    scroll.offsetDescendantRectToMyCoords(target,r);
+                    targetY=Math.max(0,r.top-dp(12));
+                }
+                final int destination=targetY;
+                scroll.scrollTo(0,destination);
                 scroll.postOnAnimation(()->{
                     if(scroll!=mapScroll||generation!=renderGeneration)return;
-                    scroll.scrollTo(0,y);
+                    scroll.scrollTo(0,destination);
                     restoringMap=false;
                 });
             }
@@ -367,31 +381,26 @@ public class WarehouseFragment extends Fragment {
         if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
         LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(14),dp(16),dp(14));
         LinearLayout title=new LinearLayout(requireContext());title.setGravity(Gravity.CENTER_VERTICAL);title.addView(text("Today’s tasks",17,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));title.addView(text(taskCount()+" open",13,0xFF625D55,true));c.addView(title);
-        c.addView(text(taskBreakdown(),13,0xFF625D55,false),margin(-1,-2,0,4,0,8));
+        if(!driver())c.addView(text(taskBreakdown(),13,0xFF625D55,false),margin(-1,-2,0,4,0,8));
         if(saleLookupError!=null)c.addView(text("Sale lookup unavailable — "+saleLookupError,13,0xFFB3402A,false),margin(-1,-2,0,0,0,8));
         List<WarehouseTask> rows=collectTasks();
         rows.sort(Comparator.comparing((WarehouseTask row)->!notified(row)).thenComparing((WarehouseTask row)->row.blocked).thenComparingInt(row->"PUTAWAY".equals(row.kind)?0:"PICK".equals(row.kind)?1:2).thenComparing(row->row.batch.getProcessingDate()).thenComparing(row->String.valueOf(row.batch.getBatchNumber())));
         for(int i=0;i<rows.size();i++){
             WarehouseTask row=rows.get(i);
             int before=c.getChildCount();
-            taskRow(c,row.kind,row.title,row.detail,row.batch,row.blocked,row.action,i<rows.size()-1);
+            if(driver())driverTaskRow(c,row,i<rows.size()-1);
+            else taskRow(c,row.kind,row.title,row.detail,row.batch,row.blocked,row.action,i<rows.size()-1);
             boolean isNew=notified(row);
             if(isNew || matchesNotification(row)){
                 View selectedRow=c.getChildAt(before);
                 selectedRow.setBackground(row.blocked?bg(0xFFF8E2DC,16,0xFFB3402A):bg(0xFFE2F0E7,16,0xFF0E6B3C));
-                if(isNew && selectedRow instanceof LinearLayout){
+                if(!driver() && isNew && selectedRow instanceof LinearLayout){
                     TextView badge=text(row.blocked?"BLOCKED":"NEW",10,row.blocked?0xFFB3402A:0xFF0E6B3C,true);
                     badge.setPadding(dp(7),dp(4),dp(7),dp(4));badge.setBackground(bg(0xFFFFFFFF,999,0));
                     ((LinearLayout)selectedRow).addView(badge);
                 }
                 if(scrollToHighlighted && mapScroll!=null){
-                    scrollToHighlighted=false;
-                    selectedRow.post(()->{
-                        if(mapScroll==null || selectedRow.getParent()==null)return;
-                        android.graphics.Rect r=new android.graphics.Rect(0,0,selectedRow.getWidth(),selectedRow.getHeight());
-                        mapScroll.offsetDescendantRectToMyCoords(selectedRow,r);
-                        mapScroll.smoothScrollTo(0,Math.max(0,r.top-dp(12)));
-                    });
+                    pendingHighlightView=selectedRow;
                 }
             }
         }
@@ -737,6 +746,57 @@ public class WarehouseFragment extends Fragment {
     private int taskCount(){return collectTasks().size();}
     private String taskBreakdown(){int puts=0,picks=0;for(WarehouseTask row:collectTasks())if("PUTAWAY".equals(row.kind))puts++;else if("PICK".equals(row.kind))picks++;return puts+" putaway tasks · "+picks+" picks";}
     private static final class WarehouseTask{final String kind,title,detail;final QualityBatchEntity batch;final boolean blocked;final Runnable action;WarehouseTask(String kind,String title,String detail,QualityBatchEntity batch,boolean blocked,Runnable action){this.kind=kind;this.title=title;this.detail=detail;this.batch=batch;this.blocked=blocked;this.action=action;}}
+    private boolean driver(){return session.getUserRole()==UserEntity.UserRole.FORKLIFT_OPERATOR;}
+    private com.google.firebase.firestore.DocumentSnapshot noticeFor(WarehouseTask row){
+        for(com.google.firebase.firestore.DocumentSnapshot e:
+                com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents())
+            if(matchesEvent(row,e))return e;
+        return null;
+    }
+    private void driverTaskRow(LinearLayout host,WarehouseTask row,boolean divider){
+        com.google.firebase.firestore.DocumentSnapshot event=noticeFor(row);
+        java.util.Map<String,String> n=event==null?null:
+            com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.from(event,session.getUserUid(),String.valueOf(farmId));
+        String type=n!=null?com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.type(n):
+            "PUTAWAY".equals(row.kind)?"Putaway":row.detail.toLowerCase(Locale.ROOT).contains("dispatch")?"Dispatch pick":"Pick";
+        String lot=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.shortLot(row.batch.getBatchNumber(),programme(row.batch));
+        LinearLayout item=new LinearLayout(requireContext());item.setOrientation(LinearLayout.VERTICAL);
+        item.setPadding(dp(10),dp(9),dp(10),dp(9));
+        LinearLayout heading=new LinearLayout(requireContext());heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.addView(text(type+" · "+lot,15,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));
+        if(event!=null||row.blocked||matchesNotification(row)){
+            TextView badge=text(row.blocked?"BLOCKED":"NEW",10,row.blocked?0xFFFFFFFF:0xFFFFFFFF,true);
+            badge.setPadding(dp(8),dp(4),dp(8),dp(4));badge.setBackground(bg(row.blocked?0xFFB3402A:0xFF0E6B3C,999,0));
+            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.leftMargin=dp(6);heading.addView(badge,bp);
+        }
+        item.addView(heading);
+        String detail;
+        if(n!=null){
+            if(row.blocked)detail=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.value(n,"reason","No eligible bin");
+            else detail=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.part(n)+" · "+
+                com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.quantity(n)+" · "+
+                ("PUTAWAY".equals(row.kind)?"→ "+com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.routeTo(n):
+                com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.routeFrom(n)+" → "+
+                com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.routeTo(n));
+        }else{
+            String all=row.title+" · "+row.detail;
+            java.util.regex.Matcher part=java.util.regex.Pattern.compile("(\\d+ of \\d+)").matcher(all);
+            java.util.regex.Matcher qty=java.util.regex.Pattern.compile("(\\d+ (?:bags|cartons))").matcher(all);
+            java.util.regex.Matcher kg=java.util.regex.Pattern.compile("([\\d,]+(?:\\.\\d+)? kg)").matcher(all);
+            java.util.regex.Matcher bin=java.util.regex.Pattern.compile("([A-Z]{3}-[A-Z]-\\d{2}-\\d)").matcher(row.detail);
+            java.util.List<String> bits=new ArrayList<>();
+            if(part.find())bits.add("Part "+part.group(1));
+            if(qty.find())bits.add(qty.group(1));
+            if(kg.find())bits.add(kg.group(1));
+            detail=android.text.TextUtils.join(" · ",bits);
+            if(bin.find())detail+=(detail.isEmpty()?"":" → ")+bin.group(1);
+            if(row.blocked||detail.isEmpty())detail=row.detail.replace(" · Proposed split","").replace("Split putaway required","Needs eligible bins");
+        }
+        item.addView(text(detail,13,row.blocked?0xFFB3402A:0xFF59544C,false),margin(-1,-2,0,4,0,0));
+        item.setOnClickListener(v->row.action.run());
+        host.addView(item,new LinearLayout.LayoutParams(-1,-2));
+        if(divider){View line=new View(requireContext());line.setBackgroundColor(0xFFECE2CF);host.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}
+    }
     private void taskRow(LinearLayout host,String tag,String titleText,String detailText,QualityBatchEntity batch,boolean blocked,Runnable run,boolean showDivider){LinearLayout row=new LinearLayout(requireContext());row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(8),0,dp(8));TextView pill=text(tag,11,blocked?0xFFB3402A:0xFF0E6B3C,true);pill.setGravity(Gravity.CENTER);pill.setPadding(dp(10),dp(5),dp(10),dp(5));pill.setBackground(bg(blocked?0xFFF9E3DE:"MOVE".equals(tag)?0xFFF0ECE3:0xFFE2F0E7,999,0));row.addView(pill,margin(-2,-2,0,0,dp(8),0));LinearLayout textBlock=new LinearLayout(requireContext());textBlock.setOrientation(LinearLayout.VERTICAL);LinearLayout badges=new LinearLayout(requireContext());badges.setOrientation(LinearLayout.HORIZONTAL);badges.setGravity(Gravity.CENTER_VERTICAL);String type="FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())?"HELD":isPacked(batch)?"KERNEL":"RAW";taskBadge(badges,type);taskBadge(badges,programme(batch));taskBadge(badges,warehouseGradeLabel(batch));textBlock.addView(badges,margin(-2,-2,0,0,0,3));textBlock.addView(text(titleText,15,0xFF1C1B1A,true));TextView detail=text(detailText,13,blocked?0xFFB3402A:0xFF625D55,false);textBlock.addView(detail);row.addView(textBlock,new LinearLayout.LayoutParams(0,-2,1));if(!blocked){TextView chevron=text("›",24,0xFF8C867C,false);row.addView(chevron,margin(-2,-2,4,0,0,0));row.setOnClickListener(v->run.run());}else if("PUTAWAY".equals(tag)||"PICK".equals(tag)){row.setOnClickListener(v->run.run());}host.addView(row,new LinearLayout.LayoutParams(-1,-2));if(showDivider){View divider=new View(requireContext());divider.setBackgroundColor(0xFFECE2CF);host.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}}
     private void taskBadge(LinearLayout host,String label){TextView badge=text(label,9,0xFF625D55,true);badge.setGravity(Gravity.CENTER);badge.setPadding(dp(5),dp(2),dp(5),dp(2));badge.setBackground(bg(0xFFF6F1E7,999,0));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.rightMargin=dp(4);host.addView(badge,p);}
     private String putawayBlockReason(QualityBatchEntity batch){if(isRejectRcn(batch))return REJECT_BLOCK_REASON;String zone=targetZone(batch),required="FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())?"Needs HELD bin":"Needs "+programme(batch)+" "+("RCN".equals(zone)?"RCN":"FINISHED".equals(zone)?"Finished":"STAGING".equals(zone)?"Processing staging":zone)+" bin";boolean matching=false,smallEmpty=false,availableEmpty=false;for(WarehouseLocationEntity l:locations){if(!zone.equals(l.getZone())||"blocked".equalsIgnoreCase(l.getStatus())||!restrictionFits(l,programme(batch))||!readyHeldCompatible(l,batch))continue;matching=true;if(l.getCurrentBatchId()==null){if(l.getCapacityKg()<batchWeight(batch))smallEmpty=true;else availableEmpty=true;}}if(!matching)return required;if(availableEmpty)return "Eligible bin assigned to an earlier directed task";if(smallEmpty)return "Needs capacity ≥ "+fmt(batchWeight(batch))+" kg";return "Eligible bins are occupied or blocked";}

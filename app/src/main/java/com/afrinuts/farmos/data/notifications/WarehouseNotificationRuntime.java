@@ -182,14 +182,61 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
     }
     private static void showBanner(Activity a,Map<String,String> d){
         if(foreground.get()!=a||!permitted(d))return;
+        if(banner!=null && activeBanner!=null
+                && java.util.Objects.equals(activeBanner.get("eventId"),d.get("eventId"))
+                && !deliveryKey(activeBanner).equals(deliveryKey(d))){
+            removeBanner();activeBanner=null;
+        }
         if(banner!=null){
             if(!prefs().getBoolean("banner:"+deliveryKey(d),false))pending.put(deliveryKey(d),d);
+            return;
+        }
+        if(a instanceof PlantHubActivity && new SessionManager(a).getUserRole()==
+                com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR){
+            boolean restore=activeBanner!=null&&deliveryKey(activeBanner).equals(deliveryKey(d));
+            if(!restore&&!claim(d,"banner"))return;
+            activeBanner=new HashMap<>(d);
+            banner=new View(a);
+            if(!restore)sound();
+            tasksChanged();
             return;
         }
         ViewGroup root=a.findViewById(android.R.id.content);if(root==null)return;
         boolean restore=activeBanner!=null&&deliveryKey(activeBanner).equals(deliveryKey(d));
         if(!restore&&!claim(d,"banner"))return;
         activeBanner=new HashMap<>(d);
+        LinearLayout box=buildBanner(a,d);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
+        lp.setMargins(dp(a,16),dp(a,12),dp(a,16),0);
+        java.util.ArrayList<View> content=new java.util.ArrayList<>();
+        java.util.HashMap<View,Integer> margins=new java.util.HashMap<>();
+        for(int i=0;i<root.getChildCount();i++){
+            View child=root.getChildAt(i);
+            if(child.getLayoutParams() instanceof FrameLayout.LayoutParams){
+                content.add(child);margins.put(child,((FrameLayout.LayoutParams)child.getLayoutParams()).topMargin);
+            }
+        }
+        box.setTag(new BannerInset(content,margins));
+        box.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            int inset=b-t+dp(a,24);
+            if(b-t!=ob-ot)for(View child:content){
+                if(child.getLayoutParams() instanceof FrameLayout.LayoutParams){
+                    FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)child.getLayoutParams();
+                    p.topMargin=margins.get(child)+inset;child.setLayoutParams(p);
+                }
+            }
+        });
+        root.addView(box,lp);banner=box;if(!restore)sound();
+    }
+    /** Insert the active banner into the scrolling Warehouse content. */
+    public static void addInlineBanner(Activity a,LinearLayout host){
+        if(foreground.get()!=a||activeBanner==null||!permitted(activeBanner))return;
+        LinearLayout box=buildBanner(a,activeBanner);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.bottomMargin=dp(a,12);
+        host.addView(box,p);banner=box;
+    }
+    private static LinearLayout buildBanner(Activity a,Map<String,String> d){
         boolean blocked=WarehouseTaskNotice.blocked(d);
         int seq=WarehouseTaskNotice.sequence(d), white=0xFFFFFFFF;
         LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);
@@ -222,29 +269,9 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         actions.addView(view);
         TextView dismiss=bannerPill(a,"Dismiss",0x33FFFFFF,white);
         LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-2,-2);dp.leftMargin=dp(a,8);actions.addView(dismiss,dp);
-        view.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));activeBanner=null;removeBanner();open(a,d);});
-        dismiss.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));activeBanner=null;removeBanner();showNext(a);});
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
-        lp.setMargins(dp(a,16),dp(a,12),dp(a,16),0);
-        java.util.ArrayList<View> content=new java.util.ArrayList<>();
-        java.util.HashMap<View,Integer> margins=new java.util.HashMap<>();
-        for(int i=0;i<root.getChildCount();i++){
-            View child=root.getChildAt(i);
-            if(child.getLayoutParams() instanceof FrameLayout.LayoutParams){
-                content.add(child);margins.put(child,((FrameLayout.LayoutParams)child.getLayoutParams()).topMargin);
-            }
-        }
-        box.setTag(new BannerInset(content,margins));
-        box.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-            int inset=b-t+dp(a,24);
-            if(b-t!=ob-ot)for(View child:content){
-                if(child.getLayoutParams() instanceof FrameLayout.LayoutParams){
-                    FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)child.getLayoutParams();
-                    p.topMargin=margins.get(child)+inset;child.setLayoutParams(p);
-                }
-            }
-        });
-        root.addView(box,lp);banner=box;if(!restore)sound();
+        view.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));activeBanner=null;removeBanner();tasksChanged();open(a,d);});
+        dismiss.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));activeBanner=null;removeBanner();tasksChanged();showNext(a);});
+        return box;
     }
     private static void showNext(Activity a){
         if(pending.isEmpty() || foreground.get()!=a)return;

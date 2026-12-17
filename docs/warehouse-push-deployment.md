@@ -55,3 +55,42 @@ follows physical movement or the processing-pick confirmation, not a seen flag.
 Tokens are scoped to the active user and installation. Logout attempts removal
 before sign-out, and server-side user changes remove tokens for suspended or
 reassigned users. Offline logout cannot guarantee immediate server deletion.
+
+## Reminder invoker deployment errors
+
+The scheduled `remind` function is Gen 2. Its Scheduler job invokes the
+underlying Cloud Run service with an OIDC service account. The job's service
+account needs `roles/run.invoker` on that service. The deployer needs
+`run.services.setIamPolicy` to configure the binding. If the CLI reports
+that permission denied, a project administrator can deploy the function
+once, or grant the deployer `roles/run.admin` on the existing service
+while deploying. Remove temporary access afterward. Do not make it public.
+
+Identify the actual service and caller first:
+
+```sh
+PROJECT=afrinuts-farm-os
+REGION=us-central1
+gcloud functions describe remind --gen2 --region "$REGION" --project "$PROJECT" --format='value(serviceConfig.service)'
+gcloud scheduler jobs describe firebase-schedule-remind-us-central1 --location "$REGION" --project "$PROJECT" --format='value(httpTarget.oidcToken.serviceAccountEmail)'
+```
+
+Use the last component of the service resource name for SERVICE and the
+returned email for SCHEDULER_SA. An administrator can grant the narrowly
+scoped invocation binding:
+
+```sh
+gcloud run services add-iam-policy-binding "$SERVICE" --region "$REGION" --project "$PROJECT" --member="serviceAccount:$SCHEDULER_SA" --role=roles/run.invoker
+gcloud run services get-iam-policy "$SERVICE" --region "$REGION" --project "$PROJECT"
+```
+
+If deployment instead reports `iam.serviceAccounts.actAs`, grant the
+deployer `roles/iam.serviceAccountUser` on the specific service account
+named in the error. If Scheduler itself returns 403, verify its Google-managed
+service agent has `roles/cloudscheduler.serviceAgent` in the project.
+The service agent and the job's OIDC account are different identities.
+Check the exact deployment error before granting permissions.
+
+References: [Google Cloud Scheduler authentication](https://docs.cloud.google.com/scheduler/docs/http-target-auth),
+[Cloud Run functions authentication](https://docs.cloud.google.com/functions/docs/securing/authenticating),
+[Firebase scheduled functions](https://firebase.google.com/docs/functions/schedule-functions).

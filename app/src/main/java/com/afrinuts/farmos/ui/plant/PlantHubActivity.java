@@ -228,8 +228,10 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             if (fab != null) fab.setTranslationX(warehouse ? -0.42f * Math.max(0, pager.getWidth()-dp(16))-dp(12) : 0);
         }
         if (plantHeaderRow != null) plantHeaderRow.setVisibility(detail ? View.GONE : View.VISIBLE);
-        if (tabs != null) tabs.setVisibility(detail ? View.GONE : View.VISIBLE);
-        if (lineStatusContainer != null) lineStatusContainer.setVisibility((line || warehouse) && !detail ? View.VISIBLE : View.GONE);
+        if (tabs != null) tabs.setVisibility(detail || warehouse
+                && sessionManager.getUserRole()==UserEntity.UserRole.FORKLIFT_OPERATOR
+                && adapter.keys.size()==1 ? View.GONE : View.VISIBLE);
+        if (lineStatusContainer != null) lineStatusContainer.setVisibility((line || warehouse && sessionManager.getUserRole()!=UserEntity.UserRole.FORKLIFT_OPERATOR) && !detail ? View.VISIBLE : View.GONE);
         boolean phoneDetail = detail && getResources().getConfiguration().smallestScreenWidthDp < 600;
         setNavbarVisibleImmediately(!phoneDetail);
         if (plantMainContent != null) {
