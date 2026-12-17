@@ -1,0 +1,39 @@
+// Run only against the local Firestore emulator.
+const assert=require('node:assert/strict');
+const host=process.env.FIRESTORE_EMULATOR_HOST;
+if(!host)throw Error('FIRESTORE_EMULATOR_HOST is required');
+const project='demo-afrinuts-warehouse';
+const base='http://'+host+'/v1/projects/'+project+'/databases/(default)/documents/';
+const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+function auth(uid){return enc({alg:'none',typ:'JWT'})+'.'+enc({aud:project,iss:'https://securetoken.google.com/'+project,
+  sub:uid,user_id:uid,iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600,
+  firebase:{sign_in_provider:'custom',identities:{}}})+'.';}
+const value=x=>typeof x==='boolean'?{booleanValue:x}:typeof x==='number'?{integerValue:String(x)}:{stringValue:x};
+async function put(path,fields,token){
+  return fetch(base+path,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,value(v)]))})});
+}
+async function get(path,token){return fetch(base+path,{headers:{Authorization:'Bearer '+token}});}
+async function main(){
+  await put('users/driver',{role:'FORKLIFT_OPERATOR',farmId:1,isActive:true},'owner');
+  await put('users/supervisor',{role:'SUPERVISOR',farmId:1,isActive:true},'owner');
+  await put('users/qc',{role:'QC_OFFICER',farmId:1,isActive:true},'owner');
+  await put('farms/1/warehouse_notification_events/e',{state:'OPEN',supervisorVisible:false,seenAt:0},'owner');
+  const token={uid:'driver',farmId:'1',role:'FORKLIFT_OPERATOR',installationId:'device',token:'test-token',updatedAt:1};
+  assert.equal((await put('farms/1/warehouse_push_tokens/driver_device',token,auth('driver'))).status,200);
+  assert.equal((await put('farms/1/warehouse_push_tokens/driver_device',token,auth('qc'))).status,403);
+  assert.equal((await put('farms/2/warehouse_push_tokens/driver_device',{...token,farmId:'2'},auth('driver'))).status,403);
+  assert.equal((await get('farms/1/warehouse_notification_events/e',auth('driver'))).status,200);
+  assert.equal((await get('farms/1/warehouse_notification_events/e',auth('supervisor'))).status,403);
+  assert.equal((await get('farms/1/warehouse_notification_events/e',auth('qc'))).status,403);
+  const update=await fetch(base+'farms/1/warehouse_notification_events/e?updateMask.fieldPaths=seenAt&updateMask.fieldPaths=seenBy',{
+    method:'PATCH',headers:{Authorization:'Bearer '+auth('driver'),'Content-Type':'application/json'},
+    body:JSON.stringify({fields:{seenAt:{integerValue:'2'},seenBy:{stringValue:'driver'}}})});
+  assert.equal(update.status,200);
+  const bad=await fetch(base+'farms/1/warehouse_notification_events/e?updateMask.fieldPaths=state',{
+    method:'PATCH',headers:{Authorization:'Bearer '+auth('driver'),'Content-Type':'application/json'},
+    body:JSON.stringify({fields:{state:{stringValue:'DONE'}}})});
+  assert.equal(bad.status,403);
+  console.log('Warehouse notification rules passed');
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

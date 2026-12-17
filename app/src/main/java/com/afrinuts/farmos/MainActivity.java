@@ -2389,7 +2389,7 @@ public class MainActivity extends AppCompatActivity {
                     sessionManager.logout();
 
                     // Also sign out from Firebase
-                    FirebaseAuth.getInstance().signOut();
+                    com.afrinuts.farmos.data.notifications.WarehousePushTokens.signOut();
 
                     // Clear any pending sync
                     if (syncManager != null) {

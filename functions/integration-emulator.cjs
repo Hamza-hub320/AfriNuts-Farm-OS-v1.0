@@ -1,0 +1,67 @@
+const assert=require('node:assert/strict');
+const {initializeApp}=require('firebase-admin/app');
+const {getFirestore}=require('firebase-admin/firestore');
+if(!process.env.FIRESTORE_EMULATOR_HOST)throw Error('Local Firestore emulator required');
+initializeApp({projectId:'demo-afrinuts-warehouse'});
+const db=getFirestore(),f=db.collection('farms').doc('1'),events=f.collection('warehouse_notification_events');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function waitFor(fn,label){
+  for(let i=0;i<100;i++){const v=await fn();if(v)return v;await sleep(300);}
+  throw Error('Timed out: '+label);
+}
+async function eventFor(id){const s=await events.where('batchId','==',id).get();return s.docs.map(d=>({ref:d.ref,...d.data()}));}
+async function main(){
+  const bins=f.collection('warehouse_locations');
+  await bins.doc('RCN-A-01-1').set({code:'RCN-A-01-1',zone:'RCN',programmeRestriction:'CONV',capacityKg:1500,currentBatchId:null,status:'available'});
+  const rcn=f.collection('rcn_quality_batches');
+  const b={id:101,batchNumber:'LOT-101',sourceType:'COOPERATIVE',qualityGrade:'STANDARD',inspectionDate:123,
+    korGPerKg:400,weightKg:900};
+  await rcn.doc('101').set(b);
+  const first=await waitFor(async()=> (await eventFor(101))[0],'intake event');
+  assert.equal(first.to,'RCN-A-01-1');assert.equal(first.state,'OPEN');
+  await rcn.doc('101').update({updatedAt:Date.now()});
+  await sleep(1000);assert.equal((await eventFor(101)).length,1);
+  await bins.doc('RCN-A-02-1').set({code:'RCN-A-02-1',zone:'RCN',programmeRestriction:'CONV',capacityKg:1500,currentBatchId:null});
+  await f.collection('location_moves').doc('move1').set({batchId:101,fromCode:null,toCode:'RCN-A-02-1',
+    reason:'Supervisor override — directed putaway',movedBy:'Supervisor',movedAt:Date.now()});
+  await waitFor(async()=> (await first.ref.get()).data().state==='DONE','putaway confirmation');
+  const p=f.collection('warehouse_processing_picks').doc('request-1');
+  await p.set({requestId:'request',batchId:101,partIndex:1,totalParts:1,bags:12,kg:900,
+    sourceBin:'RCN-A-01-1',stagingBin:null,status:'BLOCKED',requestedBy:'Supervisor'});
+  const pick=await waitFor(async()=> (await eventFor(101)).find(e=>e.type==='PICK'),'blocked processing pick');
+  assert.equal(pick.blocked,true);
+  await p.update({status:'PENDING',stagingBin:'STG-A-01-1'});
+  await waitFor(async()=> !(await pick.ref.get()).data().blocked,'replanned pick');
+  await p.update({status:'CONFIRMED',confirmedBy:'Driver',confirmedAt:Date.now()});
+  await waitFor(async()=> (await pick.ref.get()).data().state==='DONE','pick confirmation');
+  const kernel=f.collection('kernel_quality_batches');
+  await f.collection('processing_stage_records').doc('pack').set({batchId:'102',stage:9,outputWeightKg:1590,stageDataJson:'{"Carton count":72}'});
+  await kernel.doc('102').set({...b,id:102,batchNumber:'LOT-102',kernelQcVerdict:'PASS',kernelQcDate:456,kernelOutputKg:1590});
+  const pack=await waitFor(async()=> (await eventFor(102))[0],'kernel QC event');
+  assert.equal(pack.blocked,true);assert.equal(pack.units,72);assert.equal(pack.unit,'cartons');
+  await bins.doc('FIN-A-01-1').set({code:'FIN-A-01-1',zone:'FINISHED',programmeRestriction:'CONV',capacityKg:2000,currentBatchId:null,status:'available'});
+  await waitFor(async()=> !(await pack.ref.get()).data().blocked,'newly available bin');
+  await kernel.doc('104').set({...b,id:104,batchNumber:'LOT-104',kernelQcVerdict:'FAIL',kernelQcDate:789,kernelOutputKg:500});
+  const fail=await waitFor(async()=> (await eventFor(104))[0],'failed kernel QC');
+  assert.equal(fail.zone,'HELD');assert.equal(fail.blocked,true);
+  await bins.doc('HELD-A-01-1').set({code:'HELD-A-01-1',zone:'HELD',capacityKg:1500,currentBatchId:105,status:'available'});
+  await f.collection('processing_stage_records').doc('dispose').set({id:'dispose',batchId:'105',stage:9,
+    correctionsJson:JSON.stringify([{event:'DISPOSED',when:1000,reason:'Failure',who:'CEO'}])});
+  await kernel.doc('105').set({...b,id:105,batchNumber:'LOT-105',kernelQcVerdict:'FAIL',kernelQcDate:789,kernelOutputKg:500});
+  // Re-write after the batch exists, as happens when disposal is recorded.
+  await f.collection('processing_stage_records').doc('dispose').update({correctionsJson:JSON.stringify([{event:'DISPOSED',when:1001,reason:'Failure',who:'CEO'}])});
+  const exit=await waitFor(async()=> (await eventFor(105)).find(e=>e.type==='EXIT'),'disposal exit');
+  assert.equal(exit.from,'HELD-A-01-1');
+  await bins.doc('FIN-B-01-1').set({code:'FIN-B-01-1',zone:'FINISHED',programmeRestriction:'CONV',capacityKg:1500,currentBatchId:106});
+  await bins.doc('DSP-A-01-1').set({code:'DSP-A-01-1',zone:'DISPATCH',programmeRestriction:'ANY',capacityKg:2000,currentBatchId:null});
+  await kernel.doc('106').set({...b,id:106,batchNumber:'LOT-106',kernelQcVerdict:'PASS',kernelQcDate:456,kernelOutputKg:900});
+  await f.collection('sale_offers').doc('offer').set({status:'ACCEPTED',buyerId:'buyer',batchIds:['106'],offerNumber:'SO-1'});
+  await f.collection('buyers').doc('buyer').set({companyName:'Buyer',allowedBatchIds:['106'],
+    auditTrail:[{action:'pending_assign_approved',payload:{kind:'batch',mode:'add',items:['106']}}]});
+  const sale=await waitFor(async()=> (await eventFor(106)).find(e=>e.type==='DISPATCH'),'approved sale');
+  assert.equal(sale.from,'FIN-B-01-1');assert.equal(sale.buyer,'Buyer');
+  await f.collection('location_moves').doc('dispatch-pick').set({batchId:106,fromCode:'FIN-B-01-1',toCode:'DSP-A-01-1',reason:'Dispatch pick',movedBy:'Driver',movedAt:Date.now()});
+  await waitFor(async()=> (await sale.ref.get()).data().state==='DONE','dispatch pick confirmation');
+  console.log('Warehouse trigger integration passed');
+}
+main().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1);});

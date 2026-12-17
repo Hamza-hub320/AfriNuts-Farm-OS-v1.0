@@ -14,6 +14,7 @@ public class FarmApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.install(this);
 
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
 

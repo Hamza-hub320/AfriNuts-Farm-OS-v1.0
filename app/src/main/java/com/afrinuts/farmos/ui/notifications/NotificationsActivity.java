@@ -60,6 +60,11 @@ public class NotificationsActivity extends BaseActivity {
     private static final String PREFS = "notifications_inbox_v1";
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final List<Alert> visibleAlerts = new ArrayList<>();
+    private LinearLayout warehouseRows;
+    private TextView warehouseHeader;
+    private com.google.firebase.firestore.ListenerRegistration warehouseListener;
+    private final List<com.google.firebase.firestore.DocumentSnapshot> warehouseItems=new ArrayList<>();
+    private String warehouseFarm;
     private LinearLayout dueRows;
     private LinearLayout syncRows;
     private LinearLayout assignedRows;
@@ -89,6 +94,13 @@ public class NotificationsActivity extends BaseActivity {
         dueHeader = findViewById(R.id.dueHeader);
         syncHeader = findViewById(R.id.syncHeader);
         LinearLayout notificationContent = (LinearLayout) dueRows.getParent();
+        warehouseHeader=text("WAREHOUSE TASKS",13,GREEN,true);
+        warehouseHeader.setLetterSpacing(0.12f);
+        warehouseRows=new LinearLayout(this);warehouseRows.setOrientation(LinearLayout.VERTICAL);
+        notificationContent.addView(warehouseHeader,0);
+        notificationContent.addView(warehouseRows,1);
+        warehouseHeader.setVisibility(View.GONE);
+        watchWarehouseTasks();
         leaveHeader = text("LEAVE", 13, GREEN, true);
         leaveHeader.setLetterSpacing(0.12f);
         leaveRows = new LinearLayout(this);
@@ -125,6 +137,42 @@ public class NotificationsActivity extends BaseActivity {
     @Override protected void onResume() {
         super.onResume();
         if (leaveRows != null) loadLeaveNotifications();
+    }
+
+    private void watchWarehouseTasks() {
+        if(!com.afrinuts.farmos.data.notifications.WarehousePushTokens.eligible(this))return;
+        String uid=sessionManager.getUserUid();
+        com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("users").document(uid).get()
+          .addOnSuccessListener(user->{
+            if(isFinishing()||isDestroyed()||!user.exists()||user.get("farmId")==null)return;
+            warehouseFarm=String.valueOf(user.get("farmId"));
+            com.google.firebase.firestore.Query q=com.google.firebase.firestore.FirebaseFirestore.getInstance()
+              .collection("farms").document(warehouseFarm).collection("warehouse_notification_events");
+            if(sessionManager.isSupervisor())q=q.whereEqualTo("supervisorVisible",true);
+            warehouseListener=q.addSnapshotListener((snap,error)->{
+                if(snap==null||isFinishing()||isDestroyed())return;
+                warehouseItems.clear();
+                for(com.google.firebase.firestore.DocumentSnapshot doc:snap.getDocuments())
+                    if("OPEN".equals(doc.getString("state")))warehouseItems.add(doc);
+                render();
+            });
+          });
+    }
+    private View warehouseCard(com.google.firebase.firestore.DocumentSnapshot doc){
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16),dp(14),dp(16),dp(14));card.setBackground(shape(0xFFE3F0E7));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);card.setLayoutParams(lp);
+        card.addView(text(doc.get("type")+" · "+doc.get("lot")+" · "+doc.get("partIndex")+" of "+doc.get("totalParts"),15,INK,true));
+        card.addView(text(doc.get("kg")+" kg · "+(doc.get("from")==null?"":doc.get("from"))+" → "
+          +(doc.get("to")==null?"":doc.get("to"))+" · "+(doc.get("reason")==null?"":doc.get("reason")),13,MUTED,false));
+        card.setOnClickListener(v->{
+            com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.markSeen(warehouseFarm,doc.getId());
+            Intent i=new Intent(this,com.afrinuts.farmos.ui.plant.PlantHubActivity.class);
+            i.putExtra("wh_uid",sessionManager.getUserUid()).putExtra("wh_farmId",warehouseFarm)
+              .putExtra("wh_eventId",doc.getId()).putExtra("wh_batchId",String.valueOf(doc.get("batchId")))
+              .putExtra("wh_taskType",String.valueOf(doc.get("type"))).putExtra("wh_partIndex",String.valueOf(doc.get("partIndex")));
+            startActivity(i);
+        });return card;
     }
 
     private void loadLeaveNotifications() {
@@ -210,6 +258,12 @@ public class NotificationsActivity extends BaseActivity {
         syncRows.removeAllViews();
         assignedRows.removeAllViews();
         leaveRows.removeAllViews();
+        if(warehouseRows!=null){
+            warehouseRows.removeAllViews();
+            for(com.google.firebase.firestore.DocumentSnapshot doc:warehouseItems)warehouseRows.addView(warehouseCard(doc));
+            warehouseRows.setVisibility(warehouseItems.isEmpty()?View.GONE:View.VISIBLE);
+            warehouseHeader.setVisibility(warehouseItems.isEmpty()?View.GONE:View.VISIBLE);
+        }
         for (LeaveNotifications.LeaveNotification notification : leaveNotifications) {
             leaveRows.addView(makeLeaveCard(notification));
         }
@@ -245,7 +299,7 @@ public class NotificationsActivity extends BaseActivity {
         boolean showSync = !syncAlerts.isEmpty() && !fieldOfficer;
         syncHeader.setVisibility(showSync ? View.VISIBLE : View.GONE);
         syncRows.setVisibility(showSync ? View.VISIBLE : View.GONE);
-        boolean hasNotifications = !visibleAlerts.isEmpty() || !leaveNotifications.isEmpty();
+        boolean hasNotifications = !visibleAlerts.isEmpty() || !leaveNotifications.isEmpty() || !warehouseItems.isEmpty();
         emptyView.setVisibility(hasNotifications ? View.GONE : View.VISIBLE);
         markAllRead.setVisibility(hasNotifications ? View.VISIBLE : View.GONE);
         boolean allRead = !visibleAlerts.isEmpty();
@@ -523,7 +577,7 @@ public class NotificationsActivity extends BaseActivity {
     private GradientDrawable shape(int color) { GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(999)); return d; }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
-    @Override protected void onDestroy() { io.shutdown(); super.onDestroy(); }
+    @Override protected void onDestroy() { if(warehouseListener!=null)warehouseListener.remove(); io.shutdown(); super.onDestroy(); }
 
     private static final class Alert {
         final String key, title, body; final DueExpiringAdapter.Row due; final SyncEntity sync; final int groupCount; final IntegrityFindingEntity integrity;

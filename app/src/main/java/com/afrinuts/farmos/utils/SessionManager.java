@@ -31,6 +31,7 @@ public class SessionManager {
         editor.putString(KEY_USER_UID, user.getUid());
         editor.putBoolean(KEY_IS_LOGGED_IN, true);
         editor.apply();
+        com.afrinuts.farmos.data.notifications.WarehousePushTokens.register(context);
         Log.d("SessionManager", "Session created for user: " + user.getName() + " (ID: " + user.getLocalId() + ")");
     }
 
@@ -96,6 +97,7 @@ public class SessionManager {
     public boolean canViewAnalytics() { return AccessMap.canViewAnalytics(getUserRole()); }
 
     public void logout() {
+        com.afrinuts.farmos.data.notifications.WarehousePushTokens.unregister(context);
         com.afrinuts.farmos.data.sync.FirestoreSyncManager.stopIfRunning();
         Log.d("SessionManager", "Session cleared");
         editor.clear();

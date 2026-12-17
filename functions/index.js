@@ -1,0 +1,269 @@
+const {onDocumentWritten, onDocumentCreated} = require('firebase-functions/v2/firestore');
+const {onSchedule} = require('firebase-functions/v2/scheduler');
+const {initializeApp} = require('firebase-admin/app');
+const {getFirestore} = require('firebase-admin/firestore');
+const {getMessaging} = require('firebase-admin/messaging');
+const D = require('./domain');
+initializeApp();
+const db=getFirestore(), farm=id=>db.collection('farms').doc(String(id));
+const events=f=>f.collection('warehouse_notification_events');
+const data=s=>s?.exists ? s.data() : null;
+const now=()=>Date.now();
+async function batch(f,id) {
+  for(const c of ['rcn_quality_batches','kernel_quality_batches','quality_batches']) {
+    const s=await f.collection(c).doc(String(id)).get(); if(s.exists)return s.data();
+  }
+  return null;
+}
+async function bins(f) { return (await f.collection('warehouse_locations').get()).docs.map(d=>({...d.data(),code:d.data().code||d.id})); }
+async function parts(f,id) { return (await f.collection('warehouse_parts').where('batchId','==',Number(id)).get()).docs.map(d=>d.data()).sort((a,b)=>a.partIndex-b.partIndex); }
+async function writeEvent(f, trigger, b, index, total, fields) {
+  if(b.kernelQcVerdict==='PASS') {
+    const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
+    const gradeStage=stages.docs.map(d=>d.data()).find(s=>s.stage===8);
+    const outer=D.json(gradeStage?.stageDataJson,{});
+    const mix=D.json(outer['Grade mix JSON (colour → shape → size)'],{});
+    const grades=['W180','W240','W320','W450','Broken','Splits'].sort((x,y)=>(Number(mix[y])||0)-(Number(mix[x])||0));
+    if(Number(mix[grades[0]])>0)fields.grade=grades[0];
+  }
+  const id=D.key(trigger,String(b.id),index), ref=events(f).doc(id);
+  await db.runTransaction(async tx=>{
+    const old=await tx.get(ref);
+    if(old.exists) {
+      const e=old.data();
+      if(e.state==='DONE')return;
+      // A repaired proposal is a new delivery, with the same task identity.
+      if(e.blocked && !fields.blocked) tx.update(ref,{...fields,partIndex:index,totalParts:total,
+        blocked:false,supervisorVisible:false,deliverySequence:0,revision:(e.revision||0)+1,readyAt:now()});
+      else if(fields.type==='PUTAWAY' && fields.to && (e.to!==fields.to || e.totalParts!==total || e.units!==fields.units))
+        tx.update(ref,{...fields,partIndex:index,totalParts:total});
+      return;
+    }
+    tx.create(ref,{trigger,batchId:b.id,lot:b.batchNumber||String(b.id),programme:D.programme(b),
+      grade:D.grade(b),partIndex:index,totalParts:total,recipientRole:'FORKLIFT_OPERATOR',
+      state:'OPEN',seenAt:0,createdAt:now(),deliverySequence:0,revision:0,supervisorVisible:!!fields.blocked,...fields});
+  });
+}
+async function putaway(f, b, trigger, zone, kg, actor) {
+  if(!b || !(kg>0))return;
+  const all=await bins(f);
+  // A synced historical QC record must not announce stock already stored or dispatched.
+  if(all.some(l=>String(l.currentBatchId)===String(b.id) && l.zone===zone)
+      && !(await parts(f,b.id)).some(p=>!p.confirmed))return;
+  const ps=(await parts(f,b.id)).filter(p=>!p.confirmed && p.proposal);
+  if(ps.length) {
+    for(const p of ps) await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',
+      from:'',to:p.code,kg:p.kg,units:p.bags,unit:zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags',
+      blocked:false,reason:'',createdBy:actor||'QC',zone});
+    return;
+  }
+  const bin=D.bestBin(all,zone,D.programme(b),kg);
+  const canSplit=!bin && all.filter(l=>D.eligible(l,zone,D.programme(b),0))
+    .reduce((sum,l)=>sum+Number(l.capacityKg||0),0)>=kg;
+  let units=0;
+  if(b.kernelQcVerdict){
+    const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
+    const pack=stages.docs.map(d=>d.data()).find(s=>s.stage===9);
+    units=Number(D.json(pack?.stageDataJson,{})['Carton count'])||0;
+  }
+  await writeEvent(f,trigger,b,1,1,{type:'PUTAWAY',from:'',to:bin?.code||'',kg,units,
+    unit:zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags',blocked:!bin&&!canSplit,
+    reason:bin?'':canSplit?'Split putaway required':'Needs '+D.programme(b)+' '+zone+' bin with capacity for '+kg+' kg or a split plan',
+    createdBy:actor||'QC',zone});
+}
+async function qc(f,b,kind) {
+  if(!b)return;
+  if(kind==='RCN' && D.inspected(b)) {
+    const zone=b.qualityGrade==='REJECT' && !['STANDARD','PREMIUM'].includes(b.regradeGrade)?'HELD':'RCN';
+    await putaway(f,b,'intake:'+b.inspectionDate+':'+(b.regradeDate||0),zone,Number(b.weightKg),b.inspectedBy);
+  }
+  if(kind==='KERNEL' && ['PASS','FAIL'].includes(b.kernelQcVerdict)) {
+    const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
+    const packed=stages.docs.map(d=>d.data()).find(s=>s.stage===9);
+    const kg=Number(packed?.outputWeightKg)||Number(b.kernelOutputKg);
+    await putaway(f,b,'kernel:'+b.kernelQcDate+':'+b.kernelQcVerdict,
+      b.kernelQcVerdict==='PASS'?'FINISHED':'HELD',kg,b.kernelQcBy);
+  }
+}
+async function processing(f,p) {
+  if(!p)return;
+  const b=await batch(f,p.batchId);if(!b)return;
+  const trigger='processing:'+p.requestId;
+  if(p.status==='CONFIRMED'){
+    await close(f,D.key(trigger,String(b.id),p.partIndex),p.confirmedBy,p.confirmedAt);
+    return;
+  }
+  await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PICK',from:p.sourceBin||'',to:p.stagingBin||'',
+    kg:p.kg,units:p.bags,unit:'bags',blocked:p.status==='BLOCKED',
+    reason:p.status==='BLOCKED'?'Needs eligible '+D.programme(b)+' Processing staging bins':'',
+    createdBy:p.requestedBy||'',zone:'STAGING'});
+}
+async function close(f,id,who,at) {
+  const ref=events(f).doc(id);
+  await db.runTransaction(async tx=>{const s=await tx.get(ref);if(s.exists && s.data().state!=='DONE')
+    tx.update(ref,{state:'DONE',confirmedBy:who||'Warehouse',confirmedAt:at||now()});});
+}
+async function dispatch(f, buyerId) {
+  const bs=await f.collection('buyers').doc(String(buyerId)).get(); if(!bs.exists)return;
+  const buyer=bs.data(), ids=D.approvedIds(buyer);if(!ids.size)return;
+  const offers=await f.collection('sale_offers').where('buyerId','==',String(buyerId)).get();
+  const all=await bins(f);
+  for(const offer of offers.docs) {
+    const o=offer.data();if(o.status!=='ACCEPTED')continue;
+    for(const id of (o.batchIds||[]).map(String)) {
+      if(!ids.has(id))continue;
+      const b=await batch(f,id);if(!b)continue;
+      if(all.some(l=>String(l.currentBatchId)===id && l.zone==='DISPATCH'))continue;
+      const moves=await f.collection('location_moves').where('batchId','==',Number(id)).get();
+      if(moves.docs.some(d=>String(d.data().fromCode||'').startsWith('DSP-') && !d.data().toCode))continue;
+      const source=all.filter(l=>String(l.currentBatchId)===id && ['RCN','FINISHED'].includes(l.zone))
+        .sort((a,b)=>String(a.code).localeCompare(String(b.code)));
+      const ps=await parts(f,id), trigger='sale:'+offer.id;
+      if(!source.length) {
+        await writeEvent(f,trigger,b,1,1,{type:'DISPATCH',from:'',to:'DISPATCH',kg:b.kernelOutputKg||b.weightKg,
+          units:0,unit:b.kernelQcVerdict?'cartons':'bags',blocked:true,reason:'No occupied eligible source bin',
+          buyer:buyer.companyName||'',buyerId:String(buyerId),offer:o.offerNumber||offer.id,createdBy:'Set Export'});
+      }
+      for(let i=0;i<source.length;i++) {
+        const p=ps.find(p=>p.code===source[i].code);
+        const target=D.bestBin(all,'DISPATCH',D.programme(b),p?.kg||b.kernelOutputKg||b.weightKg);
+        if(target)target.currentBatchId='RESERVED';
+        await writeEvent(f,trigger,b,i+1,source.length,{type:'DISPATCH',from:source[i].code,to:target?.code||'',
+          kg:p?.kg||b.kernelOutputKg||b.weightKg,units:p?.bags||0,unit:source[i].zone==='FINISHED'?'cartons':'bags',
+          blocked:!target,reason:target?'':'Needs eligible Dispatch bin',buyer:buyer.companyName||'',
+          offer:o.offerNumber||offer.id,createdBy:'Set Export'});
+      }
+    }
+  }
+}
+async function disposal(f,s) {
+  if(!s)return;
+  const audit=(D.json(s.correctionsJson,[])||[]).find(e=>e.event==='DISPOSED');if(!audit)return;
+  const b=await batch(f,s.batchId);if(!b)return;
+  const all=await bins(f), source=all.filter(l=>l.zone==='HELD'&&String(l.currentBatchId)===String(b.id))
+    .sort((a,b)=>String(a.code).localeCompare(String(b.code))), ps=await parts(f,b.id);
+  for(let i=0;i<source.length;i++) {
+    const p=ps.find(p=>p.code===source[i].code);
+    await writeEvent(f,'disposal:'+s.id+':'+audit.when,b,i+1,source.length,{type:'EXIT',from:source[i].code,to:'Destruction / exit',
+      kg:p?.kg||b.weightKg,units:p?.bags||0,unit:b.kernelQcVerdict?'cartons':'bags',blocked:false,reason:audit.reason||'',
+      createdBy:audit.who||'Disposal'});
+  }
+}
+exports.intake = onDocumentWritten({document:'farms/{farmId}/rcn_quality_batches/{id}',retry:true},async e=>{
+  const a=data(e.data.after),old=data(e.data.before);if(a && D.inspected(a)
+    && (!old || !D.inspected(old)||a.inspectionDate!==old.inspectionDate||a.regradeDate!==old.regradeDate))
+    await qc(farm(e.params.farmId),a,'RCN');
+});
+exports.kernel = onDocumentWritten({document:'farms/{farmId}/kernel_quality_batches/{id}',retry:true},async e=>{
+  const a=data(e.data.after),old=data(e.data.before);if(a && ['PASS','FAIL'].includes(a.kernelQcVerdict)
+    && (!old || a.kernelQcDate!==old.kernelQcDate||a.kernelQcVerdict!==old.kernelQcVerdict))
+    await qc(farm(e.params.farmId),a,'KERNEL');
+});
+exports.processing = onDocumentWritten({document:'farms/{farmId}/warehouse_processing_picks/{id}',retry:true},async e=>{
+  const a=data(e.data.after),old=data(e.data.before);if(a && (!old||a.status!==old.status))
+    await processing(farm(e.params.farmId),a);
+});
+exports.sale = onDocumentWritten({document:'farms/{farmId}/buyers/{id}',retry:true},async e=>{
+  const a=data(e.data.after),old=data(e.data.before);
+  if(a && [...D.approvedIds(a)].some(id=>!D.approvedIds(old).has(id)))await dispatch(farm(e.params.farmId),e.params.id);
+});
+exports.dispose = onDocumentWritten({document:'farms/{farmId}/processing_stage_records/{id}',retry:true},async e=>{
+  const a=data(e.data.after),old=data(e.data.before);
+  if(a && a.correctionsJson!==old?.correctionsJson)await disposal(farm(e.params.farmId),a);
+});
+exports.offer = onDocumentWritten({document:'farms/{farmId}/sale_offers/{id}',retry:true},async e=>{
+  const a=data(e.data.after),old=data(e.data.before);
+  if(a && a.status==='ACCEPTED' && a.buyerId && (!old||old.status!==a.status||JSON.stringify(old.batchIds)!==JSON.stringify(a.batchIds)))
+    await dispatch(farm(e.params.farmId),a.buyerId);
+});
+exports.available = onDocumentWritten({document:'farms/{farmId}/warehouse_locations/{id}',retry:true},async e=>{
+  const a=data(e.data.after),old=data(e.data.before);
+  if(!a || a.currentBatchId!=null || (old && old.currentBatchId==null && old.capacityKg===a.capacityKg
+      && old.status===a.status && old.programmeRestriction===a.programmeRestriction))return;
+  const f=farm(e.params.farmId), all=await bins(f);
+  const blocked=await events(f).where('blocked','==',true).get();
+  for(const doc of blocked.docs){
+    const v=doc.data();if(v.state!=='OPEN')continue;
+    if(v.type==='PUTAWAY'){
+      const target=D.bestBin(all,v.zone,v.programme,v.kg);
+      if(target){
+        const b=await batch(f,v.batchId);if(!b)continue;
+        await writeEvent(f,v.trigger,b,v.partIndex,v.totalParts,{...v,to:target.code,blocked:false,reason:''});
+      }
+    }else if(v.type==='DISPATCH' && v.buyerId) await dispatch(f,v.buyerId);
+  }
+});
+exports.move = onDocumentCreated({document:'farms/{farmId}/location_moves/{id}',retry:true},async e=>{
+  const m=e.data.data(),f=farm(e.params.farmId);
+  // Match the actual physical source/destination, never a generic MOVE or a label audit.
+  const open=await events(f).where('batchId','==',m.batchId).where('state','==','OPEN').get();
+  const target=m.toCode?data(await f.collection('warehouse_locations').doc(m.toCode).get()):null;
+  for(const doc of open.docs) {
+    const v=doc.data(), reason=String(m.reason||'').toLowerCase();
+    const part=reason.match(/(?:·|\s)(\d+) of (\d+)(?:\s|·|$)/);
+    // An audited override can use a different eligible bin than the proposal.
+    const putaway=v.type==='PUTAWAY' && target?.zone===v.zone && reason.includes('putaway')
+      && !reason.includes('proposal') && (part?Number(part[1])===v.partIndex:v.totalParts===1 || v.to===m.toCode);
+    const match=putaway
+      || (v.type==='DISPATCH' && v.from===m.fromCode && m.toCode && String(m.toCode).startsWith('DSP-'))
+      || (v.type==='EXIT' && v.from===m.fromCode && reason.startsWith('disposal exit'));
+    if(match)await close(f,doc.id,m.movedBy,m.movedAt);
+  }
+});
+exports.plan = onDocumentWritten({document:'farms/{farmId}/warehouse_parts/{id}',retry:true},async e=>{
+  const p=data(e.data.after);if(!p || p.confirmed || !p.proposal || !p.code)return;
+  const f=farm(e.params.farmId),b=await batch(f,p.batchId);if(!b)return;
+  const trigger=b.kernelQcVerdict ? 'kernel:'+b.kernelQcDate+':'+b.kernelQcVerdict
+    : 'intake:'+b.inspectionDate+':'+(b.regradeDate||0);
+  // Only a QC-triggered batch may acquire split task events.
+  if(!(await events(f).doc(D.key(trigger,String(b.id),1)).get()).exists)return;
+  await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',from:'',to:p.code,kg:p.kg,units:p.bags,
+    unit:b.kernelQcVerdict?'cartons':'bags',blocked:false,reason:'',createdBy:'Warehouse',
+    zone:b.kernelQcVerdict?(b.kernelQcVerdict==='PASS'?'FINISHED':'HELD'):'RCN'});
+});
+exports.deliver = onDocumentWritten({document:'farms/{farmId}/warehouse_notification_events/{id}',retry:true},async e=>{
+  const a=data(e.data.after),old=data(e.data.before);
+  if(process.env.FUNCTIONS_EMULATOR==='true')return; // Never send real FCM from local tests.
+  if(!a||a.state!=='OPEN')return;
+  const revision=a.revision||0,seq=a.deliverySequence||0;
+  if(old && (old.revision||0)===revision && (old.deliverySequence||0)===seq)return;
+  const roles=seq>3?['SUPERVISOR']:seq>0||a.blocked?['FORKLIFT_OPERATOR','SUPERVISOR']:['FORKLIFT_OPERATOR'];
+  const f=farm(e.params.farmId),tokens=await f.collection('warehouse_push_tokens').get();
+  for(const t of tokens.docs) {
+    const token=t.data(); if(!roles.includes(token.role))continue;
+    const u=data(await db.collection('users').doc(token.uid).get());
+    if(!u||u.isActive===false||u.role!==token.role||String(u.farmId)!==e.params.farmId)continue;
+    const title=a.blocked?'Warehouse task blocked':seq>0?'Warehouse reminder':'New warehouse task';
+    const status=seq>0?(a.seenAt?'Seen, not confirmed':'Not confirmed'):'';
+    const body=[a.type,a.lot,a.partIndex+' of '+a.totalParts,a.units? a.units+' '+a.unit:'',
+      a.kg+' kg',a.from||a.zone,a.to?'→ '+a.to:'',a.programme,a.grade,a.reason,status].filter(Boolean).join(' · ');
+    const payload={uid:token.uid,type:'warehouse_task',eventId:e.params.id,farmId:e.params.farmId,
+      batchId:String(a.batchId),taskType:a.type,partIndex:String(a.partIndex),
+      delivery:revision+'-'+seq,title,body,blocked:String(!!a.blocked)};
+    try { await getMessaging().send({token:token.token,data:payload,android:{priority:'high'}}); }
+    catch(err) {
+      if(['messaging/registration-token-not-registered','messaging/invalid-registration-token'].includes(err.code))
+        await t.ref.delete();
+      else throw err;
+    }
+  }
+});
+exports.remind = onSchedule('* * * * *',async()=>{
+  const farms=await db.collection('farms').get();
+  for(const f of farms.docs) {
+    const open=await events(f.ref).where('state','==','OPEN').get();
+    for(const doc of open.docs) await db.runTransaction(async tx=>{
+      const s=await tx.get(doc.ref); if(!s.exists)return;
+      const a=s.data();if(a.state!=='OPEN')return;
+      const due=D.dueSequence(a.readyAt||a.createdAt,now());
+      if(due>(a.deliverySequence||0))tx.update(doc.ref,{deliverySequence:due,supervisorVisible:true,remindedAt:now()});
+    });
+  }
+});
+exports.cleanupTokens = onDocumentWritten({document:'users/{uid}',retry:true},async e=>{
+  const a=data(e.data.after),old=data(e.data.before);
+  if(!old||!['FORKLIFT_OPERATOR','SUPERVISOR'].includes(old.role))return;
+  if(a && a.isActive!==false && a.role===old.role && String(a.farmId)===String(old.farmId))return;
+  const q=await farm(old.farmId).collection('warehouse_push_tokens').where('uid','==',e.params.uid).get();
+  await Promise.all(q.docs.map(d=>d.ref.delete()));
+});

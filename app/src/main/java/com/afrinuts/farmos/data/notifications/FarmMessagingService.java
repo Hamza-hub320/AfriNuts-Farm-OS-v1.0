@@ -29,6 +29,10 @@ public class FarmMessagingService extends FirebaseMessagingService {
         // Check if message contains a data payload
         if (remoteMessage.getData().size() > 0) {
             Map<String, String> data = remoteMessage.getData();
+            if ("warehouse_task".equals(data.get("type"))) {
+                WarehouseNotificationRuntime.receive(this,data);
+                return;
+            }
             String title = data.get("title");
             String message = data.get("message");
             String type = data.get("type");
@@ -46,8 +50,7 @@ public class FarmMessagingService extends FirebaseMessagingService {
 
     @Override
     public void onNewToken(String token) {
-        Log.d(TAG, "Refreshed token: " + token);
-        // Send token to your server if needed
+        WarehousePushTokens.register(this, token);
     }
 
     private void sendNotification(String title, String message, String type) {

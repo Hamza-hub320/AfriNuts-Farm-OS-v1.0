@@ -130,6 +130,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         if (profile != null) profile.setOnClickListener(v -> showAccountMenu(profile));
         canRecordStage = AccessMap.canUseFab("RECORD_STAGE", sessionManager.getUserRole(), businessRoles);
         setupTabs();
+        handleWarehouseNotification(getIntent());
         insertLineStatusUnderTabs();
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600 && pager != null)
             pager.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
@@ -405,7 +406,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         addMenuRow(menu, popup, "Logout", R.drawable.ic_logout, () ->
                 com.afrinuts.farmos.ui.LogoutConfirmationDialog.show(this, () -> {
                     sessionManager.logout();
-                    com.google.firebase.auth.FirebaseAuth.getInstance().signOut();
+                    com.afrinuts.farmos.data.notifications.WarehousePushTokens.signOut();
                     Intent intent = new Intent(this, com.afrinuts.farmos.ui.auth.LoginActivity.class);
                     intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                     startActivity(intent);
@@ -630,6 +631,23 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
     private void showSelectLotMessage() {
         if (detailEmptyState != null) detailEmptyState.setVisibility(View.VISIBLE);
+    }
+
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleWarehouseNotification(intent);
+    }
+    private void handleWarehouseNotification(android.content.Intent intent) {
+        if(intent==null || intent.getStringExtra("wh_eventId")==null || adapter==null || pager==null)return;
+        if(!com.afrinuts.farmos.data.notifications.WarehousePushTokens.eligible(this))return;
+        if(!java.util.Objects.equals(sessionManager.getUserUid(),intent.getStringExtra("wh_uid")))return;
+        int index=adapter.keys.indexOf("WAREHOUSE");if(index<0)return;
+        com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.markSeen(
+            intent.getStringExtra("wh_farmId"),intent.getStringExtra("wh_eventId"));
+        pager.setCurrentItem(index,false);
+        adapter.warehouse.highlightTask(intent.getStringExtra("wh_batchId"),
+            intent.getStringExtra("wh_taskType"),intent.getStringExtra("wh_partIndex"));
     }
 
     @Override public void onSendLotToProcessing() { openSendToProcessing(); }

@@ -93,7 +93,7 @@ public class LoginActivity extends AppCompatActivity {
         if (sessionManager.isLoggedIn()) {
             if (sessionManager.getUserRole() == UserEntity.UserRole.WORKER) {
                 Log.w(TAG, "Saved session belongs to a WORKER — clearing");
-                FirebaseAuth.getInstance().signOut();
+                com.afrinuts.farmos.data.notifications.WarehousePushTokens.signOut();
                 sessionManager.logout();
                 // fall through to the login UI
             } else {
@@ -515,7 +515,7 @@ public class LoginActivity extends AppCompatActivity {
                 .addOnSuccessListener(documentSnapshot -> {
                     if (!documentSnapshot.exists()) {
                         Log.e(TAG, "❌ User NOT found in Firestore. Access denied.");
-                        FirebaseAuth.getInstance().signOut();
+                        com.afrinuts.farmos.data.notifications.WarehousePushTokens.signOut();
                         loginFailed("User not registered. Please contact farm owner.");
                         return;
                     }
@@ -523,7 +523,7 @@ public class LoginActivity extends AppCompatActivity {
                     Boolean isActive = documentSnapshot.getBoolean("isActive");
                     if (isActive == null || !isActive) {
                         Log.e(TAG, "❌ User is inactive");
-                        FirebaseAuth.getInstance().signOut();
+                        com.afrinuts.farmos.data.notifications.WarehousePushTokens.signOut();
                         loginFailed("Your account is disabled");
                         return;
                     }
@@ -534,7 +534,7 @@ public class LoginActivity extends AppCompatActivity {
                     if (firestoreUser != null) {
                         if (firestoreUser.getRole() == UserEntity.UserRole.WORKER) {
                             Log.w(TAG, "Worker sign-in refused: " + firestoreUser.getUid());
-                            FirebaseAuth.getInstance().signOut();
+                            com.afrinuts.farmos.data.notifications.WarehousePushTokens.signOut();
                             loginFailed("Field workers don't sign in — your supervisor records your work.");
                             return;
                         }

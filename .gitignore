@@ -14,3 +14,4 @@ local.properties
 
 # Mac
 .DS_Store
+functions/node_modules/

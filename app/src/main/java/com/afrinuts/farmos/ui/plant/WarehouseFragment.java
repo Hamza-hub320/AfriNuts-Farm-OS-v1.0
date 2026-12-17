@@ -54,6 +54,41 @@ public class WarehouseFragment extends Fragment {
     private int mapScrollY, renderGeneration;
     private com.google.firebase.firestore.ListenerRegistration locationListener,moveListener;
     private String pendingPutawayId;
+    private final Runnable notificationRefresh=()->{if(isAdded() && mapColumn!=null)render();};
+    private boolean notified(WarehouseTask row){
+        for(com.google.firebase.firestore.DocumentSnapshot e:
+                com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents()){
+            if(!String.valueOf(row.batch.getId()).equals(String.valueOf(e.get("batchId"))))continue;
+            String type=e.getString("type");
+            if("PUTAWAY".equals(type) && !"PUTAWAY".equals(row.kind))continue;
+            if(!"PUTAWAY".equals(type) && !"PICK".equals(row.kind))continue;
+            if("DISPATCH".equals(type) && !row.detail.contains("dispatch"))continue;
+            if("EXIT".equals(type) && !row.detail.contains("disposal"))continue;
+            if("PICK".equals(type) && !row.detail.contains("staging") && !row.title.contains("Processing"))continue;
+            Long part=e.getLong("partIndex"),total=e.getLong("totalParts");
+            if(total!=null && total>1 && part!=null
+                    && !row.title.contains(part+" of ") && !row.detail.contains(part+" of "))continue;
+            return true;
+        }
+        return false;
+    }
+    private String highlightedBatch, highlightedType, highlightedPart;
+    private boolean scrollToHighlighted;
+    public void highlightTask(String batch,String type,String part) {
+        highlightedBatch=batch;highlightedType=type;highlightedPart=part;scrollToHighlighted=true;
+        if(isAdded() && mapColumn!=null)render();
+    }
+    private boolean matchesNotification(WarehouseTask row) {
+        if(highlightedBatch==null || !highlightedBatch.equals(String.valueOf(row.batch.getId())))return false;
+        String kind="PUTAWAY".equals(highlightedType)?"PUTAWAY":"PICK";
+        if(!kind.equals(row.kind))return false;
+        if("DISPATCH".equals(highlightedType) && !row.detail.contains("dispatch"))return false;
+        if("EXIT".equals(highlightedType) && !row.detail.contains("disposal"))return false;
+        if("PICK".equals(highlightedType) && !row.detail.contains("staging") && !row.title.contains("Processing"))return false;
+        if(highlightedPart==null || "1".equals(highlightedPart) && !row.title.contains(" of ") && !row.detail.contains(" of "))return true;
+        String prefix=highlightedPart+" of ";
+        return row.title.contains(prefix)||row.detail.contains(prefix);
+    }
     public void openSetup(){showSetup();}
     public void openPutawayForBatch(String batchId){pendingPutawayId=batchId;if(!locations.isEmpty())openPendingPutaway();}
     public static WarehouseFragment newInstance(long farmId){WarehouseFragment f=new WarehouseFragment();Bundle b=new Bundle();b.putLong("farm_id",farmId);f.setArguments(b);return f;}
@@ -142,10 +177,10 @@ public class WarehouseFragment extends Fragment {
         if(saleOffersRequested){saleOffersRequested=false;loadSaleOffers();}
         saleRefreshHandler.postDelayed(this,60000);
     }};
-    @Override public void onStart(){super.onStart();listenRemote();saleOffersRequested=false;
+    @Override public void onStart(){super.onStart();com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.observeTasks(notificationRefresh);listenRemote();saleOffersRequested=false;
         if(AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))loadSaleOffers();
         saleRefreshHandler.postDelayed(saleRefresh,60000);}
-    @Override public void onStop(){super.onStop();saleRefreshHandler.removeCallbacks(saleRefresh);if(locationListener!=null){locationListener.remove();locationListener=null;}if(moveListener!=null){moveListener.remove();moveListener=null;}if(partListener!=null){partListener.remove();partListener=null;}}
+    @Override public void onStop(){com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.stopObservingTasks(notificationRefresh);super.onStop();saleRefreshHandler.removeCallbacks(saleRefresh);if(locationListener!=null){locationListener.remove();locationListener=null;}if(moveListener!=null){moveListener.remove();moveListener=null;}if(partListener!=null){partListener.remove();partListener=null;}}
     private void listenRemote(){if(!isAdded())return;try{FirebaseFirestore fs=FirebaseFirestore.getInstance();
         partListener=fs.collection("farms").document(String.valueOf(farmId)).collection("warehouse_parts").addSnapshotListener((snap,error)->{
             if(error!=null||snap==null||snap.getMetadata().isFromCache())return;
@@ -340,8 +375,31 @@ public class WarehouseFragment extends Fragment {
                     ()->{if(split)openSplit(batch);else if(proposal==null)toast(detail);else proposePutaway(batch,proposal);}));
         }
         addTriggeredPicks(rows);
-        rows.sort(Comparator.comparing((WarehouseTask row)->row.blocked).thenComparingInt(row->"PUTAWAY".equals(row.kind)?0:"PICK".equals(row.kind)?1:2).thenComparing(row->row.batch.getProcessingDate()).thenComparing(row->String.valueOf(row.batch.getBatchNumber())));
-        for(int i=0;i<rows.size();i++){WarehouseTask row=rows.get(i);taskRow(c,row.kind,row.title,row.detail,row.batch,row.blocked,row.action,i<rows.size()-1);}
+        rows.sort(Comparator.comparing((WarehouseTask row)->!notified(row)).thenComparing((WarehouseTask row)->row.blocked).thenComparingInt(row->"PUTAWAY".equals(row.kind)?0:"PICK".equals(row.kind)?1:2).thenComparing(row->row.batch.getProcessingDate()).thenComparing(row->String.valueOf(row.batch.getBatchNumber())));
+        for(int i=0;i<rows.size();i++){
+            WarehouseTask row=rows.get(i);
+            int before=c.getChildCount();
+            taskRow(c,row.kind,row.title,row.detail,row.batch,row.blocked,row.action,i<rows.size()-1);
+            boolean isNew=notified(row);
+            if(isNew || matchesNotification(row)){
+                View selectedRow=c.getChildAt(before);
+                selectedRow.setBackground(bg(0xFFE2F0E7,16,0xFF0E6B3C));
+                if(isNew && selectedRow instanceof LinearLayout){
+                    TextView badge=text("NEW",10,0xFF0E6B3C,true);
+                    badge.setPadding(dp(7),dp(4),dp(7),dp(4));badge.setBackground(bg(0xFFFFFFFF,999,0));
+                    ((LinearLayout)selectedRow).addView(badge);
+                }
+                if(scrollToHighlighted && mapScroll!=null){
+                    scrollToHighlighted=false;
+                    selectedRow.post(()->{
+                        if(mapScroll==null || selectedRow.getParent()==null)return;
+                        android.graphics.Rect r=new android.graphics.Rect(0,0,selectedRow.getWidth(),selectedRow.getHeight());
+                        mapScroll.offsetDescendantRectToMyCoords(selectedRow,r);
+                        mapScroll.smoothScrollTo(0,Math.max(0,r.top-dp(12)));
+                    });
+                }
+            }
+        }
         if(taskCount()==0&&rows.isEmpty())c.addView(text("No open warehouse tasks",13,0xFF8C867C,false),margin(-1,-2,0,8,0,0));
     }
     private WarehouseLocationEntity pickSource(QualityBatchEntity batch,boolean dispatch){

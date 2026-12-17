@@ -244,7 +244,7 @@ public class ComplianceHubActivity extends BaseHubActivity
         menu.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
         addMenuRow(menu, popup, "Logout", R.drawable.ic_logout, () -> com.afrinuts.farmos.ui.LogoutConfirmationDialog.show(this, () -> {
                     sessionManager.logout();
-                    FirebaseAuth.getInstance().signOut();
+                    com.afrinuts.farmos.data.notifications.WarehousePushTokens.signOut();
                     Intent intent = new Intent(this, LoginActivity.class);
                     intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                     startActivity(intent);

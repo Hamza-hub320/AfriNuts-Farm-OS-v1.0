@@ -197,6 +197,32 @@ service cloud.firestore {
         allow delete: if canWarehouseSetup();
       }
 
+      function warehouseNoticeReader(farmId) {
+        return isActiveUser()
+          && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
+          && (hasRole('FORKLIFT_OPERATOR') || hasRole('SUPERVISOR'));
+      }
+      match /warehouse_push_tokens/{tokenId} {
+        allow read: if warehouseNoticeReader(farmId) && resource.data.uid == request.auth.uid;
+        allow create, update: if warehouseNoticeReader(farmId)
+          && request.resource.data.keys().hasOnly(['uid','farmId','role','installationId','token','updatedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.farmId == farmId
+          && request.resource.data.role == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+          && tokenId == request.auth.uid + '_' + request.resource.data.installationId
+          && request.resource.data.token is string && request.resource.data.token.size() > 0;
+        allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      }
+      match /warehouse_notification_events/{eventId} {
+        allow read: if warehouseNoticeReader(farmId)
+          && (hasRole('FORKLIFT_OPERATOR') || resource.data.supervisorVisible == true);
+        allow update: if warehouseNoticeReader(farmId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenAt','seenBy'])
+          && request.resource.data.seenBy == request.auth.uid
+          && request.resource.data.seenAt is int;
+        allow create, delete: if false;
+      }
+
       match /warehouse_processing_picks/{pickId} {
         allow read: if warehouseMember(farmId);
         allow create: if validProcessingPickCreate(farmId, pickId);

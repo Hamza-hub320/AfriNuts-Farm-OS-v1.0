@@ -55,6 +55,7 @@ public final class NotificationBell {
         bell.setLayoutParams(buttonParams);
         wrapper.addView(bell);
         TextView badge = new TextView(activity);
+        badge.setId(R.id.warehouseNotificationBadge);
         badge.setGravity(Gravity.CENTER);
         badge.setTextColor(Color.WHITE);
         badge.setTextSize(9);
@@ -80,7 +81,7 @@ public final class NotificationBell {
     public static void refresh(Activity activity, TextView badge) {
         if (badge == null || activity.isFinishing()) return;
         IO.execute(() -> {
-            int count = unreadCount(activity);
+            int count = unreadCount(activity) + com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.openCount();
             activity.runOnUiThread(() -> {
                 if (activity.isFinishing() || badge.getWindowToken() == null) return;
                 badge.setText(count > 99 ? "99+" : String.valueOf(count));

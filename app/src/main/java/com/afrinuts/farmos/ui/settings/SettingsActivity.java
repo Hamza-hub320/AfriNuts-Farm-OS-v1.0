@@ -212,7 +212,7 @@ public class SettingsActivity extends BaseActivity {
                                 runOnUiThread(() -> {
                                     Toast.makeText(SettingsActivity.this,
                                             "Password updated. Please sign in again.", Toast.LENGTH_LONG).show();
-                                    FirebaseAuth.getInstance().signOut();
+                                    com.afrinuts.farmos.data.notifications.WarehousePushTokens.signOut();
                                     sessionManager.logout();
                                     Intent intent = new Intent(SettingsActivity.this, LoginActivity.class);
                                     intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
