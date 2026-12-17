@@ -70,9 +70,8 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
                     // One banner represents the newest actionable event. Older tasks remain in the list.
                     DocumentSnapshot newest=null;
                     for(DocumentSnapshot d:matches){
-                        Long at=d.getLong("createdAt"),prev=newest==null?null:newest.getLong("createdAt");
-                        if(newest==null||(at!=null&&(prev==null||at>prev))||
-                                (java.util.Objects.equals(at,prev)&&d.getId().compareTo(newest.getId())>0))newest=d;
+                        long at=noticeTime(d),prev=newest==null?0:noticeTime(newest);
+                        if(newest==null||at>prev||(at==prev&&d.getId().compareTo(newest.getId())>0))newest=d;
                     }
                     if(newest!=null)showBanner(a,WarehouseTaskNotice.from(newest,uid,farm));
                     tasksChanged();
@@ -80,6 +79,13 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
                     if(badge!=null)NotificationBell.refresh(a,badge);
                 }));
         }catch(NumberFormatException ignored){}
+    }
+    // A due reminder is a new delivery even when its task is older.
+    private static long noticeTime(DocumentSnapshot d){
+        Object created=d.get("createdAt"),reminded=d.get("remindedAt");
+        long c=created instanceof Number?((Number)created).longValue():0;
+        long r=reminded instanceof Number?((Number)reminded).longValue():0;
+        return Math.max(c,r);
     }
     private static void observeDatabase(){
         if(databaseObserver!=null)return;

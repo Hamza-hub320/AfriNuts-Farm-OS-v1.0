@@ -4,7 +4,35 @@ const json = (s, fallback) => { try { return typeof s === 'string' ? JSON.parse(
 const programme = b => b?.sourceType === 'OWN_FARM' ? 'ORG' : 'CONV';
 const inspected = b => Number(b?.inspectionDate) > 0 && Number(b?.korGPerKg) > 0;
 const grade = b => b?.kernelQcVerdict === 'FAIL' ? 'HELD — FAIL' : b?.regradeGrade || b?.qualityGrade || 'Unknown';
-const dueSequence = (created, now) => Math.min(3, Math.max(0, Math.floor((now-created)/900000)));
+// Firestore historically stored times as milliseconds, timestamps or strings.
+const millis = value => {
+  if(value && typeof value.toMillis==='function') value=value.toMillis();
+  if(typeof value==='string' && !/^\d+(?:\.\d+)?$/.test(value)) value=Date.parse(value);
+  const n=Number(value);
+  if(!Number.isFinite(n)||n<=0)return 0;
+  return n<100000000000 ? n*1000 : n;
+};
+// Prefer an existing server-normalized anchor. Firestore createTime is the
+// fallback when a legacy device supplied a missing or future clock value.
+const reminderAnchor = (event, createdTime, clock) => {
+  for(const value of [event.reminderAnchorAt,event.readyAt,event.createdAt,createdTime]){
+    const n=millis(value);
+    if(n>0 && n<=clock)return n;
+  }
+  return clock;
+};
+const dueSequence = (created, clock) => {
+  const n=Number(created), t=Number(clock);
+  if(!Number.isFinite(n)||!Number.isFinite(t)||n<=0)return 0;
+  return Math.min(3,Math.max(0,Math.floor((t-n)/900000)));
+};
+const reminderPlan = (event, createdTime, clock) => {
+  if(event.state!=='OPEN'||event.blocked)return null;
+  const anchor=reminderAnchor(event,createdTime,clock);
+  const current=Math.max(0,Math.min(3,Number(event.deliverySequence)||0));
+  const due=dueSequence(anchor,clock);
+  return {anchor,current,due:Math.max(current,due)};
+};
 const eligible = (l, zone, prog, kg) => l && l.zone === zone && l.currentBatchId == null
   && String(l.status).toLowerCase() !== 'blocked' && Number(l.capacityKg) >= kg
   && (!l.programmeRestriction || l.programmeRestriction === 'ANY' || l.programmeRestriction === prog);
@@ -54,4 +82,4 @@ const warehouseMessage = (token,title,body,data) => ({
     clickAction:'com.afrinuts.farmos.WAREHOUSE_TASK',visibility:'public',
     sound:'warehouse_task_tone',defaultVibrateTimings:true}}
 });
-module.exports={warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};
+module.exports={millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};

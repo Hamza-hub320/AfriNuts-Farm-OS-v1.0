@@ -70,3 +70,23 @@ test('estimated bag splits preserve whole units and total weight',()=>{
   assert.deepEqual(parts.map(p=>p.kg),[1040,960]);
   assert.equal(parts.reduce((n,p)=>n+p.kg,0),2000);
 });
+test('reminders use a stable server fallback for absent and future legacy clocks',()=>{
+  const t=1800000000000,created=t-16*60000;
+  assert.equal(D.reminderPlan({state:'OPEN',createdAt:t+3600000}, {toMillis:()=>created},t).due,1);
+  assert.equal(D.reminderPlan({state:'OPEN'}, {toMillis:()=>created},t).anchor,created);
+  assert.equal(D.reminderPlan({state:'OPEN',createdAt:'invalid'}, {toMillis:()=>created},t).due,1);
+  assert.equal(D.reminderPlan({state:'OPEN',reminderAnchorAt:created,readyAt:t},null,t).anchor,created);
+  assert.equal(D.reminderPlan({state:'OPEN',createdAt:new Date(created).toISOString()},null,t).due,1);
+});
+test('seen and dismissed tasks still remind at 15, 30 and 45 minutes until confirmed',()=>{
+  const t=1800000000000;
+  const event={state:'OPEN',createdAt:t,seenAt:t+1000,dismissed:true,deliverySequence:0};
+  for(let n=1;n<=3;n++){
+    assert.equal(D.reminderPlan(event,null,t+n*900000-1).due,n-1);
+    assert.equal(D.reminderPlan(event,null,t+n*900000).due,n);
+    event.deliverySequence=n;
+  }
+  assert.equal(D.reminderPlan(event,null,t+3600000).due,3);
+  assert.equal(D.reminderPlan({...event,state:'DONE'},null,t+3600000),null);
+  assert.equal(D.reminderPlan({...event,blocked:true},null,t+3600000),null);
+});

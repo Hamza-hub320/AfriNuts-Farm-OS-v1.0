@@ -258,26 +258,31 @@ exports.plan = onDocumentWritten({document:'farms/{farmId}/warehouse_parts/{id}'
     }
   }
 });
-exports.deliver = onDocumentWritten({document:'farms/{farmId}/warehouse_notification_events/{id}',retry:true},async e=>{
-  const a=data(e.data.after),old=data(e.data.before);
-  if(process.env.FUNCTIONS_EMULATOR==='true')return; // Never send real FCM from local tests.
-  if(!a||a.state!=='OPEN'||(!old && a.suppressInitial))return;
-  const revision=a.revision||0,seq=a.deliverySequence||0;
-  if(old && (old.revision||0)===revision && (old.deliverySequence||0)===seq)return;
+// Initial task delivery is driven by event creation. Scheduled reminders are
+// delivered by remind itself so each run can report actual FCM sends.
+async function sendWarehouseEvent(f,farmId,eventId,a,seq,reminderRef=null) {
+  const revision=a.revision||0;
   const roles=seq>0||a.blocked?['FORKLIFT_OPERATOR','SUPERVISOR']:['FORKLIFT_OPERATOR'];
-  const f=farm(e.params.farmId),tokens=await f.collection('warehouse_push_tokens').get();
+  const tokens=await f.collection('warehouse_push_tokens').get();
+  let sent=0;
   for(const t of tokens.docs) {
     const token=t.data(); if(!roles.includes(token.role))continue;
+    const receipt=reminderRef?.collection('reminder_receipts').doc(D.key(seq,token.token));
+    if(receipt && (await receipt.get()).exists)continue;
+    if(reminderRef){
+      const current=data(await reminderRef.get());
+      if(!current||current.state!=='OPEN'||current.blocked)break;
+    }
     const u=data(await db.collection('users').doc(token.uid).get());
-    if(!u||u.isActive===false||u.role!==token.role||String(u.farmId)!==e.params.farmId)continue;
+    if(!u||u.isActive===false||u.role!==token.role||String(u.farmId)!==farmId)continue;
     const type=String(a.type||'').toUpperCase();
-    const title=a.blocked?'Warehouse task blocked':seq>0?'Warehouse reminder':
+    const title=a.blocked?'Warehouse task blocked':seq>0?(a.seenAt?'Seen, not confirmed':'Not yet seen'):
       ({PUTAWAY:'New putaway task',PICK:'New pick task',DISPATCH:'Dispatch pick',EXIT:'Exit pick'})[type]||'New warehouse task';
     const lot=D.shortLot(a.lot,a.programme);
     const body=[lot,'Part '+a.partIndex+' of '+a.totalParts,
       a.units?a.units+' '+a.unit+(a.estimatedUnits?' (est.)':''):a.unit==='bags'?D.estimatedBags(a.kg)+' bags (est.)':'Cartons to count',a.kg+' kg',
       (a.from||(type==='PUTAWAY'?'Intake':'Source'))+' → '+(a.to||'No bin yet'),a.programme,a.grade,a.blocked?a.reason:''].filter(Boolean).join(' · ');
-    const payload={uid:token.uid,type:'warehouse_task',eventId:e.params.id,farmId:e.params.farmId,
+    const payload={uid:token.uid,type:'warehouse_task',eventId,farmId,
       batchId:String(a.batchId),taskType:type,partIndex:String(a.partIndex),totalParts:String(a.totalParts),
       lot,units:String(a.units|| (a.unit==='bags'?D.estimatedBags(a.kg):0)),unit:String(a.unit||''),kg:String(a.kg||0),
       estimatedUnits:String(!!a.estimatedUnits||(!a.units&&a.unit==='bags')),
@@ -287,6 +292,8 @@ exports.deliver = onDocumentWritten({document:'farms/{farmId}/warehouse_notifica
       delivery:revision+'-'+seq,title,body,blocked:String(!!a.blocked)};
     try {
       await getMessaging().send(D.warehouseMessage(token.token,title,body,payload));
+      sent++;
+      if(receipt)await receipt.set({sentAt:now()});
     }
     catch(err) {
       if(['messaging/registration-token-not-registered','messaging/invalid-registration-token'].includes(err.code))
@@ -294,37 +301,112 @@ exports.deliver = onDocumentWritten({document:'farms/{farmId}/warehouse_notifica
       else throw err;
     }
   }
+  return sent;
+}
+
+exports.deliver = onDocumentWritten({document:'farms/{farmId}/warehouse_notification_events/{id}',retry:true},async e=>{
+  const a=data(e.data.after),old=data(e.data.before);
+  if(process.env.FUNCTIONS_EMULATOR==='true')return;
+  if(!a||a.state!=='OPEN'||(!old && a.suppressInitial))return;
+  const revision=a.revision||0,seq=a.deliverySequence||0;
+  // The scheduler owns reminder deliveries, including retries.
+  if(old && (old.deliverySequence||0)!==seq)return;
+  if(old && (old.revision||0)===revision)return;
+  await sendWarehouseEvent(farm(e.params.farmId),e.params.farmId,e.params.id,a,seq);
 });
 exports.remind = onSchedule('* * * * *',async()=>{
-  const farms=await db.collection('farms').get();
-  for(const f of farms.docs) {
-    const open=await events(f.ref).where('state','==','OPEN').get();
-    // Upgrade open legacy plans once, keeping stable event IDs for existing parts.
-    const repaired=new Set(), legacy=[];
-    for(const doc of open.docs){
-      const a=doc.data(), key=String(a.batchId)+':'+a.trigger;
-      if(a.type!=='PUTAWAY'||a.planVersion===2||repaired.has(key))continue;
-      repaired.add(key);
-      const b=await batch(f.ref,a.batchId);
-      if(b&&a.zone)legacy.push({a,b});
+  const {randomUUID}=require('node:crypto');
+  const stats={eventsScanned:0,remindersSent:0,tokensSent:0,errors:0};
+  try {
+    // Farm documents need not exist for their subcollections to exist.
+    // Discover open events directly, including orphaned parent paths.
+    const allOpen=await db.collectionGroup('warehouse_notification_events').where('state','==','OPEN').get();
+    const groups=new Map();
+    for(const doc of allOpen.docs){
+      const ref=doc.ref.parent.parent;
+      if(!ref || ref.parent.id!=='farms')continue;
+      if(!groups.has(ref.path))groups.set(ref.path,{id:ref.id,ref,docs:[]});
+      groups.get(ref.path).docs.push(doc);
     }
-    legacy.sort((x,y)=>(Number(x.b.processingDate)||0)-(Number(y.b.processingDate)||0)
-      ||String(x.a.batchId).localeCompare(String(y.a.batchId)));
-    for(const {a,b} of legacy){
-      let kg=Number(b.weightKg);
-      if(b.kernelQcVerdict){
-        const stages=await f.ref.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
-        const pack=stages.docs.map(d=>d.data()).find(s=>s.stage===9);
-        kg=Number(pack?.outputWeightKg)||Number(b.kernelOutputKg);
+    for(const f of groups.values()) {
+      const open={docs:f.docs};
+      // Preserve the legacy plan repair, but do not let a failed repair prevent
+      // reminders for unrelated tasks.
+      const repaired=new Set(),legacy=[];
+      for(const doc of open.docs){
+        const a=doc.data(),key=String(a.batchId)+':'+a.trigger;
+        if(a.type!=='PUTAWAY'||a.planVersion===2||repaired.has(key))continue;
+        repaired.add(key);
+        try {
+          const b=await batch(f.ref,a.batchId);
+          if(b&&a.zone)legacy.push({a,b});
+        }catch(err){stats.errors++;console.error('Warehouse plan lookup failed',doc.id,err.message);}
       }
-      await putaway(f.ref,b,a.trigger,a.zone,kg,a.createdBy);
+      legacy.sort((x,y)=>(Number(x.b.processingDate)||0)-(Number(y.b.processingDate)||0)
+        ||String(x.a.batchId).localeCompare(String(y.a.batchId)));
+      for(const {a,b} of legacy){
+        try {
+          let kg=Number(b.weightKg);
+          if(b.kernelQcVerdict){
+            const stages=await f.ref.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
+            const pack=stages.docs.map(d=>d.data()).find(s=>s.stage===9);
+            kg=Number(pack?.outputWeightKg)||Number(b.kernelOutputKg);
+          }
+          await putaway(f.ref,b,a.trigger,a.zone,kg,a.createdBy);
+        }catch(err){stats.errors++;console.error('Warehouse plan repair failed',a.batchId,err.message);}
+      }
+      for(const doc of open.docs){
+        stats.eventsScanned++;
+        const lease=randomUUID();
+        try {
+          const claim=await db.runTransaction(async tx=>{
+            const s=await tx.get(doc.ref);if(!s.exists)return null;
+            const a=s.data(),clock=now(),plan=D.reminderPlan(a,s.createTime,clock);
+            if(!plan)return null;
+            const update={reminderAnchorAt:plan.anchor};
+            if(plan.due>plan.current){
+              update.deliverySequence=plan.due;
+              update.supervisorVisible=true;
+              update.remindedAt=clock;
+              update.reminderPendingSequence=plan.due;
+            }
+            const pending=update.reminderPendingSequence||a.reminderPendingSequence||0;
+            if(!pending || Number(a.reminderLeaseUntil||0)>clock){
+              if(a.reminderAnchorAt!==plan.anchor)tx.update(doc.ref,update);
+              return null;
+            }
+            update.reminderLease=lease;
+            update.reminderLeaseUntil=clock+120000;
+            tx.update(doc.ref,update);
+            return {...a,...update};
+          });
+          if(!claim)continue;
+          // Recheck confirmation immediately before sending.
+          const latest=data(await doc.ref.get());
+          if(!latest||latest.state!=='OPEN'||latest.blocked)continue;
+          const count=process.env.FUNCTIONS_EMULATOR==='true'?0:
+            await sendWarehouseEvent(f.ref,f.id,doc.id,claim,claim.reminderPendingSequence,doc.ref);
+          if(count>0)stats.remindersSent++;
+          stats.tokensSent+=count;
+          await db.runTransaction(async tx=>{
+            const s=await tx.get(doc.ref);
+            if(s.exists && s.data().reminderLease===lease)
+              tx.update(doc.ref,{reminderSentSequence:claim.reminderPendingSequence,
+                reminderPendingSequence:0,reminderLease:'',reminderLeaseUntil:0});
+          });
+        }catch(err){
+          stats.errors++;
+          console.error('Warehouse reminder failed',f.id,doc.id,err.message);
+          await db.runTransaction(async tx=>{
+            const s=await tx.get(doc.ref);
+            if(s.exists && s.data().reminderLease===lease)
+              tx.update(doc.ref,{reminderLease:'',reminderLeaseUntil:0});
+          }).catch(err=>console.error('Reminder lease release failed',err.message));
+        }
+      }
     }
-    for(const doc of open.docs) await db.runTransaction(async tx=>{
-      const s=await tx.get(doc.ref); if(!s.exists)return;
-      const a=s.data();if(a.state!=='OPEN'||a.blocked)return;
-      const due=D.dueSequence(a.readyAt||a.createdAt,now());
-      if(due>(a.deliverySequence||0))tx.update(doc.ref,{deliverySequence:due,supervisorVisible:true,remindedAt:now()});
-    });
+  } finally {
+    console.log('Warehouse reminder run',JSON.stringify(stats));
   }
 });
 exports.cleanupTokens = onDocumentWritten({document:'users/{uid}',retry:true},async e=>{
