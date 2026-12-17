@@ -220,6 +220,7 @@ public class MainActivity extends AppCompatActivity {
         setNavItemSelected(0);
         loadFarmData();
         observeWarehouseOverview();
+        com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.observeTasks(warehouseNoticeRefresh);
         refreshWarehouseRoleOverview();
         refreshQcOverview();
         refreshFieldOfficerOverview();
@@ -517,6 +518,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private final android.os.Handler warehouseRefreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable warehouseNoticeRefresh=()->{
+        if(!isFinishing()&&!isDestroyed())refreshWarehouseRoleOverview();
+    };
     private final Runnable warehouseRefresh = () -> refreshWarehouseRoleOverview();
     private androidx.room.InvalidationTracker.Observer warehouseObserver;
     private void observeWarehouseOverview() {
@@ -534,6 +538,7 @@ public class MainActivity extends AppCompatActivity {
         database.getInvalidationTracker().addObserver(warehouseObserver);
     }
     @Override protected void onPause() {
+        com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.stopObservingTasks(warehouseNoticeRefresh);
         if (warehouseObserver != null && database != null) {
             database.getInvalidationTracker().removeObserver(warehouseObserver);
             warehouseObserver = null;

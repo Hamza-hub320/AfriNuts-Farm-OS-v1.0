@@ -1325,6 +1325,22 @@ public class FirestoreSyncManager {
                             switch (dc.getType()) {
                                 case ADDED:
                                 case MODIFIED:
+                                    // Warehouse roles do not receive the supplier/block collections.
+                                    // Keep a local read projection with missing optional FK links omitted.
+                                    // Cloud batch fields remain untouched by warehouse location updates.
+                                    com.afrinuts.farmos.utils.SessionManager warehouseSession =
+                                            new com.afrinuts.farmos.utils.SessionManager(appContext);
+                                    com.afrinuts.farmos.data.local.entity.UserEntity.UserRole warehouseRole = warehouseSession.getUserRole();
+                                    boolean warehouseProjection = warehouseRole == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR
+                                            || warehouseRole == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR
+                                            || warehouseRole == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER;
+                                    if (warehouseProjection) {
+                                        if (remoteBatch.getSupplierId() != null && database.supplierDao().getSupplierById(remoteBatch.getSupplierId()) == null)
+                                            remoteBatch.setSupplierId(null);
+                                        if (remoteBatch.getBlockId() != null && database.blockDao().getBlockById(remoteBatch.getBlockId()) == null)
+                                            remoteBatch.setBlockId(null);
+                                        remoteBatch.setSynced(true);
+                                    }
                                     // Existing supplier queue behaviour (kept)
                                     boolean supplierExists = true;
                                     if (remoteBatch.getSupplierId() != null && remoteBatch.getSupplierId() > 0) {

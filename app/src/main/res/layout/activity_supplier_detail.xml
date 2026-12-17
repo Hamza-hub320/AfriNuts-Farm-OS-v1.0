@@ -21,7 +21,7 @@
             android:paddingStart="16dp"
             android:paddingTop="16dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="40dp">
+            android:paddingBottom="96dp">
 
             <!-- Profile Header Card -->
             <androidx.cardview.widget.CardView
@@ -1162,7 +1162,8 @@
                         android:id="@+id/tvShowAllBatches"
                         style="@style/Widget.AfriNuts.Button.Secondary"
                         android:layout_width="match_parent"
-                        android:layout_height="44dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginTop="8dp"
                         android:text="Show all batches"
                         android:textColor="#0A5530"

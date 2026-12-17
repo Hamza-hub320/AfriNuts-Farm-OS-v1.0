@@ -114,7 +114,13 @@ public class SupplierBatchAdapter extends RecyclerView.Adapter<SupplierBatchAdap
                   OnBatchUpdatedListener listener,
                   OnBatchDisputeClickListener disputeClick,
                   boolean isLast) {
-            tvBatchNumber.setText(compact ? batch.getBatchNumber() : "#" + batch.getBatchNumber());
+            String full=batch.getBatchNumber()==null?"—":batch.getBatchNumber();
+            String shortId=full.length()>18?"…-"+full.substring(full.lastIndexOf('-')+1):full;
+            tvBatchNumber.setText(shortId);
+            tvBatchNumber.setContentDescription("Batch "+full);
+            tvBatchNumber.setSingleLine(false);
+            tvBatchNumber.setMaxLines(2);
+            tvBatchNumber.setEllipsize(null);
             if (compact) {
                 tvDate.setText(new SimpleDateFormat("MMM d", Locale.getDefault()).format(batch.getProcessingDate())
                         + " · KOR " + String.format(Locale.getDefault(), "%.0f", batch.getKorGPerKg()) + " g/kg");

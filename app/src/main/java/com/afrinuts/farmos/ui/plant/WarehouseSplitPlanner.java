@@ -4,8 +4,8 @@ import com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity;
 import java.util.*;
 
 /** Whole-bag allocation. Physical capacity is always checked against each part. */
-final class WarehouseSplitPlanner {
-    static final double STANDARD_JUTE_BAG_KG = 80.0;
+public final class WarehouseSplitPlanner {
+    public static final double STANDARD_JUTE_BAG_KG = 80.0;
     static final class Part {
         final WarehouseLocationEntity bin;
         final int bags;

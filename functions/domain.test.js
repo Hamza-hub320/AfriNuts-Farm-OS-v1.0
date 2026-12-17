@@ -50,3 +50,22 @@ test('lot identifiers are shortened without supplier names',()=>{
   assert.equal(D.shortLot('AFN-COOP-CONV-261217-82267F','CONV'),'LOT-CONV-82267F');
   assert.equal(D.shortLot('LOT-ORG-7A3F21','ORG'),'LOT-ORG-7A3F21');
 });
+
+test('warehouse push has a system notification and valid Android delivery options',()=>{
+  const path=require('node:path');
+  const sdk=require(path.join(path.dirname(require.resolve('firebase-admin')),'messaging/messaging-internal.js'));
+  const message=D.warehouseMessage('test-token','New putaway task','LOT-CONV-ABC · Intake → RCN-A-01-1',
+    {type:'warehouse_task',sourceBin:'Intake',eventId:'event'});
+  assert.equal(message.notification.title,'New putaway task');
+  assert.equal(message.android.priority,'high');
+  assert.equal(message.android.notification.visibility,'public');
+  assert.equal(message.data.from,undefined);
+  assert.doesNotThrow(()=>sdk.validateMessage(message));
+});
+test('estimated bag splits preserve whole units and total weight',()=>{
+  assert.equal(D.estimatedBags(2000),25);
+  const bins=[1,2].map(i=>({code:'RCN-B-0'+i+'-1',bay:'B',zone:'RCN',capacityKg:1500,programmeRestriction:'CONV'}));
+  const parts=D.splitBins(bins,'RCN','CONV',2000,D.estimatedBags(2000));
+  assert.deepEqual(parts.map(p=>p.units),[13,12]);
+  assert.equal(parts.reduce((n,p)=>n+p.kg,0),2000);
+});

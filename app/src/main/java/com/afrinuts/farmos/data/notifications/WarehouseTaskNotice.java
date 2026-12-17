@@ -30,6 +30,7 @@ public final class WarehouseTaskNotice {
         m.put("delivery",(rev==null?0:rev)+"-"+(seq==null?0:seq));
         m.put("blocked",String.valueOf(Boolean.TRUE.equals(d.getBoolean("blocked"))));
         m.put("seen",String.valueOf(seen!=null&&seen>0));
+        m.put("estimatedUnits",String.valueOf(Boolean.TRUE.equals(d.getBoolean("estimatedUnits"))));
         return m;
     }
     public static String type(Map<String,String> m) {
@@ -56,9 +57,14 @@ public final class WarehouseTaskNotice {
     public static String quantity(Map<String,String> m){
         String units=value(m,"units","0"), kg=value(m,"kg","0");
         try{kg=new DecimalFormat("#,##0.##").format(Double.parseDouble(kg));}catch(Exception ignored){}
-        return ("0".equals(units)?"Quantity to confirm":units+" "+value(m,"unit","units"))+" · "+kg+" kg";
+        boolean estimated="true".equals(m.get("estimatedUnits"));
+        if("0".equals(units) && "bags".equals(m.get("unit"))){
+            try{units=String.valueOf(Math.max(1,Math.round(Double.parseDouble(m.get("kg"))/com.afrinuts.farmos.ui.plant.WarehouseSplitPlanner.STANDARD_JUTE_BAG_KG)));estimated=true;}catch(Exception ignored){}
+        }
+        String count="0".equals(units)?"Cartons to count":units+" "+value(m,"unit","units")+(estimated?" (est.)":"");
+        return count+" · "+kg+" kg";
     }
-    public static String routeFrom(Map<String,String> m){return value(m,"from","Source");}
+    public static String routeFrom(Map<String,String> m){return value(m,"from","PUTAWAY".equals(m.get("taskType"))?"Intake":"Source");}
     public static String routeTo(Map<String,String> m){return value(m,"to","No bin yet");}
     public static String zone(String code) {
         if(code.startsWith("RCN-"))return "RCN store";

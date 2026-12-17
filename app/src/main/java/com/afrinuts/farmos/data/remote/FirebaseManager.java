@@ -605,6 +605,20 @@ public class FirebaseManager {
                 : SUBCOLLECTION_KERNEL_QUALITY_BATCHES;
 
         try {
+            com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(
+                    FirebaseApp.getInstance().getApplicationContext());
+            com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = session.getUserRole();
+            boolean warehouseProjection = role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR
+                    || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR
+                    || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER;
+            if (warehouseProjection) {
+                // Local warehouse projections may lack supplier/block rows. Preserve their remote links.
+                if (batch.getSupplierId() == null) batchMap.remove("supplierId");
+                if (batch.getBlockId() == null) batchMap.remove("blockId");
+                Tasks.await(db.collection(COLLECTION_FARMS).document(farmId).collection(ownCollection)
+                        .document(String.valueOf(batch.getId())).set(batchMap, com.google.firebase.firestore.SetOptions.merge()));
+                return;
+            }
             deleteQualityBatchFromCollection(farmId, batch.getId(), otherCollection);
             deleteQualityBatchFromCollection(farmId, batch.getId(), SUBCOLLECTION_QUALITY_BATCHES);
             Tasks.await(db.collection(COLLECTION_FARMS)

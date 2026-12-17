@@ -80,7 +80,31 @@ public class NotificationsActivity extends BaseActivity {
     private List<Alert> assignedFindingAlerts = new ArrayList<>();
     private List<LeaveNotifications.LeaveNotification> leaveNotifications = new ArrayList<>();
     private AppDatabase database;
-    private boolean fieldOfficer;
+    private boolean fieldOfficer,warehouseOnly;
+    private final Runnable warehouseChanged=()->refreshWarehouseItems();
+    private void refreshWarehouseItems(){
+        if(isFinishing()||isDestroyed())return;
+        warehouseItems.clear();
+        warehouseItems.addAll(com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents());
+        if(!warehouseItems.isEmpty()){
+            com.google.firebase.firestore.DocumentReference ref=warehouseItems.get(0).getReference();
+            if(ref.getParent().getParent()!=null)warehouseFarm=ref.getParent().getParent().getId();
+        }
+        render();
+    }
+    private boolean warehouseOnlyRole(){
+        String role=String.valueOf(sessionManager.getUserRole());
+        return "FORKLIFT_OPERATOR".equals(role)||"OPERATOR".equals(role)||"QC_OFFICER".equals(role);
+    }
+    @Override protected void onStart(){
+        super.onStart();
+        com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.observeTasks(warehouseChanged);
+        if(dueRows!=null)refreshWarehouseItems();
+    }
+    @Override protected void onStop(){
+        com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.stopObservingTasks(warehouseChanged);
+        super.onStop();
+    }
 
     @Override protected boolean checkRoleAccess() { return true; }
 
@@ -100,7 +124,7 @@ public class NotificationsActivity extends BaseActivity {
         notificationContent.addView(warehouseHeader,0);
         notificationContent.addView(warehouseRows,1);
         warehouseHeader.setVisibility(View.GONE);
-        watchWarehouseTasks();
+        // The runtime publishes only tasks present in the shared Warehouse projection.
         leaveHeader = text("LEAVE", 13, GREEN, true);
         leaveHeader.setLetterSpacing(0.12f);
         leaveRows = new LinearLayout(this);
@@ -124,8 +148,9 @@ public class NotificationsActivity extends BaseActivity {
         ((ImageButton) findViewById(R.id.toolbarBack)).setOnClickListener(v -> finish());
         markAllRead.setOnClickListener(v -> markVisibleRead());
         fieldOfficer = sessionManager.isFieldOfficer();
-        loadLeaveNotifications();
-        if (fieldOfficer) { render(); return; }
+        warehouseOnly=warehouseOnlyRole();
+        if(!warehouseOnly)loadLeaveNotifications();
+        if (fieldOfficer || warehouseOnly) { render(); return; }
         io.execute(() -> {
             FarmEntity farm = database.farmDao().getFirstFarm();
             if (farm == null) { runOnUiThread(this::render); return; }
@@ -136,7 +161,7 @@ public class NotificationsActivity extends BaseActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (leaveRows != null) loadLeaveNotifications();
+        if (leaveRows != null && !warehouseOnly) loadLeaveNotifications();
     }
 
     private void watchWarehouseTasks() {
@@ -160,7 +185,7 @@ public class NotificationsActivity extends BaseActivity {
     }
     private View warehouseCard(com.google.firebase.firestore.DocumentSnapshot doc){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16),dp(14),dp(16),dp(14));card.setBackground(shape(0xFFE3F0E7));
+        card.setPadding(dp(16),dp(14),dp(16),dp(14));card.setBackground(cardShape(0xFFE3F0E7));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);card.setLayoutParams(lp);
         java.util.Map<String,String> notice=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.from(doc,sessionManager.getUserUid(),warehouseFarm);
         card.addView(text(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.type(notice)+" · "+notice.get("lot"),16,INK,true));
@@ -285,7 +310,7 @@ public class NotificationsActivity extends BaseActivity {
         }
         visibleAlerts.clear();
         Set<String> renderedKeys = new HashSet<>();
-        if (!fieldOfficer) {
+        if (!fieldOfficer && !warehouseOnly) {
             for (Alert alert : assignedFindingAlerts) {
                 if (!renderedKeys.add(alert.key)) continue;
                 visibleAlerts.add(alert);
@@ -303,16 +328,16 @@ public class NotificationsActivity extends BaseActivity {
                 syncRows.addView(makeAlertCard(alert));
             }
         }
-        boolean showAssigned = !assignedFindingAlerts.isEmpty() && !fieldOfficer;
+        boolean showAssigned = !assignedFindingAlerts.isEmpty() && !fieldOfficer && !warehouseOnly;
         assignedHeader.setVisibility(showAssigned ? View.VISIBLE : View.GONE);
         assignedRows.setVisibility(showAssigned ? View.VISIBLE : View.GONE);
-        boolean showLeave = !leaveNotifications.isEmpty();
+        boolean showLeave = !leaveNotifications.isEmpty() && !warehouseOnly;
         leaveHeader.setVisibility(showLeave ? View.VISIBLE : View.GONE);
         leaveRows.setVisibility(showLeave ? View.VISIBLE : View.GONE);
-        boolean showDue = !dueItems.isEmpty() && !fieldOfficer;
+        boolean showDue = !dueItems.isEmpty() && !fieldOfficer && !warehouseOnly;
         dueHeader.setVisibility(showDue ? View.VISIBLE : View.GONE);
         dueRows.setVisibility(showDue ? View.VISIBLE : View.GONE);
-        boolean showSync = !syncAlerts.isEmpty() && !fieldOfficer;
+        boolean showSync = !syncAlerts.isEmpty() && !fieldOfficer && !warehouseOnly;
         syncHeader.setVisibility(showSync ? View.VISIBLE : View.GONE);
         syncRows.setVisibility(showSync ? View.VISIBLE : View.GONE);
         boolean hasNotifications = !visibleAlerts.isEmpty() || !leaveNotifications.isEmpty() || !warehouseItems.isEmpty();
@@ -590,6 +615,9 @@ public class NotificationsActivity extends BaseActivity {
         }
     }
 
+    private GradientDrawable cardShape(int color){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(20));return d;
+    }
     private GradientDrawable shape(int color) { GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(999)); return d; }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 

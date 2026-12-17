@@ -10,7 +10,7 @@
 
     <androidx.cardview.widget.CardView
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
         app:cardBackgroundColor="@android:color/transparent"
         app:cardCornerRadius="0dp"
         app:cardElevation="0dp">
@@ -19,7 +19,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="24dp">
+            android:padding="24dp" android:paddingBottom="80dp">
 
             <!-- Supplier hero -->
             <LinearLayout
@@ -354,7 +354,8 @@
                 android:id="@+id/tvPaneShowAllBatches"
                 style="@style/Widget.AfriNuts.Button.Secondary"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:layout_marginTop="8dp"
                 android:text="Show all batches"
                 android:textColor="#0A5530"

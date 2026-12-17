@@ -34,15 +34,62 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
     private static int openCount;
     private static String eventOwner;
     private static java.util.List<DocumentSnapshot> activeEvents=java.util.Collections.emptyList();
-    private static WeakReference<Runnable> taskObserver=new WeakReference<>(null);
-    public static java.util.List<DocumentSnapshot> activeEvents(){return activeEvents;}
-    public static void observeTasks(Runnable observer){taskObserver=new WeakReference<>(observer);}
-    public static void stopObservingTasks(Runnable observer){if(taskObserver.get()==observer)taskObserver.clear();}
-    private static void tasksChanged(){Runnable r=taskObserver.get();if(r!=null)r.run();}
-    private static final String CHANNEL="warehouse_tasks_v2";
+    private static final java.util.concurrent.CopyOnWriteArrayList<WeakReference<Runnable>> taskObservers=new java.util.concurrent.CopyOnWriteArrayList<>();
+    public static void observeTasks(Runnable observer){
+        stopObservingTasks(observer);taskObservers.add(new WeakReference<>(observer));
+    }
+    public static void stopObservingTasks(Runnable observer){
+        for(WeakReference<Runnable> ref:taskObservers)if(ref.get()==null||ref.get()==observer)taskObservers.remove(ref);
+    }
+    private static void tasksChanged(){
+        for(WeakReference<Runnable> ref:taskObservers){Runnable r=ref.get();if(r==null)taskObservers.remove(ref);else r.run();}
+    }
+    private static final java.util.concurrent.ExecutorService taskIo=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static androidx.room.InvalidationTracker.Observer databaseObserver;
+    private static java.util.List<DocumentSnapshot> rawEvents=java.util.Collections.emptyList();
+    private static String noticeFarm,noticeUid;
+    private static int projectionGeneration;
+    private static final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final Runnable refreshProjection=()->projectEvents();
+    private static void projectEvents(){
+        if(app==null||noticeFarm==null||noticeUid==null||foreground.get()==null)return;
+        final int generation=++projectionGeneration;
+        final String farm=noticeFarm,uid=noticeUid;
+        final java.util.List<DocumentSnapshot> docs=new java.util.ArrayList<>(rawEvents);
+        try{
+            com.afrinuts.farmos.ui.plant.WarehouseFragment.actionableNotices(app,Long.parseLong(farm),"",docs,taskIo,matches->
+                main.post(()->{
+                    if(generation!=projectionGeneration||!java.util.Objects.equals(uid,noticeUid))return;
+                    activeEvents=java.util.Collections.unmodifiableList(new java.util.ArrayList<>(matches));
+                    openCount=matches.size();
+                    Activity a=foreground.get();if(a==null)return;
+                    if(activeBanner!=null){
+                        boolean found=false;for(DocumentSnapshot d:matches)if(d.getId().equals(activeBanner.get("eventId")))found=true;
+                        if(!found){activeBanner=null;removeBanner();}
+                    }
+                    for(DocumentSnapshot d:matches)showBanner(a,WarehouseTaskNotice.from(d,uid,farm));
+                    tasksChanged();
+                    TextView badge=a.findViewById(R.id.warehouseNotificationBadge);
+                    if(badge!=null)NotificationBell.refresh(a,badge);
+                }));
+        }catch(NumberFormatException ignored){}
+    }
+    private static void observeDatabase(){
+        if(databaseObserver!=null)return;
+        com.afrinuts.farmos.data.local.database.AppDatabase db=com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(app);
+        databaseObserver=new androidx.room.InvalidationTracker.Observer("quality_batches","warehouse_locations","warehouse_parts",
+                "warehouse_processing_picks","location_moves","processing_stage_records"){
+            @Override public void onInvalidated(java.util.Set<String> tables){
+                main.removeCallbacks(refreshProjection);main.postDelayed(refreshProjection,300);
+            }
+        };
+        db.getInvalidationTracker().addObserver(databaseObserver);
+    }
+    private static final String CHANNEL="warehouse_tasks_v3";
     public static Context context(){return app;}
     public static int openCount(){return openCount;}
-    public static void install(Application a){app=a.getApplicationContext();a.registerActivityLifecycleCallbacks(new WarehouseNotificationRuntime());}
+    public static java.util.List<DocumentSnapshot> activeEvents(){return activeEvents;}
+    public static void install(Application a){app=a.getApplicationContext();channel();a.registerActivityLifecycleCallbacks(new WarehouseNotificationRuntime());}
     private static SharedPreferences prefs(){return app.getSharedPreferences("warehouse_delivery",Context.MODE_PRIVATE);}
     private static String deliveryKey(Map<String,String> d){return d.get("uid")+":"+d.get("eventId")+":"+d.get("delivery");}
     private static boolean permitted(Map<String,String> d){
@@ -62,7 +109,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         if(app==null)app=c.getApplicationContext();
         if(!permitted(d))return;
         Activity a=foreground.get();
-        if(a!=null&&!a.isFinishing()){a.runOnUiThread(()->showBanner(a,d));return;}
+        if(a!=null&&!a.isFinishing()){main.post(()->{if(noticeFarm!=null)projectEvents();});return;}
         if(Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;
         if(!app.getSystemService(NotificationManager.class).areNotificationsEnabled())return;
         if(!claim(d,"push"))return;
@@ -78,7 +125,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
                 WarehouseTaskNotice.routeFrom(d)+" → "+WarehouseTaskNotice.routeTo(d)+"\n"+
                 WarehouseTaskNotice.value(d,"programme","")+" · "+WarehouseTaskNotice.value(d,"grade","")+
                 (WarehouseTaskNotice.blocked(d)?"\n"+WarehouseTaskNotice.value(d,"reason",""):"")))
-            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(pi);
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(pi);
         android.widget.RemoteViews expanded=new android.widget.RemoteViews(app.getPackageName(),R.layout.warehouse_notification);
         expanded.setTextViewText(R.id.warehouse_notice_title,WarehouseTaskNotice.title(d));
         expanded.setTextViewText(R.id.warehouse_notice_body,WarehouseTaskNotice.value(d,"lot","Lot")+" · "+
@@ -97,7 +144,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         if(Build.VERSION.SDK_INT>=26){
             NotificationChannel ch=new NotificationChannel(CHANNEL,"Warehouse tasks",NotificationManager.IMPORTANCE_HIGH);
             ch.setDescription("Directed warehouse work and reminders");
-            ch.enableVibration(true);
+            ch.enableVibration(true);ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             ch.setSound(android.net.Uri.parse("android.resource://"+app.getPackageName()+"/raw/warehouse_task_tone"),
                 new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
             app.getSystemService(NotificationManager.class).createNotificationChannel(ch);
@@ -178,14 +225,47 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         view.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));activeBanner=null;removeBanner();open(a,d);});
         dismiss.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));activeBanner=null;removeBanner();showNext(a);});
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
-        lp.setMargins(dp(a,16),dp(a,12),dp(a,16),0);root.addView(box,lp);banner=box;if(!restore)sound();
+        lp.setMargins(dp(a,16),dp(a,12),dp(a,16),0);
+        java.util.ArrayList<View> content=new java.util.ArrayList<>();
+        java.util.HashMap<View,Integer> margins=new java.util.HashMap<>();
+        for(int i=0;i<root.getChildCount();i++){
+            View child=root.getChildAt(i);
+            if(child.getLayoutParams() instanceof FrameLayout.LayoutParams){
+                content.add(child);margins.put(child,((FrameLayout.LayoutParams)child.getLayoutParams()).topMargin);
+            }
+        }
+        box.setTag(new BannerInset(content,margins));
+        box.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            int inset=b-t+dp(a,24);
+            if(b-t!=ob-ot)for(View child:content){
+                if(child.getLayoutParams() instanceof FrameLayout.LayoutParams){
+                    FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)child.getLayoutParams();
+                    p.topMargin=margins.get(child)+inset;child.setLayoutParams(p);
+                }
+            }
+        });
+        root.addView(box,lp);banner=box;if(!restore)sound();
     }
     private static void showNext(Activity a){
         if(pending.isEmpty() || foreground.get()!=a)return;
         String key=pending.keySet().iterator().next();
         Map<String,String> next=pending.remove(key);showBanner(a,next);
     }
-    private static void removeBanner(){if(banner!=null && banner.getParent() instanceof ViewGroup)((ViewGroup)banner.getParent()).removeView(banner);banner=null;}
+    private static final class BannerInset {
+        final java.util.List<View> children;final java.util.Map<View,Integer> margins;
+        BannerInset(java.util.List<View> c,java.util.Map<View,Integer> m){children=c;margins=m;}
+        void restore(){for(View child:children)if(child.getLayoutParams() instanceof FrameLayout.LayoutParams){
+            FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)child.getLayoutParams();
+            p.topMargin=margins.get(child);child.setLayoutParams(p);
+        }}
+    }
+    private static void removeBanner(){
+        if(banner!=null){
+            if(banner.getTag() instanceof BannerInset)((BannerInset)banner.getTag()).restore();
+            if(banner.getParent() instanceof ViewGroup)((ViewGroup)banner.getParent()).removeView(banner);
+        }
+        banner=null;
+    }
     private static void open(Activity a,Map<String,String> d){
         Intent i=new Intent(a,PlantHubActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .setAction("warehouse:"+d.get("eventId"));
@@ -197,7 +277,15 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         Map<String,Object> m=new HashMap<>();m.put("seenAt",System.currentTimeMillis());m.put("seenBy",new SessionManager(app).getUserUid());
         FirebaseFirestore.getInstance().collection("farms").document(farm).collection("warehouse_notification_events").document(event).update(m);
     }
-    private static void detach(){if(listener!=null){listener.remove();listener=null;}removeBanner();pending.clear();}
+    private static void detach(){
+        if(listener!=null){listener.remove();listener=null;}
+        if(databaseObserver!=null){
+            com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(app).getInvalidationTracker().removeObserver(databaseObserver);
+            databaseObserver=null;
+        }
+        ++projectionGeneration;main.removeCallbacks(refreshProjection);noticeFarm=null;noticeUid=null;
+        rawEvents=java.util.Collections.emptyList();removeBanner();pending.clear();
+    }
     @Override public void onActivityResumed(Activity a){
         detach();foreground=new WeakReference<>(a);
         if(!WarehousePushTokens.eligible(a)){
@@ -225,30 +313,9 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
             if(String.valueOf(s.getUserRole()).equals("SUPERVISOR"))q=q.whereEqualTo("supervisorVisible",true);
             listener=q.addSnapshotListener((snap,err)->{
                 if(snap==null||foreground.get()!=a)return;
-                if(activeBanner!=null && banner==null){
-                    for(DocumentSnapshot doc:snap.getDocuments())
-                        if(doc.getId().equals(activeBanner.get("eventId")) && "OPEN".equals(doc.getString("state"))
-                            && WarehouseTaskNotice.from(doc,uid,farmId).get("delivery").equals(activeBanner.get("delivery"))) {
-                            showBanner(a,activeBanner);break;
-                        }
-                }
-                int count=0;
                 java.util.List<DocumentSnapshot> open=new java.util.ArrayList<>();
-                for(DocumentSnapshot doc:snap.getDocuments()){
-                    if(!"OPEN".equals(doc.getString("state")))continue;
-                    count++;open.add(doc);
-                    Map<String,String> d=WarehouseTaskNotice.from(doc,uid,farmId);
-                    showBanner(a,d);
-                }
-                if(activeBanner!=null){
-                    String activeId=activeBanner.get("eventId");
-                    boolean stillOpen=false;
-                    for(DocumentSnapshot doc:open)if(doc.getId().equals(activeId))stillOpen=true;
-                    if(!stillOpen){activeBanner=null;removeBanner();}
-                }
-                openCount=count;activeEvents=java.util.Collections.unmodifiableList(open);tasksChanged();
-                TextView badge=a.findViewById(R.id.warehouseNotificationBadge);
-                if(badge!=null)NotificationBell.refresh(a,badge);
+                for(DocumentSnapshot doc:snap.getDocuments())if("OPEN".equals(doc.getString("state")))open.add(doc);
+                rawEvents=open;noticeFarm=farmId;noticeUid=uid;observeDatabase();projectEvents();
             });
         });
     }

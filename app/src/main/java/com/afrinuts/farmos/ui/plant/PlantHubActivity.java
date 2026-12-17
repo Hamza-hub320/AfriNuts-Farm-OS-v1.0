@@ -639,6 +639,14 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         handleWarehouseNotification(intent);
     }
     private void handleWarehouseNotification(android.content.Intent intent) {
+        // FCM's system-rendered notification supplies its data as plain extras.
+        if(intent!=null && "warehouse_task".equals(intent.getStringExtra("type"))){
+            android.os.Bundle extras=intent.getExtras();
+            if(extras!=null)for(String key:new java.util.ArrayList<>(extras.keySet())){
+                Object value=extras.get(key);
+                if(value instanceof String)intent.putExtra("wh_"+key,(String)value);
+            }
+        }
         if(intent==null || intent.getStringExtra("wh_eventId")==null || adapter==null || pager==null)return;
         if(!com.afrinuts.farmos.data.notifications.WarehousePushTokens.eligible(this))return;
         if(!java.util.Objects.equals(sessionManager.getUserUid(),intent.getStringExtra("wh_uid")))return;

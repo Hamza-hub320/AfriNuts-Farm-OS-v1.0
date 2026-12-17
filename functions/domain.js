@@ -19,6 +19,8 @@ const approvedIds = buyer => {
   }
   return out;
 };
+const STANDARD_JUTE_BAG_KG = 80; // Estimate until the operator counts the bags.
+const estimatedBags = kg => Math.max(1,Math.round(Number(kg)/STANDARD_JUTE_BAG_KG));
 const shortLot = (lot, programme) => {
   const s=String(lot||'').trim(), tail=s.split('-').pop();
   if(/^LOT-(ORG|CONV)-[A-Z0-9]+$/i.test(s))return s;
@@ -46,4 +48,10 @@ function splitBins(all, zone, prog, kg, units=0) {
   }
   return [];
 }
-module.exports={shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};
+const warehouseMessage = (token,title,body,data) => ({
+  token, notification:{title,body}, data,
+  android:{priority:'high',notification:{channelId:'warehouse_tasks_v3',
+    clickAction:'com.afrinuts.farmos.WAREHOUSE_TASK',visibility:'public',
+    sound:'warehouse_task_tone',defaultVibrateTimings:true}}
+});
+module.exports={warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};

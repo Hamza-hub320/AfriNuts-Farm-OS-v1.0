@@ -72,16 +72,18 @@ async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
     units=Number(D.json(pack?.stageDataJson,{})['Carton count'])||0;
   }
   const unit=zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags';
+  const estimatedUnits=unit==='bags' && !(Number(b.bagCount)>0);
+  if(unit==='bags')units=Number(b.bagCount)||D.estimatedBags(kg);
   const from=b.kernelQcVerdict?'Packing area':'Intake';
   const split=bin?[]:D.splitBins(all,zone,D.programme(b),kg,units);
   if(split.length){
     for(let i=0;i<split.length;i++)await writeEvent(f,trigger,b,i+1,split.length,{type:'PUTAWAY',
-      from,to:split[i].bin.code,kg:split[i].kg,units:split[i].units,unit,provisional:true,
+      from,to:split[i].bin.code,kg:split[i].kg,units:split[i].units,unit,estimatedUnits,provisional:true,
       blocked:false,reason:'Proposed split; confirm quantities at putaway',createdBy:actor||'QC',zone,
       ...(migration?{suppressInitial:true,createdAt:migration.createdAt}:{})});
     return;
   }
-  await writeEvent(f,trigger,b,1,1,{type:'PUTAWAY',from,to:bin?.code||'',kg,units,unit,
+  await writeEvent(f,trigger,b,1,1,{type:'PUTAWAY',from,to:bin?.code||'',kg,units,unit,estimatedUnits,
     blocked:!bin,reason:bin?'':'Needs an eligible '+D.programme(b)+' '+zone+' bin or sufficient split capacity',
     createdBy:actor||'QC',zone,...(migration?{suppressInitial:true,createdAt:migration.createdAt}:{})});
 }
@@ -258,16 +260,19 @@ exports.deliver = onDocumentWritten({document:'farms/{farmId}/warehouse_notifica
       ({PUTAWAY:'New putaway task',PICK:'New pick task',DISPATCH:'Dispatch pick',EXIT:'Exit pick'})[type]||'New warehouse task';
     const lot=D.shortLot(a.lot,a.programme);
     const body=[lot,'Part '+a.partIndex+' of '+a.totalParts,
-      a.units?a.units+' '+a.unit:'Quantity to confirm',a.kg+' kg',
-      (a.from||'Source')+' → '+(a.to||'No bin yet'),a.programme,a.grade,a.blocked?a.reason:''].filter(Boolean).join(' · ');
+      a.units?a.units+' '+a.unit+(a.estimatedUnits?' (est.)':''):a.unit==='bags'?D.estimatedBags(a.kg)+' bags (est.)':'Cartons to count',a.kg+' kg',
+      (a.from||(type==='PUTAWAY'?'Intake':'Source'))+' → '+(a.to||'No bin yet'),a.programme,a.grade,a.blocked?a.reason:''].filter(Boolean).join(' · ');
     const payload={uid:token.uid,type:'warehouse_task',eventId:e.params.id,farmId:e.params.farmId,
       batchId:String(a.batchId),taskType:type,partIndex:String(a.partIndex),totalParts:String(a.totalParts),
-      lot,units:String(a.units||0),unit:String(a.unit||''),kg:String(a.kg||0),
-      programme:String(a.programme||''),grade:String(a.grade||''),from:String(a.from||''),
+      lot,units:String(a.units|| (a.unit==='bags'?D.estimatedBags(a.kg):0)),unit:String(a.unit||''),kg:String(a.kg||0),
+      estimatedUnits:String(!!a.estimatedUnits||(!a.units&&a.unit==='bags')),
+      programme:String(a.programme||''),grade:String(a.grade||''),sourceBin:String(a.from||(a.type==='PUTAWAY'?'Intake':'Source')),
       to:String(a.to||''),zone:String(a.zone||''),reason:String(a.reason||''),
       seen:String(!!a.seenAt),createdAt:String(a.createdAt||0),
       delivery:revision+'-'+seq,title,body,blocked:String(!!a.blocked)};
-    try { await getMessaging().send({token:token.token,data:payload,android:{priority:'high'}}); }
+    try {
+      await getMessaging().send(D.warehouseMessage(token.token,title,body,payload));
+    }
     catch(err) {
       if(['messaging/registration-token-not-registered','messaging/invalid-registration-token'].includes(err.code))
         await t.ref.delete();

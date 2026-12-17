@@ -18,6 +18,16 @@ async function main(){
   await put('users/driver',{role:'FORKLIFT_OPERATOR',farmId:1,isActive:true},'owner');
   await put('users/supervisor',{role:'SUPERVISOR',farmId:1,isActive:true},'owner');
   await put('users/qc',{role:'QC_OFFICER',farmId:1,isActive:true},'owner');
+  await put('users/operator',{role:'OPERATOR',farmId:1,isActive:true},'owner');
+  for(const collection of ['rcn_quality_batches','kernel_quality_batches','processing_stage_records']){
+    await put('farms/1/'+collection+'/sample',{farmId:1,stage:2},'owner');
+    await put('farms/2/'+collection+'/sample',{farmId:2,stage:2},'owner');
+    for(const uid of ['driver','operator','qc','supervisor']){
+      assert.equal((await get('farms/1/'+collection,auth(uid))).status,200,collection+' list '+uid);
+      assert.equal((await get('farms/2/'+collection+'/sample',auth(uid))).status,403,collection+' cross-farm '+uid);
+    }
+    assert.equal((await put('farms/1/'+collection+'/unauthorized',{farmId:1},auth('driver'))).status,403);
+  }
   await put('farms/1/warehouse_notification_events/e',{state:'OPEN',supervisorVisible:false,seenAt:0},'owner');
   const token={uid:'driver',farmId:'1',role:'FORKLIFT_OPERATOR',installationId:'device',token:'test-token',updatedAt:1};
   assert.equal((await put('farms/1/warehouse_push_tokens/driver_device',token,auth('driver'))).status,200);

@@ -161,8 +161,14 @@
 
         <activity
             android:name=".ui.plant.PlantHubActivity"
+            android:exported="false"
             android:parentActivityName=".MainActivity"
-            android:windowSoftInputMode="adjustPan" />
+            android:windowSoftInputMode="adjustPan">
+            <intent-filter>
+                <action android:name="com.afrinuts.farmos.WAREHOUSE_TASK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".ui.compliance.CertificationDetailActivity"

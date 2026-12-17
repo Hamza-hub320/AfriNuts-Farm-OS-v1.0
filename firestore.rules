@@ -48,6 +48,10 @@ service cloud.firestore {
       return canWarehouseConfirm()
         && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId;
     }
+    function warehouseViewer(farmId) {
+      return canWarehouseView()
+        && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId;
+    }
     function canRequestProcessing(farmId) {
       return warehouseMember(farmId)
         && (isOwner() || hasRole('CEO') || isManager() || hasRole('SUPERVISOR'));
@@ -177,12 +181,14 @@ service cloud.firestore {
       }
 
       match /rcn_quality_batches/{batchId} {
+        allow read: if warehouseViewer(farmId);
         allow read, write: if isInternal();
         allow update: if canWarehouseConfirm()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locationCode']);
       }
 
       match /kernel_quality_batches/{batchId} {
+        allow read: if warehouseViewer(farmId);
         allow read, write: if isInternal();
         allow update: if canWarehouseConfirm()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locationCode']);
@@ -244,7 +250,7 @@ service cloud.firestore {
 
       match /processing_stage_records/{stageRecordId} {
         allow read, write: if isInternal();
-        allow read: if warehouseMember(farmId) && resource.data.stage == 1;
+        allow read: if warehouseViewer(farmId);
         allow create: if completedProcessingStage(farmId, stageRecordId);
         allow update: if warehouseMember(farmId) && resource.data.get('processingPickId', null) != null
           && request.resource.data == resource.data;

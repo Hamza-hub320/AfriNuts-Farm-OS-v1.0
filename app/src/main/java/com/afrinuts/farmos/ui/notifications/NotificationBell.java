@@ -93,6 +93,9 @@ public final class NotificationBell {
     private static int unreadCount(Activity activity) {
         com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(activity);
         com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = session.getUserRole();
+        if(role==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR
+                ||role==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR
+                ||role==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER)return 0;
         boolean canReadLocal = role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OWNER
                 || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.CEO
                 || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER
