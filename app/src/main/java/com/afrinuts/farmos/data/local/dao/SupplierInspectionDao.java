@@ -31,6 +31,10 @@ public interface SupplierInspectionDao {
 
     // ---- reads ----
 
+    @Query("SELECT COUNT(*) FROM supplier_inspections WHERE farmId = :farmId " +
+            "AND (validatedAt IS NULL OR validatedAt = 0)")
+    int countUnvalidatedByFarmId(long farmId);
+
     @Query("SELECT * FROM supplier_inspections WHERE supplierId = :supplierId " +
             "ORDER BY inspectionDate DESC")
     List<SupplierInspectionEntity> getBySupplierId(long supplierId);
