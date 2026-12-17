@@ -162,15 +162,31 @@ public class NotificationsActivity extends BaseActivity {
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16),dp(14),dp(16),dp(14));card.setBackground(shape(0xFFE3F0E7));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);card.setLayoutParams(lp);
-        card.addView(text(doc.get("type")+" · "+doc.get("lot")+" · "+doc.get("partIndex")+" of "+doc.get("totalParts"),15,INK,true));
-        card.addView(text(doc.get("kg")+" kg · "+(doc.get("from")==null?"":doc.get("from"))+" → "
-          +(doc.get("to")==null?"":doc.get("to"))+" · "+(doc.get("reason")==null?"":doc.get("reason")),13,MUTED,false));
+        java.util.Map<String,String> notice=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.from(doc,sessionManager.getUserUid(),warehouseFarm);
+        card.addView(text(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.type(notice)+" · "+notice.get("lot"),16,INK,true));
+        card.addView(text(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.part(notice)+" · "+
+          com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.quantity(notice),14,MUTED,false));
+        card.addView(text(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.routeFrom(notice)+" → "+
+          com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.routeTo(notice),14,INK,true));
+        if(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.blocked(notice))
+          card.addView(text(notice.get("reason"),13,0xFFB3402A,false));
+        LinearLayout pills=new LinearLayout(this);
+        for(String key:new String[]{"programme","grade"}){
+            String label=notice.get(key);if(label==null||label.isEmpty())continue;
+            TextView pill=text(label,12,0xFF0E6B3C,true);pill.setBackground(shape(0xFFD5E9DB));
+            pill.setPadding(dp(10),dp(4),dp(10),dp(4));LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-2,-2);
+            pp.rightMargin=dp(6);pp.topMargin=dp(8);pills.addView(pill,pp);
+        }
+        card.addView(pills);
+        TextView action=text("View task ›",14,0xFF0E6B3C,true);action.setPadding(0,dp(8),0,0);card.addView(action);
         card.setOnClickListener(v->{
             com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.markSeen(warehouseFarm,doc.getId());
             Intent i=new Intent(this,com.afrinuts.farmos.ui.plant.PlantHubActivity.class);
             i.putExtra("wh_uid",sessionManager.getUserUid()).putExtra("wh_farmId",warehouseFarm)
               .putExtra("wh_eventId",doc.getId()).putExtra("wh_batchId",String.valueOf(doc.get("batchId")))
-              .putExtra("wh_taskType",String.valueOf(doc.get("type"))).putExtra("wh_partIndex",String.valueOf(doc.get("partIndex")));
+              .putExtra("wh_taskType",String.valueOf(doc.get("type"))).putExtra("wh_partIndex",String.valueOf(doc.get("partIndex")))
+              .putExtra("wh_blocked",String.valueOf(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.blocked(notice)))
+              .putExtra("wh_zone",doc.getString("zone"));
             startActivity(i);
         });return card;
     }

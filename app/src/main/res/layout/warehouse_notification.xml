@@ -1,0 +1,26 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:padding="12dp">
+    <TextView android:id="@+id/warehouse_notice_title" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:textStyle="bold" android:textSize="16sp"/>
+    <TextView android:id="@+id/warehouse_notice_body" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:textSize="14sp"/>
+    <TextView android:id="@+id/warehouse_notice_route" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="8dp"
+        android:padding="10dp" android:background="@drawable/warehouse_notice_route"
+        android:textColor="#1C1B1A" android:textStyle="bold" android:textSize="13sp"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layout_marginTop="6dp">
+        <TextView android:id="@+id/warehouse_notice_programme" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:background="@drawable/warehouse_notice_route"
+            android:padding="6dp" android:textColor="#0E6B3C" android:textStyle="bold" android:textSize="12sp"/>
+        <TextView android:id="@+id/warehouse_notice_grade" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_marginStart="6dp" android:padding="6dp"
+            android:background="@drawable/warehouse_notice_route" android:textColor="#0E6B3C"
+            android:textStyle="bold" android:textSize="12sp"/>
+        <TextView android:id="@+id/warehouse_notice_part" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_marginStart="6dp" android:padding="6dp"
+            android:background="@drawable/warehouse_notice_route" android:textColor="#1C1B1A"
+            android:textStyle="bold" android:textSize="12sp"/>
+    </LinearLayout>
+</LinearLayout>

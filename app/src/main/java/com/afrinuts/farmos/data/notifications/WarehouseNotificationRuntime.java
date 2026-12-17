@@ -39,7 +39,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
     public static void observeTasks(Runnable observer){taskObserver=new WeakReference<>(observer);}
     public static void stopObservingTasks(Runnable observer){if(taskObserver.get()==observer)taskObserver.clear();}
     private static void tasksChanged(){Runnable r=taskObserver.get();if(r!=null)r.run();}
-    private static final String CHANNEL="warehouse_tasks_v1";
+    private static final String CHANNEL="warehouse_tasks_v2";
     public static Context context(){return app;}
     public static int openCount(){return openCount;}
     public static void install(Application a){app=a.getApplicationContext();a.registerActivityLifecycleCallbacks(new WarehouseNotificationRuntime());}
@@ -51,8 +51,8 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         return s.getUserUid().equals(d.get("uid")) && d.get("farmId")!=null
                 && d.get("farmId").equals(WarehousePushTokens.farm(app));
     }
-    private static boolean claim(Map<String,String> d){
-        String k=deliveryKey(d);
+    private static boolean claim(Map<String,String> d,String kind){
+        String k=kind+":"+deliveryKey(d);
         synchronized(WarehouseNotificationRuntime.class){
             if(prefs().getBoolean(k,false))return false;
             prefs().edit().putBoolean(k,true).apply();return true;
@@ -65,7 +65,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         if(a!=null&&!a.isFinishing()){a.runOnUiThread(()->showBanner(a,d));return;}
         if(Build.VERSION.SDK_INT>=33 && app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;
         if(!app.getSystemService(NotificationManager.class).areNotificationsEnabled())return;
-        if(!claim(d))return;
+        if(!claim(d,"push"))return;
         channel();
         Intent intent=new Intent(app,PlantHubActivity.class)
                 .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -73,8 +73,24 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         for(Map.Entry<String,String> e:d.entrySet())intent.putExtra("wh_"+e.getKey(),e.getValue());
         PendingIntent pi=PendingIntent.getActivity(app,0,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder n=new NotificationCompat.Builder(app,CHANNEL).setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(d.get("title")).setContentText(d.get("body")).setStyle(new NotificationCompat.BigTextStyle().bigText(d.get("body")))
+            .setContentTitle(WarehouseTaskNotice.title(d)).setContentText(WarehouseTaskNotice.value(d,"lot","")+" · "+WarehouseTaskNotice.part(d)+" — "+WarehouseTaskNotice.quantity(d))
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(
+                WarehouseTaskNotice.routeFrom(d)+" → "+WarehouseTaskNotice.routeTo(d)+"\n"+
+                WarehouseTaskNotice.value(d,"programme","")+" · "+WarehouseTaskNotice.value(d,"grade","")+
+                (WarehouseTaskNotice.blocked(d)?"\n"+WarehouseTaskNotice.value(d,"reason",""):"")))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(pi);
+        android.widget.RemoteViews expanded=new android.widget.RemoteViews(app.getPackageName(),R.layout.warehouse_notification);
+        expanded.setTextViewText(R.id.warehouse_notice_title,WarehouseTaskNotice.title(d));
+        expanded.setTextViewText(R.id.warehouse_notice_body,WarehouseTaskNotice.value(d,"lot","Lot")+" · "+
+            WarehouseTaskNotice.part(d)+" — "+WarehouseTaskNotice.quantity(d));
+        String from=WarehouseTaskNotice.routeFrom(d),to=WarehouseTaskNotice.routeTo(d),prog=WarehouseTaskNotice.value(d,"programme","");
+        expanded.setTextViewText(R.id.warehouse_notice_route,from+" → "+to+"\n"+
+            WarehouseTaskNotice.routeDescription(from,prog)+" → "+(WarehouseTaskNotice.blocked(d)
+            ?WarehouseTaskNotice.value(d,"reason","Needs a bin"):WarehouseTaskNotice.routeDescription(to,prog)));
+        expanded.setTextViewText(R.id.warehouse_notice_programme,prog);
+        expanded.setTextViewText(R.id.warehouse_notice_grade,WarehouseTaskNotice.value(d,"grade",""));
+        expanded.setTextViewText(R.id.warehouse_notice_part,WarehouseTaskNotice.part(d));
+        n.setStyle(new NotificationCompat.DecoratedCustomViewStyle()).setCustomBigContentView(expanded);
         app.getSystemService(NotificationManager.class).notify(d.get("eventId").hashCode(),n.build());
     }
     private static void channel(){
@@ -82,7 +98,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
             NotificationChannel ch=new NotificationChannel(CHANNEL,"Warehouse tasks",NotificationManager.IMPORTANCE_HIGH);
             ch.setDescription("Directed warehouse work and reminders");
             ch.enableVibration(true);
-            ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+            ch.setSound(android.net.Uri.parse("android.resource://"+app.getPackageName()+"/raw/warehouse_task_tone"),
                 new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
             app.getSystemService(NotificationManager.class).createNotificationChannel(ch);
         }
@@ -97,8 +113,10 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
                     && nm.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_UNKNOWN)return;
             int mode=audio.getRingerMode();
             if(mode==AudioManager.RINGER_MODE_NORMAL){
-                Ringtone r=RingtoneManager.getRingtone(app,RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
-                if(r!=null){r.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());r.play();}
+                android.media.MediaPlayer player=android.media.MediaPlayer.create(app,R.raw.warehouse_task_tone,
+                    new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build(),
+                    AudioManager.AUDIO_SESSION_ID_GENERATE);
+                if(player!=null){player.setOnCompletionListener(android.media.MediaPlayer::release);player.start();}
             }
             if(mode!=AudioManager.RINGER_MODE_SILENT){
                 Vibrator v=(Vibrator)app.getSystemService(Context.VIBRATOR_SERVICE);
@@ -106,27 +124,61 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
             }
         }catch(Exception ignored){}
     }
+    private static Map<String,String> activeBanner;
+    private static TextView bannerText(Activity a,String text,int size,int color,boolean bold){
+        TextView t=new TextView(a);t.setText(text);t.setTextSize(size);t.setTextColor(color);
+        if(bold)t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);return t;
+    }
+    private static TextView bannerPill(Activity a,String label,int bg,int fg){
+        TextView t=bannerText(a,label,14,fg,true);t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(a,16),dp(a,10),dp(a,16),dp(a,10));t.setBackground(round(bg,dp(a,30)));return t;
+    }
     private static void showBanner(Activity a,Map<String,String> d){
         if(foreground.get()!=a||!permitted(d))return;
         if(banner!=null){
-            if(!prefs().getBoolean(deliveryKey(d),false))pending.put(deliveryKey(d),d);
+            if(!prefs().getBoolean("banner:"+deliveryKey(d),false))pending.put(deliveryKey(d),d);
             return;
         }
-        if(!claim(d))return;
         ViewGroup root=a.findViewById(android.R.id.content);if(root==null)return;
-        if(banner!=null && banner.getParent() instanceof ViewGroup)((ViewGroup)banner.getParent()).removeView(banner);
-        LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(a,16),dp(a,12),dp(a,16),dp(a,12));
-        boolean blocked="true".equals(d.get("blocked")), reminder=!"0-0".equals(d.get("delivery"));
-        box.setBackground(round(blocked?0xFFF8DDD7:reminder?0xFFF7E8C8:0xFFDDEDE3,dp(a,20)));box.setElevation(dp(a,8));
-        TextView title=new TextView(a);title.setText(d.get("title"));title.setTextColor(0xFF1C1B1A);title.setTextSize(16);title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);box.addView(title);
-        TextView body=new TextView(a);body.setText(d.get("body"));body.setTextColor(0xFF3D3A35);body.setTextSize(14);box.addView(body);
-        LinearLayout actions=new LinearLayout(a);box.addView(actions);
-        Button view=new Button(a);view.setText(blocked?"View task":"View task");actions.addView(view);
-        Button dismiss=new Button(a);dismiss.setText("Dismiss");actions.addView(dismiss);
-        view.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));removeBanner();open(a,d);});
-        dismiss.setOnClickListener(v->{removeBanner();showNext(a);});
+        boolean restore=activeBanner!=null&&deliveryKey(activeBanner).equals(deliveryKey(d));
+        if(!restore&&!claim(d,"banner"))return;
+        activeBanner=new HashMap<>(d);
+        boolean blocked=WarehouseTaskNotice.blocked(d);
+        int seq=WarehouseTaskNotice.sequence(d), white=0xFFFFFFFF;
+        LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(a,16),dp(a,16),dp(a,16),dp(a,16));
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+          blocked?new int[]{0xFFB3402A,0xFF8F2F1D}:seq>0?new int[]{0xFF9A7218,0xFF7A5A10}:new int[]{0xFF0E6B3C,0xFF0A5530});
+        bg.setCornerRadius(dp(a,24));box.setBackground(bg);box.setElevation(dp(a,8));
+        String kicker=blocked?"⚠  BLOCKED TASK · SUPERVISOR NOTIFIED":seq>0?"◷  REMINDER "+seq+" OF 3 · 15 MIN":"♧  NEW WAREHOUSE TASK";
+        box.addView(bannerText(a,kicker,12,0xFFE1EEE5,true));
+        String title=blocked?WarehouseTaskNotice.type(d)+" blocked — no eligible bin":
+          seq>0?("true".equals(d.get("seen"))?"Seen, not confirmed":"Not yet seen"):
+          WarehouseTaskNotice.type(d)+" — "+WarehouseTaskNotice.value(d,"lot","Lot")+" · "+WarehouseTaskNotice.value(d,"partIndex","1")+" of "+WarehouseTaskNotice.value(d,"totalParts","1");
+        TextView heading=bannerText(a,title,18,white,true);heading.setPadding(0,dp(a,8),0,dp(a,4));box.addView(heading);
+        String body=WarehouseTaskNotice.quantity(d)+" · "+WarehouseTaskNotice.value(d,"programme","")+" · "+WarehouseTaskNotice.value(d,"grade","");
+        if(blocked)body+=". "+WarehouseTaskNotice.value(d,"reason","");
+        if(seq>0)body=WarehouseTaskNotice.type(d)+" — "+WarehouseTaskNotice.value(d,"lot","Lot")+" · "+body+". Also sent to the Supervisor";
+        box.addView(bannerText(a,body,14,white,false));
+        String from=WarehouseTaskNotice.routeFrom(d),to=WarehouseTaskNotice.routeTo(d),prog=WarehouseTaskNotice.value(d,"programme","");
+        LinearLayout route=new LinearLayout(a);route.setGravity(Gravity.CENTER_VERTICAL);
+        route.setPadding(dp(a,12),dp(a,10),dp(a,12),dp(a,10));route.setBackground(round(0x33FFFFFF,dp(a,16)));
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(a,12);box.addView(route,rp);
+        String fromSub=WarehouseTaskNotice.routeDescription(from,prog);
+        if(seq>0)try{fromSub="Waiting since "+new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(Long.parseLong(d.get("createdAt"))));}catch(Exception ignored){}
+        route.addView(bannerText(a,from+"\n"+fromSub,13,white,true),new LinearLayout.LayoutParams(0,-2,1));
+        route.addView(bannerText(a,"  →  ",18,white,true));
+        route.addView(bannerText(a,to+"\n"+(blocked?WarehouseTaskNotice.value(d,"reason","Needs a bin"):WarehouseTaskNotice.routeDescription(to,prog)),13,white,true),new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout actions=new LinearLayout(a);actions.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);ap.topMargin=dp(a,12);box.addView(actions,ap);
+        TextView view=bannerPill(a,blocked?"Open Warehouse map":"View task",white,0xFF0A5530);
+        actions.addView(view);
+        TextView dismiss=bannerPill(a,"Dismiss",0x33FFFFFF,white);
+        LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-2,-2);dp.leftMargin=dp(a,8);actions.addView(dismiss,dp);
+        view.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));activeBanner=null;removeBanner();open(a,d);});
+        dismiss.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));activeBanner=null;removeBanner();showNext(a);});
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
-        lp.setMargins(dp(a,16),dp(a,12),dp(a,16),0);root.addView(box,lp);banner=box;sound();
+        lp.setMargins(dp(a,16),dp(a,12),dp(a,16),0);root.addView(box,lp);banner=box;if(!restore)sound();
     }
     private static void showNext(Activity a){
         if(pending.isEmpty() || foreground.get()!=a)return;
@@ -149,11 +201,11 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
     @Override public void onActivityResumed(Activity a){
         detach();foreground=new WeakReference<>(a);
         if(!WarehousePushTokens.eligible(a)){
-            activeEvents=java.util.Collections.emptyList();eventOwner=null;openCount=0;tasksChanged();return;
+            activeBanner=null;activeEvents=java.util.Collections.emptyList();eventOwner=null;openCount=0;tasksChanged();return;
         }
         String currentUid=new SessionManager(a).getUserUid();
         if(!java.util.Objects.equals(eventOwner,currentUid)){
-            activeEvents=java.util.Collections.emptyList();openCount=0;eventOwner=currentUid;
+            activeBanner=null;activeEvents=java.util.Collections.emptyList();openCount=0;eventOwner=currentUid;
         }
         WarehousePushTokens.register(a);
         SessionManager s=new SessionManager(a);
@@ -168,28 +220,31 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
             if(foreground.get()!=a||!WarehousePushTokens.eligible(a)||!u.exists()||Boolean.FALSE.equals(u.getBoolean("isActive")))return;
             Object farm=u.get("farmId");if(farm==null)return;
             String farmId=String.valueOf(farm);
+            WarehousePushTokens.cacheFarm(a,uid,farmId);
             Query q=FirebaseFirestore.getInstance().collection("farms").document(farmId).collection("warehouse_notification_events");
             if(String.valueOf(s.getUserRole()).equals("SUPERVISOR"))q=q.whereEqualTo("supervisorVisible",true);
             listener=q.addSnapshotListener((snap,err)->{
                 if(snap==null||foreground.get()!=a)return;
+                if(activeBanner!=null && banner==null){
+                    for(DocumentSnapshot doc:snap.getDocuments())
+                        if(doc.getId().equals(activeBanner.get("eventId")) && "OPEN".equals(doc.getString("state"))
+                            && WarehouseTaskNotice.from(doc,uid,farmId).get("delivery").equals(activeBanner.get("delivery"))) {
+                            showBanner(a,activeBanner);break;
+                        }
+                }
                 int count=0;
                 java.util.List<DocumentSnapshot> open=new java.util.ArrayList<>();
                 for(DocumentSnapshot doc:snap.getDocuments()){
                     if(!"OPEN".equals(doc.getString("state")))continue;
                     count++;open.add(doc);
-                    Map<String,String> d=new HashMap<>();d.put("uid",uid);d.put("farmId",farmId);d.put("eventId",doc.getId());
-                    d.put("batchId",String.valueOf(doc.get("batchId")));d.put("taskType",String.valueOf(doc.get("type")));
-                    d.put("partIndex",String.valueOf(doc.get("partIndex")));
-                    d.put("delivery",doc.getLong("revision")+"-"+doc.getLong("deliverySequence"));
-                    boolean blocked=Boolean.TRUE.equals(doc.getBoolean("blocked"));
-                    d.put("blocked",String.valueOf(blocked));
-                    d.put("title",blocked?"Warehouse task blocked":doc.getLong("deliverySequence")!=null&&doc.getLong("deliverySequence")>0?"Warehouse reminder":"New warehouse task");
-                    d.put("body",String.valueOf(doc.get("type"))+" · "+doc.get("lot")+" · "+doc.get("partIndex")+" of "+doc.get("totalParts")
-                            +" · "+(doc.getLong("units")!=null && doc.getLong("units")>0?doc.get("units")+" "+doc.get("unit")+" · ":"")+doc.get("kg")+" kg · "+doc.get("programme")+" · "+doc.get("grade")+" · "+(doc.get("from")!=null?doc.get("from"):"")+" → "+(doc.get("to")!=null?doc.get("to"):"")
-                            +(blocked?" · "+doc.get("reason"):"")
-                            +(doc.getLong("deliverySequence")!=null && doc.getLong("deliverySequence")>0
-                              ? (doc.getLong("seenAt")!=null && doc.getLong("seenAt")>0?" · Seen, not confirmed":" · Not confirmed"):""));
+                    Map<String,String> d=WarehouseTaskNotice.from(doc,uid,farmId);
                     showBanner(a,d);
+                }
+                if(activeBanner!=null){
+                    String activeId=activeBanner.get("eventId");
+                    boolean stillOpen=false;
+                    for(DocumentSnapshot doc:open)if(doc.getId().equals(activeId))stillOpen=true;
+                    if(!stillOpen){activeBanner=null;removeBanner();}
                 }
                 openCount=count;activeEvents=java.util.Collections.unmodifiableList(open);tasksChanged();
                 TextView badge=a.findViewById(R.id.warehouseNotificationBadge);

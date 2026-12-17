@@ -219,6 +219,7 @@ public class MainActivity extends AppCompatActivity {
         currentNavItem = 0;
         setNavItemSelected(0);
         loadFarmData();
+        observeWarehouseOverview();
         refreshWarehouseRoleOverview();
         refreshQcOverview();
         refreshFieldOfficerOverview();
@@ -513,6 +514,33 @@ public class MainActivity extends AppCompatActivity {
         }
         if (role != UserEntity.UserRole.QC_OFFICER)
             ((TextView) cards.findViewById(R.id.forkliftTasksCaption)).setText("Warehouse tasks still open");
+    }
+
+    private final android.os.Handler warehouseRefreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable warehouseRefresh = () -> refreshWarehouseRoleOverview();
+    private androidx.room.InvalidationTracker.Observer warehouseObserver;
+    private void observeWarehouseOverview() {
+        if (database == null || sessionManager == null || warehouseObserver != null) return;
+        UserEntity.UserRole role = sessionManager.getUserRole();
+        if (role != UserEntity.UserRole.FORKLIFT_OPERATOR && role != UserEntity.UserRole.OPERATOR) return;
+        warehouseObserver = new androidx.room.InvalidationTracker.Observer("quality_batches",
+                "warehouse_locations", "warehouse_parts", "warehouse_processing_picks",
+                "location_moves", "processing_stage_records") {
+            @Override public void onInvalidated(java.util.Set<String> tables) {
+                warehouseRefreshHandler.removeCallbacks(warehouseRefresh);
+                warehouseRefreshHandler.postDelayed(warehouseRefresh, 300);
+            }
+        };
+        database.getInvalidationTracker().addObserver(warehouseObserver);
+    }
+    @Override protected void onPause() {
+        if (warehouseObserver != null && database != null) {
+            database.getInvalidationTracker().removeObserver(warehouseObserver);
+            warehouseObserver = null;
+        }
+        warehouseRefreshHandler.removeCallbacks(warehouseRefresh);
+        ++warehouseOverviewGeneration;
+        super.onPause();
     }
 
     private int warehouseOverviewGeneration;

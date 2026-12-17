@@ -72,6 +72,12 @@ public class WarehouseFragment extends Fragment {
         }
         return false;
     }
+    private String pendingMapZone;
+    public void openWarehouseMap(String zone) {
+        pendingMapZone=zone==null||zone.isEmpty()?"RCN":zone;
+        highlightedBatch=null;scrollToHighlighted=false;
+        if(isAdded() && mapColumn!=null)render();
+    }
     private String highlightedBatch, highlightedType, highlightedPart;
     private boolean scrollToHighlighted;
     public void highlightTask(String batch,String type,String part) {
@@ -287,6 +293,15 @@ public class WarehouseFragment extends Fragment {
         renderTasks(mapColumn);
         for(String zone:ZONES)renderZone(mapColumn,zone);
         restoreMapScroll(mapScrollY,generation,true);
+        if(pendingMapZone!=null){
+            String zone=pendingMapZone;pendingMapZone=null;
+            View target=mapColumn.findViewWithTag("warehouse-zone:"+zone);
+            if(target!=null)mapScroll.postDelayed(()->{
+                if(mapScroll==null||target.getParent()==null)return;
+                android.graphics.Rect r=new android.graphics.Rect(0,0,target.getWidth(),target.getHeight());
+                mapScroll.offsetDescendantRectToMyCoords(target,r);mapScroll.smoothScrollTo(0,r.top);
+            },150);
+        }
     }
     private void restoreMapScroll(int y,int generation,boolean map){
         ScrollView scroll=mapScroll;
@@ -383,9 +398,9 @@ public class WarehouseFragment extends Fragment {
             boolean isNew=notified(row);
             if(isNew || matchesNotification(row)){
                 View selectedRow=c.getChildAt(before);
-                selectedRow.setBackground(bg(0xFFE2F0E7,16,0xFF0E6B3C));
+                selectedRow.setBackground(row.blocked?bg(0xFFF8E2DC,16,0xFFB3402A):bg(0xFFE2F0E7,16,0xFF0E6B3C));
                 if(isNew && selectedRow instanceof LinearLayout){
-                    TextView badge=text("NEW",10,0xFF0E6B3C,true);
+                    TextView badge=text(row.blocked?"BLOCKED":"NEW",10,row.blocked?0xFFB3402A:0xFF0E6B3C,true);
                     badge.setPadding(dp(7),dp(4),dp(7),dp(4));badge.setBackground(bg(0xFFFFFFFF,999,0));
                     ((LinearLayout)selectedRow).addView(badge);
                 }
@@ -663,7 +678,7 @@ public class WarehouseFragment extends Fragment {
     private void renderZone(LinearLayout host,String zone){
         List<WarehouseLocationEntity> bins=new ArrayList<>();for(WarehouseLocationEntity l:locations)if(zone.equals(l.getZone()))bins.add(l);
         bins.sort(Comparator.comparing(WarehouseLocationEntity::getBay).thenComparingInt(x->numeric(x.getRack())).thenComparing(Comparator.comparingInt(WarehouseLocationEntity::getLevel).reversed()));
-        LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(16),dp(16),dp(16));
+        LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setTag("warehouse-zone:"+zone);c.setPadding(dp(16),dp(16),dp(16),dp(16));
         if((session.getUserRole()==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER||session.getUserRole()==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.COMPLIANCE_OFFICER)&&!"HELD".equals(zone))c.setAlpha(.42f);
         int used=0;double stored=0;for(WarehouseLocationEntity l:bins)if(l.getCurrentBatchId()!=null){used++;QualityBatchEntity b=batches.get(l.getCurrentBatchId());if(b!=null)stored+=binWeight(l,b);}
         LinearLayout head=new LinearLayout(requireContext());head.setGravity(Gravity.CENTER_VERTICAL);head.addView(text(labelZone(zone),16,0xFF0E6B3C,true),new LinearLayout.LayoutParams(0,-2,1));head.addView(text(used+" of "+bins.size()+" bins · "+fmt(stored)+" kg",13,0xFF625D55,true));c.addView(head);

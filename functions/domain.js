@@ -4,7 +4,7 @@ const json = (s, fallback) => { try { return typeof s === 'string' ? JSON.parse(
 const programme = b => b?.sourceType === 'OWN_FARM' ? 'ORG' : 'CONV';
 const inspected = b => Number(b?.inspectionDate) > 0 && Number(b?.korGPerKg) > 0;
 const grade = b => b?.kernelQcVerdict === 'FAIL' ? 'HELD — FAIL' : b?.regradeGrade || b?.qualityGrade || 'Unknown';
-const dueSequence = (created, now) => Math.max(0, Math.floor((now-created)/900000));
+const dueSequence = (created, now) => Math.min(3, Math.max(0, Math.floor((now-created)/900000)));
 const eligible = (l, zone, prog, kg) => l && l.zone === zone && l.currentBatchId == null
   && String(l.status).toLowerCase() !== 'blocked' && Number(l.capacityKg) >= kg
   && (!l.programmeRestriction || l.programmeRestriction === 'ANY' || l.programmeRestriction === prog);
@@ -19,4 +19,31 @@ const approvedIds = buyer => {
   }
   return out;
 };
-module.exports={key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};
+const shortLot = (lot, programme) => {
+  const s=String(lot||'').trim(), tail=s.split('-').pop();
+  if(/^LOT-(ORG|CONV)-[A-Z0-9]+$/i.test(s))return s;
+  return tail ? 'LOT-'+(programme||'CONV')+'-'+tail : 'Lot';
+};
+function splitBins(all, zone, prog, kg, units=0) {
+  const candidates=all.filter(l=>eligible(l,zone,prog,0))
+    .sort((a,b)=>String(a.code).localeCompare(String(b.code)));
+  const groups=[...new Set(candidates.map(l=>l.bay))].map(b=>candidates.filter(l=>l.bay===b));
+  groups.push(candidates);
+  for(const group of groups){
+    for(let n=2;n<=group.length;n++){
+      if(units && n>units)break;
+      const weights=Array.from({length:n},(_,i)=>units
+        ? kg*(Math.floor(units/n)+(i<units%n?1:0))/units : kg/n);
+      const available=[...group].sort((a,b)=>Number(a.capacityKg)-Number(b.capacityKg));
+      const result=[];
+      for(let i=0;i<n;i++){
+        const j=available.findIndex(l=>Number(l.capacityKg)+1e-8>=weights[i]);
+        if(j<0)break;
+        result.push({bin:available.splice(j,1)[0],kg:weights[i],units:units?Math.floor(units/n)+(i<units%n?1:0):0});
+      }
+      if(result.length===n)return result;
+    }
+  }
+  return [];
+}
+module.exports={shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};

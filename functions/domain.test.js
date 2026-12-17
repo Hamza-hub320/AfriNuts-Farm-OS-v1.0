@@ -10,7 +10,7 @@ test('reminders advance only at 15 minute boundaries',()=>{
   assert.equal(D.dueSequence(1000,900999),0);
   assert.equal(D.dueSequence(1000,901000),1);
   assert.equal(D.dueSequence(1000,2701000),3);
-  assert.equal(D.dueSequence(1000,3601000),4);
+  assert.equal(D.dueSequence(1000,3601000),3);
 });
 test('best fit excludes occupied, blocked, wrong programme and wrong zone',()=>{
   const bins=[
@@ -35,4 +35,18 @@ test('only approved batch assignments still allowed by the buyer count',()=>{
 test('intake requires actual inspection measurements',()=>{
   assert.equal(D.inspected({inspectionDate:1,korGPerKg:0}),false);
   assert.equal(D.inspected({inspectionDate:1,korGPerKg:12}),true);
+});
+
+test('split proposals name eligible bins and preserve carton totals',()=>{
+  const bins=[1,2].map(i=>({code:'FIN-B-0'+i+'-1',bay:'B',zone:'FINISHED',capacityKg:1500,programmeRestriction:'CONV'}));
+  const parts=D.splitBins(bins,'FINISHED','CONV',1590,72);
+  assert.equal(parts.length,2);
+  assert.equal(parts.reduce((n,p)=>n+p.units,0),72);
+  assert.equal(parts.reduce((n,p)=>n+p.kg,0),1590);
+  assert.ok(parts.every(p=>p.kg<=1500));
+  assert.equal(D.splitBins(bins,'FINISHED','ORG',1590,72).length,0);
+});
+test('lot identifiers are shortened without supplier names',()=>{
+  assert.equal(D.shortLot('AFN-COOP-CONV-261217-82267F','CONV'),'LOT-CONV-82267F');
+  assert.equal(D.shortLot('LOT-ORG-7A3F21','ORG'),'LOT-ORG-7A3F21');
 });

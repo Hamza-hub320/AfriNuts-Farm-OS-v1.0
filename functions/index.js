@@ -29,22 +29,29 @@ async function writeEvent(f, trigger, b, index, total, fields) {
   const id=D.key(trigger,String(b.id),index), ref=events(f).doc(id);
   await db.runTransaction(async tx=>{
     const old=await tx.get(ref);
-    if(old.exists) {
-      const e=old.data();
-      if(e.state==='DONE')return;
-      // A repaired proposal is a new delivery, with the same task identity.
-      if(e.blocked && !fields.blocked) tx.update(ref,{...fields,partIndex:index,totalParts:total,
-        blocked:false,supervisorVisible:false,deliverySequence:0,revision:(e.revision||0)+1,readyAt:now()});
-      else if(fields.type==='PUTAWAY' && fields.to && (e.to!==fields.to || e.totalParts!==total || e.units!==fields.units))
+    const readyRef=events(f).doc(D.key(trigger+':ready',String(b.id),index));
+    const ready=old.exists && old.data().blocked && !fields.blocked ? await tx.get(readyRef) : null;
+    const values={trigger,batchId:b.id,lot:b.batchNumber||String(b.id),programme:D.programme(b),
+      grade:D.grade(b),partIndex:index,totalParts:total,recipientRole:'FORKLIFT_OPERATOR',
+      state:'OPEN',seenAt:0,createdAt:now(),deliverySequence:0,revision:0,supervisorVisible:!!fields.blocked,...fields};
+    if(ready){
+      if(old.data().state!=='DONE')tx.update(ref,{state:'DONE',resolution:'UNBLOCKED'});
+      if(!ready.exists)tx.create(readyRef,values);
+      else if(ready.data().state==='OPEN' && fields.type==='PUTAWAY')
+        tx.update(readyRef,{...fields,partIndex:index,totalParts:total});
+      return;
+    }
+    if(old.exists){
+      if(old.data().state==='DONE')return;
+      if(fields.type==='PUTAWAY' && fields.to &&
+         (old.data().to!==fields.to || old.data().totalParts!==total || old.data().units!==fields.units))
         tx.update(ref,{...fields,partIndex:index,totalParts:total});
       return;
     }
-    tx.create(ref,{trigger,batchId:b.id,lot:b.batchNumber||String(b.id),programme:D.programme(b),
-      grade:D.grade(b),partIndex:index,totalParts:total,recipientRole:'FORKLIFT_OPERATOR',
-      state:'OPEN',seenAt:0,createdAt:now(),deliverySequence:0,revision:0,supervisorVisible:!!fields.blocked,...fields});
+    tx.create(ref,values);
   });
 }
-async function putaway(f, b, trigger, zone, kg, actor) {
+async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
   if(!b || !(kg>0))return;
   const all=await bins(f);
   // A synced historical QC record must not announce stock already stored or dispatched.
@@ -53,23 +60,30 @@ async function putaway(f, b, trigger, zone, kg, actor) {
   const ps=(await parts(f,b.id)).filter(p=>!p.confirmed && p.proposal);
   if(ps.length) {
     for(const p of ps) await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',
-      from:'',to:p.code,kg:p.kg,units:p.bags,unit:zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags',
+      from:b.kernelQcVerdict?'Packing area':'Intake',to:p.code,kg:p.kg,units:p.bags,unit:zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags',
       blocked:false,reason:'',createdBy:actor||'QC',zone});
     return;
   }
   const bin=D.bestBin(all,zone,D.programme(b),kg);
-  const canSplit=!bin && all.filter(l=>D.eligible(l,zone,D.programme(b),0))
-    .reduce((sum,l)=>sum+Number(l.capacityKg||0),0)>=kg;
   let units=0;
   if(b.kernelQcVerdict){
     const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
     const pack=stages.docs.map(d=>d.data()).find(s=>s.stage===9);
     units=Number(D.json(pack?.stageDataJson,{})['Carton count'])||0;
   }
-  await writeEvent(f,trigger,b,1,1,{type:'PUTAWAY',from:'',to:bin?.code||'',kg,units,
-    unit:zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags',blocked:!bin&&!canSplit,
-    reason:bin?'':canSplit?'Split putaway required':'Needs '+D.programme(b)+' '+zone+' bin with capacity for '+kg+' kg or a split plan',
-    createdBy:actor||'QC',zone});
+  const unit=zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags';
+  const from=b.kernelQcVerdict?'Packing area':'Intake';
+  const split=bin?[]:D.splitBins(all,zone,D.programme(b),kg,units);
+  if(split.length){
+    for(let i=0;i<split.length;i++)await writeEvent(f,trigger,b,i+1,split.length,{type:'PUTAWAY',
+      from,to:split[i].bin.code,kg:split[i].kg,units:split[i].units,unit,provisional:true,
+      blocked:false,reason:'Proposed split; confirm quantities at putaway',createdBy:actor||'QC',zone,
+      ...(migration?{suppressInitial:true,createdAt:migration.createdAt}:{})});
+    return;
+  }
+  await writeEvent(f,trigger,b,1,1,{type:'PUTAWAY',from,to:bin?.code||'',kg,units,unit,
+    blocked:!bin,reason:bin?'':'Needs an eligible '+D.programme(b)+' '+zone+' bin or sufficient split capacity',
+    createdBy:actor||'QC',zone,...(migration?{suppressInitial:true,createdAt:migration.createdAt}:{})});
 }
 async function qc(f,b,kind) {
   if(!b)return;
@@ -91,6 +105,7 @@ async function processing(f,p) {
   const trigger='processing:'+p.requestId;
   if(p.status==='CONFIRMED'){
     await close(f,D.key(trigger,String(b.id),p.partIndex),p.confirmedBy,p.confirmedAt);
+    await close(f,D.key(trigger+':ready',String(b.id),p.partIndex),p.confirmedBy,p.confirmedAt);
     return;
   }
   await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PICK',from:p.sourceBin||'',to:p.stagingBin||'',
@@ -185,11 +200,8 @@ exports.available = onDocumentWritten({document:'farms/{farmId}/warehouse_locati
   for(const doc of blocked.docs){
     const v=doc.data();if(v.state!=='OPEN')continue;
     if(v.type==='PUTAWAY'){
-      const target=D.bestBin(all,v.zone,v.programme,v.kg);
-      if(target){
-        const b=await batch(f,v.batchId);if(!b)continue;
-        await writeEvent(f,v.trigger,b,v.partIndex,v.totalParts,{...v,to:target.code,blocked:false,reason:''});
-      }
+      const b=await batch(f,v.batchId);if(!b)continue;
+      await putaway(f,b,v.trigger,v.zone,v.kg,v.createdBy);
     }else if(v.type==='DISPATCH' && v.buyerId) await dispatch(f,v.buyerId);
   }
 });
@@ -217,28 +229,43 @@ exports.plan = onDocumentWritten({document:'farms/{farmId}/warehouse_parts/{id}'
     : 'intake:'+b.inspectionDate+':'+(b.regradeDate||0);
   // Only a QC-triggered batch may acquire split task events.
   if(!(await events(f).doc(D.key(trigger,String(b.id),1)).get()).exists)return;
-  await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',from:'',to:p.code,kg:p.kg,units:p.bags,
+  await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',from:b.kernelQcVerdict?'Packing area':'Intake',to:p.code,kg:p.kg,units:p.bags,provisional:false,
     unit:b.kernelQcVerdict?'cartons':'bags',blocked:false,reason:'',createdBy:'Warehouse',
     zone:b.kernelQcVerdict?(b.kernelQcVerdict==='PASS'?'FINISHED':'HELD'):'RCN'});
+  if(p.partIndex===1){
+    const prior=await events(f).where('batchId','==',b.id).get();
+    for(const doc of prior.docs){
+      const e=doc.data();
+      if(e.trigger===trigger && e.state==='OPEN' && e.partIndex>p.totalParts)
+        await close(f,doc.id,'Updated putaway plan',now());
+    }
+  }
 });
 exports.deliver = onDocumentWritten({document:'farms/{farmId}/warehouse_notification_events/{id}',retry:true},async e=>{
   const a=data(e.data.after),old=data(e.data.before);
   if(process.env.FUNCTIONS_EMULATOR==='true')return; // Never send real FCM from local tests.
-  if(!a||a.state!=='OPEN')return;
+  if(!a||a.state!=='OPEN'||(!old && a.suppressInitial))return;
   const revision=a.revision||0,seq=a.deliverySequence||0;
   if(old && (old.revision||0)===revision && (old.deliverySequence||0)===seq)return;
-  const roles=seq>3?['SUPERVISOR']:seq>0||a.blocked?['FORKLIFT_OPERATOR','SUPERVISOR']:['FORKLIFT_OPERATOR'];
+  const roles=seq>0||a.blocked?['FORKLIFT_OPERATOR','SUPERVISOR']:['FORKLIFT_OPERATOR'];
   const f=farm(e.params.farmId),tokens=await f.collection('warehouse_push_tokens').get();
   for(const t of tokens.docs) {
     const token=t.data(); if(!roles.includes(token.role))continue;
     const u=data(await db.collection('users').doc(token.uid).get());
     if(!u||u.isActive===false||u.role!==token.role||String(u.farmId)!==e.params.farmId)continue;
-    const title=a.blocked?'Warehouse task blocked':seq>0?'Warehouse reminder':'New warehouse task';
-    const status=seq>0?(a.seenAt?'Seen, not confirmed':'Not confirmed'):'';
-    const body=[a.type,a.lot,a.partIndex+' of '+a.totalParts,a.units? a.units+' '+a.unit:'',
-      a.kg+' kg',a.from||a.zone,a.to?'→ '+a.to:'',a.programme,a.grade,a.reason,status].filter(Boolean).join(' · ');
+    const type=String(a.type||'').toUpperCase();
+    const title=a.blocked?'Warehouse task blocked':seq>0?'Warehouse reminder':
+      ({PUTAWAY:'New putaway task',PICK:'New pick task',DISPATCH:'Dispatch pick',EXIT:'Exit pick'})[type]||'New warehouse task';
+    const lot=D.shortLot(a.lot,a.programme);
+    const body=[lot,'Part '+a.partIndex+' of '+a.totalParts,
+      a.units?a.units+' '+a.unit:'Quantity to confirm',a.kg+' kg',
+      (a.from||'Source')+' → '+(a.to||'No bin yet'),a.programme,a.grade,a.blocked?a.reason:''].filter(Boolean).join(' · ');
     const payload={uid:token.uid,type:'warehouse_task',eventId:e.params.id,farmId:e.params.farmId,
-      batchId:String(a.batchId),taskType:a.type,partIndex:String(a.partIndex),
+      batchId:String(a.batchId),taskType:type,partIndex:String(a.partIndex),totalParts:String(a.totalParts),
+      lot,units:String(a.units||0),unit:String(a.unit||''),kg:String(a.kg||0),
+      programme:String(a.programme||''),grade:String(a.grade||''),from:String(a.from||''),
+      to:String(a.to||''),zone:String(a.zone||''),reason:String(a.reason||''),
+      seen:String(!!a.seenAt),createdAt:String(a.createdAt||0),
       delivery:revision+'-'+seq,title,body,blocked:String(!!a.blocked)};
     try { await getMessaging().send({token:token.token,data:payload,android:{priority:'high'}}); }
     catch(err) {
@@ -252,9 +279,16 @@ exports.remind = onSchedule('* * * * *',async()=>{
   const farms=await db.collection('farms').get();
   for(const f of farms.docs) {
     const open=await events(f.ref).where('state','==','OPEN').get();
+    // Repair pre-fix split events in place. Existing deliveries remain deduplicated.
+    for(const doc of open.docs){
+      const a=doc.data();
+      if(a.type!=='PUTAWAY'||a.to||a.blocked||a.reason!=='Split putaway required')continue;
+      const b=await batch(f.ref,a.batchId);
+      if(b)await putaway(f.ref,b,a.trigger,a.zone,a.kg,a.createdBy,{createdAt:a.createdAt});
+    }
     for(const doc of open.docs) await db.runTransaction(async tx=>{
       const s=await tx.get(doc.ref); if(!s.exists)return;
-      const a=s.data();if(a.state!=='OPEN')return;
+      const a=s.data();if(a.state!=='OPEN'||a.blocked)return;
       const due=D.dueSequence(a.readyAt||a.createdAt,now());
       if(due>(a.deliverySequence||0))tx.update(doc.ref,{deliverySequence:due,supervisorVisible:true,remindedAt:now()});
     });

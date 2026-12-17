@@ -54,8 +54,11 @@ public final class WarehousePushTokens {
             db.document(path).set(values);
         });
     }
+    public static void cacheFarm(Context c,String uid,String farm) {
+        prefs(c).edit().putString("farm",farm).putString("farmUid",uid).apply();
+    }
     public static String farm(Context c) {
-        return prefs(c).getString("farm",null);
+        return new SessionManager(c).getUserUid().equals(prefs(c).getString("farmUid",null)) ? prefs(c).getString("farm",null) : null;
     }
     public static void unregister(Context c) {
         SharedPreferences p=prefs(c);

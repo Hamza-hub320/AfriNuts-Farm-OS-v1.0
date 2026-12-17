@@ -33,8 +33,8 @@ an entry under `farms/{farmId}/warehouse_push_tokens`. Trigger a putaway
 from another device, lock the driver device, then tap the notification. Confirm
 that the Warehouse task is highlighted and that confirming the move closes the
 event on both devices. Test a blocked task and an unconfirmed task at 15 minutes.
-Driver reminders repeat at 15, 30 and 45 minutes, then only the Supervisor is
-notified every 15 minutes until confirmation. Opening or dismissing a banner
+Driver and Supervisor reminders repeat at 15, 30 and 45 minutes, then stop.
+Blocked tasks notify both immediately and do not run a reminder clock. Opening or dismissing a banner
 does not complete the task. Resync and restart to check deduplication.
 
 ## Local verification
@@ -48,9 +48,9 @@ firebase emulators:exec --only firestore,functions --project demo-afrinuts-wareh
 
 The emulator deliberately suppresses FCM sends. Real locked-screen delivery,
 sound, vibration and tap behavior require deployed services and two devices.
-Events are keyed by trigger, batch and part. A revision allows a blocked task to
-notify again when its proposal becomes available. Android keeps a per-user
-delivery ledger shared by push and foreground banners. Server confirmation
+Events are keyed by trigger, batch and part. Unblocking closes the blocked event
+and creates a fresh ready event with its own clock. Android keeps separate
+per-user push and banner delivery ledgers for the same event. Server confirmation
 follows physical movement or the processing-pick confirmation, not a seen flag.
 Tokens are scoped to the active user and installation. Logout attempts removal
 before sign-out, and server-side user changes remove tokens for suspended or
