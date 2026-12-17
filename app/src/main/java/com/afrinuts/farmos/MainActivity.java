@@ -219,7 +219,7 @@ public class MainActivity extends AppCompatActivity {
         currentNavItem = 0;
         setNavItemSelected(0);
         loadFarmData();
-        refreshForkliftOverview();
+        refreshWarehouseRoleOverview();
 
         if (sessionManager.isLoggedIn()) {
             loadCurrentUser();
@@ -469,10 +469,23 @@ public class MainActivity extends AppCompatActivity {
                 || !(((View) date.getParent()).getParent().getParent() instanceof LinearLayout)) return;
         LinearLayout content = (LinearLayout) ((View) date.getParent()).getParent().getParent();
         for (int i = 1; i < content.getChildCount(); i++) content.getChildAt(i).setVisibility(View.GONE);
-        if (role == UserEntity.UserRole.FORKLIFT_OPERATOR) {
+        if (role == UserEntity.UserRole.FORKLIFT_OPERATOR || role == UserEntity.UserRole.OPERATOR) {
             View cards = getLayoutInflater().inflate(R.layout.view_forklift_overview, content, false);
             content.addView(cards);
-            cards.findViewById(R.id.forkliftHero).setOnClickListener(v -> navigateToPlant());
+            View hero = cards.findViewById(R.id.forkliftHero);
+            hero.setOnClickListener(v -> navigateToPlant());
+            if (role == UserEntity.UserRole.OPERATOR) {
+                ((TextView) cards.findViewById(R.id.roleOverviewTitle)).setText("Plant Operator");
+                ((TextView) cards.findViewById(R.id.roleOverviewPurpose)).setText("Run your assigned stage on the line.");
+                android.widget.ImageView icon = cards.findViewById(R.id.roleOverviewIcon);
+                icon.setImageResource(R.drawable.ic_factory);
+                icon.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+                ((TextView) cards.findViewById(R.id.roleOverviewAction)).setText("Open Plant · Line ›");
+                TextView stage = cards.findViewById(R.id.roleOverviewStage);
+                stage.setVisibility(View.VISIBLE);
+                stage.setText("No stage assigned");
+            }
+            ((TextView) cards.findViewById(R.id.forkliftTasksCaption)).setText("Warehouse tasks still open");
             return;
         }
         LinearLayout cards = new LinearLayout(this);
@@ -511,9 +524,12 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void refreshForkliftOverview() {
-        if (sessionManager == null || sessionManager.getUserRole() != UserEntity.UserRole.FORKLIFT_OPERATOR
-                || findViewById(R.id.forkliftHero) == null) return;
+    private int warehouseOverviewGeneration;
+    private void refreshWarehouseRoleOverview() {
+        if (sessionManager == null || findViewById(R.id.forkliftHero) == null) return;
+        UserEntity.UserRole role = sessionManager.getUserRole();
+        if (role != UserEntity.UserRole.FORKLIFT_OPERATOR && role != UserEntity.UserRole.OPERATOR) return;
+        int generation = ++warehouseOverviewGeneration;
         showForkliftCounts(null, null, "Loading local work…");
         if (database == null || databaseExecutor.isShutdown()) {
             showForkliftCounts(null, null, "Work data unavailable");
@@ -521,31 +537,54 @@ public class MainActivity extends AppCompatActivity {
         }
         try {
             databaseExecutor.execute(() -> {
-                Integer occupied = null, tasks = null;
+                String roles = "";
+                long farmId = 1;
                 try {
-                    FarmEntity farm = database.farmDao().getFirstFarm();
-                    if (farm != null) {
-                        int count = 0;
-                        for (com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity bin
-                                : database.warehouseDao().locations(farm.getId())) {
-                            if (bin.getCurrentBatchId() != null) count++;
+                    UserEntity user = sessionManager.getUserUid() == null
+                            ? database.userDao().getUserById(sessionManager.getUserId())
+                            : database.userDao().getUserByUid(sessionManager.getUserUid());
+                    if (user != null) {
+                        roles = user.getBusinessRoles();
+                        farmId = user.getFarmId();
+                        if (role == UserEntity.UserRole.OPERATOR) {
+                            Integer stage = user.getPlantStage();
+                            String label = stage == null || stage < 1 || stage > 9
+                                    ? "No stage assigned" : "Stage " + stage + " · " + overviewStageName(stage);
+                            runOnUiThread(() -> {
+                                TextView view = findViewById(R.id.roleOverviewStage);
+                                if (view != null && generation == warehouseOverviewGeneration) view.setText(label);
+                            });
                         }
-                        int pending = database.taskDao().getPendingTaskCount();
-                        occupied = count;
-                        tasks = pending;
                     }
+                    com.afrinuts.farmos.ui.plant.WarehouseFragment.loadOverviewCounts(
+                        getApplicationContext(), farmId, databaseExecutor, roles,
+                        new com.afrinuts.farmos.ui.plant.WarehouseFragment.OverviewCountsCallback() {
+                            @Override public void onCounts(int occupied, int tasks) {
+                                runOnUiThread(() -> {
+                                    if (!isFinishing() && !isDestroyed() && generation == warehouseOverviewGeneration)
+                                        showForkliftCounts(occupied, tasks, "");
+                                });
+                            }
+                            @Override public void onUnavailable() { showWarehouseOverviewUnavailable(generation); }
+                        });
                 } catch (Exception e) {
-                    Log.w(TAG, "Could not load Forklift overview counts", e);
+                    Log.w(TAG, "Could not load warehouse overview", e);
+                    showWarehouseOverviewUnavailable(generation);
                 }
-                final Integer binCount = occupied, taskCount = tasks;
-                runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed())
-                        showForkliftCounts(binCount, taskCount, "Work data unavailable");
-                });
             });
-        } catch (RejectedExecutionException e) {
-            showForkliftCounts(null, null, "Work data unavailable");
-        }
+        } catch (RejectedExecutionException e) { showForkliftCounts(null, null, "Work data unavailable"); }
+    }
+    private void showWarehouseOverviewUnavailable(int generation) {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed() && generation == warehouseOverviewGeneration)
+                showForkliftCounts(null, null, "Work data unavailable");
+        });
+    }
+    private String overviewStageName(int stage) {
+        String[] names = {"", "Intake / storage", "Calibration", "Steaming / roasting",
+                "Shelling / cutting", "Borma drying", "Humidification", "Peeling",
+                "Grading / colour sorting", "Packing / metal detection"};
+        return names[stage];
     }
 
     private void showForkliftCounts(Integer occupied, Integer tasks, String status) {
@@ -562,7 +601,7 @@ public class MainActivity extends AppCompatActivity {
             taskValue.setText(String.format(Locale.getDefault(), "%,d", tasks));
         }
         binCaption.setText(loaded ? "Bins holding a batch or part" : status);
-        taskCaption.setText(loaded ? "Putaway and pick tasks open" : "");
+        taskCaption.setText(loaded ? "Warehouse tasks still open" : "");
     }
 
     private void setNavItemSelected(int position) {
@@ -619,7 +658,8 @@ public class MainActivity extends AppCompatActivity {
                 : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole())
                     ? new LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
                     : new LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
-        if (sessionManager.getUserRole() == UserEntity.UserRole.FORKLIFT_OPERATOR) {
+        if (sessionManager.getUserRole() == UserEntity.UserRole.FORKLIFT_OPERATOR
+                || sessionManager.getUserRole() == UserEntity.UserRole.OPERATOR) {
             items = new LinearLayout[]{navHome, navPlant};
         }
         if (!sessionManager.canViewAnalytics()) {
