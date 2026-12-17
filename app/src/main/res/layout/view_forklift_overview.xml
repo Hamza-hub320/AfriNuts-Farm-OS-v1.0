@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical">
+    <LinearLayout
+        android:id="@+id/forkliftHero" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical"
+        android:background="@drawable/bg_home_rcn_hero"
+        android:foreground="?attr/selectableItemBackground"
+        android:clickable="true" android:focusable="true"
+        android:paddingStart="20dp" android:paddingEnd="20dp"
+        android:paddingTop="22dp" android:paddingBottom="22dp">
+        <ImageView android:layout_width="48dp" android:layout_height="48dp"
+            android:background="@drawable/bg_overview_role_icon"
+            android:padding="12dp" android:src="@drawable/ic_overview_cube"
+            android:importantForAccessibility="no" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:text="Forklift Operator"
+            android:textColor="#FFFFFF" android:textSize="24sp"
+            android:fontFamily="@font/manrope_extrabold" android:includeFontPadding="false" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="5dp" android:text="Move batches between bins and staging."
+            android:textColor="#E0FFFFFF" android:textSize="14.5sp"
+            android:fontFamily="@font/manrope_medium" android:includeFontPadding="false" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:background="@drawable/bg_overview_role_action"
+            android:paddingStart="14dp" android:paddingEnd="14dp"
+            android:paddingTop="8dp" android:paddingBottom="8dp"
+            android:text="Open Plant · Warehouse ›" android:textColor="#0A5530"
+            android:textSize="13.5sp" android:fontFamily="@font/manrope_extrabold"
+            android:includeFontPadding="false" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" android:orientation="horizontal"
+        android:baselineAligned="false">
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:layout_marginEnd="6dp"
+            android:minHeight="140dp" android:orientation="vertical"
+            android:background="@drawable/bg_overview_count_card"
+            android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:paddingTop="18dp" android:paddingBottom="18dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Occupied bins" android:textSize="15sp" android:textColor="#3D3A35"
+                android:fontFamily="@font/manrope_bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/forkliftOccupiedValue"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:visibility="gone"
+                android:textSize="36sp" android:textColor="#1C1B1A"
+                android:fontFamily="@font/manrope_extrabold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/forkliftOccupiedCaption"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:text="Loading local work…"
+                android:textSize="13sp" android:textColor="#59544C"
+                android:fontFamily="@font/manrope_medium" android:includeFontPadding="false" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:layout_marginStart="6dp"
+            android:minHeight="140dp" android:orientation="vertical"
+            android:background="@drawable/bg_overview_count_card"
+            android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:paddingTop="18dp" android:paddingBottom="18dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Open tasks" android:textSize="15sp" android:textColor="#3D3A35"
+                android:fontFamily="@font/manrope_bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/forkliftTasksValue"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:visibility="gone"
+                android:textSize="36sp" android:textColor="#1C1B1A"
+                android:fontFamily="@font/manrope_extrabold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/forkliftTasksCaption"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:text=""
+                android:textSize="13sp" android:textColor="#59544C"
+                android:fontFamily="@font/manrope_medium" android:includeFontPadding="false" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
