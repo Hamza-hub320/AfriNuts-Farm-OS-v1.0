@@ -65,6 +65,9 @@ public class FirestoreSyncManager {
     private AppDatabase database;
     private ExecutorService executor = Executors.newSingleThreadExecutor();
     private String farmId;
+    private final Context appContext;
+    private String listeningKey;
+    private final WarehouseReadSync warehouseReadSync;
 
     // Prevent sync loops when applying remote updates
     private boolean isApplyingRemoteUpdate = false;
@@ -123,8 +126,14 @@ public class FirestoreSyncManager {
 
 
     private FirestoreSyncManager(Context context) {
+        appContext = context.getApplicationContext();
         db = FirebaseFirestore.getInstance();
         database = AppDatabase.getInstance(context);
+        warehouseReadSync = new WarehouseReadSync(db, database);
+    }
+
+    public static synchronized void stopIfRunning() {
+        if (instance != null) instance.stopListening();
     }
 
     public static synchronized FirestoreSyncManager getInstance(Context context) {
@@ -138,8 +147,30 @@ public class FirestoreSyncManager {
      * Start listening for all changes for a farm
      */
     public void startListening(String farmId, boolean isOwner, String currentUserUid, boolean isSupervisor) {
+        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(appContext);
+        String key = farmId + ":" + currentUserUid + ":" + session.getUserRole();
+        if (key.equals(listeningKey)) return;
+        stopListening();
+        listeningKey = key;
         this.farmId = farmId;
         Log.d(TAG, "Starting Firestore listeners for farm: " + farmId);
+        warehouseReadSync.start(farmId);
+        com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = session.getUserRole();
+        if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER) {
+            if (currentUserUid != null && !currentUserUid.isEmpty()) listenToCurrentUser(currentUserUid);
+            qualityBatchesListener = listenToQualityBatches("rcn_quality_batches");
+            kernelQualityBatchesListener = listenToQualityBatches("kernel_quality_batches");
+            listenToBatchTraceability();
+            listenToStageRecords();
+            listenToStageOne();
+            listenToProcessingPicks();
+            listenToSuppliers();
+            listenToTasks();
+            listenToAssignments();
+            return;
+        }
 
         listenToBlocks();
         listenToExpenses();
@@ -179,6 +210,8 @@ public class FirestoreSyncManager {
      * Stop all listeners (call in onDestroy)
      */
     public void stopListening() {
+        listeningKey = null;
+        warehouseReadSync.stop();
         if (blocksListener != null) blocksListener.remove();
         if (expensesListener != null) expensesListener.remove();
         if (revenuesListener != null) revenuesListener.remove();

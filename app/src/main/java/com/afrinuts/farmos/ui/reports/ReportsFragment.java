@@ -322,6 +322,16 @@ public class ReportsFragment extends Fragment {
     }
 
     private void generateReport() {
+        if (!new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditData()) {
+            if (getResources().getConfiguration().smallestScreenWidthDp >= 600 && reportSelectedListener != null)
+                reportSelectedListener.onReportSelected(selectedReportType);
+            else {
+                android.content.Intent intent = new android.content.Intent(requireContext(), ReportsActivity.class);
+                intent.putExtra("report_type", selectedReportType);
+                startActivity(intent);
+            }
+            return;
+        }
         // Show loading state
         dimOverlay.setVisibility(View.VISIBLE);
         layoutProgress.setVisibility(View.VISIBLE);

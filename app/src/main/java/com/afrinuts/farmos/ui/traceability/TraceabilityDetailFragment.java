@@ -301,7 +301,10 @@ public class TraceabilityDetailFragment extends Fragment {
             share.setVisibility(session.canEditData() ? View.VISIBLE : View.GONE);
         }
         View edit = view.findViewById(R.id.btnHeaderEdit);
-        if (edit != null) edit.setOnClickListener(v -> showEditDialog());
+        if (edit != null) {
+            edit.setVisibility(session.canEditData() ? View.VISIBLE : View.GONE);
+            edit.setOnClickListener(v -> showEditDialog());
+        }
         View generate = view.findViewById(R.id.btnGenerateDocuments);
         if (generate != null) {
             generate.setOnClickListener(v -> showGenerateDialog());
@@ -471,7 +474,7 @@ public class TraceabilityDetailFragment extends Fragment {
             if (url != null && !url.isEmpty()) {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))); }
                 catch (Exception ignored) { Toast.makeText(requireContext(), "Unable to open document", Toast.LENGTH_SHORT).show(); }
-            } else showGenerateDialog();
+            } else if (session.canEditData()) showGenerateDialog();
         });
     }
 
@@ -491,18 +494,21 @@ public class TraceabilityDetailFragment extends Fragment {
     }
 
     private void showEditDialog() {
+        if (!session.canEditData()) return;
         if (qualityDisposed || (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) { Toast.makeText(requireContext(), "Held — quality investigation", Toast.LENGTH_LONG).show(); return; }
         EditShippingDialog dialog = EditShippingDialog.newInstance(traceabilityId);
         dialog.setOnShippingUpdatedListener(this::loadData);
         dialog.show(getParentFragmentManager(), "TraceEditShipping");
     }
     private void showUploadDialog() {
+        if (!session.canEditData()) return;
         if (qualityDisposed || (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) { Toast.makeText(requireContext(), "Held — quality investigation", Toast.LENGTH_LONG).show(); return; }
         UploadDocumentDialog dialog = UploadDocumentDialog.newInstance(traceabilityId);
         dialog.setOnDocumentUploadedListener(this::loadData);
         dialog.show(getParentFragmentManager(), "TraceUploadDocuments");
     }
     private void showGenerateDialog() {
+        if (!session.canEditData()) return;
         if (qualityDisposed || (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) { Toast.makeText(requireContext(), "Held — quality investigation", Toast.LENGTH_LONG).show(); return; }
         GenerateDocumentDialog dialog = GenerateDocumentDialog.newInstance();
         dialog.setListener(this::generateDocument);
@@ -510,6 +516,7 @@ public class TraceabilityDetailFragment extends Fragment {
     }
 
     private void generateDocument(String type) {
+        if (!session.canEditData()) return;
         if (traceability == null || qualityBatch == null) {
             Toast.makeText(requireContext(), "Batch details are not available", Toast.LENGTH_SHORT).show();
             return;

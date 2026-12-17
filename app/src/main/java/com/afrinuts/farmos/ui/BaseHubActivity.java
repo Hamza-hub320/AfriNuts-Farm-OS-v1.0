@@ -76,6 +76,7 @@ public abstract class BaseHubActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (isFinishing()) return;
         setContentView(getLayoutResourceId());
         initBottomNavigation();
         setupBottomNavigation();
@@ -266,6 +267,7 @@ public abstract class BaseHubActivity extends BaseActivity {
         setNavItemState(navFarm, navFarmIcon, navFarmText, selectedPosition == 1);
         setNavItemState(navFinance, navFinanceIcon, navFinanceText, selectedPosition == 2);
         setNavItemState(navAnalytics, navAnalyticsIcon, navAnalyticsText, selectedPosition == 3);
+        if (navAnalytics != null) navAnalytics.setVisibility(sessionManager.canViewAnalytics() ? View.VISIBLE : View.GONE);
         setNavItemState(navCompliance, navComplianceIcon, navComplianceText, selectedPosition == 4);
         setNavItemState(navPlant, navPlantIcon, navPlantText, selectedPosition == 5);
         applyNavGeometry();
@@ -309,6 +311,11 @@ public abstract class BaseHubActivity extends BaseActivity {
                 : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole())
                     ? new android.widget.LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
                     : new android.widget.LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
+        if (!sessionManager.canViewAnalytics()) {
+            java.util.ArrayList<android.widget.LinearLayout> allowed = new java.util.ArrayList<>();
+            for (android.widget.LinearLayout item : items) if (item != navAnalytics) allowed.add(item);
+            items = allowed.toArray(new android.widget.LinearLayout[0]);
+        }
         row.setWeightSum(items.length - 1f);
         for (int i = 0; i < items.length; i++) {
             android.widget.LinearLayout item = items[i];

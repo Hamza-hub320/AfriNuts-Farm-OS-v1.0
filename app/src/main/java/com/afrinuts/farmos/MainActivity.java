@@ -292,6 +292,7 @@ public class MainActivity extends AppCompatActivity {
         syncStatusDot = findViewById(R.id.syncStatusDot);
 
         // Welcome Header
+        configureRoleOverview();
         TextView overviewDateText = findViewById(R.id.overviewDateText);
         if (overviewDateText != null) {
             overviewDateText.setText(new SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(new Date()) + " · Odienné");
@@ -407,6 +408,52 @@ public class MainActivity extends AppCompatActivity {
         finish();
     }
 
+    private void configureRoleOverview() {
+        UserEntity.UserRole role = sessionManager.getUserRole();
+        if (role != UserEntity.UserRole.OPERATOR && role != UserEntity.UserRole.FORKLIFT_OPERATOR
+                && role != UserEntity.UserRole.QC_OFFICER) return;
+        View date = findViewById(R.id.overviewDateText);
+        if (date == null || !(date.getParent() instanceof View)
+                || !(((View) date.getParent()).getParent() instanceof View)
+                || !(((View) date.getParent()).getParent().getParent() instanceof LinearLayout)) return;
+        LinearLayout content = (LinearLayout) ((View) date.getParent()).getParent().getParent();
+        for (int i = 1; i < content.getChildCount(); i++) content.getChildAt(i).setVisibility(View.GONE);
+        LinearLayout cards = new LinearLayout(this);
+        cards.setOrientation(LinearLayout.VERTICAL);
+        content.addView(cards, new LinearLayout.LayoutParams(-1, -2));
+        String title = role == UserEntity.UserRole.QC_OFFICER ? "Quality" : "Warehouse";
+        TextView summary = new TextView(this);
+        summary.setTextSize(18); summary.setTextColor(0xFF1C1B1A);
+        summary.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        summary.setPadding(dp(20), dp(20), dp(20), dp(20));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xFFFFFFFF); bg.setCornerRadius(dp(24)); summary.setBackground(bg);
+        summary.setText(title + "\nOpen Plant to view your work");
+        summary.setOnClickListener(v -> navigateToPlant());
+        cards.addView(summary, new LinearLayout.LayoutParams(-1, -2));
+        TextView counts = new TextView(this);
+        counts.setText("Loading local work…"); counts.setTextSize(16);
+        counts.setTextColor(0xFF59544C);
+        counts.setPadding(dp(20), dp(16), dp(20), dp(16)); cards.addView(counts);
+        cards.post(() -> {
+            if (database == null || databaseExecutor.isShutdown()) return;
+            databaseExecutor.execute(() -> {
+                try {
+                    com.afrinuts.farmos.data.local.entity.FarmEntity farm = database.farmDao().getFirstFarm();
+                    if (farm == null) return;
+                    long id = farm.getId();
+                    int occupied = 0, held = 0;
+                    for (com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity bin : database.warehouseDao().locations(id))
+                        if (bin.getCurrentBatchId() != null) { occupied++; if ("HELD".equals(bin.getZone())) held++; }
+                    String result = role == UserEntity.UserRole.QC_OFFICER
+                            ? "Quality batches · " + database.qualityBatchDao().getTotalBatchCount(id) + "\nHeld bins · " + held
+                            : "Occupied bins · " + occupied + "\nOpen tasks · " + database.taskDao().getPendingTaskCount();
+                    runOnUiThread(() -> counts.setText(result));
+                } catch (Exception ignored) { runOnUiThread(() -> counts.setText("Work data unavailable")); }
+            });
+        });
+    }
+
     private void setNavItemSelected(int position) {
         int inactiveColor = Color.rgb(201, 194, 180);
         int activeColor = ContextCompat.getColor(this, android.R.color.white);
@@ -419,6 +466,7 @@ public class MainActivity extends AppCompatActivity {
         setHomeNavState(navAnalytics, navAnalyticsIcon, navAnalyticsText, position == 3, inactiveColor, activeColor);
         setHomeNavState(navCompliance, navComplianceIcon, navComplianceText, position == 4, inactiveColor, activeColor);
         if (navPlant != null) setHomeNavState(navPlant, navPlantIcon, navPlantText, position == 5, inactiveColor, activeColor);
+        if (navAnalytics != null) navAnalytics.setVisibility(sessionManager.canViewAnalytics() ? View.VISIBLE : View.GONE);
         applyNavGeometry();
     }
 
@@ -460,6 +508,11 @@ public class MainActivity extends AppCompatActivity {
                 : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole())
                     ? new LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
                     : new LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
+        if (!sessionManager.canViewAnalytics()) {
+            java.util.ArrayList<android.widget.LinearLayout> allowed = new java.util.ArrayList<>();
+            for (android.widget.LinearLayout item : items) if (item != navAnalytics) allowed.add(item);
+            items = allowed.toArray(new android.widget.LinearLayout[0]);
+        }
         row.setWeightSum(items.length - 1f);
         for (int i = 0; i < items.length; i++) {
             LinearLayout item = items[i];
@@ -892,6 +945,10 @@ public class MainActivity extends AppCompatActivity {
                 taskRepository = new TaskRepository(MainActivity.this, farmId);
 
                 firestoreSyncManager = FirestoreSyncManager.getInstance(MainActivity.this);
+                // Start the role-scoped pull as soon as the farm is known on a fresh install.
+                // Repairs may require network calls and must not delay the first snapshot.
+                firestoreSyncManager.startListening(String.valueOf(farmId), sessionManager.isOwner(),
+                        sessionManager.getUserUid(), sessionManager.isSupervisor());
                 runProductTypeBackfillBeforeListening(farmId, () ->
                         runKernelRatioBackfillBeforeListening(farmId, () ->
                                 runQualityBatchesSplitBackfillBeforeListening(farmId, () ->

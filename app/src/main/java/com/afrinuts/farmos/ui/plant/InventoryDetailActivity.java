@@ -18,7 +18,7 @@ public class InventoryDetailActivity extends BaseActivity {
         UserEntity user=null; android.os.StrictMode.ThreadPolicy old=android.os.StrictMode.getThreadPolicy();
         try{android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder(old).permitAll().build());user=AppDatabase.getInstance(this).userDao().getUserByUid(sessionManager.getUserUid());}
         catch(Exception ignored){} finally{android.os.StrictMode.setThreadPolicy(old);}
-        return AccessMap.canOpenHub(5,sessionManager.getUserRole(),user==null?"":user.getBusinessRoles());
+        return AccessMap.canOpenScreen("InventoryDetailActivity",sessionManager.getUserRole(),user==null?"":user.getBusinessRoles());
     }
     @Override protected void onCreate(@Nullable Bundle state){super.onCreate(state);if(isFinishing())return;FrameLayout root=new FrameLayout(this);int id=android.view.View.generateViewId();root.setId(id);root.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this,R.color.background));setContentView(root);String batch=getIntent().getStringExtra(EXTRA_BATCH_ID);String kind=getIntent().getStringExtra(EXTRA_KIND);androidx.fragment.app.Fragment detail="WIP".equals(kind)?LotDetailFragment.newInstance(batch,true):"RCN".equals(kind)?RcnDetailFragment.newInstance(batch):FinishedKernelsDetailFragment.newInstance(batch);getSupportFragmentManager().beginTransaction().replace(id,detail).commit();}
 }

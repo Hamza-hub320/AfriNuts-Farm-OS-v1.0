@@ -58,8 +58,8 @@ public class WorkforceFragment extends Fragment {
             }); });
     }
     private List<EmployeeEntity> scopeAttendanceEmployees(List<EmployeeEntity> scheduled, com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role, com.afrinuts.farmos.data.local.entity.UserEntity currentUser, EmployeeEntity currentEmployee){
-        if(currentUser==null||currentEmployee==null)return scheduled;
         if(role==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR){
+            if(currentUser==null||currentEmployee==null)return new ArrayList<>();
             String area=normalizeWorkArea(currentEmployee.getWorkArea());
             List<EmployeeEntity> scoped=new ArrayList<>();
             for(EmployeeEntity employee:scheduled){
@@ -88,7 +88,14 @@ public class WorkforceFragment extends Fragment {
         return scheduled;
     }
     private String normalizeWorkArea(String workArea){return "NDC".equals(workArea)?"NDC":"FIELD";}
-    private void load(){ if(root==null)return; io.execute(()->{ com.afrinuts.farmos.data.local.entity.FarmEntity farm=db.farmDao().getFirstFarm(); long fid=farm==null?-1:farm.getId(); long today=today(); List<EmployeeEntity> employees=fid>0?db.employeeDao().getActive(fid):Collections.emptyList(); if(tablet)employees.sort(Comparator.<EmployeeEntity>comparingInt(e->roleOrder(e.getRole())).thenComparing(e->e.getName(),String.CASE_INSENSITIVE_ORDER)); List<AttendanceEntity> attendance=fid>0?db.attendanceDao().getForDate(today,fid):Collections.emptyList(); Map<String,AttendanceEntity> map=new HashMap<>(); for(AttendanceEntity a:attendance)map.put(a.getEmployeeId(),a);
+    private void load(){ if(root==null)return; io.execute(()->{ com.afrinuts.farmos.data.local.entity.FarmEntity farm=db.farmDao().getFirstFarm(); long fid=farm==null?-1:farm.getId(); long today=today(); List<EmployeeEntity> employees=new ArrayList<>(fid>0?db.employeeDao().getActive(fid):Collections.emptyList());
+        com.afrinuts.farmos.utils.SessionManager session=new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        if(session.getUserRole()==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR){
+            com.afrinuts.farmos.data.local.entity.UserEntity me=db.userDao().getUserByUid(session.getUserUid());
+            EmployeeEntity self=me==null||me.getEmployeeId()==null?null:db.employeeDao().getById(me.getEmployeeId());
+            if(self==null)employees.clear();
+            else {String area=normalizeWorkArea(self.getWorkArea());employees.removeIf(e->!area.equals(normalizeWorkArea(e.getWorkArea())));}
+        } if(tablet)employees.sort(Comparator.<EmployeeEntity>comparingInt(e->roleOrder(e.getRole())).thenComparing(e->e.getName(),String.CASE_INSENSITIVE_ORDER)); List<AttendanceEntity> attendance=fid>0?db.attendanceDao().getForDate(today,fid):Collections.emptyList(); Map<String,AttendanceEntity> map=new HashMap<>(); for(AttendanceEntity a:attendance)map.put(a.getEmployeeId(),a);
         Set<String> approvedLeaveCandidates=new HashSet<>();
         if(fid>0){try{com.google.firebase.firestore.QuerySnapshot requests=com.google.android.gms.tasks.Tasks.await(com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(fid)).collection("leave_requests").whereEqualTo("status","APPROVED").get());for(com.google.firebase.firestore.QueryDocumentSnapshot request:requests){Object startValue=request.get("startDate"),endValue=request.get("endDate");if(startValue instanceof Number&&endValue instanceof Number&&((Number)startValue).longValue()<=today&&today<=((Number)endValue).longValue()){String employeeId=request.getString("employeeId");if(employeeId!=null&&!employeeId.isEmpty())approvedLeaveCandidates.add(employeeId);}}}catch(Exception ignored){approvedLeaveCandidates.clear();if(Thread.currentThread().isInterrupted())Thread.currentThread().interrupt();}}
         Set<String> approvedLeaveEmployeeIds=new HashSet<>();List<WorkforceListAdapter.Row> rows=new ArrayList<>();for(EmployeeEntity e:employees){boolean hasApprovedLeave=isScheduled(e)&&approvedLeaveCandidates.contains(e.getEmployeeId());if(hasApprovedLeave)approvedLeaveEmployeeIds.add(e.getEmployeeId());AttendanceEntity a=map.get(e.getEmployeeId());String state=a==null?(hasApprovedLeave?"ABSENT_LEAVE":isScheduled(e)?null:"OFF"):a.getStatus();rows.add(new WorkforceListAdapter.Row(e,a,state,hasApprovedLeave));} if(getActivity()!=null)getActivity().runOnUiThread(()->{farmId=fid; allRows.clear();allRows.addAll(rows); render(); SwipeRefreshLayout r=root.findViewById(R.id.workforceRefresh);r.setRefreshing(false);}); }); }

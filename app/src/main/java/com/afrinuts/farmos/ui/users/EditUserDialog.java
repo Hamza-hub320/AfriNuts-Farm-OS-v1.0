@@ -223,10 +223,8 @@ public class EditUserDialog extends FarmDialogFragment {
 
     private void choosePlantStage() {
         String[] stages = {"No stage assigned", "1 · Intake / storage", "2 · Calibration", "3 · Steaming / roasting", "4 · Shelling / cutting", "5 · Borma drying", "6 · Humidification", "7 · Peeling", "8 · Grading / colour sorting", "9 · Packing / metal detection"};
-        new MaterialAlertDialogBuilder(requireContext()).setTitle("Assign processing stage")
-                .setSingleChoiceItems(stages, selectedPlantStage == null ? 0 : selectedPlantStage,
-                        (d, which) -> { selectedPlantStage = which == 0 ? null : which; d.dismiss(); })
-                .setNegativeButton("Cancel", null).show();
+        ProcessingStageChoiceDialog.show(getChildFragmentManager(), selectedPlantStage,
+                stage -> selectedPlantStage = stage == 0 ? null : stage);
     }
 
     private void populateFields() {

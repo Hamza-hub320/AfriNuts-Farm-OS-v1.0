@@ -100,7 +100,9 @@ public class ReportDetailFragment extends Fragment {
         root.findViewById(R.id.btnThisYear).setOnClickListener(v -> setRange(R.id.btnThisYear));
         root.findViewById(R.id.btnThisMonth).setOnClickListener(v -> setRange(R.id.btnThisMonth));
         startDate.setOnClickListener(v -> pickDate(true)); endDate.setOnClickListener(v -> pickDate(false));
-        generateButton.setOnClickListener(v -> generate());
+        boolean mayGenerate = new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditData();
+        generateButton.setVisibility(mayGenerate ? View.VISIBLE : View.GONE);
+        generateButton.setOnClickListener(v -> { if (mayGenerate) generate(); });
         downloadButton.setOnClickListener(v -> savePdf()); shareButton.setOnClickListener(v -> sharePdf());
         setRangeStyles(R.id.btnAllTime); updateLabels(); updateTypeUi();
         downloadButton.setEnabled(false); shareButton.setEnabled(false); downloadButton.setAlpha(.5f); shareButton.setAlpha(.5f);
@@ -209,6 +211,7 @@ public class ReportDetailFragment extends Fragment {
     }
 
     private void generate() {
+        if (!new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditData()) return;
         if (farm == null) { Snackbar.make(requireView(), "Loading report data…", Snackbar.LENGTH_SHORT).show(); return; }
         if (start.after(end)) { Snackbar.make(requireView(), "Start date cannot be after end date", Snackbar.LENGTH_SHORT).show(); return; }
         generateButton.setEnabled(false); ((TextView) generateButton).setText("Generating…");
