@@ -221,6 +221,7 @@ public class MainActivity extends AppCompatActivity {
         loadFarmData();
         refreshWarehouseRoleOverview();
         refreshQcOverview();
+        refreshFieldOfficerOverview();
 
         if (sessionManager.isLoggedIn()) {
             loadCurrentUser();
@@ -463,7 +464,7 @@ public class MainActivity extends AppCompatActivity {
     private void configureRoleOverview() {
         UserEntity.UserRole role = sessionManager.getUserRole();
         if (role != UserEntity.UserRole.OPERATOR && role != UserEntity.UserRole.FORKLIFT_OPERATOR
-                && role != UserEntity.UserRole.QC_OFFICER) return;
+                && role != UserEntity.UserRole.QC_OFFICER && role != UserEntity.UserRole.FIELD_OFFICER) return;
         View date = findViewById(R.id.overviewDateText);
         if (date == null || !(date.getParent() instanceof View)
                 || !(((View) date.getParent()).getParent() instanceof View)
@@ -472,7 +473,23 @@ public class MainActivity extends AppCompatActivity {
         for (int i = 1; i < content.getChildCount(); i++) content.getChildAt(i).setVisibility(View.GONE);
         View cards = getLayoutInflater().inflate(R.layout.view_forklift_overview, content, false);
         content.addView(cards);
-        cards.findViewById(R.id.forkliftHero).setOnClickListener(v -> navigateToPlant());
+        cards.findViewById(R.id.forkliftHero).setOnClickListener(v -> {
+            if (role == UserEntity.UserRole.FIELD_OFFICER) navigateToFarm();
+            else navigateToPlant();
+        });
+        if (role == UserEntity.UserRole.FIELD_OFFICER) {
+            ((TextView) cards.findViewById(R.id.roleOverviewTitle)).setText("Field Officer");
+            ((TextView) cards.findViewById(R.id.roleOverviewPurpose))
+                    .setText("Onboard suppliers and record farm inspections.");
+            ImageView icon = cards.findViewById(R.id.roleOverviewIcon);
+            icon.setImageResource(R.drawable.ic_nav_sprout);
+            icon.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+            ((TextView) cards.findViewById(R.id.roleOverviewAction)).setText("Open Farm · Suppliers ›");
+            ((TextView) cards.findViewById(R.id.roleOverviewFirstLabel)).setText("Suppliers onboarded");
+            ((TextView) cards.findViewById(R.id.roleOverviewSecondLabel)).setText("Inspections pending validation");
+            ((TextView) cards.findViewById(R.id.forkliftOccupiedCaption)).setText("Loading local work…");
+            return;
+        }
         if (role == UserEntity.UserRole.OPERATOR || role == UserEntity.UserRole.QC_OFFICER) {
             boolean qc = role == UserEntity.UserRole.QC_OFFICER;
             ((TextView) cards.findViewById(R.id.roleOverviewTitle)).setText(qc ? "QC Officer" : "Plant Operator");
@@ -598,6 +615,38 @@ public class MainActivity extends AppCompatActivity {
         } catch (RejectedExecutionException e) { showForkliftCounts(null, null, "Work data unavailable"); }
     }
 
+    private void refreshFieldOfficerOverview() {
+        if (sessionManager == null || sessionManager.getUserRole() != UserEntity.UserRole.FIELD_OFFICER
+                || findViewById(R.id.forkliftHero) == null) return;
+        int generation = ++warehouseOverviewGeneration;
+        showForkliftCounts(null, null, "Loading local work…");
+        if (database == null || databaseExecutor.isShutdown()) {
+            showForkliftCounts(null, null, "Work data unavailable");
+            return;
+        }
+        try {
+            databaseExecutor.execute(() -> {
+                Integer suppliers = null, inspections = null;
+                try {
+                    UserEntity user = sessionManager.getUserUid() == null
+                            ? database.userDao().getUserById(sessionManager.getUserId())
+                            : database.userDao().getUserByUid(sessionManager.getUserUid());
+                    if (user != null && user.getFarmId() > 0) {
+                        int total = database.supplierDao().getTotalSupplierCount(user.getFarmId());
+                        int pending = database.supplierInspectionDao().countUnvalidatedByFarmId(user.getFarmId());
+                        suppliers = total;
+                        inspections = pending;
+                    }
+                } catch (Exception e) { Log.w(TAG, "Could not load Field Officer overview counts", e); }
+                final Integer supplierCount = suppliers, inspectionCount = inspections;
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && generation == warehouseOverviewGeneration)
+                        showForkliftCounts(supplierCount, inspectionCount, "Work data unavailable");
+                });
+            });
+        } catch (RejectedExecutionException e) { showForkliftCounts(null, null, "Work data unavailable"); }
+    }
+
     private void showForkliftCounts(Integer occupied, Integer tasks, String status) {
         TextView binValue = findViewById(R.id.forkliftOccupiedValue);
         TextView taskValue = findViewById(R.id.forkliftTasksValue);
@@ -612,8 +661,11 @@ public class MainActivity extends AppCompatActivity {
             taskValue.setText(String.format(Locale.getDefault(), "%,d", tasks));
         }
         boolean qc = sessionManager.getUserRole() == UserEntity.UserRole.QC_OFFICER;
-        binCaption.setText(loaded ? (qc ? "Batches with a quality record" : "Bins holding a batch or part") : status);
-        taskCaption.setText(loaded ? (qc ? "Bins in Held / quarantine" : "Warehouse tasks still open") : "");
+        boolean field = sessionManager.getUserRole() == UserEntity.UserRole.FIELD_OFFICER;
+        binCaption.setText(loaded ? (field ? "Suppliers on the onboarding list"
+                : qc ? "Batches with a quality record" : "Bins holding a batch or part") : status);
+        taskCaption.setText(loaded ? (field ? "Inspections awaiting validation"
+                : qc ? "Bins in Held / quarantine" : "Warehouse tasks still open") : "");
     }
 
     private void setNavItemSelected(int position) {
@@ -676,6 +728,9 @@ public class MainActivity extends AppCompatActivity {
         }
         if (sessionManager.getUserRole() == UserEntity.UserRole.QC_OFFICER) {
             items = new LinearLayout[]{navHome, navPlant, navAnalytics};
+        }
+        if (sessionManager.getUserRole() == UserEntity.UserRole.FIELD_OFFICER) {
+            items = new LinearLayout[]{navHome, navFarm};
         }
         if (!sessionManager.canViewAnalytics()) {
             java.util.ArrayList<android.widget.LinearLayout> allowed = new java.util.ArrayList<>();
