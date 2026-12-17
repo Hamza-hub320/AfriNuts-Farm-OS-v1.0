@@ -292,6 +292,7 @@ public class MainActivity extends AppCompatActivity {
         syncStatusDot = findViewById(R.id.syncStatusDot);
 
         // Welcome Header
+        configureRcnHero();
         configureRoleOverview();
         TextView overviewDateText = findViewById(R.id.overviewDateText);
         if (overviewDateText != null) {
@@ -406,6 +407,55 @@ public class MainActivity extends AppCompatActivity {
         startActivity(new Intent(MainActivity.this, AnalyticsHubActivity.class));
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
+    }
+
+    private boolean usesGreenRcnHero() {
+        UserEntity.UserRole role = sessionManager.getUserRole();
+        return role == UserEntity.UserRole.OWNER || role == UserEntity.UserRole.CEO
+                || role == UserEntity.UserRole.MANAGER;
+    }
+
+    private void configureRcnHero() {
+        com.google.android.material.card.MaterialCardView card = findViewById(R.id.homeRcnHero);
+        HomeChartView chart = findViewById(R.id.homeRcnChart);
+        if (card == null || chart == null) return;
+        boolean green = usesGreenRcnHero();
+        chart.setSeasonHero(green);
+        ViewGroup axis = findViewById(R.id.homeRcnAxis);
+        if (green) {
+            axis.setVisibility(View.VISIBLE);
+            chart.setContentDescription("Cumulative RCN received · Jan, Mar, May, Jul, Sep, Dec");
+            return;
+        }
+
+        // Preserve the existing Overview appearance for the remaining roles.
+        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        if (tablet && card.getParent() instanceof View) {
+            View row = (View) card.getParent();
+            ViewGroup.LayoutParams rowParams = row.getLayoutParams();
+            rowParams.height = dp(280);
+            row.setLayoutParams(rowParams);
+        }
+        card.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface));
+        if (card.getChildCount() > 0) card.getChildAt(0).setBackground(null);
+        TextView label = findViewById(R.id.homeRcnLabel);
+        TextView number = findViewById(R.id.homeRcnNumber);
+        TextView unit = findViewById(R.id.homeRcnUnit);
+        TextView legacy = findViewById(R.id.homeRcnLegacySeason);
+        label.setTextColor(0xFF3D3A35);
+        label.setTextSize(tablet ? 18 : 15);
+        number.setTextColor(0xFF1C1B1A);
+        number.setTextSize(tablet ? 48 : 40);
+        unit.setTextColor(0xFF3D3A35);
+        unit.setTextSize(tablet ? 24 : 20);
+        legacy.setTextColor(0xFF59544C);
+        legacy.setVisibility(View.VISIBLE);
+        for (int i = 0; i < axis.getChildCount(); i++)
+            ((TextView) axis.getChildAt(i)).setTextColor(0xFF59544C);
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) chart.getLayoutParams();
+        lp.height = dp(tablet ? 68 : 88);
+        lp.topMargin = dp(tablet ? 10 : 16);
+        chart.setLayoutParams(lp);
     }
 
     private void configureRoleOverview() {
@@ -1384,14 +1434,27 @@ public class MainActivity extends AppCompatActivity {
                     long endOfYear = end.getTimeInMillis();
                     List<QualityBatchEntity> batches = database.qualityBatchDao().getBatchesByFarmId(farmId);
                     List<SupplierEntity> suppliers = database.supplierDao().getSuppliersByFarmId(farmId);
-                    double rcnKg = 0;
+                    Calendar priorStart = (Calendar) start.clone();
+                    priorStart.add(Calendar.YEAR, -1);
+                    Calendar priorCutoff = (Calendar) now.clone();
+                    priorCutoff.add(Calendar.YEAR, -1);
+                    priorCutoff.set(Calendar.HOUR_OF_DAY, 23);
+                    priorCutoff.set(Calendar.MINUTE, 59);
+                    priorCutoff.set(Calendar.SECOND, 59);
+                    priorCutoff.set(Calendar.MILLISECOND, 999);
+                    long priorStartMillis = priorStart.getTimeInMillis();
+                    long priorCutoffMillis = priorCutoff.getTimeInMillis();
+                    long nowMillis = now.getTimeInMillis();
+                    double rcnKg = 0, currentYtdKg = 0, priorYtdKg = 0;
                     float[] monthlyKg = new float[12];
                     int premium = 0, standard = 0, reject = 0;
                     for (QualityBatchEntity batch : batches) {
                         if (batch == null || !batch.isRcn()) continue;
                         long date = batch.getProcessingDate();
-                        if (date < startOfYear || date >= endOfYear) continue;
                         double kg = Math.max(0, batch.getWeightKg());
+                        if (date >= priorStartMillis && date <= priorCutoffMillis) priorYtdKg += kg;
+                        if (date < startOfYear || date >= endOfYear) continue;
+                        if (date <= nowMillis) currentYtdKg += kg;
                         rcnKg += kg;
                         Calendar batchDate = Calendar.getInstance();
                         batchDate.setTimeInMillis(date);
@@ -1408,7 +1471,16 @@ public class MainActivity extends AppCompatActivity {
                         if (supplier.getStatus() == SupplierEntity.SupplierStatus.ACTIVE) onboarded++;
                     }
                     final double finalRcnKg = rcnKg;
-                    final float[] finalMonthlyKg = monthlyKg;
+                    final boolean greenHero = usesGreenRcnHero();
+                    final Long seasonChange = priorYtdKg > 0
+                            ? Math.round((currentYtdKg - priorYtdKg) * 100 / priorYtdKg) : null;
+                    float[] cumulativeKg = monthlyKg.clone();
+                    double runningKg = 0;
+                    for (int month = 0; month < cumulativeKg.length; month++) {
+                        runningKg += monthlyKg[month];
+                        cumulativeKg[month] = (float) runningKg;
+                    }
+                    final float[] chartKg = greenHero ? cumulativeKg : monthlyKg;
                     final int finalPremium = premium, finalStandard = standard, finalReject = reject;
                     final int finalGraded = graded, finalOnboarded = onboarded;
                     final int finalSupplierTotal = SUPPLIER_GOAL;
@@ -1432,7 +1504,17 @@ public class MainActivity extends AppCompatActivity {
                                 || area == null || pie == null || bars == null) return;
                         rcn.setText(String.format(Locale.getDefault(), "%,.0f", finalRcnKg));
                         area.setMode(HomeChartView.Mode.AREA);
-                        area.setValues(finalMonthlyKg);
+                        area.setValues(chartKg);
+                        TextView pill = findViewById(R.id.homeRcnPill);
+                        if (pill != null && greenHero) {
+                            if (seasonChange == null) {
+                                pill.setVisibility(View.GONE);
+                            } else {
+                                String arrow = seasonChange < 0 ? "↘ −" : seasonChange > 0 ? "↗ +" : "→ ";
+                                pill.setText(arrow + Math.abs(seasonChange) + "% vs last season");
+                                pill.setVisibility(View.VISIBLE);
+                            }
+                        }
                         pie.setMode(HomeChartView.Mode.PIE);
                         pie.setValues(new float[]{finalPremium, finalStandard, finalReject});
                         bars.setMode(HomeChartView.Mode.BARS);
