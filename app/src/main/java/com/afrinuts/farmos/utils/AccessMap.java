@@ -126,7 +126,7 @@ public final class AccessMap {
                 || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR;
     }
     public static boolean canViewAnalytics(UserRole role) {
-        return role != null && role != UserRole.FIELD_OFFICER
+        return role != null && role != UserRole.FIELD_OFFICER && role != UserRole.SUPERVISOR
                 && role != UserRole.FORKLIFT_OPERATOR && role != UserRole.OPERATOR;
     }
 
