@@ -219,6 +219,7 @@ public class MainActivity extends AppCompatActivity {
         currentNavItem = 0;
         setNavItemSelected(0);
         loadFarmData();
+        refreshForkliftOverview();
 
         if (sessionManager.isLoggedIn()) {
             loadCurrentUser();
@@ -468,6 +469,12 @@ public class MainActivity extends AppCompatActivity {
                 || !(((View) date.getParent()).getParent().getParent() instanceof LinearLayout)) return;
         LinearLayout content = (LinearLayout) ((View) date.getParent()).getParent().getParent();
         for (int i = 1; i < content.getChildCount(); i++) content.getChildAt(i).setVisibility(View.GONE);
+        if (role == UserEntity.UserRole.FORKLIFT_OPERATOR) {
+            View cards = getLayoutInflater().inflate(R.layout.view_forklift_overview, content, false);
+            content.addView(cards);
+            cards.findViewById(R.id.forkliftHero).setOnClickListener(v -> navigateToPlant());
+            return;
+        }
         LinearLayout cards = new LinearLayout(this);
         cards.setOrientation(LinearLayout.VERTICAL);
         content.addView(cards, new LinearLayout.LayoutParams(-1, -2));
@@ -502,6 +509,60 @@ public class MainActivity extends AppCompatActivity {
                 } catch (Exception ignored) { runOnUiThread(() -> counts.setText("Work data unavailable")); }
             });
         });
+    }
+
+    private void refreshForkliftOverview() {
+        if (sessionManager == null || sessionManager.getUserRole() != UserEntity.UserRole.FORKLIFT_OPERATOR
+                || findViewById(R.id.forkliftHero) == null) return;
+        showForkliftCounts(null, null, "Loading local work…");
+        if (database == null || databaseExecutor.isShutdown()) {
+            showForkliftCounts(null, null, "Work data unavailable");
+            return;
+        }
+        try {
+            databaseExecutor.execute(() -> {
+                Integer occupied = null, tasks = null;
+                try {
+                    FarmEntity farm = database.farmDao().getFirstFarm();
+                    if (farm != null) {
+                        int count = 0;
+                        for (com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity bin
+                                : database.warehouseDao().locations(farm.getId())) {
+                            if (bin.getCurrentBatchId() != null) count++;
+                        }
+                        int pending = database.taskDao().getPendingTaskCount();
+                        occupied = count;
+                        tasks = pending;
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Could not load Forklift overview counts", e);
+                }
+                final Integer binCount = occupied, taskCount = tasks;
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed())
+                        showForkliftCounts(binCount, taskCount, "Work data unavailable");
+                });
+            });
+        } catch (RejectedExecutionException e) {
+            showForkliftCounts(null, null, "Work data unavailable");
+        }
+    }
+
+    private void showForkliftCounts(Integer occupied, Integer tasks, String status) {
+        TextView binValue = findViewById(R.id.forkliftOccupiedValue);
+        TextView taskValue = findViewById(R.id.forkliftTasksValue);
+        TextView binCaption = findViewById(R.id.forkliftOccupiedCaption);
+        TextView taskCaption = findViewById(R.id.forkliftTasksCaption);
+        if (binValue == null || taskValue == null || binCaption == null || taskCaption == null) return;
+        boolean loaded = occupied != null && tasks != null;
+        binValue.setVisibility(loaded ? View.VISIBLE : View.GONE);
+        taskValue.setVisibility(loaded ? View.VISIBLE : View.GONE);
+        if (loaded) {
+            binValue.setText(String.format(Locale.getDefault(), "%,d", occupied));
+            taskValue.setText(String.format(Locale.getDefault(), "%,d", tasks));
+        }
+        binCaption.setText(loaded ? "Bins holding a batch or part" : status);
+        taskCaption.setText(loaded ? "Putaway and pick tasks open" : "");
     }
 
     private void setNavItemSelected(int position) {
@@ -558,6 +619,9 @@ public class MainActivity extends AppCompatActivity {
                 : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole())
                     ? new LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
                     : new LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
+        if (sessionManager.getUserRole() == UserEntity.UserRole.FORKLIFT_OPERATOR) {
+            items = new LinearLayout[]{navHome, navPlant};
+        }
         if (!sessionManager.canViewAnalytics()) {
             java.util.ArrayList<android.widget.LinearLayout> allowed = new java.util.ArrayList<>();
             for (android.widget.LinearLayout item : items) if (item != navAnalytics) allowed.add(item);
