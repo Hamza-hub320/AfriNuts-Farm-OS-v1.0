@@ -20,9 +20,11 @@ public class HomeChartView extends View {
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Mode mode = Mode.AREA;
+    private boolean seasonHero;
     private float[] values = new float[0];
 
     public HomeChartView(Context context, AttributeSet attrs) { super(context, attrs); }
+    public void setSeasonHero(boolean enabled) { seasonHero = enabled; invalidate(); }
     public void setMode(Mode mode) { this.mode = mode; invalidate(); }
     public void setValues(float[] values) { this.values = values == null ? new float[0] : values.clone(); invalidate(); }
 
@@ -34,6 +36,10 @@ public class HomeChartView extends View {
     }
 
     private void drawArea(Canvas canvas) {
+        if (seasonHero) {
+            drawSeasonArea(canvas);
+            return;
+        }
         float width = getWidth(), height = getHeight();
         if (width <= 0 || height <= 0 || values.length == 0) return;
         float pad = dp(4);
@@ -71,6 +77,59 @@ public class HomeChartView extends View {
         float lastY = height - pad - (max <= 0 ? 0 : (height - 2 * pad) * values[values.length - 1] / max);
         paint.setStyle(Paint.Style.FILL);
         canvas.drawCircle(width - pad, lastY, dp(4.5f), paint);
+    }
+
+    /** Monotone cubic Hermite interpolation through the cumulative monthly totals. */
+    private void drawSeasonArea(Canvas canvas) {
+        int count = values.length;
+        float width = getWidth(), height = getHeight(), pad = dp(5);
+        if (count == 0 || width <= 2 * pad || height <= 2 * pad) return;
+        float max = 0;
+        for (float value : values) max = Math.max(max, value);
+        float[] x = new float[count], y = new float[count];
+        float baseline = height - pad;
+        for (int i = 0; i < count; i++) {
+            x[i] = pad + (width - 2 * pad) * i / Math.max(1, count - 1);
+            y[i] = baseline - (max == 0 ? 0 : (height - 2 * pad) * Math.max(0, values[i]) / max);
+        }
+        float[] slope = new float[count], secant = new float[Math.max(0, count - 1)];
+        for (int i = 0; i < count - 1; i++) secant[i] = (y[i + 1] - y[i]) / (x[i + 1] - x[i]);
+        if (count > 1) {
+            slope[0] = secant[0];
+            slope[count - 1] = secant[count - 2];
+            for (int i = 1; i < count - 1; i++) {
+                float a = secant[i - 1], b = secant[i];
+                slope[i] = a * b <= 0 ? 0 : 2 * a * b / (a + b);
+            }
+        }
+        Path line = new Path();
+        line.moveTo(x[0], y[0]);
+        for (int i = 0; i < count - 1; i++) {
+            float third = (x[i + 1] - x[i]) / 3f;
+            line.cubicTo(x[i] + third, y[i] + slope[i] * third,
+                    x[i + 1] - third, y[i + 1] - slope[i + 1] * third, x[i + 1], y[i + 1]);
+        }
+        Path area = new Path(line);
+        area.lineTo(x[count - 1], baseline);
+        area.lineTo(x[0], baseline);
+        area.close();
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFFFFF);
+        paint.setShader(new LinearGradient(0, pad, 0, baseline,
+                0x57FFFFFF, 0x0AFFFFFF, Shader.TileMode.CLAMP));
+        canvas.drawPath(area, paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(dp(3));
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setColor(0xFFD9F0E0);
+        canvas.drawPath(line, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFFFFF);
+        canvas.drawCircle(x[count - 1], y[count - 1], dp(4.5f), paint);
+
+
     }
 
     private void drawPie(Canvas canvas) {

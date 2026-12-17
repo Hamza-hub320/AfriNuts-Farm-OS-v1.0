@@ -27,7 +27,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
+                android:layout_marginBottom="18dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -95,7 +95,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="12dp"
-                app:cardBackgroundColor="@color/surface"
+                android:id="@+id/homeRcnHero" app:cardBackgroundColor="@android:color/transparent"
                 app:cardCornerRadius="28dp"
                 app:cardElevation="0dp"
                 app:strokeWidth="0dp">
@@ -104,14 +104,15 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
+                    android:background="@drawable/bg_home_rcn_hero"
                     android:padding="20dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:includeFontPadding="false"
-                        android:text="RCN received this season"
-                        android:textColor="#3D3A35"
+                        android:id="@+id/homeRcnLabel" android:text="RCN received this season"
+                        android:textColor="#EBFFFFFF"
                         android:textSize="15sp"
                         android:textStyle="bold" />
 
@@ -127,7 +128,7 @@
                             android:layout_height="wrap_content"
                             android:includeFontPadding="false"
                             android:text="0"
-                            android:textColor="#1C1B1A"
+                            android:textColor="#FFFFFF"
                             android:textSize="40sp"
                             android:textStyle="bold"
                             android:fontFamily="@font/manrope_extrabold" />
@@ -138,18 +139,35 @@
                             android:layout_marginStart="7dp"
                             android:includeFontPadding="false"
                             android:text="kg"
-                            android:textColor="#3D3A35"
+                            android:textColor="#D9FFFFFF"
                             android:textSize="20sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
                     <TextView
+                        android:id="@+id/homeRcnPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:visibility="gone"
+                        android:includeFontPadding="false"
+                        android:background="@drawable/bg_home_rcn_pill"
+                        android:paddingStart="13dp"
+                        android:paddingEnd="13dp"
+                        android:paddingTop="7dp"
+                        android:paddingBottom="7dp"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:fontFamily="@font/manrope_extrabold" />
+                    <TextView
+                        android:id="@+id/homeRcnLegacySeason"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
+                        android:visibility="gone"
                         android:includeFontPadding="false"
                         android:text="Season = calendar year · Jan – Dec"
-                        android:textColor="#59544C"
+                        android:textColor="#BFE3CC"
                         android:textSize="14sp"
                         android:fontFamily="@font/manrope_medium" />
 
@@ -157,19 +175,19 @@
                         android:id="@+id/homeRcnChart"
                         android:layout_width="match_parent"
                         android:layout_height="88dp"
-                        android:layout_marginTop="16dp" />
+                        android:layout_marginTop="18dp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:id="@+id/homeRcnAxis" android:layout_marginTop="6dp"
                         android:orientation="horizontal">
-                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="start" android:text="Jan" android:textColor="#59544C" android:textSize="12sp" android:textStyle="bold" />
-                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Mar" android:textColor="#59544C" android:textSize="12sp" android:textStyle="bold" />
-                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="May" android:textColor="#59544C" android:textSize="12sp" android:textStyle="bold" />
-                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Jul" android:textColor="#59544C" android:textSize="12sp" android:textStyle="bold" />
-                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Sep" android:textColor="#59544C" android:textSize="12sp" android:textStyle="bold" />
-                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="Dec" android:textColor="#59544C" android:textSize="12sp" android:textStyle="bold" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="start" android:text="Jan" android:textColor="#BFE3CC" android:textSize="12sp" android:textStyle="bold" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Mar" android:textColor="#BFE3CC" android:textSize="12sp" android:textStyle="bold" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="May" android:textColor="#BFE3CC" android:textSize="12sp" android:textStyle="bold" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Jul" android:textColor="#BFE3CC" android:textSize="12sp" android:textStyle="bold" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Sep" android:textColor="#BFE3CC" android:textSize="12sp" android:textStyle="bold" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="Dec" android:textColor="#BFE3CC" android:textSize="12sp" android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
