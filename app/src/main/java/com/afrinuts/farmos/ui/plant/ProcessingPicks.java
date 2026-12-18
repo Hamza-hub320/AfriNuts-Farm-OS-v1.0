@@ -151,17 +151,21 @@ final class ProcessingPicks {
                     TextView info=new TextView(host);info.setTextSize(16);
                     info.setText("Part "+p.partIndex+" of "+p.totalParts+"\n"+p.sourceBin+" → "+p.stagingBin+"\n"+p.kg+" kg"+(p.bags>0?" · "+p.bags+" bags":""));form.addView(info);
                     WarehouseSheet.show(host,"Directed picking",session.getUserName()+" · "+p.shift,form,"Cancel","Confirm pick",d->{
-                        new Thread(()->{
-                            try{commit(db,p.id,session);kick(host);message(host,"Pick confirmed");}
-                            catch(Exception e){message(host,e.getMessage()==null?"Pick could not be confirmed":e.getMessage());}
-                            host.runOnUiThread(refresh);
-                        }).start();return true;
+                        WarehouseSupervisorOverride.authorize(host,session,"Directed processing pick",reason->{
+                            new Thread(()->{
+                                try{commit(db,p.id,session,reason);kick(host);message(host,"Pick confirmed");}
+                                catch(Exception e){message(host,e.getMessage()==null?"Pick could not be confirmed":e.getMessage());}
+                                host.runOnUiThread(refresh);
+                            }).start();
+                        });return true;
                     });
                 });
             }catch(Exception e){message(host,e.getMessage());host.runOnUiThread(refresh);}
         }).start();
     }
-    private static void commit(AppDatabase db,String id,SessionManager session){
+    private static void commit(AppDatabase db,String id,SessionManager session,String override){
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole()) || !WarehouseSupervisorOverride.valid(session,override))
+            throw new IllegalStateException("Warehouse confirmation or Supervisor reason required.");
         db.runInTransaction(()->{
             WarehouseProcessingPickEntity p=db.processingPickDao().get(id);
             if(p==null||!"PENDING".equals(p.status))throw new IllegalStateException("Pick task changed.");
@@ -189,7 +193,9 @@ final class ProcessingPicks {
             p.status="CONFIRMED";p.confirmedAt=now;p.confirmedBy=session.getUserName();p.confirmedById=session.getUserUid();
             p.confirmedShift=WarehouseFragment.currentShift(db,b);p.updatedAt=Math.max(now,p.updatedAt+1);save(db,p);
             WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),p.farmId,p.batchId,p.sourceBin,p.stagingBin,
-                p.reason==null?"FIFO directed pick — processing":p.reason,session.getUserName(),p.confirmedShift,now,false);
+                WarehouseSupervisorOverride.required(session)?WarehouseSupervisorOverride.append(p.reason==null?"FIFO directed pick — processing":p.reason,
+                    override.substring(override.indexOf("Supervisor override: ")+"Supervisor override: ".length())):
+                    (p.reason==null?"FIFO directed pick — processing":p.reason),session.getUserName(),p.confirmedShift,now,false);
             db.warehouseDao().addMove(move);enqueue(db,p.farmId,"location_moves",move.getId());
             enqueue(db,p.farmId,"warehouse_locations",p.sourceBin);enqueue(db,p.farmId,"warehouse_locations",p.stagingBin);
             List<WarehouseProcessingPickEntity> rows=db.processingPickDao().request(p.requestId);

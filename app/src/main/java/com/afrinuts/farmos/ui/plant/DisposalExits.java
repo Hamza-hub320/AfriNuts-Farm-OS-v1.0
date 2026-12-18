@@ -119,7 +119,9 @@ public final class DisposalExits {
         db.syncDao().insert(new SyncEntity(type, id, String.valueOf(farm), action));
     }
 
-    static void confirm(Context context, long farm, long batch, String code, SessionManager session) {
+    static void confirm(Context context, long farm, long batch, String code, SessionManager session,String override) {
+        if(!WarehouseSupervisorOverride.valid(session,override))
+            throw new IllegalStateException("Supervisor reason required.");
         if (!AccessMap.canUseFab("WAREHOUSE_CONFIRM", session.getUserRole()))
             throw new IllegalStateException("Warehouse confirmation required.");
         AppDatabase db = AppDatabase.getInstance(context);
@@ -140,7 +142,8 @@ public final class DisposalExits {
             String quantity = part.kg <= 0 ? "" : " · " + part.bags + " cartons · " +
                     String.format(Locale.US, "%.2f kg", part.kg);
             String method = part.reason.substring(PENDING.length());
-            String reason = "Disposal exit · " + method + " · " + index + " of " + total + quantity;
+            String reason = "Disposal exit · " + method + " · " + index + " of " + total + quantity
+                    + (WarehouseSupervisorOverride.required(session)?" · "+override:"");
             long now = System.currentTimeMillis();
             if (db.warehouseDao().releaseBatch(code, batch, now) != 1)
                 throw new IllegalStateException("Bins changed. Refresh and retry.");

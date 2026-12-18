@@ -417,7 +417,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean usesGreenRcnHero() {
         UserEntity.UserRole role = sessionManager.getUserRole();
         return role == UserEntity.UserRole.OWNER || role == UserEntity.UserRole.CEO
-                || role == UserEntity.UserRole.MANAGER;
+                || role == UserEntity.UserRole.MANAGER || role == UserEntity.UserRole.SUPERVISOR;
     }
 
     private void configureRcnHero() {
