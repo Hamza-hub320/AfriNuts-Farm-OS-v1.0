@@ -62,6 +62,16 @@ const approvedIds = buyer => {
   }
   return out;
 };
+// Explicit intake corrections supplied in fix note 32. Unknown lots remain uncounted.
+function recordedIntakeCorrection(batch) {
+  const records={
+    'AFN-COOP-ORG-261218-65D030':{kg:7200,bags:90},
+    'AFN-COOP-CONV-261217-746AFF':{kg:2000,bags:25}
+  };
+  const record=records[batch?.batchNumber];
+  return record && Number(batch.weightKg)===record.kg && !(Number(batch.bagCount)>0)
+    ? record.bags : 0;
+}
 const STANDARD_JUTE_BAG_KG = 80; // Estimate until the operator counts the bags.
 const estimatedBags = kg => Math.max(1,Math.round(Number(kg)/STANDARD_JUTE_BAG_KG));
 const shortLot = (lot, programme) => {
@@ -118,4 +128,4 @@ const warehouseMessage = (token,title,body,data) => ({
     clickAction:'com.afrinuts.farmos.WAREHOUSE_TASK',visibility:'public',
     sound:'warehouse_task_tone',defaultVibrateTimings:true}}
 });
-module.exports={quantity,partialSplit,bayFits,splitUnits,millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};
+module.exports={recordedIntakeCorrection,quantity,partialSplit,bayFits,splitUnits,millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};

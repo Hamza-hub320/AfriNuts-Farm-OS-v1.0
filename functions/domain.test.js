@@ -124,3 +124,12 @@ test('banner and push quantities preserve recorded bag counts',()=>{
   assert.equal(D.quantity({units:12,unit:'bags',kg:960,estimatedUnits:false}),'12 bags');
   assert.equal(D.quantity({units:12,unit:'bags',kg:960,estimatedUnits:true}),'12 bags (est.)');
 });
+
+test('recorded intake corrections match only the supplied lot and weight',()=>{
+  const lot={batchNumber:'AFN-COOP-ORG-261218-65D030',weightKg:7200};
+  assert.equal(D.recordedIntakeCorrection(lot),90);
+  assert.equal(D.recordedIntakeCorrection({...lot,weightKg:7100}),0);
+  assert.equal(D.recordedIntakeCorrection({...lot,bagCount:91}),0);
+  assert.equal(D.recordedIntakeCorrection({batchNumber:'AFN-COOP-CONV-261217-746AFF',weightKg:2000}),25);
+  assert.equal(D.recordedIntakeCorrection({batchNumber:'OTHER',weightKg:7200}),0);
+});

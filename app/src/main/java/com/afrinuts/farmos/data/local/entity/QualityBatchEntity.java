@@ -57,6 +57,8 @@ public class QualityBatchEntity {
     private double defectiveRate;
     private double kernelRatio;
     private double weightKg;
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    private int bagCount;
 
     private QualityGrade qualityGrade;
     private QualityGrade intakeGrade;
@@ -476,6 +478,8 @@ public class QualityBatchEntity {
     public double getKernelRatio() { return kernelRatio; }
     public void setKernelRatio(double kernelRatio) { this.kernelRatio = kernelRatio; }
 
+    public int getBagCount() { return bagCount; }
+    public void setBagCount(int bagCount) { this.bagCount = Math.max(0, bagCount); }
     public double getWeightKg() { return weightKg; }
     public void setWeightKg(double weightKg) { this.weightKg = weightKg; }
 

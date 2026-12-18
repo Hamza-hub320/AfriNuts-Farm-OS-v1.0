@@ -24,6 +24,9 @@ public interface QualityBatchDao {
     @Update
     void update(QualityBatchEntity batch);
 
+    @Query("UPDATE quality_batches SET bagCount = :count WHERE id = :id AND bagCount != :count")
+    void updateRecordedBagCount(long id, int count);
+
     @Delete
     void delete(QualityBatchEntity batch);
 

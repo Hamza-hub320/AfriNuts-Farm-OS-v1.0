@@ -860,6 +860,7 @@ public class EntityMapper {
         map.put("kernelQcBy", batch.getKernelQcBy());
         map.put("kernelQcVerdict", batch.getKernelQcVerdict());
         map.put("weightKg", batch.getWeightKg());
+        if (batch.getBagCount() > 0) map.put("bagCount", batch.getBagCount());
         map.put("qualityGrade", batch.getQualityGrade().name());
         map.put("intakeGrade", batch.getIntakeGrade() != null ? batch.getIntakeGrade().name() : null);
         map.put("intakeRcnQualityScore", batch.getIntakeRcnQualityScore());
@@ -992,6 +993,9 @@ public class EntityMapper {
             }
             batch.setProductType(productType);
             batch.setLocationCode(doc.getString("locationCode"));
+            Long recordedBagCount = getLongSafe(doc, "bagCount");
+            if (recordedBagCount != null && recordedBagCount > 0 && recordedBagCount <= Integer.MAX_VALUE)
+                batch.setBagCount(recordedBagCount.intValue());
 
             batch.setMouldyRate(getDoubleSafe(doc, "mouldyRate"));
             batch.setImmatureRate(getDoubleSafe(doc, "immatureRate"));

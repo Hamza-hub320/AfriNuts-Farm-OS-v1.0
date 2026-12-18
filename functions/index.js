@@ -17,8 +17,25 @@ async function batch(f,id) {
 }
 async function bins(f) { return (await f.collection('warehouse_locations').get()).docs.map(d=>({...d.data(),code:d.data().code||d.id})); }
 async function parts(f,id) { return (await f.collection('warehouse_parts').where('batchId','==',Number(id)).get()).docs.map(d=>d.data()).sort((a,b)=>a.partIndex-b.partIndex); }
+// One-time correction from the recorded intake count supplied in fix note 32.
+async function correctRecordedIntakeCount(f,b) {
+  const bags=D.recordedIntakeCorrection(b);
+  if(!bags || !b.id)return 0;
+  const ref=f.collection('rcn_quality_batches').doc(String(b.id));
+  return db.runTransaction(async tx=>{
+    const snap=await tx.get(ref);
+    if(!snap.exists)return 0;
+    const current=snap.data();
+    if(current.batchNumber!==b.batchNumber || Number(current.weightKg)!==Number(b.weightKg))return 0;
+    if(Number(current.bagCount)>0)return Math.floor(Number(current.bagCount));
+    tx.update(ref,{bagCount:bags,bagCountSource:'Fix note 32 — recorded intake count'});
+    return bags;
+  });
+}
 async function recordedBags(f,b) {
   if(Number(b?.bagCount)>0)return Math.floor(Number(b.bagCount));
+  const corrected=await correctRecordedIntakeCount(f,b);
+  if(corrected>0)return corrected;
   const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
   const intake=stages.docs.map(d=>d.data()).find(s=>s.stage===1);
   return Math.max(0,Math.floor(Number(D.json(intake?.stageDataJson,{})['Bag count'])||0));
@@ -404,7 +421,10 @@ exports.remind = onSchedule('* * * * *',async()=>{
             }
             const count=bagCounts.get(id);
             if(count>0 && event.partIndex>0 && event.totalParts>=event.partIndex){
-              await doc.ref.update({units:D.splitUnits(count,event.partIndex,event.totalParts),estimatedUnits:false});
+              const units=D.splitUnits(count,event.partIndex,event.totalParts);
+              const b=await batch(f.ref,id);
+              const kg=Number(b?.weightKg);
+              await doc.ref.update({units,...(kg>0?{kg:kg/count*units}:{}),estimatedUnits:false});
             }
           }catch(err){stats.errors++;console.error('Recorded bag reconciliation failed',doc.id,err.message);}
         }

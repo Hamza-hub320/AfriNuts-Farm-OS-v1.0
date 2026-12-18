@@ -95,9 +95,19 @@ public class AutoSyncWorker extends Worker {
 
             int successCount = 0;
             int failCount = 0;
+            int deferredCount = 0;
 
             // Process each item
             for (SyncEntity syncItem : pendingItems) {
+                if (syncItem.getFarmId() != null && !syncItem.getFarmId().equals(farmId)) {
+                    deferredCount++;
+                    continue;
+                }
+                if (deferForCurrentRole(syncItem)) {
+                    deferredCount++;
+                    Log.d(TAG, "Retaining sync item for an authorized session: " + syncItem.getEntityType());
+                    continue;
+                }
                 Log.d(TAG, "Processing sync item: " + syncItem.getEntityType() +
                         ":" + syncItem.getEntityId() + " action: " + syncItem.getAction());
 
@@ -109,7 +119,7 @@ public class AutoSyncWorker extends Worker {
                 }
             }
 
-            Log.d(TAG, "Sync completed - Success: " + successCount + ", Failed: " + failCount);
+            Log.d(TAG, "Sync completed - Success: " + successCount + ", Failed: " + failCount + ", Deferred: " + deferredCount);
 
             // Clean up old completed items (older than 7 days)
             long weekAgo = System.currentTimeMillis() - (7 * 24 * 60 * 60 * 1000);
@@ -134,12 +144,31 @@ public class AutoSyncWorker extends Worker {
                 getApplicationContext().getSharedPreferences("sync_center", Context.MODE_PRIVATE)
                         .edit().putLong("last_sync_success_" + farmId, System.currentTimeMillis()).apply();
             }
-            return Result.success(new Data.Builder().putInt("synced_count", successCount).putInt("failed_count", 0).build());
+            return Result.success(new Data.Builder().putInt("synced_count", successCount).putInt("failed_count", 0).putInt("deferred_count", deferredCount).build());
 
         } catch (Exception e) {
             Log.e(TAG, "Sync failed with exception", e);
             return Result.retry();
         }
+    }
+
+    // A shared local queue can contain work created by a different signed-in role.
+    // Keep those records pending for an authorized session instead of attempting a
+    // forbidden write during a Supervisor's warehouse confirmation.
+    private boolean deferForCurrentRole(SyncEntity item) {
+        com.afrinuts.farmos.utils.SessionManager session =
+                new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
+        if (!session.isLoggedIn() || session.getUserRole() == null) return true;
+        if (session.getUserRole() != UserEntity.UserRole.SUPERVISOR) return false;
+        String type = item.getEntityType();
+        if ("suppliers".equals(type) || "batch_traceability".equals(type)
+                || "master_traceability".equals(type) || "quality_batch".equals(type)) return true;
+        if ("integrity_finding".equals(type)) {
+            IntegrityFindingEntity finding = database.integrityFindingDao().getById(item.getEntityId());
+            return item.getAction() != SyncEntity.SyncAction.UPDATE || finding == null
+                    || session.getUserUid() == null || !session.getUserUid().equals(finding.getOwnerId());
+        }
+        return false;
     }
 
     private boolean processSyncItem(SyncEntity syncItem) {
@@ -252,7 +281,7 @@ public class AutoSyncWorker extends Worker {
             return true;
 
         } catch (Exception e) {
-            Log.e(TAG, "Failed to sync item: " + syncItem.getId(), e);
+            Log.e(TAG, "Failed to sync " + syncItem.getEntityType() + " queue item: " + syncItem.getId(), e);
 
             syncItem.setStatus(SyncEntity.SyncStatus.FAILED);
             syncItem.setAttemptCount(syncItem.getAttemptCount() + 1);
@@ -435,7 +464,11 @@ public class AutoSyncWorker extends Worker {
                 com.afrinuts.farmos.data.local.entity.WarehousePartEntity part=null;
                 for(com.afrinuts.farmos.data.local.entity.WarehousePartEntity p:database.warehouseDao().parts(Long.parseLong(farm)))
                     if(p.id.equals(id)){part=p;break;}
-                if(part==null)throw new IllegalStateException("Warehouse part missing");
+                if(part==null){
+                    // A newer local plan removed this queued part.
+                    Tasks.await(base.collection("warehouse_parts").document(id).delete());
+                    break;
+                }
                 Tasks.await(base.collection("warehouse_parts").document(id).set(part));
                 break;
             }
@@ -445,6 +478,7 @@ public class AutoSyncWorker extends Worker {
                 java.util.Map<String,Object> fields=new java.util.HashMap<>();
                 fields.put("currentBatchId",l.getCurrentBatchId());fields.put("status",l.getStatus());fields.put("updatedAt",l.getUpdatedAt());
                 Tasks.await(base.collection("warehouse_locations").document(id).update(fields));
+                database.warehouseDao().markLocationSynced(id);
                 break;
             }
             case "location_moves": {
@@ -454,7 +488,13 @@ public class AutoSyncWorker extends Worker {
                 if(move==null)throw new IllegalStateException("Warehouse movement missing");
                 com.google.firebase.firestore.DocumentReference ref=base.collection("location_moves").document(id);
                 final com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity saved=move;
-                Tasks.await(fs.runTransaction(tx->{if(!tx.get(ref).exists())tx.set(ref,saved);return null;}));
+                java.util.Map<String,Object> fields=new java.util.HashMap<>();
+                fields.put("batchId",saved.getBatchId()); fields.put("fromCode",saved.getFromCode());
+                fields.put("toCode",saved.getToCode()); fields.put("reason",saved.getReason());
+                fields.put("movedBy",saved.getMovedBy()); fields.put("shift",saved.getShift());
+                fields.put("movedAt",saved.getMovedAt());
+                Tasks.await(fs.runTransaction(tx->{if(!tx.get(ref).exists())tx.set(ref,fields);return null;}));
+                database.warehouseDao().markMoveSynced(id);
                 break;
             }
             case "warehouse_batch_location": {

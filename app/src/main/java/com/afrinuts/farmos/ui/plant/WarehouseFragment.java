@@ -52,7 +52,7 @@ public class WarehouseFragment extends Fragment {
     }
     private boolean phoneDetailVisible, restoringMap;
     private int mapScrollY, renderGeneration;
-    private com.google.firebase.firestore.ListenerRegistration locationListener,moveListener;
+    private com.google.firebase.firestore.ListenerRegistration locationListener,moveListener,bagCountListener;
     private String pendingPutawayId;
     private final Runnable notificationRefresh=()->{if(isAdded() && mapColumn!=null)render();};
     private final Map<Long,Integer> recordedBags=new HashMap<>();
@@ -64,6 +64,7 @@ public class WarehouseFragment extends Fragment {
         }catch(Exception ignored){}
     }
     private int recordedUnits(QualityBatchEntity b){
+        if(b.getBagCount()>0)return b.getBagCount();
         Integer local=recordedBags.get(b.getId());if(local!=null)return local;
         // A directed event can carry the physical count from the remote batch record.
         Map<Integer,Integer> counts=new HashMap<>();Map<Integer,Double> weights=new HashMap<>();int total=0;
@@ -204,16 +205,27 @@ public class WarehouseFragment extends Fragment {
                     long now=System.currentTimeMillis();new Thread(()->{
                     boolean moved;try{moved=db.warehouseDao().relocate(source.getCode(),target.getCode(),batch.getId(),now);}catch(Exception e){moved=false;}
                     if(!moved){host.runOnUiThread(()->Toast.makeText(host,"The source or destination changed. Refresh and retry.",Toast.LENGTH_LONG).show());return;}
-                    batch.setLocationCode(target.getCode());batch.setUpdatedAt(now);batch.setSynced(false);db.qualityBatchDao().update(batch);syncBatchLocation(batch);
+                    batch.setLocationCode(target.getCode());batch.setUpdatedAt(now);db.qualityBatchDao().update(batch);syncBatchLocation(batch);
                     WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),batch.getFarmId(),batch.getId(),source.getCode(),target.getCode(),reason,session.getUserName(),activeShift,now,false);db.warehouseDao().addMove(move);
                     syncWarehouseLocation(batch.getFarmId(),db,db.warehouseDao().location(target.getCode()));syncWarehouseLocation(batch.getFarmId(),db,db.warehouseDao().location(source.getCode()));syncWarehouseMove(batch.getFarmId(),move);host.runOnUiThread(onConfirmed);
                 }).start();});return true;});
             });
         }).start();
     }
-    private static void syncWarehouseLocation(long farmId,AppDatabase db,WarehouseLocationEntity l){try{Map<String,Object> m=new HashMap<>();m.put("code",l.getCode());m.put("zone",l.getZone());m.put("bay",l.getBay());m.put("rack",l.getRack());m.put("level",l.getLevel());m.put("capacityKg",l.getCapacityKg());m.put("programmeRestriction",l.getProgrammeRestriction());m.put("status",l.getStatus());m.put("currentBatchId",l.getCurrentBatchId());m.put("updatedAt",l.getUpdatedAt());FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farmId)).collection("warehouse_locations").document(l.getCode()).set(m).addOnSuccessListener(v->new Thread(()->db.warehouseDao().markLocationSynced(l.getCode())).start());}catch(Exception ignored){}}
-    private static void syncWarehouseMove(long farmId,WarehouseMoveEntity x){try{Map<String,Object> m=new HashMap<>();m.put("batchId",x.getBatchId());m.put("fromCode",x.getFromCode());m.put("toCode",x.getToCode());m.put("reason",x.getReason());m.put("movedBy",x.getMovedBy());m.put("shift",x.getShift());m.put("movedAt",x.getMovedAt());FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farmId)).collection("location_moves").document(x.getId()).set(m);}catch(Exception ignored){}}
-    private static void syncBatchLocation(QualityBatchEntity batch){try{String collection=batch.isKernel()?"kernel_quality_batches":"rcn_quality_batches";FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(batch.getFarmId())).collection(collection).document(String.valueOf(batch.getId())).update("locationCode",batch.getLocationCode());}catch(Exception ignored){}}
+    private static void queueWarehouseWrite(String type,String id,long farm){
+        if(id==null)return;
+        com.afrinuts.farmos.data.sync.WarehouseSyncQueue.enqueue(type,id,farm);
+    }
+    private static void syncWarehouseLocation(long farm,AppDatabase db,WarehouseLocationEntity l){
+        if(l!=null)queueWarehouseWrite("warehouse_locations",l.getCode(),farm);
+    }
+    private static void syncWarehouseMove(long farm,WarehouseMoveEntity x){
+        if(x!=null)queueWarehouseWrite("location_moves",x.getId(),farm);
+    }
+    private static void syncBatchLocation(QualityBatchEntity batch){
+        if(batch!=null)queueWarehouseWrite("warehouse_batch_location",String.valueOf(batch.getId()),batch.getFarmId());
+    }
+
 
     private final android.os.Handler saleRefreshHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable saleRefresh=new Runnable(){@Override public void run(){
@@ -224,8 +236,23 @@ public class WarehouseFragment extends Fragment {
     @Override public void onStart(){super.onStart();com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.observeTasks(notificationRefresh);listenRemote();saleOffersRequested=false;
         if(AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))loadSaleOffers();
         saleRefreshHandler.postDelayed(saleRefresh,60000);}
-    @Override public void onStop(){com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.stopObservingTasks(notificationRefresh);super.onStop();saleRefreshHandler.removeCallbacks(saleRefresh);if(locationListener!=null){locationListener.remove();locationListener=null;}if(moveListener!=null){moveListener.remove();moveListener=null;}if(partListener!=null){partListener.remove();partListener=null;}}
+    @Override public void onStop(){com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.stopObservingTasks(notificationRefresh);super.onStop();saleRefreshHandler.removeCallbacks(saleRefresh);if(locationListener!=null){locationListener.remove();locationListener=null;}if(moveListener!=null){moveListener.remove();moveListener=null;}if(partListener!=null){partListener.remove();partListener=null;}if(bagCountListener!=null){bagCountListener.remove();bagCountListener=null;}}
     private void listenRemote(){if(!isAdded())return;try{FirebaseFirestore fs=FirebaseFirestore.getInstance();
+        bagCountListener=fs.collection("farms").document(String.valueOf(farmId))
+                .collection("rcn_quality_batches").addSnapshotListener((snap,error)->{
+            if(error!=null || snap==null || snap.getMetadata().isFromCache())return;
+            new Thread(()->{
+                for(com.google.firebase.firestore.DocumentChange change:snap.getDocumentChanges()){
+                    if(change.getType()==com.google.firebase.firestore.DocumentChange.Type.REMOVED)continue;
+                    com.google.firebase.firestore.DocumentSnapshot doc=change.getDocument();
+                    Object count=doc.get("bagCount");
+                    if(!(count instanceof Number))continue;
+                    long n=((Number)count).longValue();
+                    try{if(n>0 && n<=Integer.MAX_VALUE)db.qualityBatchDao().updateRecordedBagCount(Long.parseLong(doc.getId()),(int)n);}
+                    catch(NumberFormatException ignored){}
+                }
+            }).start();
+        });
         partListener=fs.collection("farms").document(String.valueOf(farmId)).collection("warehouse_parts").addSnapshotListener((snap,error)->{
             if(error!=null||snap==null||snap.getMetadata().isFromCache())return;
             new Thread(()->{for(com.google.firebase.firestore.DocumentChange change:snap.getDocumentChanges()){
@@ -1429,9 +1456,7 @@ public class WarehouseFragment extends Fragment {
         List<String> codes=new ArrayList<>();for(WarehouseSplitPlanner.Part p:parts)codes.add(p.bin.getCode());Collections.sort(codes);return String.join("+",codes);
     }
     private static void uploadPart(long farmId,WarehousePartEntity part){
-        try{Map<String,Object> m=new com.google.gson.Gson().fromJson(new com.google.gson.Gson().toJson(part),new com.google.gson.reflect.TypeToken<Map<String,Object>>(){}.getType());
-            FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farmId)).collection("warehouse_parts").document(part.id).set(m);
-        }catch(Exception ignored){}
+        queueWarehouseWrite("warehouse_parts",part.id,farmId);
     }
     private void saveSplitPlan(QualityBatchEntity b,List<WarehouseSplitPlanner.Part> proposed,String reason){
         if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper()){new Thread(()->saveSplitPlan(b,proposed,reason)).start();return;}
@@ -1569,14 +1594,14 @@ public class WarehouseFragment extends Fragment {
                                         +" split putaway · lot total "+fmt(batchWeight(b))+" kg / "+all.stream().mapToInt(p->p.bags).sum()+" cartons",who,shift,now,false);
                             db.warehouseDao().addMove(audit);sources.add(audit);
                         }
-                    QualityBatchEntity batch=db.qualityBatchDao().getBatchById(b.getId());batch.setLocationCode(all.get(0).code);batch.setUpdatedAt(now);batch.setSynced(false);db.qualityBatchDao().update(batch);
+                    QualityBatchEntity batch=db.qualityBatchDao().getBatchById(b.getId());batch.setLocationCode(all.get(0).code);batch.setUpdatedAt(now);db.qualityBatchDao().update(batch);
                 }
                 db.warehouseDao().addMove(move);
             });
         }catch(Exception e){toast("The planned bin changed. Refresh and try again.");load();return;}
         part.confirmed=true;part.confirmedAt=now;part.confirmedBy=who;part.shift=shift;uploadPart(farmId,part);
-        uploadLocation(db.warehouseDao().location(part.code));uploadMove(move);
-        for(String code:released)uploadLocation(db.warehouseDao().location(code));
+        syncWarehouseLocation(farmId,db,db.warehouseDao().location(part.code));uploadMove(move);
+        for(String code:released)syncWarehouseLocation(farmId,db,db.warehouseDao().location(code));
         for(WarehouseMoveEntity audit:sources)uploadMove(audit);
         QualityBatchEntity updated=db.qualityBatchDao().getBatchById(b.getId());syncBatchLocation(updated);
         List<WarehousePartEntity> all=db.warehouseDao().batchParts(farmId,b.getId());boolean complete=true;
@@ -1687,7 +1712,7 @@ public class WarehouseFragment extends Fragment {
                 }
                 QualityBatchEntity b=db.qualityBatchDao().getBatchById(batch.getId());
                 if(b==null)throw new IllegalStateException();
-                b.setLocationCode(dispatchOut?null:destinations.get(0).getCode());b.setUpdatedAt(now);b.setSynced(false);db.qualityBatchDao().update(b);
+                b.setLocationCode(dispatchOut?null:destinations.get(0).getCode());b.setUpdatedAt(now);db.qualityBatchDao().update(b);
             });
             QualityBatchEntity b=db.qualityBatchDao().getBatchById(batch.getId());syncBatchLocation(b);
             for(String code:new HashSet<>(touched))syncWarehouseLocation(farm,db,db.warehouseDao().location(code));
@@ -1792,12 +1817,12 @@ public class WarehouseFragment extends Fragment {
                     if(fresh==null||bin==null||!"DISPATCH".equals(bin.getZone())||!source.getCode().equals(fresh.getLocationCode())
                             ||db.warehouseDao().releaseBatch(source.getCode(),batch.getId(),now)!=1)
                         throw new IllegalStateException("Dispatch location changed");
-                    fresh.setLocationCode(null);fresh.setUpdatedAt(now);fresh.setSynced(false);db.qualityBatchDao().update(fresh);
+                    fresh.setLocationCode(null);fresh.setUpdatedAt(now);db.qualityBatchDao().update(fresh);
                     WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),farmId,batch.getId(),source.getCode(),null,
                             reason,operator,shift,now,false);
                     db.warehouseDao().addMove(move);saved[0]=fresh;audit[0]=move;
                 });
-                syncBatchLocation(saved[0]);uploadLocation(db.warehouseDao().location(source.getCode()));uploadMove(audit[0]);
+                syncBatchLocation(saved[0]);syncWarehouseLocation(farmId,db,db.warehouseDao().location(source.getCode()));uploadMove(audit[0]);
                 if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();toast("Dispatch confirmed");});
             }catch(Exception e){if(isAdded())requireActivity().runOnUiThread(()->{toast("Dispatch location changed. Refresh and retry.");load();});}
         }).start();
@@ -1845,7 +1870,7 @@ public class WarehouseFragment extends Fragment {
             for(WarehousePartEntity other:db.warehouseDao().batchParts(farm,batch.getId()))if(!other.id.equals(fresh.id)){
                 other.printedAt=0;other.printedShift=null;other.labelSnapshot=null;db.warehouseDao().putPart(other);changed.add(other);
             }
-            if(fresh.partIndex==1){QualityBatchEntity b=db.qualityBatchDao().getBatchById(batch.getId());b.setLocationCode(dest.getCode());b.setUpdatedAt(now);b.setSynced(false);db.qualityBatchDao().update(b);}
+            if(fresh.partIndex==1){QualityBatchEntity b=db.qualityBatchDao().getBatchById(batch.getId());b.setLocationCode(dest.getCode());b.setUpdatedAt(now);db.qualityBatchDao().update(b);}
             db.warehouseDao().addMove(move);
         });
         for(WarehousePartEntity p:changed)uploadPart(farm,p);syncWarehouseLocation(farm,db,db.warehouseDao().location(part.code));syncWarehouseLocation(farm,db,db.warehouseDao().location(target.getCode()));syncWarehouseMove(farm,move);syncBatchLocation(db.qualityBatchDao().getBatchById(batch.getId()));return true;
@@ -1896,10 +1921,10 @@ public class WarehouseFragment extends Fragment {
                 db.runInTransaction(()->{
                     QualityBatchEntity fresh=db.qualityBatchDao().getBatchById(batch.getId());
                     if(!isRejectRcn(fresh)||!location.getCode().equals(fresh.getLocationCode())||db.warehouseDao().releaseBatch(location.getCode(),batch.getId(),now)!=1)throw new IllegalStateException("Location changed");
-                    fresh.setLocationCode(null);fresh.setUpdatedAt(now);fresh.setSynced(false);
+                    fresh.setLocationCode(null);fresh.setUpdatedAt(now);
                     db.qualityBatchDao().update(fresh);db.warehouseDao().addMove(move);saved[0]=fresh;
                 });
-                syncBatchLocation(saved[0]);uploadLocation(db.warehouseDao().location(location.getCode()));uploadMove(move);
+                syncBatchLocation(saved[0]);syncWarehouseLocation(farmId,db,db.warehouseDao().location(location.getCode()));uploadMove(move);
                 if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();toast("Reject location cleared");});
             }catch(Exception e){
                 if(isAdded())requireActivity().runOnUiThread(()->{toast("Location changed. Refresh and try again.");load();});
@@ -1964,7 +1989,7 @@ public class WarehouseFragment extends Fragment {
                     }
                     if(db.processingPickDao().reserved(farmId).contains(dest.getCode())||db.warehouseDao().claimEmpty(dest.getCode(),b.getId(),now)!=1)
                         throw new IllegalStateException("Destination changed");
-                    fresh.setLocationCode(dest.getCode());fresh.setUpdatedAt(now);fresh.setSynced(false);
+                    fresh.setLocationCode(dest.getCode());fresh.setUpdatedAt(now);
                     db.qualityBatchDao().update(fresh);
                     WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),farmId,b.getId(),sourceCode[0],dest.getCode(),reason,session.getUserName(),currentShift(fresh),now,false);
                     db.warehouseDao().addMove(move);saved[0]=fresh;recorded[0]=move;
@@ -1975,8 +2000,8 @@ public class WarehouseFragment extends Fragment {
             }
             syncBatchLocation(saved[0]);
             WarehouseLocationEntity savedTo=db.warehouseDao().location(to.getCode());
-            uploadLocation(savedTo);
-            if(sourceCode[0]!=null)uploadLocation(db.warehouseDao().location(sourceCode[0]));
+            syncWarehouseLocation(farmId,db,savedTo);
+            if(sourceCode[0]!=null)syncWarehouseLocation(farmId,db,db.warehouseDao().location(sourceCode[0]));
             uploadMove(recorded[0]);
             if(isAdded())requireActivity().runOnUiThread(()->{if(!isAdded())return;selected=savedTo;load();toast("Warehouse location updated");});
         }).start();
@@ -1989,7 +2014,7 @@ public class WarehouseFragment extends Fragment {
             try{
                 WarehouseConsolidation.Result result=WarehouseConsolidation.collapse(db,farmId,b.getId(),destination.getCode(),who,shift,reason,recovery);
                 syncBatchLocation(result.batch);
-                for(String code:result.touched)uploadLocation(db.warehouseDao().location(code));
+                for(String code:result.touched)syncWarehouseLocation(farmId,db,db.warehouseDao().location(code));
                 for(WarehouseMoveEntity move:result.moves)uploadMove(move);
                 // Replace the old package documents together so stale raw parts cannot
                 // reappear as independent pick sources during synchronization.
@@ -2094,7 +2119,7 @@ public class WarehouseFragment extends Fragment {
     private void deleteLocation(WarehouseLocationEntity location){new Thread(()->{WarehouseLocationEntity current=db.warehouseDao().location(location.getCode());if(current==null){if(isAdded())requireActivity().runOnUiThread(()->toast("Location was already deleted"));return;}if(current.getCurrentBatchId()!=null){if(isAdded())requireActivity().runOnUiThread(()->toast("Occupied locations cannot be deleted. Move the batch first."));return;}if(db.warehouseDao().deleteEmptyLocation(current.getCode())!=1){if(isAdded())requireActivity().runOnUiThread(()->toast("Location changed and could not be deleted"));return;}try{FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farmId)).collection("warehouse_locations").document(current.getCode()).delete().addOnSuccessListener(v->{if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();toast("Location deleted");});}).addOnFailureListener(error->{new Thread(()->db.warehouseDao().putLocation(current)).start();if(isAdded())requireActivity().runOnUiThread(()->{load();toast("Could not delete the cloud location. The bin was restored locally.");});});}catch(Exception error){db.warehouseDao().putLocation(current);if(isAdded())requireActivity().runOnUiThread(()->{load();toast("Could not delete the cloud location. The bin was restored locally.");});}}).start();}
     private void toggleBlocked(WarehouseLocationEntity l){if(!AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles())){toast("Only Warehouse managers can block bins");return;}String next="blocked".equalsIgnoreCase(l.getStatus())?"available":"blocked";new Thread(()->{db.warehouseDao().occupy(l.getCode(),null,next,System.currentTimeMillis());WarehouseLocationEntity updated=db.warehouseDao().location(l.getCode());if(updated!=null)uploadLocation(updated);requireActivity().runOnUiThread(this::load);}).start();}
     private void uploadLocation(WarehouseLocationEntity l){try{Map<String,Object> m=new HashMap<>();m.put("code",l.getCode());m.put("zone",l.getZone());m.put("bay",l.getBay());m.put("rack",l.getRack());m.put("level",l.getLevel());m.put("capacityKg",l.getCapacityKg());m.put("programmeRestriction",l.getProgrammeRestriction());m.put("status",l.getStatus());m.put("currentBatchId",l.getCurrentBatchId());m.put("updatedAt",l.getUpdatedAt());FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farmId)).collection("warehouse_locations").document(l.getCode()).set(m).addOnSuccessListener(v->new Thread(()->db.warehouseDao().markLocationSynced(l.getCode())).start());}catch(Exception ignored){}}
-    private void uploadMove(WarehouseMoveEntity x){try{Map<String,Object> m=new HashMap<>();m.put("batchId",x.getBatchId());m.put("fromCode",x.getFromCode());m.put("toCode",x.getToCode());m.put("reason",x.getReason());m.put("movedBy",x.getMovedBy());m.put("shift",x.getShift());m.put("movedAt",x.getMovedAt());FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farmId)).collection("location_moves").document(x.getId()).set(m).addOnSuccessListener(v->new Thread(()->db.warehouseDao().markMoveSynced(x.getId())).start());}catch(Exception ignored){}}
+    private void uploadMove(WarehouseMoveEntity x){syncWarehouseMove(x.getFarmId(),x);}
 
     private void task(LinearLayout host,String label,Runnable action){TextView t=text("›  "+label,13,0xFF1C1B1A,true);host.addView(t,margin(-1,-2,0,8,0,0));t.setOnClickListener(v->action.run());}
     private void value(LinearLayout host,String label,String v){LinearLayout row=new LinearLayout(requireContext());row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(10),0,dp(10));row.addView(text(label,13,0xFF625D55,false),new LinearLayout.LayoutParams(0,-2,1));TextView value=text(v==null?"—":v,14,0xFF1C1B1A,true);value.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);row.addView(value,new LinearLayout.LayoutParams(0,-2,1));host.addView(row,new LinearLayout.LayoutParams(-1,-2));View divider=new View(requireContext());divider.setBackgroundColor(0xFFECE2CF);host.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}
