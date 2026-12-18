@@ -40,6 +40,7 @@ import com.afrinuts.farmos.utils.NetworkUtils;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.SetOptions;
 import com.afrinuts.farmos.data.local.entity.MasterBatchTraceabilityEntity;
 
@@ -237,6 +238,10 @@ public class AutoSyncWorker extends Worker {
                     case "warehouse_batch_location":
                         syncWarehouseRecord(syncItem);
                         break;
+                    case "plant_machines":
+                    case "machine_downtimes":
+                        syncMachineRecord(syncItem);
+                        break;
                     case "stage_record":
                     case "processing_stage_records":
                         syncStageRecord(syncItem);
@@ -427,6 +432,38 @@ public class AutoSyncWorker extends Worker {
             case DELETE:
                 firebaseManager.deleteOrganicInput(farmId, inputId);
                 break;
+        }
+    }
+
+    private void syncMachineRecord(SyncEntity item) throws Exception {
+        String id=item.getEntityStringId();
+        com.google.firebase.firestore.DocumentReference ref=FirebaseFirestore.getInstance()
+                .collection("farms").document(item.getFarmId()).collection(item.getEntityType()).document(id);
+        if("plant_machines".equals(item.getEntityType())){
+            com.afrinuts.farmos.data.local.entity.PlantMachineEntity machine=database.plantMachineDao().machine(id);
+            if(machine==null)throw new IllegalStateException("Machine missing");
+            Tasks.await(FirebaseFirestore.getInstance().runTransaction(tx->{
+                DocumentSnapshot old=tx.get(ref);
+                Long updated=old.exists()?old.getLong("updatedAt"):null;
+                if(!old.exists() || updated==null || updated<machine.updatedAt)tx.set(ref,machine);
+                else if(updated>machine.updatedAt)throw new IllegalStateException("Machine changed on another device");
+                return null;
+            }));
+        }else{
+            com.afrinuts.farmos.data.local.entity.MachineDowntimeEntity record=database.plantMachineDao().downtime(id);
+            if(record==null)throw new IllegalStateException("Downtime missing");
+            Tasks.await(FirebaseFirestore.getInstance().runTransaction(tx->{
+                DocumentSnapshot old=tx.get(ref);
+                Long revision=old.exists()?old.getLong("revision"):null;
+                if(old.exists() && revision!=null && revision>=record.revision && !java.util.Objects.equals(old.getLong("updatedAt"),record.updatedAt))
+                    throw new IllegalStateException("Downtime changed on another device");
+                if(!old.exists() || revision==null || revision<record.revision){
+                    if(old.exists() && revision!=null && revision!=record.revision-1)
+                        throw new IllegalStateException("Downtime changed on another device");
+                    tx.set(ref,record);
+                }
+                return null;
+            }));
         }
     }
 

@@ -199,6 +199,19 @@ public final class AccessMap {
         }
     }
 
+    public static boolean canManageMachines(UserRole role,String businessRoles) {
+        return role == UserRole.OWNER || role == UserRole.CEO
+                || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+    }
+
+    public static boolean canRecordDowntime(UserRole role,String businessRoles) {
+        return canManageMachines(role,businessRoles) || role == UserRole.SUPERVISOR || role == UserRole.OPERATOR;
+    }
+
+    public static boolean canViewMachines(UserRole role,String businessRoles) {
+        return canRecordDowntime(role,businessRoles);
+    }
+
     public static boolean canUseFab(String action, UserRole role) {
         return canUseFab(action, role, "");
     }

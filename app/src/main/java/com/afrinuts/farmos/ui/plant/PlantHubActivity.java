@@ -75,11 +75,19 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private TextView lineStatusTitle, lineStatusSubtitle, lineStatusSince;
     private View lineStatusDot;
     private View lineStatusContainer, plantHeaderRow;
+    private LinearLayout machinesChrome;
+    private TextView[] machineKpis;
+    private TextView machineLineTitle, machineLineSubtitle;
     private ViewGroup plantMainContent;
     private boolean warehouseDetailVisible;
+    private boolean machineDetailVisible;
     private String selectedLotId;
     private final ViewPager2.OnPageChangeCallback fabPageCallback = new ViewPager2.OnPageChangeCallback() {
-        @Override public void onPageSelected(int position) { updateFabForTab(position); updateHubChrome(); }
+        @Override public void onPageSelected(int position) {
+            if(machineDetailVisible && (adapter==null || position>=adapter.keys.size() || !"MACHINES".equals(adapter.keys.get(position)))) clearMachineDetail();
+            updateFabForTab(position); updateHubChrome();
+            if(adapter!=null && position<adapter.keys.size() && "MACHINES".equals(adapter.keys.get(position))){adapter.machines.refresh();refreshMachinesChrome();}
+        }
     };
     private final androidx.room.InvalidationTracker.Observer stageRecordsObserver = new androidx.room.InvalidationTracker.Observer("processing_stage_records") {
         @Override public void onInvalidated(java.util.Set<String> tables) {
@@ -99,12 +107,13 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     @Override protected String getAccessDeniedMessage() { return AccessMap.hubDeniedMessage(5); }
 
     private UserEntity readCurrentUser() {
-        StrictMode.ThreadPolicy old = StrictMode.getThreadPolicy();
-        try {
-            StrictMode.setThreadPolicy(new StrictMode.ThreadPolicy.Builder(old).permitAll().build());
-            return AppDatabase.getInstance(this).userDao().getUserByUid(sessionManager.getUserUid());
-        } catch (Exception e) { return null; }
-        finally { StrictMode.setThreadPolicy(old); }
+        // Room disallows main-thread queries. Resolve the small session lookup on IO
+        // before constructing role-scoped tabs.
+        FutureTask<UserEntity> lookup=new FutureTask<>(() ->
+            AppDatabase.getInstance(getApplicationContext()).userDao().getUserByUid(sessionManager.getUserUid()));
+        new Thread(lookup,"plant-session").start();
+        try{return lookup.get(3,java.util.concurrent.TimeUnit.SECONDS);}
+        catch(Exception e){lookup.cancel(true);return null;}
     }
 
     @Override protected void onHubCreate(Bundle state) {
@@ -132,6 +141,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         setupTabs();
         handleWarehouseNotification(getIntent());
         insertLineStatusUnderTabs();
+        insertMachinesChrome();
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600 && pager != null)
             pager.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
                 if (isWarehouseSelected() && fab != null) fab.setTranslationX(-0.42f * Math.max(0,r-l-dp(16))-dp(12));
@@ -140,14 +150,38 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         if (fab != null) {
             fab.setContentDescription("Record a stage");
             fab.setOnClickListener(v -> {
-                if (isWarehouseSelected()) { if (adapter != null) adapter.openWarehouseSetup(); }
+                if (isMachinesSelected()) { if(adapter!=null)adapter.machines.record(); }
+                else if (isWarehouseSelected()) { if (adapter != null) adapter.openWarehouseSetup(); }
                 else openRecordDialog();
             });
             fab.setOnLongClickListener(v -> {
+                if(isMachinesSelected()) { if(adapter!=null)adapter.machines.addMachine(); return true; }
                 if (canStartProcessing()) openSendToProcessing();
                 return true;
             });
         }
+        if(fab!=null)fab.setOnTouchListener(new View.OnTouchListener(){
+            final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+            boolean held,tracking;
+            final Runnable hold=()->{held=true;if(adapter!=null)adapter.machines.addMachine();};
+            @Override public boolean onTouch(View v,android.view.MotionEvent e){
+                if(!isMachinesSelected())return false;
+                switch(e.getActionMasked()){
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        held=false;tracking=true;handler.postDelayed(hold,550);v.setPressed(true);return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        if(e.getX()<0||e.getY()<0||e.getX()>v.getWidth()||e.getY()>v.getHeight()){
+                            handler.removeCallbacks(hold);tracking=false;v.setPressed(false);
+                        }return true;
+                    case android.view.MotionEvent.ACTION_UP:
+                        handler.removeCallbacks(hold);v.setPressed(false);
+                        if(tracking&&!held)v.performClick();tracking=false;return true;
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        handler.removeCallbacks(hold);tracking=false;v.setPressed(false);return true;
+                    default:return true;
+                }
+            }
+        });
         SyncManager.getInstance(this).init(this, localUser == null ? 1 : localUser.getFarmId(), new SyncManager.SyncListener() {
             public void onSyncStarted() {} public void onSyncCompleted(int count) { if (adapter != null) { adapter.refreshLine(); adapter.refreshInventory(); } refreshPlantSummary(); } public void onSyncFailed(String error) {}
             public void onOfflineMode() {} public void onOnlineMode() {}
@@ -181,9 +215,11 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 && "LINE".equals(adapter.keys.get(position));
         boolean warehouseSelected=position>=0&&position<adapter.keys.size()&&"WAREHOUSE".equals(adapter.keys.get(position));
         boolean canSetup=AccessMap.canUseFab("WAREHOUSE_SETUP",sessionManager.getUserRole(),businessRoles);
-        fab.setContentDescription(warehouseSelected?"Add location":"Record a stage");
+        boolean machinesSelected=position>=0&&position<adapter.keys.size()&&"MACHINES".equals(adapter.keys.get(position));
+        boolean canMachines=AccessMap.canRecordDowntime(sessionManager.getUserRole(),businessRoles);
+        fab.setContentDescription(machinesSelected?"Record downtime":warehouseSelected?"Add location":"Record a stage");
         boolean detail=warehouseSelected&&warehouseDetailVisible&&getResources().getConfiguration().smallestScreenWidthDp<600;
-        fab.setVisibility(!detail&&((canRecordStage&&lineSelected)||(warehouseSelected&&canSetup))?View.VISIBLE:View.GONE);
+        fab.setVisibility(!detail&&((canRecordStage&&lineSelected)||(warehouseSelected&&canSetup)||(machinesSelected&&canMachines))?View.VISIBLE:View.GONE);
     }
 
     public void setWarehouseDetailVisible(boolean visible) {
@@ -231,6 +267,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         if (tabs != null) tabs.setVisibility(detail || warehouse
                 && sessionManager.getUserRole()==UserEntity.UserRole.FORKLIFT_OPERATOR
                 && adapter.keys.size()==1 ? View.GONE : View.VISIBLE);
+        if(machinesChrome!=null) machinesChrome.setVisibility(isMachinesSelected()?View.VISIBLE:View.GONE);
         if (lineStatusContainer != null) lineStatusContainer.setVisibility((line || warehouse && sessionManager.getUserRole()!=UserEntity.UserRole.FORKLIFT_OPERATOR) && !detail ? View.VISIBLE : View.GONE);
         boolean phoneDetail = detail && getResources().getConfiguration().smallestScreenWidthDp < 600;
         setNavbarVisibleImmediately(!phoneDetail);
@@ -241,8 +278,118 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         updateFabForTab(position);
     }
 
+    private boolean isMachinesSelected(){return adapter!=null&&pager!=null&&pager.getCurrentItem()<adapter.keys.size()&&"MACHINES".equals(adapter.keys.get(pager.getCurrentItem()));}
+    void showMachineDetail(long farm,String id){
+        if(!isMachinesSelected()||detailHost==null||getResources().getConfiguration().smallestScreenWidthDp<600)return;
+        Fragment old=getSupportFragmentManager().findFragmentById(R.id.detailContentContainer);
+        if(old instanceof MachineDetailFragment && id.equals(old.getArguments().getString("id")))return;
+        if(detailEmptyState!=null)detailEmptyState.setVisibility(View.GONE);
+        machineDetailVisible=true;
+        getSupportFragmentManager().beginTransaction().replace(R.id.detailContentContainer,MachineDetailFragment.create(farm,id)).commit();
+    }
+    void clearMachineDetail(){
+        machineDetailVisible=false;
+        Fragment old=getSupportFragmentManager().findFragmentById(R.id.detailContentContainer);
+        if(old instanceof MachineDetailFragment)getSupportFragmentManager().beginTransaction().remove(old).commit();
+        if(detailEmptyState!=null){detailEmptyState.setText("Select a machine to view details");detailEmptyState.setVisibility(View.VISIBLE);}
+    }
     private boolean isWarehouseSelected(){return adapter!=null&&pager!=null&&pager.getCurrentItem()<adapter.keys.size()&&"WAREHOUSE".equals(adapter.keys.get(pager.getCurrentItem()));}
     private String title(String key) { return "LINE".equals(key) ? "Line" : "INVENTORY".equals(key) ? "Inventory" : "MACHINES".equals(key)?"Machines":"Warehouse"; }
+
+    private void insertMachinesChrome(){
+        View tab=findViewById(R.id.tabLayout);
+        if(!(tab.getParent() instanceof LinearLayout))return;
+        LinearLayout host=(LinearLayout)tab.getParent();
+        machinesChrome=new LinearLayout(this);machinesChrome.setOrientation(LinearLayout.VERTICAL);
+        machinesChrome.setVisibility(View.GONE);
+        boolean management=AccessMap.canManageMachines(sessionManager.getUserRole(),businessRoles);
+        if(!management&&sessionManager.getUserRole()!=UserEntity.UserRole.SUPERVISOR)return;
+        if(management){
+            android.widget.HorizontalScrollView scroller=new android.widget.HorizontalScrollView(this);
+            scroller.setHorizontalScrollBarEnabled(false);
+            LinearLayout cards=new LinearLayout(this);
+            machineKpis=new TextView[5];
+            String[] labels={"Packed wholes","Production KOR","Capacity utilisation","RCN cost per kg saleable kernel","Conversion cost"};
+            for(int i=0;i<5;i++){
+                LinearLayout card=MachineUi.column(this);MachineUi.pad(card,12);
+                card.setBackground(MachineUi.bg(this,MachineUi.WHITE,18,MachineUi.LINE));
+                MachineUi.add(card,MachineUi.text(this,labels[i],12,MachineUi.MUTED,true),-1,-2,0);
+                machineKpis[i]=MachineUi.text(this,"No data yet",16,MachineUi.INK,true);
+                MachineUi.add(card,machineKpis[i],-1,-2,4);
+                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(140),dp(100));
+                cp.rightMargin=dp(8);cards.addView(card,cp);
+            }
+            scroller.addView(cards);machinesChrome.addView(scroller,new LinearLayout.LayoutParams(-1,-2));
+        }
+        LinearLayout strip=MachineUi.column(this);MachineUi.pad(strip,12);
+        strip.setBackground(MachineUi.bg(this,0xffe3f0e7,18,0));
+        machineLineTitle=MachineUi.text(this,management?"Line status":"Capacity utilisation",14,MachineUi.GREEN,true);
+        machineLineSubtitle=MachineUi.text(this,management?"No lots in process yet.":"No data yet · Nameplate not set",13,MachineUi.MUTED,false);
+        strip.addView(machineLineTitle);strip.addView(machineLineSubtitle);
+        MachineUi.add(machinesChrome,strip,-1,-2,8);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);
+        host.addView(machinesChrome,host.indexOfChild(tab),p);
+        refreshMachinesChrome();
+    }
+    private void refreshMachinesChrome(){
+        if(machinesChrome==null||localUser==null)return;
+        long farm=localUser.getFarmId();
+        new Thread(()->{
+            AppDatabase db=AppDatabase.getInstance(getApplicationContext());
+            String[] values=null;
+            if(machineKpis!=null){
+                values=new String[]{"No data yet","No data yet","No data yet","No data yet","No data yet"};
+                java.util.Map<String,com.afrinuts.farmos.data.local.entity.QualityBatchEntity> lots=new java.util.HashMap<>();
+                for(com.afrinuts.farmos.data.local.entity.QualityBatchEntity b:db.qualityBatchDao().getBatchesByFarmId(farm))lots.put(String.valueOf(b.getId()),b);
+                double wholes=0,packed=0,rcn=0,saleable=0,procurement=0,conversion=0;
+                boolean hasWholes=false,hasProcurement=false,hasConversion=false;
+                java.util.Set<String> counted=new java.util.HashSet<>();
+                for(StageRecordEntity r:db.stageRecordDao().getAll()){
+                    com.afrinuts.farmos.data.local.entity.QualityBatchEntity b=lots.get(r.getBatchId());
+                    if(b==null||r.getStage()!=9||!counted.add(r.getBatchId()))continue;
+                    if(r.getOutputWeightKg()>0&&b.getWeightKg()>0){packed+=r.getOutputWeightKg();rcn+=b.getWeightKg();
+                        if(b.isSaleable())saleable+=r.getOutputWeightKg();}
+                    try{
+                        com.google.gson.JsonObject j=com.google.gson.JsonParser.parseString(r.getStageDataJson()).getAsJsonObject();
+                        for(String grade:new String[]{"W180 (kg)","W240 (kg)","W320 (kg)","W450 (kg)"}){
+                            if(j.has(grade)&&!j.get(grade).getAsString().trim().isEmpty()){
+                                double n=j.get(grade).getAsDouble();if(Double.isFinite(n)&&n>=0){wholes+=n;hasWholes=true;}
+                            }
+                        }
+                    }catch(Exception ignored){}
+                }
+                for(com.afrinuts.farmos.data.local.entity.ExpenseEntity x:db.expenseDao().getExpensesByFarmId(farm)){
+                    if(x.getCategory()==com.afrinuts.farmos.data.local.entity.ExpenseEntity.ExpenseCategory.PROCUREMENT
+                        &&x.getBatchId()!=null&&counted.contains(String.valueOf(x.getBatchId()))){procurement+=x.getAmount();hasProcurement=true;}
+                    if(x.getCategory()==com.afrinuts.farmos.data.local.entity.ExpenseEntity.ExpenseCategory.PROCESSING_CENTER){
+                        conversion+=x.getAmount();hasConversion=true;
+                    }
+                }
+                if(hasWholes)values[0]=String.format(Locale.getDefault(),"%,.0f kg",wholes);
+                if(rcn>0)values[1]=String.format(Locale.getDefault(),"%.0f g/kg",1000*packed/rcn);
+                if(saleable>0&&hasProcurement)values[3]=String.format(Locale.getDefault(),"%,.0f XOF/kg",procurement/saleable);
+                if(saleable>0&&hasConversion)values[4]=String.format(Locale.getDefault(),"%,.0f XOF/kg",conversion/saleable);
+            }
+            java.util.List<com.afrinuts.farmos.data.local.entity.QualityBatchEntity> batches=db.qualityBatchDao().getBatchesByFarmId(farm);
+            java.util.Set<String> ids=new java.util.HashSet<>();for(com.afrinuts.farmos.data.local.entity.QualityBatchEntity b:batches)ids.add(String.valueOf(b.getId()));
+            java.util.Map<String,StageRecordEntity> latest=new java.util.HashMap<>();
+            for(StageRecordEntity r:db.stageRecordDao().getAll())if(ids.contains(r.getBatchId())){
+                StageRecordEntity old=latest.get(r.getBatchId());
+                if(old==null||r.getStage()>old.getStage()||(r.getStage()==old.getStage()&&r.getDate()>old.getDate()))latest.put(r.getBatchId(),r);
+            }
+            java.util.Set<String> stages=new java.util.LinkedHashSet<>();
+            for(StageRecordEntity r:latest.values())if(r.getStage()<9)stages.add(com.afrinuts.farmos.data.repository.MachineStore.stageLabel(r.getStage()));
+            String[] result=values;
+            runOnUiThread(()->{
+                if(isFinishing())return;
+                if(result!=null&&machineKpis!=null)for(int i=0;i<5;i++)machineKpis[i].setText(result[i]);
+                if(sessionManager.getUserRole()!=UserEntity.UserRole.SUPERVISOR&&machineLineSubtitle!=null){
+                    machineLineTitle.setText(stages.isEmpty()?"Line status":"Line running");
+                    machineLineSubtitle.setText(stages.isEmpty()?"No lots in process yet.":String.join(" · ",stages));
+                }
+            });
+        }).start();
+    }
 
     private void insertLineStatusUnderTabs() {
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600) return;
@@ -672,7 +819,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     }
 
     static class PlantPagerAdapter extends FragmentStateAdapter {
-        final PlantHubActivity host; final List<String> keys; final PlantHomeFragment line = new PlantHomeFragment(); final InventoryFragment inventory = new InventoryFragment(); final WarehouseFragment warehouse; final List<Fragment> fragments = new ArrayList<>(); PlantPagerAdapter(PlantHubActivity a,List<String> k){super(a);host=a;keys=k;warehouse=WarehouseFragment.newInstance(a.localUser==null?1:a.localUser.getFarmId());for(String key:k)fragments.add("LINE".equals(key)?line:"INVENTORY".equals(key)?inventory:"WAREHOUSE".equals(key)?warehouse:PlantHomeFragment.empty("Nothing here yet."));}
+        final PlantHubActivity host; final List<String> keys; final PlantHomeFragment line = new PlantHomeFragment(); final InventoryFragment inventory = new InventoryFragment(); final MachinesFragment machines; final WarehouseFragment warehouse; final List<Fragment> fragments = new ArrayList<>(); PlantPagerAdapter(PlantHubActivity a,List<String> k){super(a);host=a;keys=k;machines=MachinesFragment.newInstance(a.localUser==null?1:a.localUser.getFarmId());warehouse=WarehouseFragment.newInstance(a.localUser==null?1:a.localUser.getFarmId());for(String key:k)fragments.add("LINE".equals(key)?line:"INVENTORY".equals(key)?inventory:"WAREHOUSE".equals(key)?warehouse:"MACHINES".equals(key)?machines:PlantHomeFragment.empty("Nothing here yet."));}
         void refreshLine(){line.refresh(); host.refreshLineStatus();}
         void refreshInventory(){inventory.refresh();}
         void openWarehouseSetup(){if(warehouse.isAdded())warehouse.openSetup();}

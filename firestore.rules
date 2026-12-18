@@ -104,6 +104,62 @@ service cloud.firestore {
       return isOwner() || hasRole('CEO') || isManager();
     }
 
+    function machineMember(farmId) {
+      return isActiveUser()
+        && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
+        && (isOwner() || hasRole('CEO') || hasRole('SUPERVISOR') || hasRole('OPERATOR') || machineManagement(farmId));
+    }
+    function machineManagement(farmId) {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let roles = u.get('businessRoles', []);
+      return isActiveUser() && string(u.get('farmId', '')) == farmId
+        && (isOwner() || hasRole('CEO') || (isManager() && (
+          (roles is list && roles.hasAny(['CFO', 'COO'])) ||
+          (roles is string && roles.matches('(?i)(^|.*,)[ ]*(CFO|COO)[ ]*(,.*|$)'))
+        )));
+    }
+    function machineStageAllowed(farmId, stage) {
+      return machineMember(farmId) && stage is int && stage >= 1 && stage <= 9
+        && (!hasRole('OPERATOR') ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('plantStage', 0) == stage);
+    }
+    function validMachineFields(farmId, m) {
+      return m.farmId == int(farmId) && m.stage is int && m.stage >= 1 && m.stage <= 9
+        && m.name is string && m.name.size() > 0 && m.type is string && m.type.size() > 0
+        && m.installedDate is int && m.installedDate > 0
+        && m.status in ['UNKNOWN', 'RUNNING', 'IDLE', 'DOWN']
+        && m.capacityKgPerHour is number && m.capacityKgPerHour >= 0
+        && m.scheduledMinutes is int && m.scheduledMinutes >= 0 && m.scheduledMinutes <= 1440
+        && m.measuredKgPerHour is number && m.measuredKgPerHour >= 0;
+    }
+    function validDowntimeFields(d) {
+      return d.cause in ['Material starvation', 'Power', 'Machine', 'Maintenance']
+        && d.minutes is int && d.minutes > 0 && d.minutes <= 1440
+        && d.date is int && d.date > 0 && d.date <= request.time.toMillis()
+        && d.shift in ['Shift A', 'Shift B'] && d.note is string;
+    }
+    function standardMachine(d) {
+      return d.machineId == 'builtin-' + string(d.stage) && (
+        (d.stage == 3 && d.machineName == 'Steamer / roaster') ||
+        (d.stage == 4 && d.machineName == 'Sheller / cutter') ||
+        (d.stage == 5 && d.machineName == 'Borma dryer') ||
+        (d.stage == 6 && d.machineName == 'Humidifier') ||
+        (d.stage == 7 && d.machineName == 'Peeler') ||
+        (d.stage == 8 && d.machineName == 'Grader / colour sorter') ||
+        (d.stage == 9 && d.machineName == 'Packer / metal detector')
+      );
+    }
+    function validDowntimeMachine(farmId, d) {
+      let machinePath = /databases/$(database)/documents/farms/$(farmId)/plant_machines/$(d.machineId);
+      let stageId = d.get('sourceStageRecordId', '');
+      return standardMachine(d) || (exists(machinePath) && get(machinePath).data.stage == d.stage
+          && get(machinePath).data.name == d.machineName)
+        || (stageId is string && stageId.size() > 0
+          && exists(/databases/$(database)/documents/farms/$(farmId)/processing_stage_records/$(stageId))
+          && get(/databases/$(database)/documents/farms/$(farmId)/processing_stage_records/$(stageId)).data.stage == d.stage
+          && get(/databases/$(database)/documents/farms/$(farmId)/processing_stage_records/$(stageId)).data.machine == d.machineName);
+    }
+
     function hasNoValidationStamps() {
       return (request.resource.data.get('validatedAt', null) == null
           || request.resource.data.get('validatedAt', 0) <= 0)
@@ -248,6 +304,42 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      match /plant_machines/{machineId} {
+        allow get: if machineMember(farmId) && (!exists(/databases/$(database)/documents/farms/$(farmId)/plant_machines/$(machineId))
+          || machineStageAllowed(farmId, resource.data.stage));
+        allow list: if machineStageAllowed(farmId, resource.data.stage);
+        allow create: if machineManagement(farmId) && request.resource.data.id == machineId
+          && request.resource.data.createdBy == request.auth.uid && validMachineFields(farmId, request.resource.data);
+        allow update: if machineManagement(farmId) && validMachineFields(farmId, request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'stage', 'type', 'installedDate', 'status', 'capacityKgPerHour', 'scheduledMinutes',
+            'lastMaintenance', 'nextMaintenance', 'measuredKgPerHour', 'measurementDate', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+      match /machine_downtimes/{recordId} {
+        allow get: if machineMember(farmId) && (!exists(/databases/$(database)/documents/farms/$(farmId)/machine_downtimes/$(recordId))
+          || machineStageAllowed(farmId, resource.data.stage));
+        allow list: if machineStageAllowed(farmId, resource.data.stage);
+        allow create: if machineStageAllowed(farmId, request.resource.data.stage)
+          && request.resource.data.id == recordId && request.resource.data.farmId == int(farmId)
+          && request.resource.data.createdById == request.auth.uid && request.resource.data.revision == 1
+          && validDowntimeFields(request.resource.data) && validDowntimeMachine(farmId, request.resource.data);
+        allow update: if machineStageAllowed(farmId, resource.data.stage) && (
+          request.resource.data == resource.data ||
+          (machineManagement(farmId)
+            && request.resource.data.revision == resource.data.revision + 1
+            && request.resource.data.editedById == request.auth.uid
+            && request.resource.data.editReason is string && request.resource.data.editReason.size() > 0
+            && validDowntimeFields(request.resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'cause', 'minutes', 'date', 'shift', 'note', 'editedBy', 'editedById', 'editReason',
+              'updatedAt', 'revision', 'historyJson'
+            ]))
+        );
+        allow delete: if false;
+      }
+
       match /processing_stage_records/{stageRecordId} {
         allow read, write: if isInternal();
         allow read: if warehouseViewer(farmId);
@@ -327,7 +419,7 @@ service cloud.firestore {
       allow update: if isActiveUser()
         && request.auth.uid == uid
         && !request.resource.data.diff(resource.data)
-          .affectedKeys().hasAny(['role', 'isActive', 'investorTier', 'farmId']);
+          .affectedKeys().hasAny(['role', 'isActive', 'investorTier', 'farmId', 'businessRoles', 'plantStage']);
     }
   }
 }

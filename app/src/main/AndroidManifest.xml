@@ -159,6 +159,8 @@
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustPan" />
 
+        <activity android:name=".ui.plant.MachineDetailActivity" android:exported="false" />
+
         <activity
             android:name=".ui.plant.PlantHubActivity"
             android:exported="false"
