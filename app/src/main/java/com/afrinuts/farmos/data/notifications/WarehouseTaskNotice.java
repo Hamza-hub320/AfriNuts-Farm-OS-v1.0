@@ -14,8 +14,11 @@ public final class WarehouseTaskNotice {
     }
     public static String shortLot(String lot,String programme) {
         if(lot==null||lot.isEmpty())return "Lot";
-        if(lot.matches("(?i)LOT-(ORG|CONV)-[A-Z0-9]+"))return lot;
-        return "LOT-"+(programme==null?"CONV":programme)+"-"+lot.substring(lot.lastIndexOf('-')+1);
+        if(programme==null||programme.isEmpty()){
+            if(lot.matches("(?i)LOT-(ORG|CONV)-[A-Z0-9]+"))return lot;
+            programme="CONV";
+        }
+        return "LOT-"+programme+"-"+lot.substring(lot.lastIndexOf('-')+1);
     }
     public static Map<String,String> from(DocumentSnapshot d,String uid,String farm) {
         Map<String,String> m=new HashMap<>();
@@ -33,6 +36,8 @@ public final class WarehouseTaskNotice {
         m.put("blocked",String.valueOf(Boolean.TRUE.equals(d.getBoolean("blocked"))));
         m.put("seen",String.valueOf(seen!=null&&seen>0));
         m.put("estimatedUnits",String.valueOf(Boolean.TRUE.equals(d.getBoolean("estimatedUnits"))));
+        Map<String,String> override=WarehouseNotificationRuntime.noticeOverride(d.getId());
+        if(override!=null)m.putAll(override);
         return m;
     }
     public static String type(Map<String,String> m) {

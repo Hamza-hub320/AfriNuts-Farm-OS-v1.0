@@ -34,9 +34,9 @@ final class WarehouseConsolidation {
                 throw new IllegalStateException("Awaiting Kernel QC");
             String zone="FAIL".equalsIgnoreCase(verdict)?"HELD":"FINISHED";
             WarehouseLocationEntity dest=db.warehouseDao().location(destination);
-            String programme=batch.getSourceType()!=null&&batch.getSourceType().isOrganicStream()?"ORG":"CONV";
+            String programme=WarehouseProgramme.of(batch);
             if(dest==null||dest.getFarmId()!=farm||!zone.equals(dest.getZone())||dest.getCapacityKg()+0.000001<kg
-                    ||!("ANY".equals(dest.getProgrammeRestriction())||programme.equals(dest.getProgrammeRestriction()))
+                    ||!WarehouseProgramme.fits(dest,programme,db.warehouseDao().locations(farm))
                     ||(!recovery&&("blocked".equalsIgnoreCase(dest.getStatus())||dest.getCurrentBatchId()!=null))
                     ||(recovery&&!Objects.equals(dest.getCurrentBatchId(),id)))
                 throw new IllegalStateException("Destination changed");

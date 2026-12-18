@@ -32,6 +32,8 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
     private static View banner;
     private static final java.util.LinkedHashMap<String,Map<String,String>> pending=new java.util.LinkedHashMap<>();
     private static int openCount;
+    private static volatile Map<String,Map<String,String>> noticeOverrides=java.util.Collections.emptyMap();
+    static Map<String,String> noticeOverride(String eventId){return noticeOverrides.get(eventId);}
     private static String eventOwner;
     private static java.util.List<DocumentSnapshot> activeEvents=java.util.Collections.emptyList();
     private static final java.util.concurrent.CopyOnWriteArrayList<WeakReference<Runnable>> taskObservers=new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -57,11 +59,12 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         final String farm=noticeFarm,uid=noticeUid;
         final java.util.List<DocumentSnapshot> docs=new java.util.ArrayList<>(rawEvents);
         try{
-            com.afrinuts.farmos.ui.plant.WarehouseFragment.actionableNotices(app,Long.parseLong(farm),"",docs,taskIo,(matches,count)->
+            com.afrinuts.farmos.ui.plant.WarehouseFragment.actionableNotices(app,Long.parseLong(farm),"",docs,taskIo,(matches,count,overrides)->
                 main.post(()->{
                     if(generation!=projectionGeneration||!java.util.Objects.equals(uid,noticeUid))return;
                     activeEvents=java.util.Collections.unmodifiableList(new java.util.ArrayList<>(matches));
                     openCount=count;
+                    noticeOverrides=java.util.Collections.unmodifiableMap(new HashMap<>(overrides));
                     Activity a=foreground.get();if(a==null)return;
                     if(activeBanner!=null){
                         boolean found=false;for(DocumentSnapshot d:matches)if(d.getId().equals(activeBanner.get("eventId")))found=true;
@@ -71,7 +74,11 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
                     DocumentSnapshot newest=null;
                     for(DocumentSnapshot d:matches){
                         long at=noticeTime(d),prev=newest==null?0:noticeTime(newest);
-                        if(newest==null||at>prev||(at==prev&&d.getId().compareTo(newest.getId())>0))newest=d;
+                        Map<String,String> override=noticeOverrides.get(d.getId());
+                        Map<String,String> previous=newest==null?null:noticeOverrides.get(newest.getId());
+                        boolean blocked=override!=null?"true".equals(override.get("blocked")):Boolean.TRUE.equals(d.getBoolean("blocked"));
+                        boolean wasBlocked=previous!=null?"true".equals(previous.get("blocked")):newest!=null&&Boolean.TRUE.equals(newest.getBoolean("blocked"));
+                        if(newest==null||(blocked&&!wasBlocked)||(blocked==wasBlocked&&(at>prev||(at==prev&&d.getId().compareTo(newest.getId())>0))))newest=d;
                     }
                     if(newest!=null)showBanner(a,WarehouseTaskNotice.from(newest,uid,farm));
                     tasksChanged();
@@ -235,7 +242,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         TextView sub=bannerText(a,subtitle,12,0xFFE1EEE5,false);
         sub.setPadding(0,dp(a,2),0,0);col.addView(sub);return col;
     }
-    private static LinearLayout buildBanner(Activity a,Map<String,String> d){
+    static LinearLayout buildBanner(Activity a,Map<String,String> d){
         boolean blocked=WarehouseTaskNotice.blocked(d);
         int seq=WarehouseTaskNotice.sequence(d), white=0xFFFFFFFF;
         LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);
@@ -259,9 +266,10 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
           WarehouseTaskNotice.type(d)+" — "+WarehouseTaskNotice.value(d,"lot","Lot")+" · "+WarehouseTaskNotice.value(d,"partIndex","1")+" of "+WarehouseTaskNotice.value(d,"totalParts","1");
         TextView heading=bannerText(a,title,18,white,true);heading.setPadding(0,dp(a,12),0,dp(a,6));box.addView(heading);
         String body=WarehouseTaskNotice.quantity(d)+" · "+WarehouseTaskNotice.value(d,"programme","")+" · "+WarehouseTaskNotice.value(d,"grade","");
-        if(blocked)body+=". "+WarehouseTaskNotice.value(d,"reason","");
-        if(seq>0){
-            body=WarehouseTaskNotice.type(d)+" — "+WarehouseTaskNotice.value(d,"lot","Lot")+" · "+body;
+        if(blocked)body=WarehouseTaskNotice.value(d,"lot","Lot")+" · "+WarehouseTaskNotice.part(d)+" · "+body+
+            ". "+WarehouseTaskNotice.value(d,"reason","");
+        if(seq>0&&!blocked){
+            body=WarehouseTaskNotice.type(d)+" — "+WarehouseTaskNotice.value(d,"lot","Lot")+" · "+WarehouseTaskNotice.part(d)+" · "+body;
             if(new SessionManager(a).getUserRole()!=com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR)
                 body+=". Also sent to the Supervisor";
         }
@@ -277,8 +285,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         route.addView(routeColumn(a,to,blocked?WarehouseTaskNotice.value(d,"reason","Needs a bin"):WarehouseTaskNotice.routeDescription(to,prog)),new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout actions=new LinearLayout(a);actions.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);ap.topMargin=dp(a,16);box.addView(actions,ap);
-        TextView view=bannerPill(a,blocked && new SessionManager(a).getUserRole()!=
-            com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR?"Open Warehouse map":"View task",white,0xFF0A5530);
+        TextView view=bannerPill(a,"View task",white,0xFF0A5530);
         actions.addView(view);
         TextView dismiss=bannerPill(a,"Dismiss",0x33FFFFFF,white);
         LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-2,-2);dp.leftMargin=dp(a,8);actions.addView(dismiss,dp);

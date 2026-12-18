@@ -48,6 +48,28 @@ public final class WarehouseSplitPlanner {
         }
         return Collections.emptyList();
     }
+    /** Plan whole packages against the bay's physical capacity, retaining missing slots. */
+    static List<Part> partial(List<WarehouseLocationEntity> available,List<WarehouseLocationEntity> capacityBins,int units,double kg) {
+        if(units<=0||kg<=0||capacityBins.isEmpty())return Collections.emptyList();
+        double per=kg/units;
+        double max=capacityBins.stream().mapToDouble(WarehouseLocationEntity::getCapacityKg).max().orElse(0);
+        int perBin=(int)Math.floor((max+0.000001)/per);
+        if(perBin<1)return Collections.emptyList();
+        int count=(units+perBin-1)/perBin;
+        List<WarehouseLocationEntity> free=new ArrayList<>(available);
+        free.sort(Comparator.comparing(WarehouseLocationEntity::getCode));
+        List<Part> result=new ArrayList<>();
+        double used=0;
+        for(int i=0;i<count;i++){
+            int n=units/count+(i<units%count?1:0);
+            double weight=i==count-1?kg-used:per*n;
+            WarehouseLocationEntity chosen=null;
+            for(WarehouseLocationEntity bin:free)if(bin.getCapacityKg()+0.000001>=weight){chosen=bin;break;}
+            if(chosen!=null)free.remove(chosen);
+            result.add(new Part(chosen,n,weight));used+=weight;
+        }
+        return result;
+    }
     private static int distance(WarehouseLocationEntity a,WarehouseLocationEntity b){
         if(!Objects.equals(a.getBay(),b.getBay()))return 1000;
         if(Objects.equals(a.getRack(),b.getRack()))return Math.abs(a.getLevel()-b.getLevel());

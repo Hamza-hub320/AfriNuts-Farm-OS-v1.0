@@ -1,7 +1,16 @@
 const {createHash} = require('node:crypto');
 const key = (...parts) => createHash('sha256').update(JSON.stringify(parts.map(String))).digest('hex');
 const json = (s, fallback) => { try { return typeof s === 'string' ? JSON.parse(s) : s ?? fallback; } catch { return fallback; } };
-const programme = b => b?.sourceType === 'OWN_FARM' ? 'ORG' : 'CONV';
+const programme = b => {
+  const token=String(b?.batchNumber||'').toUpperCase().split('-').find(t=>t==='ORG'||t==='CONV');
+  return token || (b?.sourceType === 'OWN_FARM' ? 'ORG' : 'CONV');
+};
+// An ANY bin inherits its bay's designation. Conflicting designations block the bay.
+const bayFits = (bin,prog,bins) => {
+  const codes=new Set(bins.filter(l=>l.zone===bin.zone && l.bay===bin.bay)
+    .map(l=>l.programmeRestriction).filter(p=>p && p!=='ANY').map(p=>String(p).toUpperCase()));
+  return codes.size===0 || (codes.size===1 && codes.has(prog));
+};
 const inspected = b => Number(b?.inspectionDate) > 0 && Number(b?.korGPerKg) > 0;
 const grade = b => b?.kernelQcVerdict === 'FAIL' ? 'HELD — FAIL' : b?.regradeGrade || b?.qualityGrade || 'Unknown';
 // Firestore historically stored times as milliseconds, timestamps or strings.
@@ -57,9 +66,24 @@ const STANDARD_JUTE_BAG_KG = 80; // Estimate until the operator counts the bags.
 const estimatedBags = kg => Math.max(1,Math.round(Number(kg)/STANDARD_JUTE_BAG_KG));
 const shortLot = (lot, programme) => {
   const s=String(lot||'').trim(), tail=s.split('-').pop();
-  if(/^LOT-(ORG|CONV)-[A-Z0-9]+$/i.test(s))return s;
+  if(!programme && /^LOT-(ORG|CONV)-[A-Z0-9]+$/i.test(s))return s;
   return tail ? 'LOT-'+(programme||'CONV')+'-'+tail : 'Lot';
 };
+function partialSplit(available,capacityBins,units,kg) {
+  if(!(units>0&&kg>0)||!capacityBins.length)return [];
+  const per=kg/units,max=Math.max(...capacityBins.map(l=>Number(l.capacityKg)||0));
+  const perBin=Math.floor((max+0.000001)/per);
+  if(perBin<1)return [];
+  const count=Math.ceil(units/perBin),free=[...available].sort((a,b)=>String(a.code).localeCompare(String(b.code)));
+  const result=[];let used=0;
+  for(let i=0;i<count;i++){
+    const n=splitUnits(units,i+1,count),weight=i===count-1?kg-used:per*n;
+    const index=free.findIndex(l=>Number(l.capacityKg)+0.000001>=weight);
+    const bin=index<0?null:free.splice(index,1)[0];
+    result.push({bin,units:n,kg:weight});used+=weight;
+  }
+  return result;
+}
 function splitBins(all, zone, prog, kg, units=0) {
   const candidates=all.filter(l=>eligible(l,zone,prog,0))
     .sort((a,b)=>String(a.code).localeCompare(String(b.code)));
@@ -82,10 +106,16 @@ function splitBins(all, zone, prog, kg, units=0) {
   }
   return [];
 }
+const quantity = event => {
+  const unit=event.unit||'bags',units=Number(event.units)||0;
+  if(!units && unit!=='bags')return 'Cartons to count';
+  const count=units||estimatedBags(event.kg);
+  return count+' '+unit+((event.estimatedUnits||!units)?' (est.)':'');
+};
 const warehouseMessage = (token,title,body,data) => ({
   token, notification:{title,body}, data,
   android:{priority:'high',notification:{channelId:'warehouse_tasks_v3',
     clickAction:'com.afrinuts.farmos.WAREHOUSE_TASK',visibility:'public',
     sound:'warehouse_task_tone',defaultVibrateTimings:true}}
 });
-module.exports={splitUnits,millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};
+module.exports={quantity,partialSplit,bayFits,splitUnits,millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};

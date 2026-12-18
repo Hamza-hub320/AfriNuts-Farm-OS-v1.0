@@ -11,7 +11,7 @@ final class WarehousePartMoves {
         List<WarehouseLocationEntity> eligible=new ArrayList<>();
         for(WarehouseLocationEntity b:bins)if(zone.equals(b.getZone())&&b.getCurrentBatchId()==null
                 &&!"blocked".equalsIgnoreCase(b.getStatus())&&!reserved.contains(b.getCode())
-                &&("ANY".equals(b.getProgrammeRestriction())||programme.equals(b.getProgrammeRestriction())))eligible.add(b);
+                &&WarehouseProgramme.fits(b,programme,bins))eligible.add(b);
         List<WarehouseLocationEntity> best=Collections.emptyList();double bestScore=Double.MAX_VALUE;
         for(WarehouseLocationEntity anchor:eligible){
             List<WarehouseLocationEntity> ordered=new ArrayList<>(eligible);

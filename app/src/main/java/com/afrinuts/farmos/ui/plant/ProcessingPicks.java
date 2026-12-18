@@ -12,7 +12,7 @@ import java.util.*;
 /** Creates durable work orders. Only the warehouse confirmation moves stock. */
 final class ProcessingPicks {
     private static String programme(QualityBatchEntity b){
-        return b.getSourceType()!=null&&b.getSourceType().isOrganicStream()?"ORG":"CONV";
+        return WarehouseProgramme.of(b);
     }
     private static void enqueue(AppDatabase db,long farm,String type,String id){
         db.syncDao().insert(new SyncEntity(type,id,String.valueOf(farm),SyncEntity.SyncAction.UPDATE));
@@ -174,7 +174,7 @@ final class ProcessingPicks {
             if(b==null||DisposalExits.isDisposed(db,p.batchId)||from==null||to==null||!"RCN".equals(from.getZone())||!"STAGING".equals(to.getZone())
                 ||!Objects.equals(from.getCurrentBatchId(),p.batchId)||to.getCurrentBatchId()!=null
                 ||"blocked".equalsIgnoreCase(to.getStatus())||to.getCapacityKg()+0.000001<p.kg
-                ||!Objects.equals(to.getProgrammeRestriction(),"ANY")&&!Objects.equals(to.getProgrammeRestriction(),programme(b)))
+                ||!WarehouseProgramme.fits(to,programme(b),db.warehouseDao().locations(p.farmId)))
                 throw new IllegalStateException("Source or staging bin changed. Refresh before picking.");
             List<WarehouseProcessingPickEntity> ordered=db.processingPickDao().request(p.requestId);
             for(WarehouseProcessingPickEntity earlier:ordered)if(earlier.partIndex<p.partIndex&&!"CONFIRMED".equals(earlier.status))

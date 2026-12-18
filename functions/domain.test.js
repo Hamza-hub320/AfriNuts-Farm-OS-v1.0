@@ -101,3 +101,26 @@ test('recorded bags split into whole units without inflating totals',()=>{
   assert.equal(D.splitUnits(25,1,2),13);
   assert.equal(D.splitUnits(25,2,2),12);
 });
+
+test('cooperative organic lot stays in ORG bays and exposes missing fifth part',()=>{
+  const prog=D.programme({batchNumber:'AFN-COOP-ORG-261218-65D030',sourceType:'COOPERATIVE'});
+  assert.equal(prog,'ORG');
+  const org=Array.from({length:4},(_,i)=>({code:'RCN-A-0'+(i+1)+'-1',bay:'A',zone:'RCN',programmeRestriction:'ORG',capacityKg:1500}));
+  const conv={code:'RCN-B-06-1',bay:'B',zone:'RCN',programmeRestriction:'CONV',capacityKg:1500};
+  const any={...conv,code:'RCN-B-07-1',programmeRestriction:'ANY'};
+  const all=[...org,conv,any],capacity=all.filter(l=>D.bayFits(l,prog,all));
+  const plan=D.partialSplit(capacity,capacity,90,7200);
+  assert.equal(plan.length,5);
+  assert.equal(plan.filter(p=>p.bin).length,4);
+  assert.ok(plan.filter(p=>p.bin).every(p=>p.bin.bay==='A'));
+  assert.equal(plan[4].bin,null);
+  assert.equal(plan.reduce((n,p)=>n+p.units,0),90);
+  assert.equal(plan.reduce((n,p)=>n+p.kg,0),7200);
+  assert.equal(D.shortLot('LOT-CONV-65D030',prog),'LOT-ORG-65D030');
+});
+
+test('banner and push quantities preserve recorded bag counts',()=>{
+  assert.equal(D.quantity({units:18,unit:'bags',kg:1440,estimatedUnits:false}),'18 bags');
+  assert.equal(D.quantity({units:12,unit:'bags',kg:960,estimatedUnits:false}),'12 bags');
+  assert.equal(D.quantity({units:12,unit:'bags',kg:960,estimatedUnits:true}),'12 bags (est.)');
+});

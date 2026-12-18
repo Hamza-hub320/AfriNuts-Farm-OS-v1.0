@@ -32,7 +32,7 @@ async function writeEvent(f, trigger, b, index, total, fields) {
     const grades=['W180','W240','W320','W450','Broken','Splits'].sort((x,y)=>(Number(mix[y])||0)-(Number(mix[x])||0));
     if(Number(mix[grades[0]])>0)fields.grade=grades[0];
   }
-  if(fields.type==='PUTAWAY')fields.planVersion=2;
+  if(fields.type==='PUTAWAY')fields.planVersion=3;
   const id=D.key(trigger,String(b.id),index), ref=events(f).doc(id);
   await db.runTransaction(async tx=>{
     const old=await tx.get(ref);
@@ -50,10 +50,13 @@ async function writeEvent(f, trigger, b, index, total, fields) {
     }
     if(old.exists){
       if(old.data().state==='DONE')return;
-      if(fields.type==='PUTAWAY' && fields.to &&
+      if(fields.type==='PUTAWAY' &&
          (old.data().to!==fields.to || old.data().totalParts!==total || old.data().units!==fields.units ||
-          old.data().kg!==fields.kg || old.data().estimatedUnits!==fields.estimatedUnits || old.data().planVersion!==fields.planVersion))
-        tx.update(ref,{...fields,partIndex:index,totalParts:total});
+          old.data().kg!==fields.kg || old.data().estimatedUnits!==fields.estimatedUnits ||
+          old.data().programme!==D.programme(b) || old.data().blocked!==fields.blocked ||
+          old.data().planVersion!==fields.planVersion))
+        tx.update(ref,{...fields,lot:b.batchNumber||String(b.id),programme:D.programme(b),
+          partIndex:index,totalParts:total,supervisorVisible:!!fields.blocked,revision:(old.data().revision||0)+1});
       return;
     }
     tx.create(ref,values);
@@ -65,21 +68,33 @@ async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
   // A synced historical QC record must not announce stock already stored or dispatched.
   if(all.some(l=>String(l.currentBatchId)===String(b.id) && l.zone===zone)
       && !(await parts(f,b.id)).some(p=>!p.confirmed))return;
-  const ps=(await parts(f,b.id)).filter(p=>!p.confirmed && p.proposal);
-  if(ps.length) {
+  const allParts=await parts(f,b.id);
+  const ps=allParts.filter(p=>!p.confirmed);
+  // Legacy unconfirmed proposals may point to a different programme's bay.
+  const validPlan=ps.every(p=>String(p.code).startsWith('PENDING-') ||
+    all.some(l=>l.code===p.code && l.zone===zone && D.bayFits(l,D.programme(b),all)
+      && Number(l.capacityKg)>=Number(p.kg)));
+  if(ps.length && validPlan) {
     const count=zone==='RCN'||(!b.kernelQcVerdict && zone==='HELD')?await recordedBags(f,b):0;
-    for(const p of ps) await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',
-      from:b.kernelQcVerdict?'Packing area':'Intake',to:p.code,kg:p.kg,units:count?D.splitUnits(count,p.partIndex,p.totalParts):p.bags,unit:zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags',
-      estimatedUnits:!b.kernelQcVerdict && !count,blocked:false,reason:'',createdBy:actor||'QC',zone});
+    const used=new Set(allParts.filter(p=>!String(p.code).startsWith('PENDING-')).map(p=>p.code));
+    for(const p of ps){
+      let dest=String(p.code).startsWith('PENDING-') ? D.bestBin(all.filter(l=>!used.has(l.code)&&D.bayFits(l,D.programme(b),all)),zone,D.programme(b),p.kg) : all.find(l=>l.code===p.code);
+      if(dest)used.add(dest.code);
+      await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',
+        from:b.kernelQcVerdict?'Packing area':'Intake',to:dest?.code||'',kg:p.kg,units:count?D.splitUnits(count,p.partIndex,p.totalParts):p.bags,unit:zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags',
+        estimatedUnits:!b.kernelQcVerdict && !count,blocked:!dest,reason:dest?'':'Needs an eligible '+D.programme(b)+' '+zone+' bin',createdBy:actor||'QC',zone});
+    }
     return;
   }
   // Reserve directed bins for other open putaways, in the same way the
   // Warehouse task list reserves proposals before planning the next lot.
   const pending=await events(f).where('state','==','OPEN').get();
   const reserved=new Set(pending.docs.map(d=>d.data())
-    .filter(e=>e.type==='PUTAWAY' && e.planVersion===2 && !e.blocked
+    .filter(e=>e.type==='PUTAWAY' && e.planVersion>=2 && !e.blocked
       && String(e.batchId)!==String(b.id) && e.to).map(e=>e.to));
-  const available=all.filter(l=>!reserved.has(l.code));
+  const capacity=all.filter(l=>l.zone===zone && D.bayFits(l,D.programme(b),all)
+    && String(l.status).toLowerCase()!=='blocked' && Number(l.capacityKg)>0);
+  const available=all.filter(l=>!reserved.has(l.code) && D.bayFits(l,D.programme(b),all));
   const bin=D.bestBin(available,zone,D.programme(b),kg);
   let units=0;
   if(b.kernelQcVerdict){
@@ -93,6 +108,19 @@ async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
   if(unit==='bags')units=bagCount||D.estimatedBags(kg);
   const from=b.kernelQcVerdict?'Packing area':'Intake';
   const split=bin?[]:D.splitBins(available,zone,D.programme(b),kg,units);
+  if(!bin && !split.length && units>0){
+    const partial=D.partialSplit(available.filter(l=>D.eligible(l,zone,D.programme(b),0)),capacity,units,kg);
+    if(partial.length>1){
+      for(let i=0;i<partial.length;i++){
+        const p=partial[i];
+        await writeEvent(f,trigger,b,i+1,partial.length,{type:'PUTAWAY',from,to:p.bin?.code||'',
+          kg:p.kg,units:p.units,unit,estimatedUnits,provisional:true,blocked:!p.bin,
+          reason:p.bin?'':'Needs an eligible '+D.programme(b)+' '+zone+' bin',
+          createdBy:actor||'QC',zone});
+      }
+      return;
+    }
+  }
   if(split.length){
     for(let i=0;i<split.length;i++)await writeEvent(f,trigger,b,i+1,split.length,{type:'PUTAWAY',
       from,to:split[i].bin.code,kg:split[i].kg,units:split[i].units,unit,estimatedUnits,provisional:true,
@@ -220,7 +248,13 @@ exports.available = onDocumentWritten({document:'farms/{farmId}/warehouse_locati
     const v=doc.data();if(v.state!=='OPEN')continue;
     if(v.type==='PUTAWAY'){
       const b=await batch(f,v.batchId);if(!b)continue;
-      await putaway(f,b,v.trigger,v.zone,v.kg,v.createdBy);
+      let total=Number(b.weightKg);
+      if(b.kernelQcVerdict){
+        const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
+        const pack=stages.docs.map(d=>d.data()).find(s=>s.stage===9);
+        total=Number(pack?.outputWeightKg)||Number(b.kernelOutputKg);
+      }
+      await putaway(f,b,v.trigger,v.zone,total,v.createdBy);
     }else if(v.type==='DISPATCH' && v.buyerId) await dispatch(f,v.buyerId);
   }
 });
@@ -283,7 +317,7 @@ async function sendWarehouseEvent(f,farmId,eventId,a,seq,reminderRef=null) {
       ({PUTAWAY:'New putaway task',PICK:'New pick task',DISPATCH:'Dispatch pick',EXIT:'Exit pick'})[type]||'New warehouse task';
     const lot=D.shortLot(a.lot,a.programme);
     const body=[lot,'Part '+a.partIndex+' of '+a.totalParts,
-      a.units?a.units+' '+a.unit+(a.estimatedUnits?' (est.)':''):a.unit==='bags'?D.estimatedBags(a.kg)+' bags (est.)':'Cartons to count',a.kg+' kg',
+      D.quantity(a),a.kg+' kg',
       (a.from||(type==='PUTAWAY'?'Intake':'Source'))+' → '+(a.to||'No bin yet'),a.programme,a.grade,a.blocked?a.reason:''].filter(Boolean).join(' · ');
     const payload={uid:token.uid,type:'warehouse_task',eventId,farmId,
       batchId:String(a.batchId),taskType:type,partIndex:String(a.partIndex),totalParts:String(a.totalParts),
@@ -338,7 +372,7 @@ exports.remind = onSchedule('* * * * *',async()=>{
       const repaired=new Set(),legacy=[];
       for(const doc of open.docs){
         const a=doc.data(),key=String(a.batchId)+':'+a.trigger;
-        if(a.type!=='PUTAWAY'||a.planVersion===2||repaired.has(key))continue;
+        if(a.type!=='PUTAWAY'||a.planVersion===3||repaired.has(key))continue;
         repaired.add(key);
         try {
           const b=await batch(f.ref,a.batchId);
