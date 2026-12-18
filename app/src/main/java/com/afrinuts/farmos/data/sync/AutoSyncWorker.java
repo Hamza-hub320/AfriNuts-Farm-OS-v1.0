@@ -104,6 +104,13 @@ public class AutoSyncWorker extends Worker {
                     deferredCount++;
                     continue;
                 }
+                // A permission denial needs an authorized session or an explicit retry.
+                // Keep the failed row visible in Sync Center while continuing the queue.
+                if (syncItem.getStatus() == SyncEntity.SyncStatus.FAILED
+                        && SyncPermissionPolicy.isPermissionMessage(syncItem.getErrorMessage())) {
+                    deferredCount++;
+                    continue;
+                }
                 if (deferForCurrentRole(syncItem)) {
                     deferredCount++;
                     Log.d(TAG, "Retaining sync item for an authorized session: " + syncItem.getEntityType());
@@ -160,9 +167,12 @@ public class AutoSyncWorker extends Worker {
         com.afrinuts.farmos.utils.SessionManager session =
                 new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
         if (!session.isLoggedIn() || session.getUserRole() == null) return true;
-        if (session.getUserRole() != UserEntity.UserRole.SUPERVISOR) return false;
         String type = item.getEntityType();
-        if ("suppliers".equals(type) || "batch_traceability".equals(type)
+        if ("suppliers".equals(type)) {
+            return !SyncPermissionPolicy.canSyncSupplier(session.getUserRole(), item.getAction());
+        }
+        if (session.getUserRole() != UserEntity.UserRole.SUPERVISOR) return false;
+        if ("batch_traceability".equals(type)
                 || "master_traceability".equals(type) || "quality_batch".equals(type)) return true;
         if ("integrity_finding".equals(type)) {
             IntegrityFindingEntity finding = database.integrityFindingDao().getById(item.getEntityId());
@@ -286,16 +296,57 @@ public class AutoSyncWorker extends Worker {
             return true;
 
         } catch (Exception e) {
-            Log.e(TAG, "Failed to sync " + syncItem.getEntityType() + " queue item: " + syncItem.getId(), e);
+            boolean denied = isPermissionFailure(e);
+            if (denied) {
+                // Document identifiers only. Never log document contents or user details.
+                Log.w(TAG, "PERMISSION_DENIED collection=" + syncCollection(syncItem)
+                        + " document=" + syncDocumentId(syncItem) + " queue=" + syncItem.getId());
+            } else {
+                Log.e(TAG, "Failed to sync " + syncItem.getEntityType() + " queue item: " + syncItem.getId(), e);
+            }
 
             syncItem.setStatus(SyncEntity.SyncStatus.FAILED);
             syncItem.setAttemptCount(syncItem.getAttemptCount() + 1);
             String reason = e.getMessage();
-            syncItem.setErrorMessage(reason == null || reason.trim().isEmpty()
-                    ? e.getClass().getSimpleName() : reason.trim());
+            syncItem.setErrorMessage(denied ? "PERMISSION_DENIED: " + syncCollection(syncItem)
+                    + "/" + syncDocumentId(syncItem) + " · Retry from Sync Center with an authorized account."
+                    : (reason == null || reason.trim().isEmpty() ? e.getClass().getSimpleName() : reason.trim()));
             database.syncDao().update(syncItem);
             return false;
         }
+    }
+
+    static boolean isPermissionFailure(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof FirebaseFirestoreException
+                    && ((FirebaseFirestoreException) cause).getCode() == FirebaseFirestoreException.Code.PERMISSION_DENIED)
+                return true;
+            if (cause == cause.getCause()) break;
+        }
+        return false;
+    }
+
+    private String syncCollection(SyncEntity item) {
+        if ("warehouse_batch_location".equals(item.getEntityType()) || "quality_batch".equals(item.getEntityType())) {
+            QualityBatchEntity batch = database.qualityBatchDao().getBatchById(item.getEntityId());
+            return batch != null && batch.isKernel() ? "kernel_quality_batches" : "rcn_quality_batches";
+        }
+        switch (item.getEntityType()) {
+            case "suppliers":
+            case "warehouse_parts":
+            case "warehouse_locations":
+            case "location_moves":
+            case "warehouse_processing_picks":
+            case "plant_machines":
+            case "machine_downtimes":
+                return item.getEntityType();
+            default:
+                return "unmapped:" + item.getEntityType();
+        }
+    }
+
+    private String syncDocumentId(SyncEntity item) {
+        return item.getEntityStringId() != null ? item.getEntityStringId() : String.valueOf(item.getEntityId());
     }
 
     private void syncDocument(SyncEntity syncItem) throws Exception {

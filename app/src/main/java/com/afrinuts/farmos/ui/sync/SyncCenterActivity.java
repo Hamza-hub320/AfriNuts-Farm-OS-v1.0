@@ -122,6 +122,8 @@ public class SyncCenterActivity extends BaseActivity {
             return;
         }
         io.execute(() -> {
+            // An explicit sync request retries permission failures after an account/rules change.
+            if (NetworkUtils.isConnected(this)) database.syncDao().retryPermissionFailures(String.valueOf(farmId));
             int count = database.syncDao().getPendingCount();
             runOnUiThread(() -> {
                 if (count == 0) {

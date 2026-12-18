@@ -28,6 +28,9 @@ public interface SyncDao {
     @Query("SELECT * FROM sync_queue WHERE status = 'COMPLETED' ORDER BY lastAttemptAt DESC LIMIT 3")
     LiveData<List<SyncEntity>> getRecentCompletedLiveData();
 
+    @Query("UPDATE sync_queue SET status = 'PENDING', errorMessage = NULL, attemptCount = 0 WHERE farmId = :farmId AND status = 'FAILED' AND errorMessage LIKE '%PERMISSION_DENIED%'")
+    int retryPermissionFailures(String farmId);
+
     @Query("UPDATE sync_queue SET status = 'PENDING' WHERE status = 'SYNCING' AND lastAttemptAt < :cutoffTime")
     int reclaimStaleSyncing(long cutoffTime);
 
