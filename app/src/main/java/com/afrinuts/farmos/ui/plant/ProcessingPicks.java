@@ -193,8 +193,8 @@ final class ProcessingPicks {
             p.status="CONFIRMED";p.confirmedAt=now;p.confirmedBy=session.getUserName();p.confirmedById=session.getUserUid();
             p.confirmedShift=WarehouseFragment.currentShift(db,b);p.updatedAt=Math.max(now,p.updatedAt+1);save(db,p);
             WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),p.farmId,p.batchId,p.sourceBin,p.stagingBin,
-                WarehouseSupervisorOverride.required(session)?WarehouseSupervisorOverride.append(p.reason==null?"FIFO directed pick — processing":p.reason,
-                    override.substring(override.indexOf("Supervisor override: ")+"Supervisor override: ".length())):
+                WarehouseSupervisorOverride.required(session)?(p.reason==null?"FIFO directed pick — processing":p.reason)
+                    +" · "+override.substring(override.indexOf("Supervisor override: ")):
                     (p.reason==null?"FIFO directed pick — processing":p.reason),session.getUserName(),p.confirmedShift,now,false);
             db.warehouseDao().addMove(move);enqueue(db,p.farmId,"location_moves",move.getId());
             enqueue(db,p.farmId,"warehouse_locations",p.sourceBin);enqueue(db,p.farmId,"warehouse_locations",p.stagingBin);

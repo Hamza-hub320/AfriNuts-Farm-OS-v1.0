@@ -99,6 +99,7 @@ final class WarehouseSheet {
 
         LinearLayout actions=new LinearLayout(c);
         actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setBaselineAligned(false);
         Button cancel=action(c,cancelText,false,d);
         Button save=action(c,confirmText,true,d);
         actions.addView(cancel,new LinearLayout.LayoutParams(0,dp(d,60),1));
@@ -168,7 +169,8 @@ final class WarehouseSheet {
                 int width=Math.max(0,View.MeasureSpec.getSize(widthSpec)-getPaddingLeft()-getPaddingRight());
                 int exactWidth=View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY);
                 int unspecified=View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED);
-                int reserved=getPaddingTop()+getPaddingBottom()+dp(density,24);
+                // Leave room for the window offset, container inset and system resizing.
+                int reserved=getPaddingTop()+getPaddingBottom()+dp(density,40);
                 if(header!=null){header.measure(exactWidth,unspecified);reserved+=header.getMeasuredHeight();}
                 if(actions!=null){actions.measure(exactWidth,unspecified);reserved+=actions.getMeasuredHeight()+dp(density,24);}
                 // The window has a 16dp bottom offset and a 4dp container inset.

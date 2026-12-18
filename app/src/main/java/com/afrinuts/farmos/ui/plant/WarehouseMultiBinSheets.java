@@ -108,16 +108,24 @@ final class WarehouseMultiBinSheets {
             public void onItemSelected(AdapterView<?> p,View v,int pos,long l){draw.accept(options.get(pos));}
         });
         add(body,text("Only eligible empty "+programme+" bins are listed. Each part is confirmed at its bin. The batch remains part-confirmed until all parts are stored.",13,MUTED,false),10);
-        WarehouseSheet.showScrollableActions(a,"Split putaway",subtitle,body,"Cancel","Confirm split putaway",d->{
+        WarehouseSupervisorOverride.Gate gate=new WarehouseSupervisorOverride.Gate(a,new com.afrinuts.farmos.utils.SessionManager(a),body);
+        WarehouseSheet.show(a,"Split putaway",subtitle,body,"Cancel","Confirm split putaway",d->{
             int pos=spinner.getSelectedItemPosition();String why=reason.getText().toString().trim();
             if(pos>0&&why.isEmpty()){reason.setError("An override reason is required");return false;}
-            confirm.accept(options.get(Math.max(0,pos)),pos==0?"Directed bins accepted":why);return true;
-        });
+            String audit=gate.apply(pos==0?"Directed bins accepted":why);
+            if(audit==null)return false;
+            confirm.accept(options.get(Math.max(0,pos)),audit);return true;
+        },gate::bind);
     }
-    void confirmPart(String subtitle,String summary,WarehousePartEntity part,WarehouseLocationEntity bin,boolean kernel,Runnable confirm){
+    void confirmPart(String subtitle,String summary,WarehousePartEntity part,WarehouseLocationEntity bin,boolean kernel,Consumer<String> confirm){
         LinearLayout body=column();field(body,"Batch to store",box(summary));
         card(body,"PROPOSED BIN",bin.getCode(),path(bin),part.bags+(kernel?" cartons · ":" bags · ")+kg(part.kg)+" of "+kg(bin.getCapacityKg())+" kg",part.partIndex,part.totalParts);
-        WarehouseSheet.show(a,"Confirm putaway",subtitle,body,"Cancel","Confirm putaway",d->{confirm.run();return true;});
+        WarehouseSupervisorOverride.Gate gate=new WarehouseSupervisorOverride.Gate(a,new com.afrinuts.farmos.utils.SessionManager(a),body);
+        WarehouseSheet.show(a,"Confirm putaway",subtitle,body,"Cancel","Confirm putaway",d->{
+            String audit=gate.apply("Split putaway · "+part.partIndex+" of "+part.totalParts);
+            if(audit==null)return false;
+            confirm.accept(audit);return true;
+        },gate::bind);
     }
     void pick(String subtitle,String summary,String why,boolean kernel,List<WarehousePartEntity> parts,
               Map<String,WarehouseLocationEntity> bins,String destination,Runnable confirm){

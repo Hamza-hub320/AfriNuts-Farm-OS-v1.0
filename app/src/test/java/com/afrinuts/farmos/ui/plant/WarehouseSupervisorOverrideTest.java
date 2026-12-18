@@ -16,6 +16,8 @@ public class WarehouseSupervisorOverrideTest {
         String reason=WarehouseSupervisorOverride.append("Directed putaway","Forklift unavailable");
         assertTrue(WarehouseSupervisorOverride.valid(session,reason));
         assertTrue(reason.contains("Forklift unavailable"));
+        assertTrue(reason.contains("Role: SUPERVISOR"));
+        assertFalse(WarehouseSupervisorOverride.valid(session,"Supervisor override:  · Role: SUPERVISOR"));
     }
     @Test public void driverDoesNotNeedOverride() {
         SessionManager session=mock(SessionManager.class);

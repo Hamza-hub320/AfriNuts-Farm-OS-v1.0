@@ -1404,8 +1404,7 @@ public class WarehouseFragment extends Fragment {
         if(bin==null){toast("Planned bin not found");return;}
         final WarehousePartEntity part=next;
         new WarehouseMultiBinSheets(requireActivity()).confirmPart(operatorSubtitle(b),
-                (isPacked(b)?"Packing area":"Intake")+" → "+bin.getCode()+" · "+shortBatchId(b.getBatchNumber())+" · "+programme(b)+" · "+part.bags+(isPacked(b)?" cartons · ":" bags · ")+fmt(part.kg)+" kg",part,bin,isPacked(b),()->WarehouseSupervisorOverride.authorize(requireActivity(),session,
-                    "Split putaway · "+part.partIndex+" of "+part.totalParts,reason->storePart(b,part,reason)));
+                (isPacked(b)?"Packing area":"Intake")+" → "+bin.getCode()+" · "+shortBatchId(b.getBatchNumber())+" · "+programme(b)+" · "+part.bags+(isPacked(b)?" cartons · ":" bags · ")+fmt(part.kg)+" kg",part,bin,isPacked(b),reason->storePart(b,part,reason));
     }
     private void storePart(QualityBatchEntity b,WarehousePartEntity part,String reason){
         if(!WarehouseSupervisorOverride.valid(session,reason))return;
@@ -1488,7 +1487,17 @@ public class WarehouseFragment extends Fragment {
         String[] labels=new String[alternatives.size()+1];labels[0]="No override — use "+proposal.getCode();for(int i=0;i<alternatives.size();i++)labels[i+1]=alternatives.get(i).getCode()+" · "+programmeDesignation(alternatives.get(i))+" · "+state+" · empty";
         TextInputLayout overrideField=dropdownInput(c,labels);MaterialAutoCompleteTextView override=(MaterialAutoCompleteTextView)overrideField.getEditText();form.addView(field(c,"Override bin",overrideField));EditText reason=sheetInput(c,"Why not the proposed bin?",false);reason.setMinHeight(dp(82));reason.setGravity(Gravity.TOP|Gravity.START);reason.setSingleLine(false);View reasonField=field(c,"Reason (required if overriding)",reason);form.addView(reasonField);reasonField.setVisibility(View.GONE);override.setOnItemClickListener((parent,view,pos,id)->reasonField.setVisibility(pos==0?View.GONE:View.VISIBLE));
         String hintText="HELD".equals(zone)?"Only empty Held / quarantine bins are eligible for a Held lot. Ready bins never appear. An override and its reason are written to the audit trail.":"Only empty "+prog+" "+state+" bins are eligible. "+("HELD".equals(zone)?"Held lots stay in quarantine.":"Held bins, occupied bins and other programmes never appear.")+" An override and its reason are written to the audit trail.";TextView hint=text(hintText,13,0xFF8C867C,false);form.addView(hint,margin(-1,-2,0,10,0,0));
-        markMapLocation(selectedProposal.getCode(),true);android.app.Dialog sheet=WarehouseSheet.show(requireActivity(),"Directed putaway",session.getUserName()+" · "+currentShift(b),form,"Cancel","Confirm putaway",dialog->{int pos=labelsIndex(override,labels);String why=reason.getText().toString().trim();if(pos>0&&why.isEmpty()){reason.setError("A reason is required for an override");return false;}WarehouseLocationEntity dest=pos==0?selectedProposal:alternatives.get(pos-1);moveBatch(b,null,dest,pos==0?"Directed putaway — proposed bin accepted (no override)":why);return true;});sheet.setOnDismissListener(d->clearMapMarks());
+        WarehouseSupervisorOverride.Gate gate=new WarehouseSupervisorOverride.Gate(requireActivity(),session,form);
+        markMapLocation(selectedProposal.getCode(),true);
+        android.app.Dialog sheet=WarehouseSheet.show(requireActivity(),"Directed putaway",session.getUserName()+" · "+currentShift(b),form,"Cancel","Confirm putaway",dialog->{
+            int pos=labelsIndex(override,labels);String why=reason.getText().toString().trim();
+            if(pos>0&&why.isEmpty()){reason.setError("A reason is required for an override");return false;}
+            String audit=gate.apply(pos==0?"Directed putaway — proposed bin accepted (no override)":why);
+            if(audit==null)return false;
+            WarehouseLocationEntity dest=pos==0?selectedProposal:alternatives.get(pos-1);
+            moveBatchAuthorized(b,null,dest,audit);return true;
+        },gate::bind);
+        sheet.setOnDismissListener(d->clearMapMarks());
     }
     private View batchSummaryField(Context c,QualityBatchEntity b,String programme,String grade,double weight){LinearLayout box=new LinearLayout(c);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(14),dp(9),dp(14),dp(9));box.setBackground(bg(0xFFF6F1E7,16,0xFFE8DDC9));String full=b.getBatchNumber()==null?"LOT-"+b.getId():b.getBatchNumber();box.addView(text(shortBatchId(full)+" · "+programme+" · "+grade+" · "+fmt(weight)+" kg",15,0xFF1C1B1A,false));TextView fullId=text(full,11,0xFF625D55,false);box.addView(fullId);return box;}
     private String shortBatchId(String full){String id=shortId(full);return id.length()>18?"LOT-…"+id.substring(id.length()-8):id.startsWith("LOT-")?id:"LOT-"+id;}

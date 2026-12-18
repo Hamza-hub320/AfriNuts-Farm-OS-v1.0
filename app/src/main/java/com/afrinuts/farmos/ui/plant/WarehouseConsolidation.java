@@ -85,7 +85,8 @@ final class WarehouseConsolidation {
                 WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),farm,id,
                         l.getCode(),destination,("STAGING".equals(l.getZone())?"Staging released":"Source released")
                         +" on "+("HELD".equals(zone)?"Held":"Finished")+" putaway · source "+(index+1)+" of "+occupied.size()
-                        +" · lot total "+String.format(Locale.US,"%,.0f",kg)+" kg / "+cartons+" cartons",who,shift,now,false);
+                        +" · lot total "+String.format(Locale.US,"%,.0f",kg)+" kg / "+cartons+" cartons"
+                        +(reason!=null&&reason.contains("Supervisor override: ")? " · "+reason.substring(reason.indexOf("Supervisor override: ")):""),who,shift,now,false);
                 db.warehouseDao().addMove(move);result.moves.add(move);
             }
             if(!recovery&&db.warehouseDao().claimEmpty(destination,id,now)!=1)
