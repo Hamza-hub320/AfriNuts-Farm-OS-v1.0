@@ -89,6 +89,9 @@ public abstract class FarmDialogFragment extends DialogFragment {
     /** Allows a dialog to keep its action row inside its own list scroller. */
     protected boolean shouldSeparateSheetActions() { return true; }
 
+    /** Number of leading content children kept above the scrolling body. */
+    protected int pinnedHeaderChildCount() { return 0; }
+
     /** Maximum scrollable body height in dp. */
     protected int maxSheetBodyHeightDp() { return 440; }
 
@@ -136,6 +139,19 @@ public abstract class FarmDialogFragment extends DialogFragment {
                 Math.min(Math.round(maxSheetBodyHeightDp() * density), screenHeight - Math.round(280 * density)));
         // One scrolling container, capped at maxScrollHeight, flexible (weight 1) so it
         // shrinks when the window shrinks for the keyboard — no listener, no inset reading.
+        if (pinnedHeaderChildCount() > 0 && content instanceof android.widget.LinearLayout) {
+            android.widget.LinearLayout source = (android.widget.LinearLayout) content;
+            android.widget.LinearLayout header = new android.widget.LinearLayout(requireContext());
+            header.setOrientation(android.widget.LinearLayout.VERTICAL);
+            for (int i = 0; i < pinnedHeaderChildCount() && source.getChildCount() > 0; i++) {
+                View child = source.getChildAt(0);
+                ViewGroup.LayoutParams childParams = child.getLayoutParams();
+                source.removeViewAt(0);
+                header.addView(child, childParams);
+            }
+            body.addView(header, new android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         MaxHeightScrollView scrollContent = new MaxHeightScrollView(requireContext(), maxScrollHeight);
         if (shouldScrollSheetBody()) {
             if (content instanceof android.widget.ScrollView) {

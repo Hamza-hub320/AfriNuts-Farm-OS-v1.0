@@ -6,6 +6,7 @@ import android.content.Context;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.*;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -39,6 +40,8 @@ public class MachineDialog extends FarmDialogFragment {
             p.gravity=Gravity.CENTER;p.y=0;w.setAttributes(p);
         }
     }
+    @Override protected int pinnedHeaderChildCount(){return 2;}
+    @Override protected int maxSheetBodyHeightDp(){return 600;}
     @Override public boolean isCancelable(){return true;}
     @NonNull @Override public Dialog onCreateDialog(@Nullable Bundle state){
         Context c=requireContext();app=c.getApplicationContext();Bundle args=requireArguments();mode=args.getString("mode");farm=args.getLong("farm");
@@ -59,7 +62,21 @@ public class MachineDialog extends FarmDialogFragment {
     private void inputStyle(View v){Context c=requireContext();v.setBackground(bg(c,SAND,16,LINE));v.setPadding(dp(c,14),0,dp(c,14),0);}
     private EditText field(String s,boolean numeric){label(s);EditText e=new EditText(requireContext());e.setTextSize(16);e.setSingleLine(true);if(numeric)e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);inputStyle(e);add(form,e,-1,52,6);return e;}
     private Spinner spinner(String s,String[] options){label(s);Spinner p=new Spinner(requireContext());inputStyle(p);
-        p.setAdapter(new ArrayAdapter<>(requireContext(),android.R.layout.simple_spinner_dropdown_item,options));
+        p.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        p.setAdapter(new ArrayAdapter<String>(requireContext(),android.R.layout.simple_spinner_item,options){
+            @NonNull @Override public View getView(int position,View convert,ViewGroup parent){
+                TextView t=text(requireContext(),getItem(position),16,INK,false);
+                t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);t.setPadding(0,0,dp(requireContext(),24),0);return t;
+            }
+            @Override public View getDropDownView(int position,View convert,ViewGroup parent){
+                TextView t=text(requireContext(),getItem(position),16,INK,false);
+                t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                t.setPadding(dp(requireContext(),16),dp(requireContext(),12),dp(requireContext(),16),dp(requireContext(),12));
+                t.setMinHeight(dp(requireContext(),48));t.setBackgroundColor(WHITE);return t;
+            }
+        });
+        p.setPopupBackgroundDrawable(bg(requireContext(),WHITE,16,LINE));
+        p.setDropDownVerticalOffset(dp(requireContext(),4));
         FrameLayout wrapper=new FrameLayout(requireContext());wrapper.addView(p,new FrameLayout.LayoutParams(-1,-1));
         ImageView arrow=new ImageView(requireContext());arrow.setImageResource(com.afrinuts.farmos.R.drawable.ic_arrow_drop_down);
         arrow.setColorFilter(MUTED);arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -69,6 +86,7 @@ public class MachineDialog extends FarmDialogFragment {
         label(s);TextView b=text(requireContext(),initial>0?MachineUi.date(initial):"Not recorded",16,INK,false);
         b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);inputStyle(b);b.setClickable(true);b.setFocusable(true);
         b.setCompoundDrawablesWithIntrinsicBounds(0,0,com.afrinuts.farmos.R.drawable.ic_arrow_drop_down,0);
+        b.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(MUTED));
         b.setOnClickListener(v->{Calendar cal=Calendar.getInstance();if(initial>0)cal.setTimeInMillis(initial);
             new DatePickerDialog(requireContext(),(picker,y,m,d)->{Calendar x=Calendar.getInstance();x.set(y,m,d,0,0,0);x.set(Calendar.MILLISECOND,0);long t=x.getTimeInMillis();callback.accept(t);b.setText(MachineUi.date(t));},cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show();});
         add(form,b,-1,52,6);return b;
@@ -94,7 +112,7 @@ public class MachineDialog extends FarmDialogFragment {
     private void downtimeForm(){
         machine=spinner("Machine",new String[]{"Loading…"});cause=spinner("Cause",MachineStore.CAUSES);
         minutes=field("Duration (minutes)",true);date=dateField("Date",dateValue,t->dateValue=t,false);
-        shift=spinner("Shift",new String[]{"Shift A","Shift B"});label("Note (optional)");note=new EditText(requireContext());note.setMinLines(3);note.setGravity(Gravity.TOP|Gravity.START);note.setHint("What happened?");inputStyle(note);add(form,note,-1,-2,6);
+        shift=spinner("Shift",new String[]{"Shift A","Shift B"});label("Note (optional)");note=new EditText(requireContext());note.setMinLines(4);note.setGravity(Gravity.TOP|Gravity.START);note.setHint("What happened?");inputStyle(note);add(form,note,-1,112,6);
         if("EDIT_DOWN".equals(mode))reason=field("Reason for correction",false);
         actions("EDIT_DOWN".equals(mode)?"Save correction":"Record downtime",this::saveDowntime);
         loadEntries();
@@ -111,9 +129,21 @@ public class MachineDialog extends FarmDialogFragment {
                 String[] names=new String[list.size()];int index=0;
                 for(int i=0;i<list.size();i++){names[i]=list.get(i).machine.name;if(list.get(i).machine.id.equals(selected))index=i;}
                 if(names.length==0)names=new String[]{"No machines registered"};
-                machine.setAdapter(new ArrayAdapter<>(requireContext(),android.R.layout.simple_spinner_dropdown_item,names));machine.setSelection(index);
+                machine.setAdapter(new ArrayAdapter<String>(requireContext(),android.R.layout.simple_spinner_item,names){
+                    @NonNull @Override public View getView(int position,View convert,ViewGroup parent){
+                        TextView t=text(requireContext(),getItem(position),16,INK,false);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);return t;
+                    }
+                    @Override public View getDropDownView(int position,View convert,ViewGroup parent){
+                        TextView t=text(requireContext(),getItem(position),16,INK,false);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                        t.setPadding(dp(requireContext(),16),dp(requireContext(),12),dp(requireContext(),16),dp(requireContext(),12));t.setMinHeight(dp(requireContext(),48));t.setBackgroundColor(WHITE);return t;
+                    }
+                });machine.setSelection(index);
                 fixed=(selected!=null&&!selected.isEmpty())||(u!=null&&u.getRole()==UserEntity.UserRole.OPERATOR);
                 machine.setEnabled(!fixed&&list.size()>1);
+                if(fixed && machine.getParent() instanceof FrameLayout){
+                    FrameLayout wrapper=(FrameLayout)machine.getParent();
+                    if(wrapper.getChildCount()>1)wrapper.getChildAt(1).setVisibility(View.GONE);
+                }
                 if(d!=null){dateValue=d.date;date.setText(MachineUi.date(d.date));minutes.setText(String.valueOf(d.minutes));note.setText(d.note);cause.setSelection(Arrays.asList(MachineStore.CAUSES).indexOf(d.cause));shift.setSelection("Shift B".equals(d.shift)?1:0);}
                 updateSubtitle();
                 machine.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,View v,int i,long id){updateSubtitle();}});

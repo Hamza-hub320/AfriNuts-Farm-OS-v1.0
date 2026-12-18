@@ -76,7 +76,6 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private View lineStatusDot;
     private View lineStatusContainer, plantHeaderRow;
     private LinearLayout machinesChrome;
-    private TextView[] machineKpis;
     private TextView machineLineTitle, machineLineSubtitle;
     private ViewGroup plantMainContent;
     private boolean warehouseDetailVisible;
@@ -304,23 +303,6 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         machinesChrome.setVisibility(View.GONE);
         boolean management=AccessMap.canManageMachines(sessionManager.getUserRole(),businessRoles);
         if(!management&&sessionManager.getUserRole()!=UserEntity.UserRole.SUPERVISOR)return;
-        if(management){
-            android.widget.HorizontalScrollView scroller=new android.widget.HorizontalScrollView(this);
-            scroller.setHorizontalScrollBarEnabled(false);
-            LinearLayout cards=new LinearLayout(this);
-            machineKpis=new TextView[5];
-            String[] labels={"Packed wholes","Production KOR","Capacity utilisation","RCN cost per kg saleable kernel","Conversion cost"};
-            for(int i=0;i<5;i++){
-                LinearLayout card=MachineUi.column(this);MachineUi.pad(card,12);
-                card.setBackground(MachineUi.bg(this,MachineUi.WHITE,18,MachineUi.LINE));
-                MachineUi.add(card,MachineUi.text(this,labels[i],12,MachineUi.MUTED,true),-1,-2,0);
-                machineKpis[i]=MachineUi.text(this,"No data yet",16,MachineUi.INK,true);
-                MachineUi.add(card,machineKpis[i],-1,-2,4);
-                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(140),dp(100));
-                cp.rightMargin=dp(8);cards.addView(card,cp);
-            }
-            scroller.addView(cards);machinesChrome.addView(scroller,new LinearLayout.LayoutParams(-1,-2));
-        }
         LinearLayout strip=MachineUi.column(this);MachineUi.pad(strip,12);
         strip.setBackground(MachineUi.bg(this,0xffe3f0e7,18,0));
         machineLineTitle=MachineUi.text(this,management?"Line status":"Capacity utilisation",14,MachineUi.GREEN,true);
@@ -328,7 +310,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         strip.addView(machineLineTitle);strip.addView(machineLineSubtitle);
         MachineUi.add(machinesChrome,strip,-1,-2,8);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);
-        host.addView(machinesChrome,host.indexOfChild(tab),p);
+        host.addView(machinesChrome,host.indexOfChild(tab)+1,p);
         refreshMachinesChrome();
     }
     private void refreshMachinesChrome(){
@@ -336,42 +318,8 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         long farm=localUser.getFarmId();
         new Thread(()->{
             AppDatabase db=AppDatabase.getInstance(getApplicationContext());
-            String[] values=null;
-            if(machineKpis!=null){
-                values=new String[]{"No data yet","No data yet","No data yet","No data yet","No data yet"};
-                java.util.Map<String,com.afrinuts.farmos.data.local.entity.QualityBatchEntity> lots=new java.util.HashMap<>();
-                for(com.afrinuts.farmos.data.local.entity.QualityBatchEntity b:db.qualityBatchDao().getBatchesByFarmId(farm))lots.put(String.valueOf(b.getId()),b);
-                double wholes=0,packed=0,rcn=0,saleable=0,procurement=0,conversion=0;
-                boolean hasWholes=false,hasProcurement=false,hasConversion=false;
-                java.util.Set<String> counted=new java.util.HashSet<>();
-                for(StageRecordEntity r:db.stageRecordDao().getAll()){
-                    com.afrinuts.farmos.data.local.entity.QualityBatchEntity b=lots.get(r.getBatchId());
-                    if(b==null||r.getStage()!=9||!counted.add(r.getBatchId()))continue;
-                    if(r.getOutputWeightKg()>0&&b.getWeightKg()>0){packed+=r.getOutputWeightKg();rcn+=b.getWeightKg();
-                        if(b.isSaleable())saleable+=r.getOutputWeightKg();}
-                    try{
-                        com.google.gson.JsonObject j=com.google.gson.JsonParser.parseString(r.getStageDataJson()).getAsJsonObject();
-                        for(String grade:new String[]{"W180 (kg)","W240 (kg)","W320 (kg)","W450 (kg)"}){
-                            if(j.has(grade)&&!j.get(grade).getAsString().trim().isEmpty()){
-                                double n=j.get(grade).getAsDouble();if(Double.isFinite(n)&&n>=0){wholes+=n;hasWholes=true;}
-                            }
-                        }
-                    }catch(Exception ignored){}
-                }
-                for(com.afrinuts.farmos.data.local.entity.ExpenseEntity x:db.expenseDao().getExpensesByFarmId(farm)){
-                    if(x.getCategory()==com.afrinuts.farmos.data.local.entity.ExpenseEntity.ExpenseCategory.PROCUREMENT
-                        &&x.getBatchId()!=null&&counted.contains(String.valueOf(x.getBatchId()))){procurement+=x.getAmount();hasProcurement=true;}
-                    if(x.getCategory()==com.afrinuts.farmos.data.local.entity.ExpenseEntity.ExpenseCategory.PROCESSING_CENTER){
-                        conversion+=x.getAmount();hasConversion=true;
-                    }
-                }
-                if(hasWholes)values[0]=String.format(Locale.getDefault(),"%,.0f kg",wholes);
-                if(rcn>0)values[1]=String.format(Locale.getDefault(),"%.0f g/kg",1000*packed/rcn);
-                if(saleable>0&&hasProcurement)values[3]=String.format(Locale.getDefault(),"%,.0f XOF/kg",procurement/saleable);
-                if(saleable>0&&hasConversion)values[4]=String.format(Locale.getDefault(),"%,.0f XOF/kg",conversion/saleable);
-            }
-            java.util.List<com.afrinuts.farmos.data.local.entity.QualityBatchEntity> batches=db.qualityBatchDao().getBatchesByFarmId(farm);
-            java.util.Set<String> ids=new java.util.HashSet<>();for(com.afrinuts.farmos.data.local.entity.QualityBatchEntity b:batches)ids.add(String.valueOf(b.getId()));
+            java.util.Set<String> ids=new java.util.HashSet<>();
+            for(com.afrinuts.farmos.data.local.entity.QualityBatchEntity b:db.qualityBatchDao().getBatchesByFarmId(farm))ids.add(String.valueOf(b.getId()));
             java.util.Map<String,StageRecordEntity> latest=new java.util.HashMap<>();
             for(StageRecordEntity r:db.stageRecordDao().getAll())if(ids.contains(r.getBatchId())){
                 StageRecordEntity old=latest.get(r.getBatchId());
@@ -379,14 +327,10 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             }
             java.util.Set<String> stages=new java.util.LinkedHashSet<>();
             for(StageRecordEntity r:latest.values())if(r.getStage()<9)stages.add(com.afrinuts.farmos.data.repository.MachineStore.stageLabel(r.getStage()));
-            String[] result=values;
             runOnUiThread(()->{
-                if(isFinishing())return;
-                if(result!=null&&machineKpis!=null)for(int i=0;i<5;i++)machineKpis[i].setText(result[i]);
-                if(sessionManager.getUserRole()!=UserEntity.UserRole.SUPERVISOR&&machineLineSubtitle!=null){
-                    machineLineTitle.setText(stages.isEmpty()?"Line status":"Line running");
-                    machineLineSubtitle.setText(stages.isEmpty()?"No lots in process yet.":String.join(" · ",stages));
-                }
+                if(isFinishing()||sessionManager.getUserRole()==UserEntity.UserRole.SUPERVISOR||machineLineSubtitle==null)return;
+                machineLineTitle.setText(stages.isEmpty()?"Line status":"Line running");
+                machineLineSubtitle.setText(stages.isEmpty()?"No lots in process yet.":String.join(" · ",stages));
             });
         }).start();
     }

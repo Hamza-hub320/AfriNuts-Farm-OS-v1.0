@@ -200,6 +200,13 @@ public class EditUserDialog extends FarmDialogFragment {
 
         RoleAdapter adapter = new RoleAdapter(requireContext(), roleItems);
         etRole.setAdapter(adapter);
+        android.graphics.drawable.GradientDrawable popup = new android.graphics.drawable.GradientDrawable();
+        float density = getResources().getDisplayMetrics().density;
+        popup.setColor(0xffffffff);
+        popup.setCornerRadius(16 * density);
+        popup.setStroke(Math.max(1, Math.round(density)), 0xffe9e1cf);
+        etRole.setDropDownBackgroundDrawable(popup);
+        etRole.setDropDownVerticalOffset(Math.round(4 * density));
 
         // Set current role
         if (existingUser != null) {

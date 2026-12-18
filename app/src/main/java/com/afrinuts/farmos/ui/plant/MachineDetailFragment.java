@@ -57,6 +57,10 @@ public class MachineDetailFragment extends Fragment {
     private LinearLayout section(Context c){
         LinearLayout l=card(c);l.setPadding(dp(c,20),dp(c,18),dp(c,20),dp(c,18));return l;
     }
+    private void factLast(LinearLayout card,String label,String value){
+        Context c=card.getContext();LinearLayout r=row(c);weight(r,text(c,label,14,MUTED,false));
+        TextView v=text(c,value,14,INK,true);v.setGravity(Gravity.END);weight(r,v);add(card,r,-1,-2,12);
+    }
     private void render(MachineStore.Entry e){
         Context c=requireContext();PlantMachineEntity m=e.machine;
         boolean tablet=getResources().getConfiguration().smallestScreenWidthDp>=600;
@@ -128,7 +132,7 @@ ImageView icon=new ImageView(c);icon.setImageResource(machineIcon(m.stage));
         LinearLayout maintenance=section(c);LinearLayout maintenanceHead=row(c);
         weight(maintenanceHead,text(c,"Maintenance",17,INK,true));maintenanceHead.addView(text(c,"Machine record",14,MUTED,true));
         add(maintenance,maintenanceHead,-1,-2,0);
-        fact(maintenance,"Installed",date(m.installedDate));fact(maintenance,"Last maintenance",m.lastMaintenance>0?date(m.lastMaintenance):"No data yet");fact(maintenance,"Next maintenance",m.nextMaintenance>0?date(m.nextMaintenance):"No data yet");add(content,maintenance,-1,-2,12);
+        fact(maintenance,"Installed",date(m.installedDate));fact(maintenance,"Last maintenance",m.lastMaintenance>0?date(m.lastMaintenance):"No data yet");factLast(maintenance,"Next maintenance",m.nextMaintenance>0?date(m.nextMaintenance):"No data yet");add(content,maintenance,-1,-2,12);
         LinearLayout actions=row(c);Button backButton=button(c,"Back to Machines",false),record=button(c,"Record downtime",true);
         weight(actions,backButton);gap(actions,10);weight(actions,record);backButton.setOnClickListener(v->back());record.setOnClickListener(v->dialog("DOWN",""));add(content,actions,-1,52,16);
     }
