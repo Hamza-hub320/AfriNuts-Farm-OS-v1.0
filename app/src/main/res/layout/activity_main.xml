@@ -386,7 +386,7 @@
             </LinearLayout>
 
             <!-- Supplier progress uses the real supplier population. -->
-            <com.google.android.material.card.MaterialCardView
+            <com.google.android.material.card.MaterialCardView android:id="@+id/homeSupplierCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="12dp"
@@ -493,7 +493,7 @@
             </com.google.android.material.card.MaterialCardView>
 
             <!-- Block status and planted-block survival heatmap. -->
-            <com.google.android.material.card.MaterialCardView
+            <com.google.android.material.card.MaterialCardView android:id="@+id/homeBlockStatusCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"

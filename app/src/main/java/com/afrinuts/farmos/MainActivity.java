@@ -465,6 +465,12 @@ public class MainActivity extends AppCompatActivity {
 
     private void configureRoleOverview() {
         UserEntity.UserRole role = sessionManager.getUserRole();
+        if (role == UserEntity.UserRole.SUPERVISOR) {
+            java.util.List<String> farmTabs = java.util.Arrays.asList(
+                    com.afrinuts.farmos.utils.AccessMap.farmTabs(role));
+            if (!farmTabs.contains("BLOCKS")) findViewById(R.id.homeBlockStatusCard).setVisibility(View.GONE);
+            if (!farmTabs.contains("SUPPLIERS")) findViewById(R.id.homeSupplierCard).setVisibility(View.GONE);
+        }
         if (role != UserEntity.UserRole.OPERATOR && role != UserEntity.UserRole.FORKLIFT_OPERATOR
                 && role != UserEntity.UserRole.QC_OFFICER && role != UserEntity.UserRole.FIELD_OFFICER) return;
         View date = findViewById(R.id.overviewDateText);
@@ -758,6 +764,9 @@ public class MainActivity extends AppCompatActivity {
         if (sessionManager.getUserRole() == UserEntity.UserRole.FORKLIFT_OPERATOR
                 || sessionManager.getUserRole() == UserEntity.UserRole.OPERATOR) {
             items = new LinearLayout[]{navHome, navPlant};
+        }
+        if (sessionManager.getUserRole() == UserEntity.UserRole.SUPERVISOR) {
+            items = new LinearLayout[]{navHome, navFarm, navPlant};
         }
         if (sessionManager.getUserRole() == UserEntity.UserRole.QC_OFFICER) {
             items = new LinearLayout[]{navHome, navPlant, navAnalytics};

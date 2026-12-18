@@ -31,7 +31,7 @@
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
-            <com.google.android.material.card.MaterialCardView android:layout_width="0dp" android:layout_height="240dp" android:layout_gravity="top" android:layout_marginBottom="0dp" app:cardBackgroundColor="@color/surface" app:cardCornerRadius="24dp" app:cardElevation="0dp" app:strokeWidth="0dp" android:layout_weight="1" android:layout_marginStart="4dp">
+            <com.google.android.material.card.MaterialCardView android:id="@+id/homeSupplierCard" android:layout_width="0dp" android:layout_height="240dp" android:layout_gravity="top" android:layout_marginBottom="0dp" app:cardBackgroundColor="@color/surface" app:cardCornerRadius="24dp" app:cardElevation="0dp" app:strokeWidth="0dp" android:layout_weight="1" android:layout_marginStart="4dp">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:text="Suppliers onboarded" android:textColor="#3D3A35" android:textSize="18sp" android:textStyle="bold" />
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:gravity="center_vertical" android:orientation="horizontal">
@@ -86,7 +86,7 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
-        <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="440dp" android:layout_marginBottom="0dp" app:cardBackgroundColor="@color/surface" app:cardCornerRadius="24dp" app:cardElevation="0dp" app:strokeWidth="0dp">
+        <com.google.android.material.card.MaterialCardView android:id="@+id/homeBlockStatusCard" android:layout_width="match_parent" android:layout_height="440dp" android:layout_marginBottom="0dp" app:cardBackgroundColor="@color/surface" app:cardCornerRadius="24dp" app:cardElevation="0dp" app:strokeWidth="0dp">
             <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="28dp">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:includeFontPadding="false" android:text="Block Status &amp; Survival" android:textColor="#3D3A35" android:textSize="18sp" android:fontFamily="@font/manrope_bold" />
