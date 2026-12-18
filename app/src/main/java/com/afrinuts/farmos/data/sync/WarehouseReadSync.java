@@ -80,15 +80,7 @@ final class WarehouseReadSync {
         Map<String,Object> m = doc.getData();
         if (m == null) return;
         if ("warehouse_locations".equals(collection)) {
-            long updated = number(m.get("updatedAt")).longValue();
-            WarehouseLocationEntity local = database.warehouseDao().location(id);
-            if (local != null && local.getUpdatedAt() >= updated) return;
-            Number batch = (Number)m.get("currentBatchId");
-            database.warehouseDao().putLocation(new WarehouseLocationEntity(id, farm,
-                (String)m.get("zone"), (String)m.get("bay"), (String)m.get("rack"),
-                number(m.get("level")).intValue(), number(m.get("capacityKg")).doubleValue(),
-                (String)m.get("programmeRestriction"), (String)m.get("status"),
-                batch == null ? null : batch.longValue(), updated, true));
+            WarehouseLocationMerge.apply(database, doc, farm);
         } else if ("warehouse_parts".equals(collection)) {
             WarehousePartEntity part = gson.fromJson(gson.toJson(m), WarehousePartEntity.class);
             if (part != null && part.id != null && part.code != null) database.warehouseDao().putPart(part);
