@@ -87,7 +87,7 @@ public abstract class FarmDialogFragment extends DialogFragment {
     protected boolean shouldScrollSheetBody() { return true; }
 
     /** Allows a dialog to keep its action row inside its own list scroller. */
-    protected boolean shouldSeparateSheetActions() { return true; }
+    protected boolean shouldSeparateSheetActions() { return false; }
 
     /** Number of leading content children kept above the scrolling body. */
     protected int pinnedHeaderChildCount() { return 0; }

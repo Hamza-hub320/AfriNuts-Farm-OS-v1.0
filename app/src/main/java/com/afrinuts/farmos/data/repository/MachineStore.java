@@ -92,13 +92,17 @@ public final class MachineStore {
         }
         for(MachineDowntimeEntity d:db.plantMachineDao().downtimes(farm)){
             Entry e=entries.get(d.machineId);
-            if(e==null)continue;
-            e.records.add(d);
-            if(sameDay(d.date,System.currentTimeMillis()))for(int i=0;i<CAUSES.length;i++)if(CAUSES[i].equals(d.cause))e.minutes[i]+=d.minutes;
+            if(e!=null)includeDowntime(e,d,System.currentTimeMillis());
         }
         List<Entry> result=new ArrayList<>(entries.values());
         result.sort(Comparator.comparingInt((Entry e)->e.machine.stage).thenComparing(e->e.machine.name,String.CASE_INSENSITIVE_ORDER));
         return result;
+    }
+    public static void includeDowntime(Entry entry,MachineDowntimeEntity record,long today){
+        if(record.deletedAt>0)return;
+        entry.records.add(record);
+        if(sameDay(record.date,today))
+            for(int i=0;i<CAUSES.length;i++)if(CAUSES[i].equals(record.cause))entry.minutes[i]+=record.minutes;
     }
     public static double recordedMinutes(String json){
         try{
@@ -133,6 +137,48 @@ public final class MachineStore {
         });
         SyncManager.getInstance(c).triggerAutoSync();
     }
+    public static boolean canEditDowntime(UserEntity u, MachineDowntimeEntity d) {
+        if(u==null || d==null || d.deletedAt>0 || u.getFarmId()!=d.farmId
+                || !AccessMap.canRecordDowntime(u.getRole(),u.getBusinessRoles()))return false;
+        if(AccessMap.canManageMachines(u.getRole(),u.getBusinessRoles())
+                || u.getRole()==UserEntity.UserRole.SUPERVISOR)return true;
+        return u.getRole()==UserEntity.UserRole.OPERATOR && u.getPlantStage()!=null
+                && u.getPlantStage()==d.stage && Objects.equals(u.getUid(),d.createdById);
+    }
+    private static void auditEdit(MachineDowntimeEntity d,MachineDowntimeEntity old,UserEntity u,String reason,long now){
+        JsonArray history;
+        try{history=JsonParser.parseString(old.historyJson).getAsJsonArray();}catch(Exception e){history=new JsonArray();}
+        JsonObject audit=new JsonObject();audit.add("before",new Gson().toJsonTree(old));
+        audit.addProperty("reason",reason);audit.addProperty("who",u.getName());
+        audit.addProperty("uid",u.getUid());audit.addProperty("role",u.getRole().name());
+        audit.addProperty("when",now);history.add(audit);
+        d.createdBy=old.createdBy;d.createdById=old.createdById;d.createdAt=old.createdAt;
+        d.editedBy=u.getName();d.editedById=u.getUid();d.editReason=reason;
+        d.historyJson=history.toString();d.revision=old.revision+1;d.updatedAt=now;
+    }
+    public static void deleteDowntime(Context c,String id,long farm,int expectedRevision){
+        AppDatabase db=AppDatabase.getInstance(c);UserEntity u=user(c);
+        db.runInTransaction(()->{
+            MachineDowntimeEntity old=db.plantMachineDao().downtime(id);
+            if(old==null || old.farmId!=farm || !canEditDowntime(u,old))
+                throw new IllegalStateException("You cannot delete this downtime record");
+            if(old.revision!=expectedRevision)throw new IllegalStateException("Downtime changed. Reopen the record.");
+            MachineDowntimeEntity d=new Gson().fromJson(new Gson().toJson(old),MachineDowntimeEntity.class);
+            long now=System.currentTimeMillis();auditEdit(d,old,u,"Deleted downtime",now);d.deletedAt=now;
+            db.plantMachineDao().putDowntime(d);queue(db,"machine_downtimes",id,farm);
+        });
+        SyncManager.getInstance(c).triggerAutoSync();
+    }
+    public static boolean containsRevision(MachineDowntimeEntity record,long revision,long updatedAt){
+        try{
+            for(com.google.gson.JsonElement item:JsonParser.parseString(record.historyJson).getAsJsonArray()){
+                JsonObject before=item.getAsJsonObject().getAsJsonObject("before");
+                if(before!=null && before.get("revision").getAsLong()==revision
+                        && before.get("updatedAt").getAsLong()==updatedAt)return true;
+            }
+        }catch(Exception ignored){}
+        return false;
+    }
     public static void saveDowntime(Context c,MachineDowntimeEntity d,String editReason){
         AppDatabase db=AppDatabase.getInstance(c);UserEntity u=user(c);
         if(!AccessMap.canRecordDowntime(u.getRole(),u.getBusinessRoles())||u.getFarmId()!=d.farmId
@@ -148,20 +194,17 @@ public final class MachineStore {
             MachineDowntimeEntity old=db.plantMachineDao().downtime(d.id);
             long now=System.currentTimeMillis();
             if(old==null){
-                d.createdBy=u.getName();d.createdById=u.getUid();d.createdAt=now;d.revision=1;
+                d.createdBy=u.getName();d.createdById=u.getUid();d.createdAt=now;d.revision=1;d.updatedAt=now;
             }else{
-                if(!AccessMap.canManageMachines(u.getRole(),u.getBusinessRoles()))
-                    throw new IllegalStateException("Only Management may correct downtime");
-                if(editReason==null||editReason.trim().isEmpty())throw new IllegalArgumentException("An edit reason is required");
-                if(!Objects.equals(old.machineId,d.machineId)||old.stage!=d.stage)throw new IllegalArgumentException("Machine cannot change");
-                JsonArray history;
-                try{history=JsonParser.parseString(old.historyJson).getAsJsonArray();}catch(Exception e){history=new JsonArray();}
-                JsonObject audit=new JsonObject();audit.add("before",new Gson().toJsonTree(old));audit.addProperty("reason",editReason.trim());
-                audit.addProperty("who",u.getName());audit.addProperty("uid",u.getUid());audit.addProperty("when",now);history.add(audit);
-                d.createdBy=old.createdBy;d.createdById=old.createdById;d.createdAt=old.createdAt;
-                d.editedBy=u.getName();d.editedById=u.getUid();d.editReason=editReason.trim();d.historyJson=history.toString();d.revision=old.revision+1;
+                if(!canEditDowntime(u,old) || old.farmId!=d.farmId)
+                    throw new IllegalStateException("You cannot edit this downtime record");
+                if(old.revision!=d.revision)throw new IllegalStateException("Downtime changed. Reopen the record.");
+                if(!Objects.equals(old.machineId,d.machineId)||old.stage!=d.stage || !Objects.equals(old.machineName,d.machineName))
+                    throw new IllegalArgumentException("Machine cannot change");
+                auditEdit(d,old,u,editReason==null||editReason.trim().isEmpty()?"Updated downtime":editReason.trim(),now);
+                d.deletedAt=0;
             }
-            d.updatedAt=now;db.plantMachineDao().putDowntime(d);queue(db,"machine_downtimes",d.id,d.farmId);
+            db.plantMachineDao().putDowntime(d);queue(db,"machine_downtimes",d.id,d.farmId);
         });
         SyncManager.getInstance(c).triggerAutoSync();
     }

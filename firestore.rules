@@ -105,9 +105,9 @@ service cloud.firestore {
     }
 
     function machineMember(farmId) {
-      return isActiveUser()
-        && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
-        && (isOwner() || hasRole('CEO') || hasRole('SUPERVISOR') || hasRole('OPERATOR') || machineManagement(farmId));
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isActiveUser() && string(u.get('farmId', '')) == farmId
+        && (u.get('role', '') in ['OWNER', 'CEO', 'SUPERVISOR', 'OPERATOR'] || machineManagement(farmId));
     }
     function machineManagement(farmId) {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
@@ -120,7 +120,7 @@ service cloud.firestore {
     }
     function machineStageAllowed(farmId, stage) {
       return machineMember(farmId) && stage is int && stage >= 1 && stage <= 9
-        && (!hasRole('OPERATOR') ||
+        && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') != 'OPERATOR' ||
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('plantStage', 0) == stage);
     }
     function validMachineFields(farmId, m) {
@@ -132,8 +132,17 @@ service cloud.firestore {
         && m.scheduledMinutes is int && m.scheduledMinutes >= 0 && m.scheduledMinutes <= 1440
         && m.measuredKgPerHour is number && m.measuredKgPerHour >= 0;
     }
+    function canEditDowntime(farmId, d) {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return u.get('role', '') == 'SUPERVISOR'
+        || (u.get('role', '') == 'OPERATOR' && d.createdById == request.auth.uid)
+        || machineManagement(farmId);
+    }
     function validDowntimeFields(d) {
-      return d.cause in ['Material starvation', 'Power', 'Machine', 'Maintenance']
+      return (d.get('deletedAt', 0) == 0 ||
+          (d.get('deletedAt', 0) is int && d.deletedAt > 0 && d.deletedAt == d.updatedAt
+            && d.revision > 1 && d.editedById == request.auth.uid))
+        && d.cause in ['Material starvation', 'Power', 'Machine', 'Maintenance']
         && d.minutes is int && d.minutes > 0 && d.minutes <= 1440
         && d.date is int && d.date > 0 && d.date <= request.time.toMillis()
         && d.shift in ['Shift A', 'Shift B'] && d.note is string;
@@ -323,18 +332,24 @@ service cloud.firestore {
         allow list: if machineStageAllowed(farmId, resource.data.stage);
         allow create: if machineStageAllowed(farmId, request.resource.data.stage)
           && request.resource.data.id == recordId && request.resource.data.farmId == int(farmId)
-          && request.resource.data.createdById == request.auth.uid && request.resource.data.revision == 1
+          && request.resource.data.createdById == request.auth.uid
+          && (request.resource.data.revision == 1 ||
+            (request.resource.data.revision is int && request.resource.data.revision > 1
+              && request.resource.data.editedById == request.auth.uid
+              && canEditDowntime(farmId, request.resource.data)))
           && validDowntimeFields(request.resource.data) && validDowntimeMachine(farmId, request.resource.data);
         allow update: if machineStageAllowed(farmId, resource.data.stage) && (
           request.resource.data == resource.data ||
-          (machineManagement(farmId)
-            && request.resource.data.revision == resource.data.revision + 1
+          (canEditDowntime(farmId, resource.data)
+            && resource.data.get('deletedAt', 0) == 0
+            && request.resource.data.revision is int
+            && request.resource.data.revision > resource.data.revision
             && request.resource.data.editedById == request.auth.uid
             && request.resource.data.editReason is string && request.resource.data.editReason.size() > 0
             && validDowntimeFields(request.resource.data)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'cause', 'minutes', 'date', 'shift', 'note', 'editedBy', 'editedById', 'editReason',
-              'updatedAt', 'revision', 'historyJson'
+              'updatedAt', 'revision', 'historyJson', 'deletedAt'
             ]))
         );
         allow delete: if false;

@@ -17,7 +17,7 @@ import static com.afrinuts.farmos.ui.plant.MachineUi.*;
 
 public class MachineDetailFragment extends Fragment {
     static MachineDetailFragment create(long farm,String id){MachineDetailFragment f=new MachineDetailFragment();Bundle b=new Bundle();b.putLong("farm",farm);b.putString("id",id);f.setArguments(b);return f;}
-    private LinearLayout content, fixedHeader;private long farm;private String id;private int generation;private boolean management,editable;
+    private LinearLayout content, fixedHeader;private long farm;private String id;private int generation;private boolean management,editable;private UserEntity signedIn;
     @Nullable @Override public View onCreateView(@NonNull LayoutInflater i,@Nullable ViewGroup p,@Nullable Bundle state){
         farm=requireArguments().getLong("farm");id=requireArguments().getString("id");
         Context c=requireContext();LinearLayout root=column(c);pad(root,16);
@@ -48,7 +48,7 @@ public class MachineDetailFragment extends Fragment {
                 if(!isAdded()||content==null||g!=generation)return;
                 content.removeAllViews();if(result==null){add(content,text(requireContext(),"Machine unavailable for this role.",16,MUTED,true),-1,-2,12);return;}
                 management=AccessMap.canManageMachines(u.getRole(),u.getBusinessRoles());
-                editable=management;render(result);
+                editable=management;signedIn=u;render(result);
             });
         }).start();
     }
@@ -121,13 +121,18 @@ ImageView icon=new ImageView(c);icon.setImageResource(machineIcon(m.stage));
         historyHead.addView(text(c,e.records.size()+" records",14,MUTED,true));add(history,historyHead,-1,-2,0);
         if(e.records.isEmpty())add(history,text(c,"No downtime recorded.",14,MUTED,false),-1,-2,10);
         for(MachineDowntimeEntity d:e.records){
-            line(history);LinearLayout recordHead=row(c);
+            LinearLayout record=column(c);line(record);LinearLayout recordHead=row(c);
             weight(recordHead,text(c,date(d.date)+" · "+d.shift,14,MUTED,true));
-            recordHead.addView(text(c,d.minutes+" min",15,INK,true));add(history,recordHead,-1,-2,10);
-            add(history,text(c,d.cause,16,INK,true),-1,-2,4);add(history,text(c,"Recorded by "+d.createdBy,13,MUTED,false),-1,-2,3);
-            if(d.note!=null&&!d.note.isEmpty())add(history,text(c,d.note,13,MUTED,false),-1,-2,3);
-            if(d.revision>1)add(history,text(c,"Corrected by "+d.editedBy+" · "+d.editReason,13,MUTED,false),-1,-2,3);
-
+            recordHead.addView(text(c,d.minutes+" min",15,INK,true));add(record,recordHead,-1,-2,10);
+            add(record,text(c,d.cause,16,INK,true),-1,-2,4);add(record,text(c,"Recorded by "+d.createdBy,13,MUTED,false),-1,-2,3);
+            if(d.note!=null&&!d.note.isEmpty())add(record,text(c,d.note,13,MUTED,false),-1,-2,3);
+            if(d.revision>1)add(record,text(c,"Edited by "+d.editedBy+" · "+date(d.updatedAt)+" "+time(d.updatedAt),13,MUTED,false),-1,-2,3);
+            if(MachineStore.canEditDowntime(signedIn,d)){
+                add(record,text(c,"Edit downtime ›",13,GREEN,true),-1,-2,5);
+                record.setOnClickListener(v->MachineDialog.open("EDIT_DOWN",farm,id,"",d.id)
+                        .show(getParentFragmentManager(),"machine_edit_downtime"));
+            }
+            add(history,record,-1,-2,0);
         }add(content,history,-1,-2,12);
         LinearLayout maintenance=section(c);LinearLayout maintenanceHead=row(c);
         weight(maintenanceHead,text(c,"Maintenance",17,INK,true));maintenanceHead.addView(text(c,"Machine record",14,MUTED,true));

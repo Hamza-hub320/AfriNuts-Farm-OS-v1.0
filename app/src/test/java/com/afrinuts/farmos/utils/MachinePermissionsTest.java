@@ -39,4 +39,41 @@ public class MachinePermissionsTest {
         assertEquals(MachineStore.legacyId(1,4," Sheller "), MachineStore.legacyId(1,4,"sheller"));
         assertNotEquals(MachineStore.legacyId(1,4,"sheller"), MachineStore.legacyId(2,4,"sheller"));
     }
+    @Test public void downtimeEditsRespectOwnerAndStage() {
+        com.afrinuts.farmos.data.local.entity.MachineDowntimeEntity d =
+                new com.afrinuts.farmos.data.local.entity.MachineDowntimeEntity();
+        d.farmId=1;d.stage=4;d.createdById="operator";
+        com.afrinuts.farmos.data.local.entity.UserEntity u =
+                new com.afrinuts.farmos.data.local.entity.UserEntity("operator","Operator",UserRole.OPERATOR,"","","",1);
+        u.setPlantStage(4);
+        assertTrue(MachineStore.canEditDowntime(u,d));
+        d.createdById="other";assertFalse(MachineStore.canEditDowntime(u,d));
+        u.setRole(UserRole.SUPERVISOR);assertTrue(MachineStore.canEditDowntime(u,d));
+        u.setRole(UserRole.OWNER);assertTrue(MachineStore.canEditDowntime(u,d));
+        u.setFarmId(2);assertFalse(MachineStore.canEditDowntime(u,d));
+        u.setFarmId(1);d.deletedAt=1;assertFalse(MachineStore.canEditDowntime(u,d));
+    }
+    @Test public void editedAndDeletedDowntimeRecalculateTotals() {
+        long now=System.currentTimeMillis();
+        com.afrinuts.farmos.data.local.entity.MachineDowntimeEntity d =
+                new com.afrinuts.farmos.data.local.entity.MachineDowntimeEntity();
+        d.date=now;d.minutes=15;d.cause="Material starvation";
+        MachineStore.Entry before=new MachineStore.Entry();MachineStore.includeDowntime(before,d,now);
+        assertArrayEquals(new int[]{15,0,0,0},before.minutes);
+        d.cause="Power";
+        MachineStore.Entry edited=new MachineStore.Entry();MachineStore.includeDowntime(edited,d,now);
+        assertArrayEquals(new int[]{0,15,0,0},edited.minutes);
+        d.deletedAt=now;
+        MachineStore.Entry deleted=new MachineStore.Entry();MachineStore.includeDowntime(deleted,d,now);
+        assertEquals(0,deleted.total());assertTrue(deleted.records.isEmpty());
+    }
+    @Test public void syncAcceptsOnlyAnAncestorRevision() {
+        com.afrinuts.farmos.data.local.entity.MachineDowntimeEntity d =
+                new com.afrinuts.farmos.data.local.entity.MachineDowntimeEntity();
+        d.historyJson="[{\"before\":{\"revision\":1,\"updatedAt\":100}},{\"before\":{\"revision\":2,\"updatedAt\":200}}]";
+        assertTrue(MachineStore.containsRevision(d,1,100));
+        assertTrue(MachineStore.containsRevision(d,2,200));
+        assertFalse(MachineStore.containsRevision(d,2,201));
+        assertFalse(MachineStore.containsRevision(d,3,300));
+    }
 }

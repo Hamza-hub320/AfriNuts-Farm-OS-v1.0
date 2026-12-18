@@ -458,7 +458,8 @@ public class AutoSyncWorker extends Worker {
                 if(old.exists() && revision!=null && revision>=record.revision && !java.util.Objects.equals(old.getLong("updatedAt"),record.updatedAt))
                     throw new IllegalStateException("Downtime changed on another device");
                 if(!old.exists() || revision==null || revision<record.revision){
-                    if(old.exists() && revision!=null && revision!=record.revision-1)
+                    if(old.exists() && (revision==null || old.getLong("updatedAt")==null
+                        || !com.afrinuts.farmos.data.repository.MachineStore.containsRevision(record,revision,old.getLong("updatedAt"))))
                         throw new IllegalStateException("Downtime changed on another device");
                     tx.set(ref,record);
                 }

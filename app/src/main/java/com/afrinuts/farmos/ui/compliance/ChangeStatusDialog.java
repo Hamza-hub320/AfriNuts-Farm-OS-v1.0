@@ -37,7 +37,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class ChangeStatusDialog extends DialogFragment {
+public class ChangeStatusDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment {
 
     private static final String ARG_CERT_ID = "certification_id";
     private static final String ARG_FARM_ID = "farm_id";
@@ -122,17 +122,6 @@ public class ChangeStatusDialog extends DialogFragment {
                 .setView(view)
                 .setCancelable(true);
         return builder.create();
-    }
-
-    @Override
-    public void onStart() {
-        super.onStart();
-        Window window = getDialog() == null ? null : getDialog().getWindow();
-        if (window == null) return;
-        float density = getResources().getDisplayMetrics().density;
-        window.setBackgroundDrawableResource(android.R.color.transparent);
-        int width = getResources().getDisplayMetrics().widthPixels - (int) (32 * density);
-        window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
     }
 
     private void populateTargets() {

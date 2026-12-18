@@ -87,13 +87,13 @@ public class MachineDialog extends FarmDialogFragment {
         b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);inputStyle(b);b.setClickable(true);b.setFocusable(true);
         b.setCompoundDrawablesWithIntrinsicBounds(0,0,com.afrinuts.farmos.R.drawable.ic_arrow_drop_down,0);
         b.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(MUTED));
-        b.setOnClickListener(v->{Calendar cal=Calendar.getInstance();if(initial>0)cal.setTimeInMillis(initial);
+        b.setOnClickListener(v->{Calendar cal=Calendar.getInstance();long current="Date".equals(s)?dateValue:installedValue;if(current>0)cal.setTimeInMillis(current);
             new DatePickerDialog(requireContext(),(picker,y,m,d)->{Calendar x=Calendar.getInstance();x.set(y,m,d,0,0,0);x.set(Calendar.MILLISECOND,0);long t=x.getTimeInMillis();callback.accept(t);b.setText(MachineUi.date(t));},cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show();});
         add(form,b,-1,52,6);return b;
     }
     private void actions(String title,Runnable action){
         Context c=requireContext();LinearLayout r=row(c);Button cancel=button(c,"Cancel",false);save=button(c,title,true);
-        weight(r,cancel);gap(r,12);weight(r,save);cancel.setOnClickListener(v->dismiss());save.setOnClickListener(v->action.run());add(form,r,-1,52,24);
+        weight(r,cancel);gap(r,12);weight(r,save);cancel.setOnClickListener(v->dismiss());save.setOnClickListener(v->action.run());add(form,r,-1,60,24);
     }
     private void machineForm(){
         name=field("Machine name",false);String[] stages=new String[9];for(int i=0;i<9;i++)stages[i]=MachineStore.stageLabel(i+1);
@@ -113,8 +113,16 @@ public class MachineDialog extends FarmDialogFragment {
         machine=spinner("Machine",new String[]{"Loading…"});cause=spinner("Cause",MachineStore.CAUSES);
         minutes=field("Duration (minutes)",true);date=dateField("Date",dateValue,t->dateValue=t,false);
         shift=spinner("Shift",new String[]{"Shift A","Shift B"});label("Note (optional)");note=new EditText(requireContext());note.setMinLines(4);note.setGravity(Gravity.TOP|Gravity.START);note.setHint("What happened?");inputStyle(note);add(form,note,-1,112,6);
-        if("EDIT_DOWN".equals(mode))reason=field("Reason for correction",false);
-        actions("EDIT_DOWN".equals(mode)?"Save correction":"Record downtime",this::saveDowntime);
+        if("EDIT_DOWN".equals(mode)){
+            Button delete=button(requireContext(),"Delete downtime",false);
+            delete.setTextColor(RED);delete.setOnClickListener(v->{
+                if(existing!=null) new DowntimeDeleteDialog().withRecord(existing.id,farm,existing.revision)
+                        .show(getChildFragmentManager(),"delete-downtime");
+            });
+            add(form,delete,-1,48,12);delete.setTag("delete");
+        }
+        actions("EDIT_DOWN".equals(mode)?"Save changes":"Record downtime",this::saveDowntime);
+        save.setEnabled(false);
         loadEntries();
     }
     private void loadEntries(){
@@ -138,13 +146,16 @@ public class MachineDialog extends FarmDialogFragment {
                         t.setPadding(dp(requireContext(),16),dp(requireContext(),12),dp(requireContext(),16),dp(requireContext(),12));t.setMinHeight(dp(requireContext(),48));t.setBackgroundColor(WHITE);return t;
                     }
                 });machine.setSelection(index);
-                fixed=(selected!=null&&!selected.isEmpty())||(u!=null&&u.getRole()==UserEntity.UserRole.OPERATOR);
+                fixed="EDIT_DOWN".equals(mode)||(selected!=null&&!selected.isEmpty())||(u!=null&&u.getRole()==UserEntity.UserRole.OPERATOR);
                 machine.setEnabled(!fixed&&list.size()>1);
                 if(fixed && machine.getParent() instanceof FrameLayout){
                     FrameLayout wrapper=(FrameLayout)machine.getParent();
                     if(wrapper.getChildCount()>1)wrapper.getChildAt(1).setVisibility(View.GONE);
                 }
                 if(d!=null){dateValue=d.date;date.setText(MachineUi.date(d.date));minutes.setText(String.valueOf(d.minutes));note.setText(d.note);cause.setSelection(Arrays.asList(MachineStore.CAUSES).indexOf(d.cause));shift.setSelection("Shift B".equals(d.shift)?1:0);}
+                save.setEnabled(!list.isEmpty() && (!"EDIT_DOWN".equals(mode) || MachineStore.canEditDowntime(u,d)));
+                View delete=form.findViewWithTag("delete");
+                if(delete!=null)delete.setVisibility(MachineStore.canEditDowntime(u,d)?View.VISIBLE:View.GONE);
                 updateSubtitle();
                 machine.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,View v,int i,long id){updateSubtitle();}});
             });
@@ -170,11 +181,15 @@ public class MachineDialog extends FarmDialogFragment {
         if(dateValue>System.currentTimeMillis() && !MachineStore.sameDay(dateValue,System.currentTimeMillis())){date.setError("Choose today or earlier");return;}
         if(reason!=null&&val(reason).isEmpty()){reason.setError("Correction reason required");return;}
         MachineStore.Entry e=entries.get(Math.max(0,machine.getSelectedItemPosition()));
+        if("EDIT_DOWN".equals(mode)&&existing==null)return;
         MachineDowntimeEntity d=existing==null?new MachineDowntimeEntity():existing;
         if(existing==null)d.id=UUID.randomUUID().toString();
         d.farmId=farm;d.machineId=e.machine.id;d.machineName=e.machine.name;d.stage=e.machine.stage;d.sourceStageRecordId=e.sourceStageRecordId;
         d.cause=(String)cause.getSelectedItem();d.minutes=n;d.date=dateValue;d.shift=(String)shift.getSelectedItem();d.note=val(note);
         String why=val(reason);runSave(()->MachineStore.saveDowntime(app,d,why));
+    }
+    void deleteRecord(String id,long farm,int revision){
+        runSave(()->MachineStore.deleteDowntime(app,id,farm,revision));
     }
     private void runSave(Runnable work){
         save.setEnabled(false);new Thread(()->{try{work.run();if(getActivity()!=null)getActivity().runOnUiThread(()->{if(isAdded())dismiss();});}

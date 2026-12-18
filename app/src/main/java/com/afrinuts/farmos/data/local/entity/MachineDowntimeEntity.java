@@ -25,6 +25,7 @@ public class MachineDowntimeEntity {
     public String editedById="";
     public String editReason="";
     public long updatedAt;
+    @androidx.room.ColumnInfo(defaultValue="0") public long deletedAt;
     public int revision;
     public String historyJson="[]";
 }
