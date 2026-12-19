@@ -29,6 +29,20 @@ public class WarehouseFragment extends Fragment {
     private AppDatabase db; private SessionManager session; private long farmId=1; private LinearLayout mapColumn,detailColumn,detailHeaderHost; private ScrollView mapScroll,detailScroll; private WarehouseLocationEntity selected; private String proposedLocationCode,pickedLocationCode;
     private final List<WarehouseLocationEntity> locations=new ArrayList<>(); private final List<WarehouseMoveEntity> movementHistory=new ArrayList<>(); private final Map<Long,StageRecordEntity> latest=new HashMap<>(),gradeStages=new HashMap<>(); private final Map<Long,QualityBatchEntity> batches=new HashMap<>(); private final Map<Long,BatchTraceabilityEntity> traceabilityByBatch=new HashMap<>(); private final Map<String,com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch> saleOffersByBatch=new HashMap<>(); private final com.afrinuts.farmos.data.remote.PortalApiClient portalApiClient=new com.afrinuts.farmos.data.remote.PortalApiClient(); private boolean saleOffersRequested; private Map<String,Set<String>> approvedAssignments=new HashMap<>();
     private boolean tablet;
+    private boolean scaleFixture;
+    private boolean stageTwoOperator;
+    public void setScaleFixture(List<WarehouseLocationEntity> bins,List<QualityBatchEntity> lots){
+        if(!com.afrinuts.farmos.BuildConfig.DEBUG||isAdded())return;
+        scaleFixture=true;locations.clear();locations.addAll(bins);batches.clear();
+        for(QualityBatchEntity lot:lots)batches.put(lot.getId(),lot);
+    }
+    public void setScaleFixtureParts(List<WarehousePartEntity> parts){
+        if(!com.afrinuts.farmos.BuildConfig.DEBUG||!scaleFixture||isAdded())return;
+        for(WarehousePartEntity part:parts){
+            partsByCode.put(part.code,part);
+            partsByBatch.computeIfAbsent(part.batchId,k->new ArrayList<>()).add(part);
+        }
+    }
     private String overviewBusinessRoles;
     private List<WarehouseProcessingPickEntity> processingPicks=Collections.emptyList();
     private final Map<Long,List<WarehousePartEntity>> partsByBatch=new HashMap<>();
@@ -109,7 +123,8 @@ public class WarehouseFragment extends Fragment {
     }
     private String pendingMapZone;
     public void openWarehouseMap(String zone) {
-        pendingMapZone=zone==null||zone.isEmpty()?"RCN":zone;
+        pendingMapZone=null;
+        browseZone=zone==null||zone.isEmpty()?"RCN":zone;browseBay=null;expandedBay=null;bayPage=0;
         highlightedBatch=null;scrollToHighlighted=false;
         if(isAdded() && mapColumn!=null)render();
     }
@@ -130,7 +145,7 @@ public class WarehouseFragment extends Fragment {
         if(highlightedPart==null)return true;
         try{return row.partIndex==Integer.parseInt(highlightedPart);}catch(NumberFormatException ignored){return false;}
     }
-    public void openSetup(){showSetup();}
+    public void openSetup(){showBaySetup();}
     public void openPutawayForBatch(String batchId){pendingPutawayId=batchId;if(!locations.isEmpty())openPendingPutaway();}
     public static WarehouseFragment newInstance(long farmId){WarehouseFragment f=new WarehouseFragment();Bundle b=new Bundle();b.putLong("farm_id",farmId);f.setArguments(b);return f;}
 
@@ -233,7 +248,7 @@ public class WarehouseFragment extends Fragment {
         if(saleOffersRequested){saleOffersRequested=false;loadSaleOffers();}
         saleRefreshHandler.postDelayed(this,60000);
     }};
-    @Override public void onStart(){super.onStart();com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.observeTasks(notificationRefresh);listenRemote();saleOffersRequested=false;
+    @Override public void onStart(){super.onStart();if(scaleFixture)return;com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.observeTasks(notificationRefresh);listenRemote();saleOffersRequested=false;
         if(AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))loadSaleOffers();
         saleRefreshHandler.postDelayed(saleRefresh,60000);}
     @Override public void onStop(){com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.stopObservingTasks(notificationRefresh);super.onStop();saleRefreshHandler.removeCallbacks(saleRefresh);if(locationListener!=null){locationListener.remove();locationListener=null;}if(moveListener!=null){moveListener.remove();moveListener=null;}if(partListener!=null){partListener.remove();partListener=null;}if(bagCountListener!=null){bagCountListener.remove();bagCountListener=null;}}
@@ -316,6 +331,7 @@ public class WarehouseFragment extends Fragment {
 
     @Override public void onViewCreated(@NonNull View view,@Nullable Bundle state){
         super.onViewCreated(view,state);
+        if(scaleFixture)return;
         db.qualityBatchDao().getBatchesByFarmIdLiveData(farmId).observe(getViewLifecycleOwner(), rows->{
             if(isAdded())load();
         });
@@ -336,9 +352,11 @@ public class WarehouseFragment extends Fragment {
         });
     }
 
-    private void load(){android.app.Activity host=getActivity();if(host==null)return;new Thread(()->{DisposalExits.prepare(host.getApplicationContext(),farmId,session);List<WarehouseLocationEntity> initialLocations=db.warehouseDao().locations(farmId);if(removeLegacyDemoLocations(initialLocations))initialLocations=db.warehouseDao().locations(farmId);List<WarehouseLocationEntity> ls=initialLocations;List<QualityBatchEntity> bs=db.qualityBatchDao().getBatchesByFarmId(farmId);List<BatchTraceabilityEntity> traces=db.batchTraceabilityDao().getByFarmId(farmId);List<StageRecordEntity> ss=db.stageRecordDao().getAll();List<WarehouseMoveEntity> moves=db.warehouseDao().moves(farmId);List<WarehousePartEntity> parts=db.warehouseDao().parts(farmId);
+    private void load(){if(scaleFixture){render();return;}android.app.Activity host=getActivity();if(host==null)return;new Thread(()->{DisposalExits.prepare(host.getApplicationContext(),farmId,session);List<WarehouseLocationEntity> initialLocations=db.warehouseDao().locations(farmId);if(removeLegacyDemoLocations(initialLocations))initialLocations=db.warehouseDao().locations(farmId);List<WarehouseLocationEntity> ls=initialLocations;List<QualityBatchEntity> bs=db.qualityBatchDao().getBatchesByFarmId(farmId);List<BatchTraceabilityEntity> traces=db.batchTraceabilityDao().getByFarmId(farmId);List<StageRecordEntity> ss=db.stageRecordDao().getAll();List<WarehouseMoveEntity> moves=db.warehouseDao().moves(farmId);List<WarehousePartEntity> parts=db.warehouseDao().parts(farmId);
         for(QualityBatchEntity b:bs)if(b.getSupplierId()!=null){SupplierEntity supplier=db.supplierDao().getSupplierById(b.getSupplierId());if(supplier!=null){b.setSupplierName(supplier.getName());b.setSupplierCooperativeName(supplier.getCooperativeName());}}Map<Long,StageRecordEntity> lm=new HashMap<>(),gm=new HashMap<>();Set<Long> ids=new HashSet<>();for(QualityBatchEntity b:bs)ids.add(b.getId());for(StageRecordEntity s:ss){try{long bid=Long.parseLong(s.getBatchId());if(!ids.contains(bid))continue;StageRecordEntity old=lm.get(bid);if(old==null||s.getStage()>old.getStage()||(s.getStage()==old.getStage()&&s.getDate()>old.getDate()))lm.put(bid,s);if(s.getStage()==8){StageRecordEntity grade=gm.get(bid);if(grade==null||s.getDate()>grade.getDate())gm.put(bid,s);}}catch(Exception ignored){}}
-        host.runOnUiThread(()->{if(!isAdded())return;recordedBags.clear();for(StageRecordEntity stage:ss)try{recordBags(stage,Long.parseLong(stage.getBatchId()));}catch(Exception ignored){}partsByBatch.clear();partsByCode.clear();for(WarehousePartEntity part:parts){partsByBatch.computeIfAbsent(part.batchId,k->new ArrayList<>()).add(part);partsByCode.put(part.code,part);}
+        UserEntity localUser=session.getUserRole()==UserEntity.UserRole.OPERATOR?db.userDao().getUserByUid(session.getUserUid()):null;
+        boolean stageTwo=localUser!=null&&Integer.valueOf(2).equals(localUser.getPlantStage());
+        host.runOnUiThread(()->{if(!isAdded())return;stageTwoOperator=stageTwo;recordedBags.clear();for(StageRecordEntity stage:ss)try{recordBags(stage,Long.parseLong(stage.getBatchId()));}catch(Exception ignored){}partsByBatch.clear();partsByCode.clear();for(WarehousePartEntity part:parts){partsByBatch.computeIfAbsent(part.batchId,k->new ArrayList<>()).add(part);partsByCode.put(part.code,part);}
         locations.clear();locations.addAll(ls);movementHistory.clear();movementHistory.addAll(moves);batches.clear();for(QualityBatchEntity b:bs)batches.put(b.getId(),b);traceabilityByBatch.clear();for(BatchTraceabilityEntity trace:traces)if(trace.getQualityBatchId()!=null)traceabilityByBatch.put(trace.getQualityBatchId(),trace);latest.clear();latest.putAll(lm);gradeStages.clear();gradeStages.putAll(gm);render();if(pendingPutawayId!=null)openPendingPutaway();});}).start(); }
 
     private void render(){
@@ -357,21 +375,23 @@ public class WarehouseFragment extends Fragment {
             LinearLayout surface=new LinearLayout(requireContext());surface.setOrientation(LinearLayout.VERTICAL);
             int inset=narrowTablet()?8:16;surface.setPadding(dp(inset),dp(inset),dp(inset),0);
             detailColumn.addView(surface,new LinearLayout.LayoutParams(-1,-2));
-            renderDetail(surface,selected);detailScroll.post(()->detailScroll.scrollTo(0,0));
+            if(scaleFixture)renderFixtureDetail(surface,selected);else renderDetail(surface,selected);detailScroll.post(()->detailScroll.scrollTo(0,0));
         }
         else if(tablet&&detailColumn!=null){
             detailColumn.setGravity(Gravity.CENTER);
             TextView empty=text("Select a bin to view details",16,0xFF59544C,true);
             empty.setGravity(Gravity.CENTER);detailColumn.addView(empty,new LinearLayout.LayoutParams(-1,-2));
         }
-        if(phoneDetailVisible){renderDetail(mapColumn,selected);restoreMapScroll(wasPhoneDetail?previousY:0,generation,false);return;}
+        if(phoneDetailVisible){if(scaleFixture)renderFixtureDetail(mapColumn,selected);else renderDetail(mapColumn,selected);restoreMapScroll(wasPhoneDetail?previousY:0,generation,false);return;}
         if(session.getUserRole()==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER)mapColumn.addView(text("Held view · other zones read-only",13,0xFF625D55,true),margin(-1,-2,4,0,0,6));
-        if(driver()){
+        if(session.getUserRole()==UserEntity.UserRole.OPERATOR&&!scaleFixture){
+            renderOperatorStaging(mapColumn);
+        }else if(driver()){
             renderTasks(mapColumn);
         }else{
-            renderSummary(mapColumn);
-            renderTasks(mapColumn);
-            for(String zone:ZONES)renderZone(mapColumn,zone);
+            if(session.getUserRole()==UserEntity.UserRole.COMPLIANCE_OFFICER)
+                mapColumn.addView(text("Warehouse map unavailable for this role",14,0xFF625D55,true));
+            else renderBrowser(mapColumn);
         }
         restoreMapScroll(mapScrollY,generation,true);
         if(pendingMapZone!=null){
@@ -412,6 +432,337 @@ public class WarehouseFragment extends Fragment {
     }
     private void markMapLocation(String code,boolean proposed){if(proposed)proposedLocationCode=code;else pickedLocationCode=code;int y=mapScroll==null?0:mapScroll.getScrollY();render();if(mapScroll!=null)mapScroll.post(()->mapScroll.scrollTo(0,y));}
     private void clearMapMarks(){proposedLocationCode=null;pickedLocationCode=null;if(!isAdded()||mapColumn==null)return;int y=mapScroll==null?0:mapScroll.getScrollY();render();if(mapScroll!=null)mapScroll.post(()->mapScroll.scrollTo(0,y));}
+    private String highlightBin;
+    private String browseZone, browseBay, expandedBay, searchText="", filterZone="", filterBay="", filterProgramme="", filterGrade="", filterState="", filterAge="";
+    private boolean filterMode;
+    private List<WarehouseTask> browserTasks=Collections.emptyList();
+    private int bayPage, rackPage, resultPage;
+    private String bayProgrammeFilter="";
+    private boolean bayFreeOnly;
+    private static final int BAYS_PER_PAGE=10, RESULTS_PER_PAGE=10;
+    private long warehouseSyncedAt(){return requireContext().getSharedPreferences("warehouse_read",0).getLong("locations_"+farmId,0);}
+    private String syncLabel(){if(scaleFixture)return "SIMULATION · in-memory scale fixture";long at=warehouseSyncedAt();return at==0?"Not synced yet":"Last synced · "+date(at)+" "+new java.text.SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date(at));}
+    private void browse(String zone,String bay){bayProgrammeFilter="";bayFreeOnly=false;browseZone=zone;browseBay=bay;expandedBay=null;rackPage=0;bayPage=0;searchText="";filterMode=false;resultPage=0;selected=null;mapScrollY=0;restoringMap=true;render();}
+    private double practical(WarehouseLocationEntity l){return "RCN".equals(l.getZone())&&l.getCapacityKg()==1500?1440:l.getCapacityKg();}
+    private double stored(List<WarehouseLocationEntity> ls){double n=0;for(WarehouseLocationEntity l:ls){QualityBatchEntity b=batches.get(l.getCurrentBatchId());if(b!=null)n+=binWeight(l,b);}return n;}
+    private int used(List<WarehouseLocationEntity> ls){int n=0;for(WarehouseLocationEntity l:ls)if(l.getCurrentBatchId()!=null)n++;return n;}
+    private double capacity(List<WarehouseLocationEntity> ls){double n=0;for(WarehouseLocationEntity l:ls)n+=practical(l);return n;}
+    private long received(WarehouseLocationEntity l){QualityBatchEntity b=batches.get(l.getCurrentBatchId());return b==null?Long.MAX_VALUE:b.getProcessingDate();}
+    private String programmeOf(WarehouseLocationEntity l){return l.getProgrammeRestriction()==null?"ANY":l.getProgrammeRestriction().toUpperCase(Locale.ROOT);}
+    private int zoneDesign(int i){return new int[]{174,10,34,6,20}[i];}
+    private String bayName(String zone,String bay){String prefix=new String[]{"RCN","STG","FIN","HELD","DSP"}[Arrays.asList(ZONES).indexOf(zone)];return bay.length()==1?prefix+"-"+bay:prefix+"-"+bay;}
+    private String designation(List<WarehouseLocationEntity> ls){Set<String> p=new TreeSet<>();for(WarehouseLocationEntity l:ls)p.add(programmeOf(l));return p.size()==1?p.iterator().next():"Mixed";}
+    private TextView browserPill(String label,int color,int fg){TextView t=text(label,12,fg,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(10),dp(5),dp(10),dp(5));t.setBackground(bg(color,999,0));return t;}
+    private void browserSearch(LinearLayout host,Runnable refreshResults){
+        LinearLayout search=new LinearLayout(requireContext());search.setGravity(Gravity.CENTER_VERTICAL);
+        search.setPadding(dp(14),0,dp(12),0);search.setBackground(bg(0xFFFFFFFF,28,0xFFE8DDC9));
+        search.addView(text("⌕",23,0xFF0E6B3C,true),margin(-2,-2,0,0,10,0));
+        EditText input=new EditText(requireContext());input.setSingleLine(true);input.setTextSize(16);
+        input.setTextColor(0xFF1C1B1A);input.setHintTextColor(0xFF59544C);
+        input.setHint("Search lot, bin or supplier");input.setBackgroundColor(0x00000000);
+        input.setPadding(0,0,0,0);input.setText(searchText);input.setSelection(input.length());
+        search.addView(input,new LinearLayout.LayoutParams(0,-1,1));
+        host.addView(search,margin(-1,52,0,0,0,12));
+        final Runnable refresh=()->{if(isAdded()){resultPage=0;mapScrollY=0;refreshResults.run();}};
+        input.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){
+                searchText=s.toString().trim();filterMode=false;
+                filterZone=filterBay=filterProgramme=filterGrade=filterState=filterAge="";
+                input.removeCallbacks(refresh);input.postDelayed(refresh,200);
+            }
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        input.setOnEditorActionListener((v,action,event)->{
+            ((android.view.inputmethod.InputMethodManager)requireContext().getSystemService(Context.INPUT_METHOD_SERVICE))
+                    .hideSoftInputFromWindow(input.getWindowToken(),0);
+            input.clearFocus();input.removeCallbacks(refresh);refresh.run();return true;
+        });
+        if(browseBay!=null||filterMode||!searchText.isEmpty()){
+            HorizontalScrollView scroll=new HorizontalScrollView(requireContext());scroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout chips=new LinearLayout(requireContext());scroll.addView(chips);
+            Button filters=button("Filters",false);chips.addView(filters,new LinearLayout.LayoutParams(-2,dp(44)));filters.setOnClickListener(v->openBrowserFilters());
+            for(String label:new String[]{filterZone.isEmpty()?"":labelZone(filterZone),filterBay,filterProgramme,filterGrade,filterState,filterAge})if(!label.isEmpty()){
+                TextView chip=browserPill(label,0xFF1C1B1A,0xFFFFFFFF);
+                chips.addView(chip,margin(-2,38,6,3,0,3));chip.setOnClickListener(v->openBrowserFilters());
+            }
+            if(filterMode){Button clear=button("Clear all",false);chips.addView(clear,margin(-2,44,6,0,0,0));clear.setOnClickListener(v->clearBrowserSearch());}
+            host.addView(scroll,margin(-1,-2,0,0,0,10));
+        }
+    }
+    private void openBrowserFilters(){
+        LinearLayout form=new LinearLayout(requireContext());form.setOrientation(LinearLayout.VERTICAL);
+        String[] zoneOptions={"All zones","RCN store","Processing staging","Finished kernels","Held / quarantine","Dispatch"};
+        TreeSet<String> bays=new TreeSet<>();for(WarehouseLocationEntity l:locations)bays.add(bayName(l.getZone(),l.getBay()));
+        List<String> bayOptions=new ArrayList<>();bayOptions.add("All bays");bayOptions.addAll(bays);
+        Spinner zone=picker(requireContext(),zoneOptions),bay=picker(requireContext(),bayOptions.toArray(new String[0])),
+                programme=picker(requireContext(),new String[]{"All programmes","ORG","CONV"}),
+                grade=picker(requireContext(),new String[]{"All grades","Premium","Standard","W-grade","HELD — FAIL","Re-graded"}),
+                state=picker(requireContext(),new String[]{"All states","Occupied","Empty","Held","Blocked-target"}),
+                age=picker(requireContext(),new String[]{"All ages","Oldest first","FIFO head"});
+        zone.setSelection(filterZone.isEmpty()?0:indexOf(ZONES,filterZone)+1);
+        bay.setSelection(Math.max(0,bayOptions.indexOf(filterBay)));
+        programme.setSelection(indexOf(new String[]{"All programmes","ORG","CONV"},filterProgramme));
+        grade.setSelection(indexOf(new String[]{"All grades","Premium","Standard","W-grade","HELD — FAIL","Re-graded"},filterGrade));
+        state.setSelection(indexOf(new String[]{"All states","Occupied","Empty","Held","Blocked-target"},filterState));
+        age.setSelection(indexOf(new String[]{"All ages","Oldest first","FIFO head"},filterAge));
+        form.addView(field(requireContext(),"Zone",zone));form.addView(field(requireContext(),"Bay",bay));form.addView(field(requireContext(),"Programme",programme));
+        form.addView(field(requireContext(),"Grade",grade));form.addView(field(requireContext(),"State",state));form.addView(field(requireContext(),"Age / FIFO",age));
+        WarehouseSheet.showScrollableActions(requireActivity(),"Filter bins","Combine filters",form,"Cancel","Apply filters",dialog->{
+            filterZone=zone.getSelectedItemPosition()==0?"":ZONES[zone.getSelectedItemPosition()-1];
+            filterBay=bay.getSelectedItemPosition()==0?"":String.valueOf(bay.getSelectedItem());
+            filterProgramme=programme.getSelectedItemPosition()==0?"":String.valueOf(programme.getSelectedItem());
+            filterGrade=grade.getSelectedItemPosition()==0?"":String.valueOf(grade.getSelectedItem());
+            filterState=state.getSelectedItemPosition()==0?"":String.valueOf(state.getSelectedItem());
+            filterAge=age.getSelectedItemPosition()==0?"":String.valueOf(age.getSelectedItem());
+            filterMode=true;searchText="";resultPage=0;selected=null;mapScrollY=0;restoringMap=true;render();return true;
+        });
+    }
+    private void clearBrowserSearch(){searchText="";filterMode=false;filterZone=filterBay=filterProgramme=filterGrade=filterState=filterAge="";resultPage=0;mapScrollY=0;restoringMap=true;render();}
+    private void renderBrowser(LinearLayout host){
+        browserTasks=scaleFixture?Collections.emptyList():collectTasks();
+        LinearLayout body=new LinearLayout(requireContext());body.setOrientation(LinearLayout.VERTICAL);
+        browserSearch(host,()->{body.removeAllViews();renderBrowserContent(body);});
+        host.addView(body,new LinearLayout.LayoutParams(-1,-2));
+        renderBrowserContent(body);
+    }
+    private void renderBrowserContent(LinearLayout host){
+        if(scaleFixture)host.addView(text("SIMULATION · scale fixture",13,0xFFB3402A,true),margin(-1,-2,0,0,0,8));
+        if(highlightedBatch!=null&&!driver()&&browseZone!=null&&!scaleFixture)renderTasks(host);
+        if(!searchText.isEmpty()||filterMode){renderBrowserResults(host);return;}
+        if(browseZone==null){
+            renderWarehouseHero(host);
+            for(String zone:ZONES)renderZoneCard(host,zone);
+            if(!scaleFixture)renderTasks(host);
+        }else{
+            TextView back=text("‹  "+(browseBay==null?"Warehouse summary":"Back to "+labelZone(browseZone)+" bays"),14,0xFF0E6B3C,true);
+            host.addView(back,margin(-1,44,0,0,0,8));back.setGravity(Gravity.CENTER_VERTICAL);
+            back.setOnClickListener(v->{if(browseBay!=null)browse(browseZone,null);else browse(null,null);});
+            if(browseBay==null)renderBayList(host,browseZone);else renderOpenBay(host,browseZone,browseBay);
+        }
+    }
+    private List<WarehouseLocationEntity> zoneBins(String zone){List<WarehouseLocationEntity> out=new ArrayList<>();for(WarehouseLocationEntity l:locations)if(zone.equals(l.getZone()))out.add(l);return out;}
+    private void showBlockedTask(WarehouseTask task){
+        LinearLayout body=new LinearLayout(requireContext());body.setOrientation(LinearLayout.VERTICAL);
+        body.addView(text(task.title+" · "+task.detail,16,0xFFB3402A,true));
+        WarehouseSheet.show(requireActivity(),"Blocked warehouse task","Warehouse",body,"Close","Dismiss",dialog->true);
+    }
+    private void renderOperatorStaging(LinearLayout host){
+        host.addView(text("Stage 2 · Processing staging",18,0xFF0E6B3C,true),margin(-1,-2,0,0,0,10));
+        if(!stageTwoOperator){host.addView(text("Staging release is available to the Stage 2 operator.",14,0xFF625D55,false));return;}
+        boolean any=false;
+        for(WarehouseLocationEntity bin:locations)if("STAGING".equals(bin.getZone())&&bin.getCurrentBatchId()!=null){
+            QualityBatchEntity batch=batches.get(bin.getCurrentBatchId());if(batch==null)continue;any=true;
+            LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(16),dp(16),dp(16));
+            c.addView(text(bin.getCode()+" · LOT-"+shortCellLotId(batch.getBatchNumber()),16,0xFF1C1B1A,true));
+            c.addView(text(fmt(binWeight(bin,batch))+" kg · "+programme(batch),14,0xFF625D55,false));
+            Button release=button("Empty bin to Stage 2",true);c.addView(release,margin(-1,48,0,8,0,0));
+            release.setOnClickListener(v->showStagingRelease(batch,bin));
+        }
+        if(!any)host.addView(text("No staging pallets awaiting release · "+syncLabel(),14,0xFF625D55,false));
+    }
+    private void renderWarehouseHero(LinearLayout host){
+        double kg=stored(locations),cap=capacity(locations);int count=used(locations);
+        LinearLayout hero=card(host,0xFF0E6B3C,24,()->{});hero.setPadding(dp(18),dp(18),dp(18),dp(18));
+        hero.addView(text("Warehouse · Built capacity",14,0xFFDBEFE3,true));
+        hero.addView(text(fmt(kg)+" kg stored",27,0xFFFFFFFF,true),margin(-1,-2,0,5,0,3));
+        hero.addView(text((cap>0?Math.round(kg/cap*100):0)+"% of "+fmt(cap)+" kg built · "+count+" of "+locations.size()+" bins occupied",14,0xFFFFFFFF,false));
+        hero.addView(text("Design capacity 10,067 MT · bays are added as needed",13,0xFFDBEFE3,false),margin(-1,-2,0,6,0,0));
+        for(WarehouseTask task:browserTasks)if(task.blocked){
+            TextView blocked=browserPill("●  "+task.detail,0xFFF9E3DE,0xFFB3402A);host.addView(blocked,margin(-2,-2,0,0,0,8));
+            blocked.setOnClickListener(v->showBlockedTask(task));
+        }
+        LinearLayout pills=new LinearLayout(requireContext());pills.setGravity(Gravity.CENTER_VERTICAL);
+        pills.addView(browserPill("●  "+heldCount()+" Held bins",0xFFF3EAD8,0xFF806323));
+        long oldest=Long.MAX_VALUE;for(WarehouseLocationEntity l:locations)if("RCN".equals(l.getZone())&&l.getCurrentBatchId()!=null)oldest=Math.min(oldest,received(l));
+        if(oldest!=Long.MAX_VALUE){LinearLayout.LayoutParams p=margin(-2,-2,6,0,0,0);pills.addView(browserPill("●  FIFO head · "+age(oldest),0xFFE2F0E7,0xFF0E6B3C),p);}
+        host.addView(pills,margin(-1,-2,0,0,0,10));
+        host.addView(text(syncLabel(),12,0xFF625D55,false),margin(-1,-2,0,0,0,10));
+    }
+    private void renderZoneCard(LinearLayout host,String zone){
+        List<WarehouseLocationEntity> ls=zoneBins(zone);double kg=stored(ls),cap=capacity(ls);Set<String> bays=new HashSet<>();for(WarehouseLocationEntity l:ls)bays.add(l.getBay());
+        int percent=cap>0?(int)Math.round(100*kg/cap):0;
+        LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(16),dp(16),dp(16));
+        LinearLayout h=new LinearLayout(requireContext());h.addView(text(labelZone(zone),17,0xFF0E6B3C,true),new LinearLayout.LayoutParams(0,-2,1));h.addView(text(percent+"%",17,0xFF1C1B1A,true));c.addView(h);
+        c.addView(text(used(ls)+" of "+ls.size()+" bins · "+fmt(kg)+" kg of "+fmt(cap)+" kg · "+bays.size()+" bays built · "+zoneDesign(Arrays.asList(ZONES).indexOf(zone))+" at design",14,0xFF625D55,false),margin(-1,-2,0,6,0,10));
+        c.addView(new CapacityBar(requireContext(),Math.min(1,Math.max(0,percent/100.0)),"STAGING".equals(zone)||"DISPATCH".equals(zone)?0xFFB88A2C:0xFF0E6B3C),margin(-1,9,0,0,0,0));
+        c.setOnClickListener(v->browse(zone,null));
+    }
+    private void renderBayList(LinearLayout host,String zone){
+        List<WarehouseLocationEntity> ls=zoneBins(zone);TreeMap<String,List<WarehouseLocationEntity>> bays=new TreeMap<>();
+        for(WarehouseLocationEntity l:ls)bays.computeIfAbsent(l.getBay(),k->new ArrayList<>()).add(l);
+        HorizontalScrollView filterScroll=new HorizontalScrollView(requireContext());filterScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips=new LinearLayout(requireContext());filterScroll.addView(chips);
+        for(String label:new String[]{"All bays","ORG","CONV","Has free bins"}){
+            boolean active="All bays".equals(label)?bayProgrammeFilter.isEmpty()&&!bayFreeOnly:
+                    "Has free bins".equals(label)?bayFreeOnly:label.equals(bayProgrammeFilter);
+            TextView chip=browserPill(label,active?0xFF1C1B1A:0xFFF6F1E7,active?0xFFFFFFFF:0xFF59544C);
+            chips.addView(chip,margin(-2,40,0,0,6,0));
+            chip.setOnClickListener(v->{if("All bays".equals(label)){bayProgrammeFilter="";bayFreeOnly=false;}
+                else if("Has free bins".equals(label))bayFreeOnly=!bayFreeOnly;
+                else bayProgrammeFilter=label.equals(bayProgrammeFilter)?"":label;
+                bayPage=0;expandedBay=null;render();});
+        }
+        TextView more=browserPill("Filters",0xFFF6F1E7,0xFF59544C);
+        chips.addView(more,margin(-2,40,0,0,6,0));more.setOnClickListener(v->openBrowserFilters());
+        host.addView(filterScroll,margin(-1,-2,0,0,0,10));
+        bays.entrySet().removeIf(e->(!bayProgrammeFilter.isEmpty()&&!bayProgrammeFilter.equals(designation(e.getValue())))
+                ||(bayFreeOnly&&used(e.getValue())==e.getValue().size()));
+        host.addView(text(labelZone(zone)+" · "+bays.size()+" bays built · "+used(ls)+" of "+ls.size()+" bins · "+fmt(stored(ls))+" kg",13,0xFF625D55,true),margin(-1,-2,0,0,0,10));
+        host.addView(text(syncLabel(),12,0xFF625D55,false),margin(-1,-2,0,0,0,8));
+        if(bays.isEmpty()){host.addView(text("No bays built · "+syncLabel(),14,0xFF625D55,false));return;}
+        List<String> keys=new ArrayList<>(bays.keySet());int start=Math.min(bayPage*BAYS_PER_PAGE,Math.max(0,keys.size()-1));
+        for(int i=start;i<Math.min(keys.size(),start+BAYS_PER_PAGE);i++){
+            String bay=keys.get(i);List<WarehouseLocationEntity> bins=bays.get(bay);int occupied=used(bins);long oldest=Long.MAX_VALUE;
+            for(WarehouseLocationEntity l:bins)oldest=Math.min(oldest,received(l));
+            LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(14),dp(16),dp(14));
+            LinearLayout row=new LinearLayout(requireContext());row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(text("Bay "+bayName(zone,bay),16,0xFF1C1B1A,true));row.addView(browserPill(designation(bins),"ORG".equals(designation(bins))?0xFFE2F0E7:0xFFF3EAD8,"ORG".equals(designation(bins))?0xFF0E6B3C:0xFF806323),margin(-2,-2,6,0,0,0));
+            View spacer=new View(requireContext());row.addView(spacer,new LinearLayout.LayoutParams(0,1,1));
+            TextView openArrow=text("›",22,0xFF625D55,true);openArrow.setGravity(Gravity.CENTER);
+            openArrow.setContentDescription("Open bay "+bayName(zone,bay));row.addView(openArrow,new LinearLayout.LayoutParams(dp(40),dp(40)));
+            openArrow.setOnClickListener(v->browse(zone,bay));c.addView(row);
+            boolean fifo=false;String pr=designation(bins);
+            if(oldest!=Long.MAX_VALUE)for(WarehouseLocationEntity x:ls)if(programmeOf(x).equals(pr)&&received(x)==oldest){fifo=true;break;}
+            c.addView(text(occupied+" of "+bins.size()+" bins · "+fmt(stored(bins))+" kg · "+(bins.size()-occupied)+" free"+(oldest==Long.MAX_VALUE?"":" · oldest "+age(oldest))+(fifo?" · FIFO head":"")+("HELD".equals(zone)?" · Held":""),14,0xFF625D55,false),margin(-1,-2,0,5,0,0));
+            for(WarehouseTask task:browserTasks)if(task.blocked&&"PUTAWAY".equals(task.kind)
+                    &&zone.equals(targetZone(task.batch))&&pr.equals(programme(task.batch))){
+                TextView warning=text("Blocked · "+task.detail,13,0xFFB3402A,true);
+                c.addView(warning,margin(-1,-2,0,6,0,0));warning.setOnClickListener(v->showBlockedTask(task));
+            }
+            if(bay.equals(expandedBay)){
+                TreeMap<String,Integer> mix=new TreeMap<>();for(WarehouseLocationEntity l:bins){QualityBatchEntity b=batches.get(l.getCurrentBatchId());String g=b==null?"empty":locationGradeLabel(l,b);mix.put(g,mix.getOrDefault(g,0)+1);}
+                List<String> parts=new ArrayList<>();for(Map.Entry<String,Integer> e:mix.entrySet())parts.add(e.getValue()+" "+e.getKey());
+                c.addView(text(String.join(" · ",parts),14,0xFF403C36,false),margin(-1,-2,0,10,0,8));
+                Button open=button("Open bay",true);c.addView(open);open.setOnClickListener(v->browse(zone,bay));
+            }
+            c.setOnClickListener(v->{expandedBay=bay.equals(expandedBay)?null:bay;render();});
+        }
+        browserPages(host,bayPage,keys.size(),BAYS_PER_PAGE,p->{bayPage=p;mapScrollY=0;restoringMap=true;render();});
+    }
+    private interface PageChange{void change(int page);}
+    private void browserPages(LinearLayout host,int page,int total,int size,PageChange action){
+        int pages=Math.max(1,(total+size-1)/size);host.addView(text("Page "+(page+1)+" of "+pages+" · "+total+" matches",13,0xFF625D55,false),margin(-1,-2,0,0,0,8));
+        if(pages<=1)return;LinearLayout row=new LinearLayout(requireContext());Button prev=button("Previous",false),next=button("Next",false);
+        prev.setEnabled(page>0);next.setEnabled(page+1<pages);prev.setOnClickListener(v->action.change(page-1));next.setOnClickListener(v->action.change(page+1));
+        row.addView(prev,new LinearLayout.LayoutParams(0,dp(44),1));row.addView(next,new LinearLayout.LayoutParams(0,dp(44),1));host.addView(row,margin(-1,-2,0,0,0,12));
+    }
+    private int racksPerPage(){int available=getResources().getConfiguration().screenWidthDp;if(tablet)available=(int)(available*.58f);return Math.max(1,Math.min(tablet?4:3,(available-64)/96));}
+    private void renderOpenBay(LinearLayout host,String zone,String bay){
+        List<WarehouseLocationEntity> bins=new ArrayList<>();for(WarehouseLocationEntity l:locations)if(zone.equals(l.getZone())&&bay.equals(l.getBay()))bins.add(l);
+        TreeSet<String> rackSet=new TreeSet<>(Comparator.comparingInt(this::numeric));TreeSet<Integer> levels=new TreeSet<>(Comparator.reverseOrder());
+        for(WarehouseLocationEntity l:bins){rackSet.add(l.getRack());levels.add(l.getLevel());}
+        List<String> racks=new ArrayList<>(rackSet);
+        int per=racksPerPage();int start=Math.min(rackPage*per,Math.max(0,racks.size()-1));
+        LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(12),dp(14),dp(12),dp(14));
+        c.addView(text("Bay "+bayName(zone,bay)+"  ·  "+designation(bins)+"  ·  "+used(bins)+" of "+bins.size(),17,0xFF0E6B3C,true));
+        c.addView(text(fmt(stored(bins))+" kg · "+(bins.size()-used(bins))+" free · "+fmt(bins.isEmpty()?0:practical(bins.get(0)))+" kg/bin practical",13,0xFF625D55,false),margin(-1,-2,0,4,0,8));
+        List<String> shown=racks.subList(start,Math.min(racks.size(),start+per));
+        for(int level:levels){
+            c.addView(text("LEVEL "+level,12,0xFF8C867C,true),margin(-1,-2,0,10,0,6));
+            LinearLayout row=new LinearLayout(requireContext());row.setBaselineAligned(false);
+            for(String rack:shown){WarehouseLocationEntity found=null;for(WarehouseLocationEntity l:bins)if(rack.equals(l.getRack())&&level==l.getLevel())found=l;
+                View cell=found==null?new View(requireContext()):binCell(found);cell.setMinimumHeight(dp(116));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));row.addView(cell,lp);}
+            for(int i=shown.size();i<per;i++)row.addView(new View(requireContext()),new LinearLayout.LayoutParams(0,1,1));c.addView(row);
+        }
+        browserPages(c,rackPage,racks.size(),per,p->{rackPage=p;render();});
+    }
+    private void renderBrowserResults(LinearLayout host){
+        if(!filterMode&&!searchText.isEmpty()){
+            Button filters=button("Filters",false);host.addView(filters,margin(-2,44,0,0,0,8));
+            filters.setOnClickListener(v->openBrowserFilters());
+        }
+        TextView clear=text("Clear search and filters",14,0xFF0E6B3C,true);host.addView(clear,margin(-1,40,0,0,0,8));clear.setOnClickListener(v->clearBrowserSearch());
+        String q=searchText.toUpperCase(Locale.ROOT).trim();List<WarehouseLocationEntity> matches=new ArrayList<>();
+        boolean supplierAllowed=AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles())||session.getUserRole()==UserEntity.UserRole.SUPERVISOR;
+        if(!q.isEmpty())for(WarehouseTask task:browserTasks)if(task.blocked){
+            String lot=String.valueOf(task.batch.getBatchNumber()).toUpperCase(Locale.ROOT);
+            String normalized=q.replace("LOT-ORG-","").replace("LOT-CONV-","").replace("LOT-","");
+            if(lot.contains(q)||lot.contains(normalized)){
+                TextView warning=text("Blocked · "+task.title+" · "+task.detail,14,0xFFB3402A,true);
+                host.addView(warning,margin(-1,-2,0,0,0,8));warning.setOnClickListener(v->showBlockedTask(task));
+            }
+        }
+        Map<String,Long> heads=new HashMap<>();
+        for(WarehouseLocationEntity l:locations)if(l.getCurrentBatchId()!=null)heads.merge(l.getZone()+":"+programmeOf(l),received(l),Math::min);
+        for(WarehouseLocationEntity l:locations){
+            QualityBatchEntity b=batches.get(l.getCurrentBatchId());String grade=b==null?"":locationGradeLabel(l,b);
+            String lot=b==null?"":String.valueOf(b.getBatchNumber()).toUpperCase(Locale.ROOT);
+            String supplier=b==null||!supplierAllowed?"":String.valueOf(b.getSupplierName())+" "+String.valueOf(b.getSupplierCooperativeName());
+            String normalized=q.replace("LOT-ORG-","").replace("LOT-CONV-","").replace("LOT-","");
+            if(!q.isEmpty()&&!l.getCode().toUpperCase(Locale.ROOT).contains(q)&&!lot.contains(q)&&!lot.contains(normalized)&&!supplier.toUpperCase(Locale.ROOT).contains(q))continue;
+            if(!filterZone.isEmpty()&&!filterZone.equals(l.getZone())||!filterBay.isEmpty()&&!filterBay.equals(bayName(l.getZone(),l.getBay()))||!filterProgramme.isEmpty()&&!filterProgramme.equals(programmeOf(l)))continue;
+            if(!filterGrade.isEmpty()&&!(filterGrade.equals("W-grade")?grade.startsWith("W"):grade.toUpperCase(Locale.ROOT).contains(filterGrade.toUpperCase(Locale.ROOT))))continue;
+            if("Occupied".equals(filterState)&&l.getCurrentBatchId()==null||"Empty".equals(filterState)&&l.getCurrentBatchId()!=null||"Held".equals(filterState)&&!"HELD".equals(l.getZone())||"Blocked-target".equals(filterState)&&!isBlockedTarget(l))continue;
+            if("FIFO head".equals(filterAge)&&received(l)!=heads.getOrDefault(l.getZone()+":"+programmeOf(l),Long.MIN_VALUE))continue;
+            matches.add(l);
+        }
+        matches.sort(Comparator.comparing((WarehouseLocationEntity l)->l.getCurrentBatchId()==null).thenComparingLong(this::received).thenComparing(WarehouseLocationEntity::getCode));
+        if(!q.isEmpty()){
+            Map<Long,List<WarehouseLocationEntity>> grouped=new LinkedHashMap<>();
+            List<WarehouseLocationEntity> empty=new ArrayList<>();
+            for(WarehouseLocationEntity l:matches)if(l.getCurrentBatchId()==null)empty.add(l);else grouped.computeIfAbsent(l.getCurrentBatchId(),k->new ArrayList<>()).add(l);
+            Map<Long,List<WarehouseLocationEntity>> allByLot=new HashMap<>();
+            for(WarehouseLocationEntity l:locations)if(l.getCurrentBatchId()!=null)allByLot.computeIfAbsent(l.getCurrentBatchId(),k->new ArrayList<>()).add(l);
+            host.addView(text(grouped.size()+" lots · "+matches.size()+" matching bins · "+syncLabel(),16,0xFF1C1B1A,true),margin(-1,-2,0,0,0,10));
+            List<Long> ids=new ArrayList<>(grouped.keySet());int total=ids.size()+empty.size();
+            int start=Math.min(resultPage*RESULTS_PER_PAGE,Math.max(0,total-1));
+            for(int i=start;i<Math.min(total,start+RESULTS_PER_PAGE);i++){
+                if(i>=ids.size()){addResultRow(host,empty.get(i-ids.size()));continue;}
+                Long id=ids.get(i);QualityBatchEntity b=batches.get(id);if(b==null)continue;
+                List<WarehouseLocationEntity> all=allByLot.get(id);if(all==null)continue;
+                LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(16),dp(16),dp(16));
+                int expected=all.size();List<WarehousePartEntity> plan=partsByBatch.get(id);if(plan!=null)for(WarehousePartEntity part:plan)expected=Math.max(expected,part.totalParts);
+                LinearLayout title=new LinearLayout(requireContext());title.setGravity(Gravity.CENTER_VERTICAL);
+                title.addView(text("LOT-"+shortCellLotId(b.getBatchNumber()),17,0xFF1C1B1A,true));
+                title.addView(browserPill(programme(b),0xFFE2F0E7,0xFF0E6B3C),margin(-2,-2,6,0,0,0));
+                title.addView(browserPill(mainGrade(b),0xFFE2F0E7,0xFF0E6B3C),margin(-2,-2,6,0,0,0));c.addView(title);
+                c.addView(text(all.size()+" of "+expected+" parts · "+fmt(stored(all))+" kg · intake "+date(b.getProcessingDate()),14,0xFF625D55,false),margin(-1,-2,0,6,0,4));
+                all.sort(Comparator.comparing(WarehouseLocationEntity::getCode));for(WarehouseLocationEntity l:all)addResultRow(c,l,true);
+            }
+            if(total==0)host.addView(text("No bins match — clear filters · "+syncLabel(),14,0xFF625D55,false));
+            browserPages(host,resultPage,total,RESULTS_PER_PAGE,p->{resultPage=p;mapScrollY=0;restoringMap=true;render();});
+            return;
+        }
+        host.addView(text(matches.size()+" bins match · "+syncLabel(),16,0xFF1C1B1A,true),margin(-1,-2,0,0,0,10));
+        if(matches.isEmpty())host.addView(text("No bins match — clear filters",14,0xFF625D55,false));
+        int start=Math.min(resultPage*RESULTS_PER_PAGE,Math.max(0,matches.size()-1));
+        LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(8),dp(16),dp(8));
+        for(int i=start;i<Math.min(matches.size(),start+RESULTS_PER_PAGE);i++)addResultRow(c,matches.get(i));
+        browserPages(host,resultPage,matches.size(),RESULTS_PER_PAGE,p->{resultPage=p;mapScrollY=0;restoringMap=true;render();});
+    }
+    private boolean isBlockedTarget(WarehouseLocationEntity bin){
+        if("blocked".equalsIgnoreCase(bin.getStatus()))return true;
+        for(WarehouseTask task:browserTasks)if(task.blocked&&(bin.getCode().equals(task.destination)
+                ||bin.getCurrentBatchId()!=null&&bin.getCurrentBatchId()==task.batch.getId()))return true;
+        return false;
+    }
+    private void addResultRow(LinearLayout host,WarehouseLocationEntity l){addResultRow(host,l,false);}
+    private void addResultRow(LinearLayout host,WarehouseLocationEntity l,boolean grouped){
+        QualityBatchEntity b=batches.get(l.getCurrentBatchId());WarehousePartEntity part=partsByCode.get(l.getCode());
+        String quantity=part==null?"":part.bags+(b!=null&&isPacked(b)?" cartons":" bags");
+        String detail=labelZone(l.getZone())+" · Bay "+l.getBay()+" · "+programmeOf(l)+" · "+
+                (b==null?"Empty · "+fmt(practical(l))+" kg free":locationGradeLabel(l,b)+" · "+
+                (quantity.isEmpty()?"":quantity+" · ")+fmt(binWeight(l,b))+" kg · "+age(received(l)));
+        if(b!=null)for(WarehouseTask task:browserTasks)if(task.blocked&&task.batch.getId()==b.getId()){detail+=" · Blocked: "+task.detail;break;}
+        LinearLayout row=new LinearLayout(requireContext());row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(2),dp(10),dp(2),dp(10));host.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout heading=new LinearLayout(requireContext());heading.setGravity(Gravity.CENTER_VERTICAL);
+        String title=l.getCode()+(grouped&&part!=null&&part.totalParts>1?" · Part "+part.partIndex+" of "+part.totalParts:"");
+        heading.addView(text(title,16,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));
+        if(!grouped)heading.addView(browserPill(programmeOf(l),0xFFE2F0E7,0xFF0E6B3C));
+        heading.addView(text("  ›",18,0xFF625D55,true));row.addView(heading);
+        row.addView(text(detail,14,0xFF625D55,false),margin(-1,-2,0,4,0,0));
+        View divider=new View(requireContext());divider.setBackgroundColor(0xFFE8DDC9);
+        host.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        row.setOnClickListener(v->{browseZone=l.getZone();browseBay=l.getBay();expandedBay=null;searchText="";filterMode=false;
+            selected=tablet?l:null;highlightBin=l.getCode();rackPage=0;
+            TreeSet<String> racks=new TreeSet<>(Comparator.comparingInt(this::numeric));
+            for(WarehouseLocationEntity x:locations)if(x.getZone().equals(l.getZone())&&x.getBay().equals(l.getBay()))racks.add(x.getRack());
+            rackPage=Math.max(0,new ArrayList<>(racks).indexOf(l.getRack()))/racksPerPage();
+            mapScrollY=0;restoringMap=true;render();});
+    }
+
     private void renderSummary(LinearLayout host){
         LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(16),dp(16),dp(16));
         int total=locations.size(),occupied=occupiedCount(),held=heldCount();double kg=0;for(WarehouseLocationEntity l:locations)if(l.getCurrentBatchId()!=null){QualityBatchEntity b=batches.get(l.getCurrentBatchId());if(b!=null)kg+=binWeight(l,b);}
@@ -929,7 +1280,7 @@ public class WarehouseFragment extends Fragment {
         }
         return newest!=null&&matchesEvent(row,newest);
     }
-    private boolean driver(){return session.getUserRole()==UserEntity.UserRole.FORKLIFT_OPERATOR;}
+    private boolean driver(){return !scaleFixture&&session.getUserRole()==UserEntity.UserRole.FORKLIFT_OPERATOR;}
     private com.google.firebase.firestore.DocumentSnapshot noticeFor(WarehouseTask row){
         for(com.google.firebase.firestore.DocumentSnapshot e:
                 com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents())
@@ -1089,23 +1440,28 @@ public class WarehouseFragment extends Fragment {
             }
         }
     }
-    private View binCell(WarehouseLocationEntity l){QualityBatchEntity b=l.getCurrentBatchId()==null?null:batches.get(l.getCurrentBatchId());LinearLayout cell=new LinearLayout(requireContext());cell.setGravity(Gravity.CENTER_VERTICAL);cell.setOrientation(LinearLayout.VERTICAL);cell.setPadding(dp(3),dp(4),dp(3),dp(3));boolean proposed=l.getCode().equals(proposedLocationCode),picked=l.getCode().equals(pickedLocationCode),empty=b==null;int fill=empty?0xFFF7F3E9:"HELD".equals(l.getZone())?0xFFF9E3DE:"ORG".equals(programme(b))?0xFFE2F0E7:0xFFF3EAD8;int border="HELD".equals(l.getZone())?0xFFB3402A:"ORG".equalsIgnoreCase(l.getProgrammeRestriction())?0xFF0E6B3C:"CONV".equalsIgnoreCase(l.getProgrammeRestriction())?0xFFC9A96B:0xFFD8CBB5;GradientDrawable cellBg=empty?indicator(fill,0xFFD8CBB5,true):bg(fill,12,border);if(selected!=null&&l.getCode().equals(selected.getCode()))cellBg.setStroke(dp(2),0xFF1C1B1A);
+    private View binCell(WarehouseLocationEntity l){QualityBatchEntity b=l.getCurrentBatchId()==null?null:batches.get(l.getCurrentBatchId());LinearLayout cell=new LinearLayout(requireContext());cell.setGravity(Gravity.CENTER_VERTICAL);cell.setOrientation(LinearLayout.VERTICAL);cell.setPadding(dp(3),dp(4),dp(3),dp(3));boolean proposed=l.getCode().equals(proposedLocationCode),picked=l.getCode().equals(pickedLocationCode),empty=b==null;int fill=empty?0xFFF7F3E9:"HELD".equals(l.getZone())?0xFFF9E3DE:"ORG".equals(programme(b))?0xFFE2F0E7:0xFFF3EAD8;int border="HELD".equals(l.getZone())?0xFFB3402A:"ORG".equalsIgnoreCase(l.getProgrammeRestriction())?0xFF0E6B3C:"CONV".equalsIgnoreCase(l.getProgrammeRestriction())?0xFFC9A96B:0xFFD8CBB5;GradientDrawable cellBg=empty?indicator(fill,0xFFD8CBB5,true):bg(fill,12,border);if(l.getCode().equals(highlightBin)||selected!=null&&l.getCode().equals(selected.getCode()))cellBg.setStroke(dp(2),0xFF1C1B1A);
         else if(proposed)cellBg.setStroke(dp(2),0xFF0E6B3C,dp(4),dp(3));else if(picked)cellBg.setStroke(dp(2),0xFF1C1B1A);cell.setBackgroundTintList(null);cell.setBackground(cellBg);cell.setAlpha(1f);
         cell.setSelected(false);cell.setActivated(false);cell.setStateListAnimator(null);
         if(android.os.Build.VERSION.SDK_INT>=26)cell.setDefaultFocusHighlightEnabled(false);
-        TextView code=text(shortCode(l.getCode()),10,proposed?0xFF0E6B3C:0xFF625D55,true);code.setSingleLine(true);code.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(code);TextView lot=text(b==null?("blocked".equalsIgnoreCase(l.getStatus())?"Blocked":"Empty"):"LOT-"+shortCellLotId(b.getBatchNumber()),11,b==null?0xFF8C867C:0xFF1C1B1A,true);lot.setSingleLine(true);lot.setEllipsize(android.text.TextUtils.TruncateAt.END);cell.addView(lot);if(b!=null){TextView grade=text(locationGradeLabel(l,b),9,"HELD — FAIL".equals(locationGradeLabel(l,b))?0xFFB3402A:0xFF625D55,true);grade.setSingleLine(false);cell.addView(grade);WarehousePartEntity part=partsByCode.get(l.getCode());if(part!=null&&part.confirmed&&part.totalParts>1)cell.addView(text(part.partIndex+" of "+part.totalParts,9,0xff0e6b3c,true));}TextView weight=text((b==null?fmt(l.getCapacityKg()):fmt(binWeight(l,b)))+" kg",10,0xFF625D55,false);weight.setSingleLine(true);cell.addView(weight);if(b!=null){
+        TextView code=text(shortCode(l.getCode()),11,proposed?0xFF0E6B3C:0xFF625D55,true);cell.addView(code);TextView lot=text(b==null?("blocked".equalsIgnoreCase(l.getStatus())?"Blocked":"Empty"):"LOT-"+shortCellLotId(b.getBatchNumber()),11,b==null?0xFF8C867C:0xFF1C1B1A,true);lot.setSingleLine(false);if(b==null)cell.addView(lot);if(b!=null){TextView grade=browserPill(programme(b)+" · "+locationGradeLabel(l,b),"HELD — FAIL".equals(locationGradeLabel(l,b))?0xFFF9E3DE:"ORG".equals(programme(b))?0xFFE2F0E7:0xFFF3EAD8,"HELD — FAIL".equals(locationGradeLabel(l,b))?0xFFB3402A:"ORG".equals(programme(b))?0xFF0E6B3C:0xFF806323);grade.setTextSize(10);grade.setPadding(dp(3),dp(2),dp(3),dp(2));cell.addView(grade);cell.addView(lot);WarehousePartEntity part=partsByCode.get(l.getCode());if(part!=null&&part.confirmed&&part.totalParts>1)cell.addView(text(part.partIndex+" of "+part.totalParts+" · "+part.bags+(isPacked(b)?" cartons":" bags"),10,0xff0e6b3c,true));}TextView weight=text((b==null?fmt(practical(l)):fmt(binWeight(l,b)))+" kg"+(b==null?" free":""),10,0xFF625D55,false);cell.addView(weight);if(b!=null){
             double fraction=l.getCapacityKg()>0?Math.max(0,Math.min(1,binWeight(l,b)/l.getCapacityKg())):0;
             int barColor="HELD".equals(l.getZone())?0xFF74301F:"ORG".equals(programme(b))?0xFF0E6B3C:0xFF806323;
             cell.addView(new CapacityBar(requireContext(),fraction,barColor),margin(-1,7,0,5,0,0));
         }
         if(proposed){TextView mark=text("PROPOSED",9,0xFFFFFFFF,true);mark.setBackground(bg(0xFF0E6B3C,99,0));mark.setPadding(dp(5),dp(2),dp(5),dp(2));cell.addView(mark);}
         cell.setOnClickListener(v->{selected=l;render();});return cell;}
+    private void renderFixtureDetail(LinearLayout host,WarehouseLocationEntity bin){
+        host.addView(text("SIMULATION · "+bin.getCode(),18,0xFF0E6B3C,true));
+        host.addView(text(fmt(practical(bin))+" kg practical capacity",14,0xFF625D55,false));
+        Button back=button("Back to bay",false);host.addView(back);back.setOnClickListener(v->{selected=null;render();});
+    }
     private String shortCellLotId(String value){if(value==null)return "—";String raw=value.replaceFirst("^LOT-","");String[] parts=raw.split("-");return parts.length>1?parts[parts.length-1]:raw;}
     private String shortCode(String code){String[] p=code.split("-");return p.length>=4?p[1]+"-"+p[2]+"-"+p[3]:code;}
     private void renderDetail(LinearLayout target,WarehouseLocationEntity l){
         QualityBatchEntity b=l.getCurrentBatchId()==null?null:batches.get(l.getCurrentBatchId());
         if(!tablet){
-        LinearLayout header=(LinearLayout)android.view.LayoutInflater.from(requireContext()).inflate(com.afrinuts.farmos.R.layout.view_farm_detail_header,detailHeaderHost,false);LinearLayout.LayoutParams headerParams=(LinearLayout.LayoutParams)header.getLayoutParams();headerParams.height=dp(72);headerParams.bottomMargin=dp(20);headerParams.setMargins(0,headerParams.topMargin,0,headerParams.bottomMargin);header.setLayoutParams(headerParams);TextView title=header.findViewById(com.afrinuts.farmos.R.id.farmDetailTitle);title.setText("Location details");android.widget.ImageButton back=header.findViewById(com.afrinuts.farmos.R.id.farmDetailBack),edit=header.findViewById(com.afrinuts.farmos.R.id.farmDetailEdit),more=header.findViewById(com.afrinuts.farmos.R.id.farmDetailMore);back.setContentDescription("Back to Warehouse");back.setOnClickListener(v->{selected=null;render();});boolean canManage=AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles());boolean canDelete=AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles());edit.setVisibility(canManage?View.VISIBLE:View.GONE);edit.setContentDescription("Edit location");edit.setOnClickListener(v->showSetup(l));more.setBackgroundResource(com.afrinuts.farmos.R.drawable.bg_farm_action_circle);more.setContentDescription("Location actions");more.setOnClickListener(v->{if(!canManage&&!canDelete){toast("Location actions are restricted to management");return;}showLocationActions(more,l,canManage,canDelete);});detailHeaderHost.addView(header);
+        LinearLayout header=(LinearLayout)android.view.LayoutInflater.from(requireContext()).inflate(com.afrinuts.farmos.R.layout.view_farm_detail_header,detailHeaderHost,false);LinearLayout.LayoutParams headerParams=(LinearLayout.LayoutParams)header.getLayoutParams();headerParams.height=dp(72);headerParams.bottomMargin=dp(20);headerParams.setMargins(0,headerParams.topMargin,0,headerParams.bottomMargin);header.setLayoutParams(headerParams);TextView title=header.findViewById(com.afrinuts.farmos.R.id.farmDetailTitle);title.setText("Location details");android.widget.ImageButton back=header.findViewById(com.afrinuts.farmos.R.id.farmDetailBack),edit=header.findViewById(com.afrinuts.farmos.R.id.farmDetailEdit),more=header.findViewById(com.afrinuts.farmos.R.id.farmDetailMore);back.setContentDescription("Back to Warehouse");back.setOnClickListener(v->{selected=null;render();});boolean canManage=AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles());boolean canDelete=AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles());edit.setVisibility(canManage?View.VISIBLE:View.GONE);edit.setContentDescription("Edit location");edit.setOnClickListener(v->showLocationEditor(l));more.setBackgroundResource(com.afrinuts.farmos.R.drawable.bg_farm_action_circle);more.setContentDescription("Location actions");more.setOnClickListener(v->{if(!canManage&&!canDelete){toast("Location actions are restricted to management");return;}showLocationActions(more,l,canManage,canDelete);});detailHeaderHost.addView(header);
         }
         if(tablet)renderTabletHeader(target,l,b);
         else {
@@ -1113,7 +1469,7 @@ public class WarehouseFragment extends Fragment {
         }
         LinearLayout stats=new LinearLayout(requireContext());stats.setOrientation(LinearLayout.HORIZONTAL);addStat(stats,weightLabel(l,b),fmt(b==null?0:binWeight(l,b))+" kg",true);addStat(stats,"Capacity",fmt(l.getCapacityKg())+" kg",false);int occupancy=l.getCapacityKg()<=0||b==null?0:(int)Math.round(binWeight(l,b)*100/l.getCapacityKg());addStat(stats,"Occupancy",occupancy+"%",false);target.addView(stats,margin(-1,-2,0,10,0,10));
         LinearLayout batchCard=card(target,detailCardColor(),24,()->{});batchCard.setPadding(dp(16),dp(16),dp(16),dp(16));line(batchCard,"Batch in bin",b==null?"Empty":"1 batch",17);if(b==null){value(batchCard,"Status","Empty — ready for directed putaway");}else{value(batchCard,"Batch","LOT-"+shortId(b.getBatchNumber()));
-        if(tablet)value(batchCard,"Supplier",isBlank(b.getSupplierName())?"Not recorded":b.getSupplierName());
+        if(tablet&&(AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles())||session.getUserRole()==UserEntity.UserRole.SUPERVISOR))value(batchCard,"Supplier",isBlank(b.getSupplierName())?"Not recorded":b.getSupplierName());
         value(batchCard,"Programme · grade",programme(b)+" · "+locationGradeLabel(l,b));value(batchCard,"Weight",fmt(binWeight(l,b))+" kg");if("RCN".equals(l.getZone())){value(batchCard,"Age in store",age(b.getProcessingDate()));value(batchCard,"Received date",date(b.getProcessingDate()));value(batchCard,"FIFO position",fifoPosition(b,"RCN"));}else if("STAGING".equals(l.getZone())){StageRecordEntity stage=latest.get(b.getId());value(batchCard,"Current stage",stage==null?"—":"Stage "+stage.getStage()+" of 9");value(batchCard,"Next stage",stage==null?"—":"Stage "+(stage.getStage()+1));value(batchCard,"Age in staging",age(b.getProcessingDate()));}else if("HELD".equals(l.getZone())){value(batchCard,"Kernel QC","FAIL");value(batchCard,"Failure reason",failureReason(b));value(batchCard,"Corrective action","See Kernel QC record");value(batchCard,"Age in quarantine",age(b.getProcessingDate()));}else{value(batchCard,"Kernel QC",b.getKernelQcVerdict()==null?"—":b.getKernelQcVerdict());value(batchCard,"Packed date",latest.get(b.getId())==null?"—":date(latest.get(b.getId()).getDate()));if("DISPATCH".equals(l.getZone())){BatchTraceabilityEntity trace=traceabilityByBatch.get(b.getId());com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer=saleOfferFor(b);offer=approvedOfferFor(b);if(offer==null){value(batchCard,"Sale record","Sale record not found — do not dispatch");}else{value(batchCard,"Buyer",offer.buyerName);value(batchCard,"Sale Offer",offer.offerReference);}value(batchCard,"Dispatch date",trace!=null&&trace.getExportDate()!=null?date(trace.getExportDate()):latest.get(b.getId())==null?"—":date(latest.get(b.getId()).getDate()));}else value(batchCard,"FIFO position",fifoPosition(b,"FINISHED"));}}
         List<View> otherBinLinks=new ArrayList<>();
         WarehousePartEntity detailPart=partsByCode.get(l.getCode());
@@ -1235,7 +1591,7 @@ public class WarehouseFragment extends Fragment {
         boolean delete=session.getUserRole()==UserEntity.UserRole.OWNER||session.getUserRole()==UserEntity.UserRole.CEO||session.getUserRole()==UserEntity.UserRole.MANAGER;
         if(manage){
             ImageButton edit=tabletAction(com.afrinuts.farmos.R.drawable.ic_farm_edit,"Edit location");
-            top.addView(edit,margin(narrowTablet()?32:40,narrowTablet()?32:40,0,0,narrowTablet()?4:8,0));edit.setOnClickListener(v->showSetup(l));
+            top.addView(edit,margin(narrowTablet()?32:40,narrowTablet()?32:40,0,0,narrowTablet()?4:8,0));edit.setOnClickListener(v->showLocationEditor(l));
         }
         if(manage||delete){
             ImageButton more=tabletAction(com.afrinuts.farmos.R.drawable.ic_farm_more,"Location actions");
@@ -2095,26 +2451,279 @@ public class WarehouseFragment extends Fragment {
     private String programme(QualityBatchEntity b){return WarehouseProgramme.of(b);}
     private double batchWeight(QualityBatchEntity b){StageRecordEntity s=latest.get(b.getId());return isPacked(b)&&s!=null&&s.getStage()==9&&s.getOutputWeightKg()>0?s.getOutputWeightKg():isPacked(b)&&b.getKernelOutputKg()>0?b.getKernelOutputKg():b.getWeightKg();}
 
-    private void showSetup(){showSetup(null);}
-    private void showSetup(WarehouseLocationEntity existing){
+    private static final String SETUP_AUDIT_PREFIX="Warehouse setup · ";
+    private String nextBay(String zone,String programme){
+        String letter="ORG".equals(programme)?"O":"C";int highest=0;
+        Set<String> legacyBays=new HashSet<>();
+        for(WarehouseLocationEntity l:locations)if(zone.equals(l.getZone())){
+            highest=Math.max(highest,baySequence(l.getBay(),letter));
+            if(programme.equals(programmeOf(l))&&l.getBay()!=null&&l.getBay().length()==1)
+                legacyBays.add(l.getBay());
+        }
+        for(WarehouseMoveEntity m:movementHistory)if(m.getReason()!=null&&m.getReason().startsWith(SETUP_AUDIT_PREFIX)&&m.getToCode()!=null){
+            String[] p=m.getToCode().split("-");if(p.length>=4&&p[0].equals(zonePrefix(zone)))highest=Math.max(highest,baySequence(p[1],letter));
+        }
+        return letter+String.format(Locale.ROOT,"%02d",highest+legacyBays.size()+1);
+    }
+    private int baySequence(String bay,String letter){
+        if(bay==null||!bay.startsWith(letter))return 0;
+        try{return Integer.parseInt(bay.substring(1));}catch(Exception ignored){return 0;}
+    }
+    private String zonePrefix(String zone){return new String[]{"RCN","STG","FIN","HELD","DSP"}[Math.max(0,Arrays.asList(ZONES).indexOf(zone))];}
+    private double practicalDefault(String zone){return "RCN".equals(zone)?1440:"STAGING".equals(zone)||"DISPATCH".equals(zone)?2500:1500;}
+    private String moduleCode(String zone,String bay,int rack,int level){return zonePrefix(zone)+"-"+bay+"-"+String.format(Locale.ROOT,"%02d",rack)+"-"+level;}
+    private void showBaySetup(){
+        if(!scaleFixture&&!AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles()))return;
+        LinearLayout form=new LinearLayout(requireContext());form.setOrientation(LinearLayout.VERTICAL);
+        final boolean[] newBay={true};final Button[] submit={null};
+        final Runnable[] rebuild={null};
+        rebuild[0]=()->{
+            form.removeAllViews();
+            LinearLayout modes=new LinearLayout(requireContext());Button bayMode=button("New bay",newBay[0]),binMode=button("New bin",!newBay[0]);
+            if(newBay[0])binMode.setBackgroundColor(0x00000000);else bayMode.setBackgroundColor(0x00000000);
+            modes.setBackground(bg(0xFFECE4D5,28,0));modes.setPadding(dp(4),dp(4),dp(4),dp(4));
+            modes.addView(bayMode,new LinearLayout.LayoutParams(0,dp(44),1));modes.addView(binMode,new LinearLayout.LayoutParams(0,dp(44),1));form.addView(modes,margin(-1,-2,0,0,0,12));
+            bayMode.setOnClickListener(v->{newBay[0]=true;rebuild[0].run();});binMode.setOnClickListener(v->{newBay[0]=false;rebuild[0].run();});
+            Spinner zone=picker(requireContext(),new String[]{"RCN — RCN store","STG — Processing staging","FIN — Finished kernels","HELD — Held / quarantine","DSP — Dispatch"});
+            Spinner programme=picker(requireContext(),new String[]{"ORG","CONV"});
+            EditText racks=sheetInput(requireContext(),"10",true),levels=sheetInput(requireContext(),"3",true),cap=sheetInput(requireContext(),"1440",true);
+            racks.setText(newBay[0]?"10":"11");levels.setText(newBay[0]?"3":"1");cap.setText("1440");
+            Spinner bay=picker(requireContext(),new String[]{"No bays"});TextView locked=text("—",16,0xFF0E6B3C,true);
+            locked.setGravity(Gravity.CENTER_VERTICAL);locked.setPadding(dp(12),0,dp(8),0);
+            locked.setBackground(bg(0xFFE2F0E7,16,0xFFB9D6C3));
+            LinearLayout preview=new LinearLayout(requireContext());preview.setOrientation(LinearLayout.VERTICAL);
+            preview.setGravity(Gravity.CENTER);preview.setPadding(dp(14),dp(16),dp(14),dp(16));preview.setMinimumHeight(dp(94));
+            GradientDrawable previewBackground=bg(0xFFF1ECE3,22,0);
+            previewBackground.setStroke(dp(1),0xFFD8CBB5,dp(3),dp(3));preview.setBackground(previewBackground);
+            TextView previewLabel=text(newBay[0]?"GENERATED BAY — PRINT THESE CODES\nON THE RACKS":"GENERATED CODE — PRINT THIS ON THE RACK",12,0xFF59544C,true);
+            previewLabel.setGravity(Gravity.CENTER);preview.addView(previewLabel);
+            TextView previewCode=text("",28,0xFF1C1B1A,true);previewCode.setGravity(Gravity.CENTER);
+            preview.addView(previewCode,margin(-1,-2,0,5,0,0));
+            TextView explanation=text("",14,0xFF8C867C,false),error=text("",13,0xFFB3402A,true);
+            form.addView(field(requireContext(),"Zone",zone));
+            if(newBay[0]){
+                form.addView(pair(requireContext(),field(requireContext(),"Programme",programme),numberField("Capacity per bin (kg)",cap)));
+                form.addView(pair(requireContext(),numberField("Racks",racks),numberField("Levels",levels)));
+            }else{
+                form.addView(field(requireContext(),"Bay",bay));
+                form.addView(pair(requireContext(),numberField("Rack",racks),numberField("Level",levels)));
+            }
+            if(!newBay[0])form.addView(pair(requireContext(),numberField("Capacity (kg)",cap),field(requireContext(),"Programme · locked",locked)));
+            for(int i=1;i<form.getChildCount();i++){
+                View row=form.getChildAt(i);LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)row.getLayoutParams();
+                lp.bottomMargin=dp(14);row.setLayoutParams(lp);
+            }
+            form.addView(preview,margin(-1,-2,0,0,0,8));form.addView(explanation);form.addView(error);
+            final List<String> bayKeys=new ArrayList<>();
+            Runnable loadBays=()->{
+                bayKeys.clear();TreeMap<String,List<WarehouseLocationEntity>> map=new TreeMap<>();
+                String z=ZONES[zone.getSelectedItemPosition()];
+                for(WarehouseLocationEntity l:locations)if(z.equals(l.getZone()))map.computeIfAbsent(l.getBay(),k->new ArrayList<>()).add(l);
+                List<String> labels=new ArrayList<>();for(Map.Entry<String,List<WarehouseLocationEntity>> e:map.entrySet()){
+                    bayKeys.add(e.getKey());labels.add("Bay "+bayName(z,e.getKey())+" · "+designation(e.getValue())+" · "+used(e.getValue())+"/"+e.getValue().size());
+                }
+                if(labels.isEmpty())labels.add("No bays in this zone");
+                bay.setAdapter(new ArrayAdapter<>(requireContext(),android.R.layout.simple_spinner_dropdown_item,labels));
+            };
+            Runnable update=()->{
+                String z=ZONES[zone.getSelectedItemPosition()];
+                String pr=newBay[0]?String.valueOf(programme.getSelectedItem()):"";
+                String b=newBay[0]?nextBay(z,pr):bay.getSelectedItemPosition()>=0&&bay.getSelectedItemPosition()<bayKeys.size()?bayKeys.get(bay.getSelectedItemPosition()):"";
+                if(!newBay[0]){for(WarehouseLocationEntity l:locations)if(z.equals(l.getZone())&&b.equals(l.getBay())){pr=programmeOf(l);break;}locked.setText(pr.isEmpty()?"—":pr+" · from bay");}
+                int r=positive(racks),lv=positive(levels),n= newBay[0]&&r>0&&lv>0&&r<=499&&lv<=499?r*lv:1;
+                String message="";
+                if(b.isEmpty())message="Create a bay first.";
+                else if(r<=0||lv<=0||newBay[0]&&(long)r*lv>499)message="Enter positive dimensions. A single atomic save supports up to 499 bins.";
+                else if(capacityValue(cap)<=0)message="Enter a positive capacity.";
+                else if(!newBay[0]&&locationCodeUsed(moduleCode(z,b,r,lv)))message="That location code already exists or was retired.";
+                if(message.isEmpty()){
+                    String first=moduleCode(z,b,newBay[0]?1:r,newBay[0]?1:lv);
+                    String last=moduleCode(z,b,r,lv);
+                    previewCode.setText(newBay[0]?zonePrefix(z)+"-"+b:first);
+                    explanation.setText(newBay[0]?"Creates "+n+" empty bins · "+first+" … "+last+" · "+
+                            fmt(n*capacityValue(cap))+" kg practical capacity · "+("HELD".equals(z)?"Held":"Ready")+
+                            ". The bay code is the next "+pr+" code in "+labelZone(z)+
+                            " — generated, never typed, never reused, and no existing bay is renumbered.":
+                            "One empty bin joins Bay "+bayName(z,b)+". Its programme is the bay’s — locked, generated and never reused.");
+                }else{previewCode.setText("—");explanation.setText("");}
+                error.setText(message);if(submit[0]!=null){submit[0].setText(newBay[0]?"Add bay":"Add bin");submit[0].setEnabled(message.isEmpty());submit[0].setAlpha(message.isEmpty()?1f:.45f);}
+            };
+            final String[] previous={""};
+            zone.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+                public void onNothingSelected(AdapterView<?> a){}
+                public void onItemSelected(AdapterView<?> a,View v,int pos,long id){
+                    String z=ZONES[pos];if(!z.equals(previous[0])){previous[0]=z;cap.setText(String.valueOf((int)practicalDefault(z)));if(newBay[0])levels.setText("STAGING".equals(z)||"DISPATCH".equals(z)?"1":"3");if(!newBay[0])loadBays.run();}update.run();
+                }
+            });
+            AdapterView.OnItemSelectedListener listen=new AdapterView.OnItemSelectedListener(){
+                public void onNothingSelected(AdapterView<?> a){} public void onItemSelected(AdapterView<?> a,View v,int p,long id){update.run();}
+            };
+            programme.setOnItemSelectedListener(listen);bay.setOnItemSelectedListener(listen);
+            android.text.TextWatcher watcher=new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int st,int count,int after){}
+                public void onTextChanged(CharSequence s,int st,int before,int count){update.run();}
+                public void afterTextChanged(android.text.Editable e){}
+            };
+            racks.addTextChangedListener(watcher);levels.addTextChangedListener(watcher);cap.addTextChangedListener(watcher);
+            if(!newBay[0])loadBays.run();update.run();
+            form.setTag((Runnable)()->{});
+            // Capture the current form values when the sheet's save button is pressed.
+            form.setTag((java.util.function.Consumer<android.app.Dialog>)dialog->{
+                String z=ZONES[zone.getSelectedItemPosition()];
+                if(!newBay[0]&&(bay.getSelectedItemPosition()<0||bay.getSelectedItemPosition()>=bayKeys.size())){error.setText("Create a bay first.");return;}
+                String b=newBay[0]?nextBay(z,String.valueOf(programme.getSelectedItem())):bayKeys.get(bay.getSelectedItemPosition());
+                String pr=newBay[0]?String.valueOf(programme.getSelectedItem()):"";
+                if(!newBay[0])for(WarehouseLocationEntity l:locations)if(z.equals(l.getZone())&&b.equals(l.getBay())){pr=programmeOf(l);break;}
+                if(!"ORG".equals(pr)&&!"CONV".equals(pr)){error.setText("Assign an ORG or CONV programme to this empty bay first.");return;}
+                saveWarehouseSetup(z,b,pr,newBay[0],positive(racks),positive(levels),capacityValue(cap),dialog,error,submit[0]);
+            });
+        };
+        rebuild[0].run();
+        WarehouseSheet.showScrollableActions(requireActivity(),"Add bay / bin","Management only · five zones fixed — add bays and bins inside them",form,"Cancel","Save",dialog->{
+            @SuppressWarnings("unchecked") java.util.function.Consumer<android.app.Dialog> save=(java.util.function.Consumer<android.app.Dialog>)form.getTag();
+            if(save!=null)save.accept(dialog);return false;
+        },button->{submit[0]=button;button.setText(newBay[0]?"Add bay":"Add bin");});
+    }
+    private Button findSheetButton(View view,String label){
+        View root=view.getRootView();return findButton(root,label);
+    }
+    private Button findButton(View v,String label){
+        if(v instanceof Button&&label.contentEquals(((Button)v).getText()))return (Button)v;
+        if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){Button b=findButton(g.getChildAt(i),label);if(b!=null)return b;}}
+        return null;
+    }
+    private int positive(EditText e){try{return Integer.parseInt(e.getText().toString().trim());}catch(Exception ex){return 0;}}
+    private double capacityValue(EditText e){try{return Double.parseDouble(e.getText().toString().trim());}catch(Exception ex){return 0;}}
+    private boolean locationCodeUsed(String code){
+        for(WarehouseLocationEntity l:locations)if(code.equals(l.getCode()))return true;
+        for(WarehouseMoveEntity m:movementHistory)if(m.getReason()!=null&&m.getReason().startsWith(SETUP_AUDIT_PREFIX)&&m.getReason().contains("\nCodes: "+code+"\n"))return true;
+        return false;
+    }
+    private void saveWarehouseSetup(String zone,String bay,String programme,boolean whole,int racks,int levels,double cap,
+                                    android.app.Dialog dialog,TextView error,Button submit){
+        if(scaleFixture){error.setText("Simulation · changes are not saved.");return;}
+        if(racks<=0||levels<=0||cap<=0||bay.isEmpty()||whole&&(long)racks*levels>499){error.setText("Check the setup fields.");return;}
+        if(submit!=null)submit.setEnabled(false);
+        android.content.Context app=requireContext().getApplicationContext();String who=session.getUserName();
+        List<WarehouseLocationEntity> created=new ArrayList<>();
+        new Thread(()->{
+            try{
+                db.runInTransaction(()->{
+                    List<WarehouseLocationEntity> current=db.warehouseDao().locations(farmId);
+                    List<WarehouseMoveEntity> auditHistory=db.warehouseDao().moves(farmId);
+                    for(WarehouseLocationEntity l:current)if(zone.equals(l.getZone())&&bay.equals(l.getBay())){
+                        if(whole)throw new IllegalStateException("That bay already exists. Try again.");
+                        if(!programme.equals(programmeOf(l)))throw new IllegalStateException("Programme must match the bay.");
+                    }
+                    List<WarehouseLocationEntity> added=new ArrayList<>();List<String> codes=new ArrayList<>();
+                    long now=System.currentTimeMillis();
+                    for(int r=whole?1:racks;r<=racks;r++)for(int lv=whole?1:levels;lv<=levels;lv++){
+                        String code=moduleCode(zone,bay,r,lv);
+                        for(WarehouseLocationEntity l:current)if(code.equals(l.getCode()))throw new IllegalStateException("That location code already exists");
+                        for(WarehouseMoveEntity m:auditHistory)if(m.getReason()!=null&&m.getReason().startsWith(SETUP_AUDIT_PREFIX)&&m.getReason().contains("\nCodes: "+code+"\n"))throw new IllegalStateException("Retired location codes cannot be reused.");
+                        codes.add(code);added.add(new WarehouseLocationEntity(code,farmId,zone,bay,String.format(Locale.ROOT,"%02d",r),lv,cap,programme,"HELD".equals(zone)?"held":"available",null,now,false));
+                    }
+                    for(WarehouseLocationEntity l:added)db.warehouseDao().putLocation(l);
+                    created.addAll(added);
+                    String id=UUID.randomUUID().toString();
+                    String reason=SETUP_AUDIT_PREFIX+(whole?"New bay":"New bin")+" · "+programme+"\nCodes: "+String.join("\nCodes: ",codes)+"\n";
+                    db.warehouseDao().addMove(new WarehouseMoveEntity(id,farmId,0,null,codes.get(0),reason,who,"Setup",now,false));
+                    db.syncDao().insert(new SyncEntity("warehouse_setup",id,String.valueOf(farmId),SyncEntity.SyncAction.CREATE));
+                });
+                com.afrinuts.farmos.data.sync.SyncManager.getInstance(app).triggerAutoSync();
+                if(isAdded())requireActivity().runOnUiThread(()->{
+                    dialog.dismiss();load();toast("Warehouse capacity added");
+                    new WarehouseMultiBinSheets(requireActivity()).rackPlates(created,programme,()->{
+                        long now=System.currentTimeMillis();
+                        WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),farmId,0,null,
+                                created.get(0).getCode(),"Rack plates printed · "+created.size()+" codes",who,"Setup",now,false);
+                        new Thread(()->{db.warehouseDao().addMove(move);syncWarehouseMove(farmId,move);}).start();
+                    });
+                });
+            }catch(RuntimeException ex){if(isAdded())requireActivity().runOnUiThread(()->{error.setText(ex.getMessage());if(submit!=null)submit.setEnabled(true);});}
+        }).start();
+    }
+
+    private void showLocationEditor(WarehouseLocationEntity original){
         if(!AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles()))return;
-        Context c=requireContext();LinearLayout form=new LinearLayout(c);form.setOrientation(LinearLayout.VERTICAL);
-        Spinner zone=picker(c,new String[]{"RCN · RCN store","STG · Processing staging","FIN · Finished kernels","HELD · Held / quarantine","DSP · Dispatch"}),bay=picker(c,new String[]{"Bay A","Bay B","Bay C","Bay D"}),rack=picker(c,new String[]{"Rack 01","Rack 02","Rack 03","Rack 04","Rack 05","Rack 06"}),level=picker(c,new String[]{"Level 1","Level 2"}),programme=picker(c,new String[]{"ORG","CONV","Either programme"}),state=picker(c,new String[]{"Ready","Held"});
-        EditText capacity=sheetInput(c,defaultCapacityHint("RCN"),true);TextView code=text("RCN-A-01-1",22,0xFF1C1B1A,true);LinearLayout preview=new LinearLayout(c);preview.setGravity(Gravity.CENTER);preview.setOrientation(LinearLayout.VERTICAL);preview.setPadding(dp(12),dp(14),dp(12),dp(14));GradientDrawable previewBackground=bg(0xFFF7F3E9,18,0xFFD8CBB5);previewBackground.setStroke(dp(1),0xFFD8CBB5,dp(5),dp(4));preview.setBackground(previewBackground);preview.addView(text("GENERATED CODE — PRINT THIS ON THE RACK",12,0xFF625D55,true));preview.addView(code);
-        form.addView(field(c,"Zone",zone));LinearLayout row1=pair(c,field(c,"Bay",bay),field(c,"Rack",rack));form.addView(row1);LinearLayout row2=pair(c,field(c,"Level",level),field(c,"Capacity (kg)",capacity));form.addView(row2);LinearLayout row3=pair(c,field(c,"Programme designation",programme),field(c,"State",state));form.addView(row3);TextView designationError=text("",13,0xFFB3402A,true);designationError.setVisibility(View.GONE);LinearLayout.LayoutParams designationErrorParams=margin(-1,-2,0,6,0,0);form.addView(designationError,designationErrorParams);form.addView(preview,margin(-1,-2,0,14,0,5));TextView hint=text("The code is generated from zone, bay, rack and level — it is never typed in. Held state belongs to the Held / quarantine zone only.",13,0xFF8C867C,false);form.addView(hint);
-        final boolean[] editing={existing!=null};
-        if(existing!=null){zone.setSelection(indexOf(ZONES,existing.getZone()));bay.setSelection(Math.max(0,indexOf(new String[]{"A","B","C","D"},existing.getBay())));rack.setSelection(Math.max(0,Integer.parseInt(existing.getRack())-1));level.setSelection(Math.max(0,existing.getLevel()-1));capacity.setText(String.valueOf((int)existing.getCapacityKg()));programme.setSelection(indexOf(new String[]{"ORG","CONV","ANY"},existing.getProgrammeRestriction()));state.setSelection("HELD".equals(existing.getZone())?1:0);}
-        final String[][] programmeOptions={null};final String[] lastZone={ZONES[zone.getSelectedItemPosition()]};Runnable update=()->{String z=ZONES[zone.getSelectedItemPosition()];if(!Objects.equals(lastZone[0],z)&&capacity.getText().toString().trim().isEmpty())capacity.setHint(defaultCapacityHint(z));lastZone[0]=z;String b=((String)bay.getSelectedItem()).replace("Bay ","");String r=((String)rack.getSelectedItem()).replace("Rack ","");String lv=((String)level.getSelectedItem()).replace("Level ","");code.setText(zoneCode(z,b,r,lv));boolean eitherAllowed="HELD".equals(z)||"DISPATCH".equals(z);String[] allowed=eitherAllowed?new String[]{"ORG","CONV","Either programme"}:new String[]{"ORG","CONV"};if(programmeOptions[0]==null||!java.util.Arrays.equals(programmeOptions[0],allowed)){String current=String.valueOf(programme.getSelectedItem());programmeOptions[0]=allowed;programme.setAdapter(new ArrayAdapter<String>(c,android.R.layout.simple_spinner_dropdown_item,allowed));int keep=indexOf(allowed,"ANY".equals(current)?"Either programme":current);programme.setSelection(Math.max(0,keep));}if("HELD".equals(z)){state.setSelection(1);state.setEnabled(false);}else{state.setSelection(0);state.setEnabled(false);}};
-        final android.widget.Button[] saveButton={null};Runnable validateDesignation=()->{String z=ZONES[zone.getSelectedItemPosition()],bb=((String)bay.getSelectedItem()).replace("Bay ",""),restriction=String.valueOf(programme.getSelectedItem());if("Either programme".equals(restriction))restriction="ANY";String conflict=conflictingBayProgramme(z,bb,restriction,existing);if(conflict==null){designationError.setText("");designationError.setVisibility(View.GONE);if(saveButton[0]!=null){saveButton[0].setEnabled(true);saveButton[0].setAlpha(1f);}}else{designationError.setText("Bay "+bb+" is designated "+conflict+". Choose "+conflict+" for every bin in this bay.");designationError.setVisibility(View.VISIBLE);if(saveButton[0]!=null){saveButton[0].setEnabled(false);saveButton[0].setAlpha(.45f);}}};android.widget.AdapterView.OnItemSelectedListener listener=new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?>p){}public void onItemSelected(android.widget.AdapterView<?>p,View v,int pos,long id){update.run();if(p==zone||p==bay||p==programme)validateDesignation.run();}};zone.setOnItemSelectedListener(listener);bay.setOnItemSelectedListener(listener);rack.setOnItemSelectedListener(listener);level.setOnItemSelectedListener(listener);programme.setOnItemSelectedListener(listener);update.run();validateDesignation.run();
-        WarehouseSheet.show(requireActivity(),existing==null?"Add location":"Edit location","Management only",form,"Cancel",existing==null?"Add location":"Save changes",dialog->{
-            String z=ZONES[zone.getSelectedItemPosition()],bb=((String)bay.getSelectedItem()).replace("Bay ",""),rr=((String)rack.getSelectedItem()).replace("Rack ",""),ll=((String)level.getSelectedItem()).replace("Level ","");double cap;try{cap=Double.parseDouble(capacity.getText().toString().trim());}catch(Exception ex){capacity.setError("Enter capacity in kg");return false;}if(cap<=0){capacity.setError("Capacity must be greater than zero");return false;}
-            String codeValue=zoneCode(z,bb,rr,ll),restriction=String.valueOf(programme.getSelectedItem());if("Either programme".equals(restriction))restriction="ANY";String bayProgramme=conflictingBayProgramme(z,bb,restriction,existing);if(bayProgramme!=null){designationError.setText("Bay "+bb+" is designated "+bayProgramme+". Choose "+bayProgramme+" for every bin in this bay.");designationError.setVisibility(View.VISIBLE);return false;}String status="HELD".equals(z)?"held":"available";WarehouseLocationEntity loc=new WarehouseLocationEntity(codeValue,farmId,z,bb,rr,Integer.parseInt(ll),cap,restriction,status,existing==null?null:existing.getCurrentBatchId(),System.currentTimeMillis(),false);
-            new Thread(()->{WarehouseLocationEntity duplicate=db.warehouseDao().location(codeValue);if(duplicate!=null&&(existing==null||!duplicate.getCode().equals(existing.getCode()))){requireActivity().runOnUiThread(()->toast("That location code already exists"));return;}if(existing!=null&&!existing.getCode().equals(codeValue)&&existing.getCurrentBatchId()!=null){requireActivity().runOnUiThread(()->toast("Move the batch out before changing this location code"));return;}db.warehouseDao().putLocation(loc);uploadLocation(loc);if(isAdded())requireActivity().runOnUiThread(()->{selected=null;proposedLocationCode=null;pickedLocationCode=null;load();if(existing==null)openRackPlate(loc);});}).start();return true;
-        },button->{saveButton[0]=button;validateDesignation.run();});
+        LinearLayout form=new LinearLayout(requireContext());form.setOrientation(LinearLayout.VERTICAL);
+        form.addView(field(requireContext(),"Location",readOnly(requireContext(),original.getCode())));
+        form.addView(field(requireContext(),"Programme · from bay",readOnly(requireContext(),programmeOf(original))));
+        EditText rack=sheetInput(requireContext(),"Rack",true),level=sheetInput(requireContext(),"Level",true),capacity=sheetInput(requireContext(),"Capacity (kg)",true);
+        rack.setText(original.getRack());level.setText(String.valueOf(original.getLevel()));capacity.setText(String.valueOf((long)original.getCapacityKg()));
+        boolean occupied=original.getCurrentBatchId()!=null;rack.setEnabled(!occupied);level.setEnabled(!occupied);
+        form.addView(pair(requireContext(),field(requireContext(),"Rack",rack),field(requireContext(),"Level",level)));
+        form.addView(field(requireContext(),"Capacity (kg)",capacity));
+        form.addView(text(occupied?"Move the batch out before changing this location code.":"Capacity corrections are for setup errors only. The zone and bay remain fixed.",13,0xFF625D55,false));
+        WarehouseSheet.showScrollableActions(requireActivity(),"Edit location","Management only",form,"Cancel","Save changes",dialog->{
+            int r=positive(rack),lv=positive(level);double cap=capacityValue(capacity);
+            if(r<=0||lv<=0||!Double.isFinite(cap)||cap<=0){capacity.setError("Enter positive values");return false;}
+            String code=moduleCode(original.getZone(),original.getBay(),r,lv);
+            if(occupied&&!code.equals(original.getCode())){toast("Move the batch out before changing this location code");return false;}
+            android.content.Context app=requireContext().getApplicationContext();String who=session.getUserName();
+            new Thread(()->{
+                try{
+                    db.runInTransaction(()->{
+                        WarehouseLocationEntity current=db.warehouseDao().location(original.getCode());
+                        if(current==null)throw new IllegalStateException("Location changed. Refresh and try again.");
+                        boolean rename=!code.equals(current.getCode());
+                        if(rename&&current.getCurrentBatchId()!=null)throw new IllegalStateException("Move the batch out before changing this location code");
+                        if(rename){
+                            if(db.warehouseDao().location(code)!=null)throw new IllegalStateException("That location code already exists");
+                            for(WarehouseMoveEntity m:db.warehouseDao().moves(farmId))
+                                if(m.getReason()!=null&&m.getReason().startsWith(SETUP_AUDIT_PREFIX)&&m.getReason().contains("\nCodes: "+code+"\n"))
+                                    throw new IllegalStateException("Retired location codes cannot be reused.");
+                            if(db.warehouseDao().deleteEmptyLocation(current.getCode())!=1)throw new IllegalStateException("Location changed.");
+                            current=new WarehouseLocationEntity(code,farmId,current.getZone(),current.getBay(),String.format(Locale.ROOT,"%02d",r),lv,cap,current.getProgrammeRestriction(),current.getStatus(),null,System.currentTimeMillis(),false);
+                        }else{current.setCapacityKg(cap);current.setUpdatedAt(System.currentTimeMillis());current.setSynced(false);}
+                        db.warehouseDao().putLocation(current);
+                        String id=UUID.randomUUID().toString();
+                        String reason=SETUP_AUDIT_PREFIX+"Edit location\nCodes: "+code+"\nCodes: "+original.getCode()+"\n";
+                        db.warehouseDao().addMove(new WarehouseMoveEntity(id,farmId,0,original.getCode(),code,reason,who,"Setup",System.currentTimeMillis(),false));
+                        db.syncDao().insert(new SyncEntity("warehouse_setup",id,String.valueOf(farmId),SyncEntity.SyncAction.UPDATE));
+                    });
+                    com.afrinuts.farmos.data.sync.SyncManager.getInstance(app).triggerAutoSync();
+                    if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();toast("Location updated");});
+                }catch(RuntimeException ex){if(isAdded())requireActivity().runOnUiThread(()->toast(ex.getMessage()));}
+            }).start();return true;
+        });
     }
     private String defaultCapacityHint(String zone){switch(zone){case "RCN":return "1500";case "STAGING":return "2500";case "FINISHED":case "HELD":return "1500";case "DISPATCH":return "2500";default:return "1500";}}
-    private Spinner picker(Context c,String[] values){Spinner s=new Spinner(c);s.setAdapter(new ArrayAdapter<String>(c,android.R.layout.simple_spinner_dropdown_item,values));GradientDrawable field=bg(0xFFF6F1E7,16,0xFFE8DDC9);android.graphics.drawable.Drawable arrow=androidx.core.content.ContextCompat.getDrawable(c,com.afrinuts.farmos.R.drawable.ic_chevron_down).mutate();android.graphics.drawable.LayerDrawable background=new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{field,arrow});background.setLayerInset(1,0,0,dp(12),0);background.setLayerSize(1,dp(18),dp(18));background.setLayerGravity(1,Gravity.RIGHT|Gravity.CENTER_VERTICAL);s.setBackground(background);s.setPadding(dp(10),0,dp(34),0);return s;}
+    private Spinner picker(Context c,String[] values){
+        Spinner s=new Spinner(c,Spinner.MODE_DROPDOWN);
+        s.setAdapter(new ArrayAdapter<String>(c,android.R.layout.simple_spinner_dropdown_item,values){
+            @Override public View getDropDownView(int position,View convertView,ViewGroup parent){
+                TextView item=text(getItem(position),16,0xFF1C1B1A,false);
+                item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(16),0,dp(16),0);
+                item.setMinHeight(dp(48));return item;
+            }
+        });
+        s.setPopupBackgroundDrawable(bg(0xFFFFFFFF,16,0xFFE8DDC9));
+        GradientDrawable field=bg(0xFFF6F1E7,16,0xFFE8DDC9);
+        android.graphics.drawable.Drawable arrow=androidx.core.content.ContextCompat.getDrawable(c,com.afrinuts.farmos.R.drawable.ic_chevron_down).mutate();
+        android.graphics.drawable.LayerDrawable background=new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{field,arrow});
+        background.setLayerInset(1,0,0,dp(12),0);background.setLayerSize(1,dp(18),dp(18));
+        background.setLayerGravity(1,Gravity.RIGHT|Gravity.CENTER_VERTICAL);s.setBackground(background);
+        s.setPadding(dp(10),0,dp(34),0);return s;
+    }
     private EditText sheetInput(Context c,String hint,boolean number){EditText e=new EditText(c);e.setSingleLine(true);e.setTextSize(16);e.setHint(hint);e.setPadding(dp(14),0,dp(14),0);e.setBackground(bg(0xFFF6F1E7,16,0xFFE8DDC9));if(number)e.setInputType(InputType.TYPE_CLASS_NUMBER);return e;}
+    private View numberField(String label,EditText input){
+        LinearLayout control=new LinearLayout(requireContext());control.setGravity(Gravity.CENTER_VERTICAL);
+        control.setPadding(dp(12),0,dp(8),0);control.setBackground(bg(0xFFF6F1E7,16,0xFFE8DDC9));
+        input.setBackgroundColor(0x00000000);input.setPadding(0,0,0,0);
+        control.addView(input,new LinearLayout.LayoutParams(0,-1,1));
+        LinearLayout steps=new LinearLayout(requireContext());steps.setOrientation(LinearLayout.VERTICAL);
+        steps.setGravity(Gravity.CENTER);steps.setBackground(bg(0xFFECE4D5,8,0));
+        for(int direction:new int[]{1,-1}){
+            TextView arrow=text(direction>0?"⌃":"⌄",13,0xFF625D55,true);
+            arrow.setGravity(Gravity.CENTER);arrow.setContentDescription((direction>0?"Increase ":"Decrease ")+label);
+            steps.addView(arrow,new LinearLayout.LayoutParams(dp(24),dp(17)));
+            arrow.setOnClickListener(v->{int next=Math.max(1,positive(input)+direction);
+                input.setText(String.valueOf(next));input.setSelection(input.length());});
+        }
+        control.addView(steps,new LinearLayout.LayoutParams(-2,-2));
+        return field(requireContext(),label,control);
+    }
     private View field(Context c,String label,View control){LinearLayout box=new LinearLayout(c);box.setOrientation(LinearLayout.VERTICAL);TextView t=text(label,13,0xFF403C36,true);box.addView(t,margin(-1,-2,0,0,0,6));int h=Math.max(control.getMinimumHeight(),dp(52));if(control instanceof TextView&&!(control instanceof EditText)){control.setMinimumHeight(h);box.addView(control,new LinearLayout.LayoutParams(-1,-2));}else box.addView(control,new LinearLayout.LayoutParams(-1,h));return box;}
     private LinearLayout pair(Context c,View left,View right){LinearLayout row=new LinearLayout(c);row.addView(left,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,-2,1);rp.leftMargin=dp(12);row.addView(right,rp);return row;}
     private int indexOf(String[] values,String value){for(int i=0;i<values.length;i++)if(Objects.equals(values[i],value))return i;return 0;}
@@ -2124,15 +2733,93 @@ public class WarehouseFragment extends Fragment {
     private void showLocationActions(View anchor,WarehouseLocationEntity location,boolean canManage,boolean canDelete){
         LinearLayout content=new LinearLayout(requireContext());content.setOrientation(LinearLayout.VERTICAL);content.setPadding(0,dp(6),0,dp(6));content.setBackground(bg(0xFFFFFFFF,12,0));
         android.widget.PopupWindow popup=new android.widget.PopupWindow(content,dp(220),ViewGroup.LayoutParams.WRAP_CONTENT,true);popup.setBackgroundDrawable(bg(0xFFFFFFFF,12,0));popup.setOutsideTouchable(true);popup.setElevation(dp(12));popup.setAnimationStyle(android.R.style.Animation_Dialog);
+        if(canManage)addLocationAction(content,"Change bay programme",()->{popup.dismiss();showBayDesignation(location);});
         if(canManage)addLocationAction(content,"blocked".equalsIgnoreCase(location.getStatus())?"Unblock location":"Block location",()->{popup.dismiss();toggleBlocked(location);});
         if(canDelete)addLocationAction(content,"Delete location",()->{popup.dismiss();confirmDeleteLocation(location);});
         popup.showAsDropDown(anchor,0,dp(4),Gravity.END);
     }
+    private void showBayDesignation(WarehouseLocationEntity location){
+        if(!AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles()))return;
+        List<WarehouseLocationEntity> bayBins=new ArrayList<>();
+        for(WarehouseLocationEntity l:locations)if(location.getZone().equals(l.getZone())&&location.getBay().equals(l.getBay()))bayBins.add(l);
+        if(used(bayBins)>0){toast("Only a completely empty bay can change programme.");return;}
+        LinearLayout form=new LinearLayout(requireContext());form.setOrientation(LinearLayout.VERTICAL);
+        Spinner programme=picker(requireContext(),new String[]{"ORG","CONV"});
+        programme.setSelection("CONV".equals(programmeOf(location))?1:0);
+        EditText reason=sheetInput(requireContext(),"Reason for change",false);
+        form.addView(field(requireContext(),"Programme",programme));form.addView(field(requireContext(),"Required reason",reason));
+        form.addView(text("All bins in this empty bay change together. Existing codes and rack labels stay fixed.",13,0xFF625D55,false));
+        WarehouseSheet.showScrollableActions(requireActivity(),"Change bay programme","Management only",form,"Cancel","Save change",dialog->{
+            String next=String.valueOf(programme.getSelectedItem()),why=reason.getText().toString().trim().replaceAll("[\r\n]+"," ");
+            if(why.isEmpty()){reason.setError("A reason is required");return false;}
+            android.content.Context app=requireContext().getApplicationContext();String who=session.getUserName();
+            new Thread(()->{
+                try{
+                    db.runInTransaction(()->{
+                        List<WarehouseLocationEntity> current=new ArrayList<>();
+                        for(WarehouseLocationEntity l:db.warehouseDao().locations(farmId))
+                            if(location.getZone().equals(l.getZone())&&location.getBay().equals(l.getBay()))current.add(l);
+                        if(current.isEmpty()||current.size()>499||used(current)>0)throw new IllegalStateException("Bay must be completely empty.");
+                        List<String> codes=new ArrayList<>();long now=System.currentTimeMillis();
+                        for(WarehouseLocationEntity l:current){codes.add(l.getCode());l.setProgrammeRestriction(next);l.setUpdatedAt(now);l.setSynced(false);db.warehouseDao().putLocation(l);}
+                        String id=UUID.randomUUID().toString();
+                        String audit=SETUP_AUDIT_PREFIX+"Change programme · "+next+" · "+why+"\nCodes: "+String.join("\nCodes: ",codes)+"\n";
+                        db.warehouseDao().addMove(new WarehouseMoveEntity(id,farmId,0,null,codes.get(0),audit,who,"Setup",now,false));
+                        db.syncDao().insert(new SyncEntity("warehouse_setup",id,String.valueOf(farmId),SyncEntity.SyncAction.UPDATE));
+                    });
+                    com.afrinuts.farmos.data.sync.SyncManager.getInstance(app).triggerAutoSync();
+                    if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();toast("Bay programme updated");});
+                }catch(RuntimeException ex){if(isAdded())requireActivity().runOnUiThread(()->toast(ex.getMessage()));}
+            }).start();return true;
+        });
+    }
     private void addLocationAction(LinearLayout menu,String label,Runnable action){TextView item=text(label,16,0xFF59544C,false);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(18),0,dp(18),0);item.setBackgroundResource(android.R.drawable.list_selector_background);menu.addView(item,new LinearLayout.LayoutParams(-1,dp(56)));item.setOnClickListener(v->action.run());}
     private void confirmDeleteLocation(WarehouseLocationEntity location){if(location.getCurrentBatchId()!=null){toast("Occupied locations cannot be deleted. Move the batch first.");return;}com.afrinuts.farmos.ui.FarmActionConfirmationDialog.show(requireContext(),"Delete location?","Delete "+location.getCode()+"? This only works while the bin is empty.","Delete",()->deleteLocation(location));}
-    private void deleteLocation(WarehouseLocationEntity location){new Thread(()->{WarehouseLocationEntity current=db.warehouseDao().location(location.getCode());if(current==null){if(isAdded())requireActivity().runOnUiThread(()->toast("Location was already deleted"));return;}if(current.getCurrentBatchId()!=null){if(isAdded())requireActivity().runOnUiThread(()->toast("Occupied locations cannot be deleted. Move the batch first."));return;}if(db.warehouseDao().deleteEmptyLocation(current.getCode())!=1){if(isAdded())requireActivity().runOnUiThread(()->toast("Location changed and could not be deleted"));return;}try{FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farmId)).collection("warehouse_locations").document(current.getCode()).delete().addOnSuccessListener(v->{if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();toast("Location deleted");});}).addOnFailureListener(error->{new Thread(()->db.warehouseDao().putLocation(current)).start();if(isAdded())requireActivity().runOnUiThread(()->{load();toast("Could not delete the cloud location. The bin was restored locally.");});});}catch(Exception error){db.warehouseDao().putLocation(current);if(isAdded())requireActivity().runOnUiThread(()->{load();toast("Could not delete the cloud location. The bin was restored locally.");});}}).start();}
-    private void toggleBlocked(WarehouseLocationEntity l){if(!AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles())){toast("Only Warehouse managers can block bins");return;}String next="blocked".equalsIgnoreCase(l.getStatus())?"available":"blocked";new Thread(()->{db.warehouseDao().occupy(l.getCode(),null,next,System.currentTimeMillis());WarehouseLocationEntity updated=db.warehouseDao().location(l.getCode());if(updated!=null)uploadLocation(updated);requireActivity().runOnUiThread(this::load);}).start();}
-    private void uploadLocation(WarehouseLocationEntity l){try{Map<String,Object> m=new HashMap<>();m.put("code",l.getCode());m.put("zone",l.getZone());m.put("bay",l.getBay());m.put("rack",l.getRack());m.put("level",l.getLevel());m.put("capacityKg",l.getCapacityKg());m.put("programmeRestriction",l.getProgrammeRestriction());m.put("status",l.getStatus());m.put("currentBatchId",l.getCurrentBatchId());m.put("updatedAt",l.getUpdatedAt());FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farmId)).collection("warehouse_locations").document(l.getCode()).set(m).addOnSuccessListener(v->new Thread(()->db.warehouseDao().markLocationSynced(l.getCode())).start());}catch(Exception ignored){}}
+    private void deleteLocation(WarehouseLocationEntity location){
+        if(!AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles()))return;
+        android.content.Context app=requireContext().getApplicationContext();String who=session.getUserName();
+        new Thread(()->{
+            try{
+                db.runInTransaction(()->{
+                    WarehouseLocationEntity current=db.warehouseDao().location(location.getCode());
+                    if(current==null||current.getCurrentBatchId()!=null||db.warehouseDao().deleteEmptyLocation(location.getCode())!=1)
+                        throw new IllegalStateException("Only an empty, unchanged location can be deleted.");
+                    long now=System.currentTimeMillis();String id=UUID.randomUUID().toString();
+                    String reason=SETUP_AUDIT_PREFIX+"Delete location\nCodes: "+location.getCode()+"\n";
+                    db.warehouseDao().addMove(new WarehouseMoveEntity(id,farmId,0,location.getCode(),location.getCode(),reason,who,"Setup",now,false));
+                    db.syncDao().insert(new SyncEntity("warehouse_setup",id,String.valueOf(farmId),SyncEntity.SyncAction.UPDATE));
+                });
+                com.afrinuts.farmos.data.sync.SyncManager.getInstance(app).triggerAutoSync();
+                if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();toast("Location deleted");});
+            }catch(RuntimeException e){if(isAdded())requireActivity().runOnUiThread(()->toast(e.getMessage()));}
+        }).start();
+    }
+    private void toggleBlocked(WarehouseLocationEntity location){
+        if(!AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles())){
+            toast("Only Warehouse managers can block bins");return;
+        }
+        android.content.Context app=requireContext().getApplicationContext();String who=session.getUserName();
+        new Thread(()->{
+            try{
+                db.runInTransaction(()->{
+                    WarehouseLocationEntity current=db.warehouseDao().location(location.getCode());
+                    if(current==null||current.getCurrentBatchId()!=null)
+                        throw new IllegalStateException("Move the batch out before blocking this location.");
+                    String next="blocked".equalsIgnoreCase(current.getStatus())
+                            ?("HELD".equals(current.getZone())?"held":"available"):"blocked";
+                    long now=System.currentTimeMillis();
+                    if(db.warehouseDao().setEmptyStatus(current.getCode(),next,now)!=1)
+                        throw new IllegalStateException("Location changed. Refresh and try again.");
+                    String id=UUID.randomUUID().toString();
+                    String reason=SETUP_AUDIT_PREFIX+"Set status · "+next+"\nCodes: "+current.getCode()+"\n";
+                    db.warehouseDao().addMove(new WarehouseMoveEntity(id,farmId,0,current.getCode(),current.getCode(),reason,who,"Setup",now,false));
+                    db.syncDao().insert(new SyncEntity("warehouse_setup",id,String.valueOf(farmId),SyncEntity.SyncAction.UPDATE));
+                });
+                com.afrinuts.farmos.data.sync.SyncManager.getInstance(app).triggerAutoSync();
+                if(isAdded())requireActivity().runOnUiThread(this::load);
+            }catch(RuntimeException e){if(isAdded())requireActivity().runOnUiThread(()->toast(e.getMessage()));}
+        }).start();
+    }
     private void uploadMove(WarehouseMoveEntity x){syncWarehouseMove(x.getFarmId(),x);}
 
     private void task(LinearLayout host,String label,Runnable action){TextView t=text("›  "+label,13,0xFF1C1B1A,true);host.addView(t,margin(-1,-2,0,8,0,0));t.setOnClickListener(v->action.run());}

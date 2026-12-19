@@ -216,7 +216,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         boolean canSetup=AccessMap.canUseFab("WAREHOUSE_SETUP",sessionManager.getUserRole(),businessRoles);
         boolean machinesSelected=position>=0&&position<adapter.keys.size()&&"MACHINES".equals(adapter.keys.get(position));
         boolean canMachines=AccessMap.canRecordDowntime(sessionManager.getUserRole(),businessRoles);
-        fab.setContentDescription(machinesSelected?"Record downtime":warehouseSelected?"Add location":"Record a stage");
+        fab.setContentDescription(machinesSelected?"Record downtime":warehouseSelected?"Add bay / bin":"Record a stage");
         boolean detail=warehouseSelected&&warehouseDetailVisible&&getResources().getConfiguration().smallestScreenWidthDp<600;
         fab.setVisibility(!detail&&((canRecordStage&&lineSelected)||(warehouseSelected&&canSetup)||(machinesSelected&&canMachines))?View.VISIBLE:View.GONE);
     }
@@ -267,7 +267,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 && sessionManager.getUserRole()==UserEntity.UserRole.FORKLIFT_OPERATOR
                 && adapter.keys.size()==1 ? View.GONE : View.VISIBLE);
         if(machinesChrome!=null) machinesChrome.setVisibility(isMachinesSelected()?View.VISIBLE:View.GONE);
-        if (lineStatusContainer != null) lineStatusContainer.setVisibility((line || warehouse && sessionManager.getUserRole()!=UserEntity.UserRole.FORKLIFT_OPERATOR) && !detail ? View.VISIBLE : View.GONE);
+        if (lineStatusContainer != null) lineStatusContainer.setVisibility(line && !detail ? View.VISIBLE : View.GONE);
         boolean phoneDetail = detail && getResources().getConfiguration().smallestScreenWidthDp < 600;
         setNavbarVisibleImmediately(!phoneDetail);
         if (plantMainContent != null) {

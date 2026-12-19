@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".debug.WarehouseFixtureActivity" android:exported="true"
+            android:theme="@style/Theme.AfriNutsFarmOS" />
+    </application>
+</manifest>

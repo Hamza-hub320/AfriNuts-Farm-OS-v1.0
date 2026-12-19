@@ -43,6 +43,11 @@ final class WarehouseSheet {
         return showInternal(activity,title,subtitle,content,cancelText,confirmText,confirm,null,true);
     }
 
+    static Dialog showScrollableActions(Activity activity,String title,String subtitle,View content,
+                                        String cancelText,String confirmText,Confirm confirm,Ready ready) {
+        return showInternal(activity,title,subtitle,content,cancelText,confirmText,confirm,ready,true);
+    }
+
     private static Dialog showInternal(Activity activity,String title,String subtitle,View content,
                                        String cancelText,String confirmText,Confirm confirm,Ready ready,
                                        boolean scrollActions) {
@@ -102,11 +107,12 @@ final class WarehouseSheet {
         actions.setBaselineAligned(false);
         Button cancel=action(c,cancelText,false,d);
         Button save=action(c,confirmText,true,d);
-        actions.addView(cancel,new LinearLayout.LayoutParams(0,dp(d,60),1));
-        LinearLayout.LayoutParams saveParams=new LinearLayout.LayoutParams(0,dp(d,60),1);
+        int actionHeight=dp(d,"Add bay / bin".equals(title)?52:60);
+        actions.addView(cancel,new LinearLayout.LayoutParams(0,actionHeight,1));
+        LinearLayout.LayoutParams saveParams=new LinearLayout.LayoutParams(0,actionHeight,1);
         saveParams.leftMargin=dp(d,12);
         actions.addView(save,saveParams);
-        LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,dp(d,60));
+        LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,actionHeight);
         actionParams.topMargin=dp(d,24);
         if(scrollActions) scrollContent.addView(actions,actionParams);
         else { sheet.addView(actions,actionParams); sheet.actions=actions; }

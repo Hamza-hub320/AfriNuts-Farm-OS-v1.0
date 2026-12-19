@@ -27,6 +27,11 @@ public final class StagingReleases {
         WarehouseMoveEntity[] audit=new WarehouseMoveEntity[1];
         String[] deleted=new String[1];
         db.runInTransaction(()->{
+            if(session.getUserRole()==UserEntity.UserRole.OPERATOR){
+                UserEntity user=db.userDao().getUserByUid(session.getUserUid());
+                if(user==null||!Integer.valueOf(2).equals(user.getPlantStage()))
+                    throw new IllegalStateException("Only the Stage 2 operator can release this pallet.");
+            }
             QualityBatchEntity b=db.qualityBatchDao().getBatchById(batch);
             WarehouseLocationEntity bin=db.warehouseDao().location(code);
             if(b==null||b.getFarmId()!=farm||bin==null||bin.getFarmId()!=farm||!"STAGING".equals(bin.getZone())
@@ -34,7 +39,7 @@ public final class StagingReleases {
                 throw new IllegalStateException("Bin changed. Refresh and try again.");
             List<StageRecordEntity> stages=db.stageRecordDao().getByBatchId(String.valueOf(batch));
             int latest=0;for(StageRecordEntity stage:stages)latest=Math.max(latest,stage.getStage());
-            if(latest<1||latest>=9)throw new IllegalStateException("Only in-process pallets can be released.");
+            if(latest!=1)throw new IllegalStateException("Stage 1 must be complete and Stage 2 must be ready to receive.");
             List<WarehousePartEntity> parts=db.warehouseDao().batchParts(farm,batch);
             WarehousePartEntity part=null;
             for(WarehousePartEntity p:parts)if(code.equals(p.code)&&p.confirmed)part=p;

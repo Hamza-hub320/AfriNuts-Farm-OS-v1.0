@@ -300,6 +300,15 @@ public abstract class BaseHubActivity extends BaseActivity {
                 active ? ViewGroup.LayoutParams.WRAP_CONTENT : dp(44), dp(48)));
     }
 
+    /** Presentation role; access checks always use the signed-in session. */
+    protected com.afrinuts.farmos.data.local.entity.UserEntity.UserRole navigationPresentationRole() {
+        return sessionManager.getUserRole();
+    }
+
+    protected boolean showAnalyticsInNavigation() {
+        return sessionManager.canViewAnalytics();
+    }
+
     private void applyNavGeometry() {
         if (navHome == null || !(navHome.getParent() instanceof android.widget.LinearLayout)) return;
         android.widget.LinearLayout row = (android.widget.LinearLayout) navHome.getParent();
@@ -307,24 +316,24 @@ public abstract class BaseHubActivity extends BaseActivity {
         row.removeAllViews();
         android.widget.LinearLayout.LayoutParams gap = new android.widget.LinearLayout.LayoutParams(0, 1, 1f);
         android.widget.LinearLayout[] items = getResources().getConfiguration().smallestScreenWidthDp >= 600
-                ? new android.widget.LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
-                : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole())
-                    ? new android.widget.LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
-                    : new android.widget.LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
-        if (sessionManager.getUserRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR
-                || sessionManager.getUserRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR) {
+                ? new android.widget.LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navCompliance, navPlant}
+                : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,navigationPresentationRole())
+                    ? new android.widget.LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navCompliance, navPlant}
+                    : new android.widget.LinearLayout[]{navHome, navFarm, navAnalytics, navCompliance, navPlant};
+        if (navigationPresentationRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR
+                || navigationPresentationRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR) {
             items = new android.widget.LinearLayout[]{navHome, navPlant};
         }
-        if (sessionManager.getUserRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR) {
+        if (navigationPresentationRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR) {
             items = new android.widget.LinearLayout[]{navHome, navFarm, navPlant};
         }
-        if (sessionManager.getUserRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER) {
+        if (navigationPresentationRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER) {
             items = new android.widget.LinearLayout[]{navHome, navPlant, navAnalytics};
         }
-        if (sessionManager.getUserRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FIELD_OFFICER) {
+        if (navigationPresentationRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FIELD_OFFICER) {
             items = new android.widget.LinearLayout[]{navHome, navFarm};
         }
-        if (!sessionManager.canViewAnalytics()) {
+        if (!showAnalyticsInNavigation()) {
             java.util.ArrayList<android.widget.LinearLayout> allowed = new java.util.ArrayList<>();
             for (android.widget.LinearLayout item : items) if (item != navAnalytics) allowed.add(item);
             items = allowed.toArray(new android.widget.LinearLayout[0]);

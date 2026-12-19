@@ -757,10 +757,10 @@ public class MainActivity extends AppCompatActivity {
         row.removeAllViews();
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, 1, 1f);
         LinearLayout[] items = getResources().getConfiguration().smallestScreenWidthDp >= 600
-                ? new LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
+                ? new LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navCompliance, navPlant}
                 : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole())
-                    ? new LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navPlant, navCompliance}
-                    : new LinearLayout[]{navHome, navFarm, navAnalytics, navPlant, navCompliance};
+                    ? new LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navCompliance, navPlant}
+                    : new LinearLayout[]{navHome, navFarm, navAnalytics, navCompliance, navPlant};
         if (sessionManager.getUserRole() == UserEntity.UserRole.FORKLIFT_OPERATOR
                 || sessionManager.getUserRole() == UserEntity.UserRole.OPERATOR) {
             items = new LinearLayout[]{navHome, navPlant};

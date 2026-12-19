@@ -1,0 +1,7 @@
+gradle.beforeProject { p ->
+    if (p.path == ':app') {
+        p.afterEvaluate {
+            p.android.sourceSets.test.java.setIncludes(['**/WarehouseLocationMergeTest.java', '**/SyncPermissionPolicyTest.java', '**/StagingDestinationTest.java', '**/WarehouseProgrammeTest.java', '**/WarehouseSplitPlannerTest.java', '**/WarehouseSupervisorOverrideTest.java'])
+        }
+    }
+}

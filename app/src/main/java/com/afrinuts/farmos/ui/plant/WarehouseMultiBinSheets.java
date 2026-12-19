@@ -149,6 +149,27 @@ final class WarehouseMultiBinSheets {
         },b->{finalButton[0]=b;b.setEnabled(false);b.setAlpha(.45f);});
     }
 
+    /** Print the permanent rack plates for a newly created module in one print job. */
+    void rackPlates(java.util.List<WarehouseLocationEntity> bins,String programme,Runnable printed){
+        if(bins.isEmpty())return;
+        LinearLayout body=column();
+        add(body,text(bins.size()+" rack plates · "+bins.get(0).getCode()+" … "+bins.get(bins.size()-1).getCode(),16,MUTED,false),0);
+        add(body,text("Print the generated codes and fix each plate to its rack.",14,MUTED,false),10);
+        WarehouseSheet.show(a,"Print rack plates","Warehouse setup · "+programme,body,"Later","Print plates",dialog->{
+            PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);if(pm==null)return false;
+            WebView doc=new WebView(a);doc.getSettings().setBlockNetworkLoads(true);
+            doc.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
+                PrintJob job=pm.print("Warehouse rack plates",view.createPrintDocumentAdapter("Warehouse rack plates"),null);
+                android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+                handler.post(new Runnable(){int tries;public void run(){if(job.isCompleted()){printed.run();doc.destroy();}
+                    else if(job.isCancelled()||job.isFailed()||++tries>600)doc.destroy();else handler.postDelayed(this,1000);}});
+            }});
+            StringBuilder html=new StringBuilder("<html><body style='font-family:sans-serif'>");
+            for(WarehouseLocationEntity bin:bins)html.append("<section style='page-break-after:always'><h3>RACK PLATE · PERMANENT</h3><h1>")
+                    .append(escape(bin.getCode())).append("</h1><p>").append(escape(path(bin)+" · "+programme)).append("</p></section>");
+            html.append("</body></html>");doc.loadDataWithBaseURL(null,html.toString(),"text/html","UTF-8",null);return true;
+        });
+    }
     void rackPlate(WarehouseLocationEntity bin,String programme,Runnable printed){
         LinearLayout body=column();
         LinearLayout plate=column();plate.setPadding(dp(18),dp(18),dp(18),dp(18));plate.setBackground(round(0xff0a5530,18));

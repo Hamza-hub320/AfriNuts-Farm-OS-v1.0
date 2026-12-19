@@ -168,6 +168,11 @@ public class AutoSyncWorker extends Worker {
                 new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
         if (!session.isLoggedIn() || session.getUserRole() == null) return true;
         String type = item.getEntityType();
+        if ("warehouse_setup".equals(type)) {
+            UserEntity user = database.userDao().getUserByUid(session.getUserUid());
+            return !com.afrinuts.farmos.utils.AccessMap.canUseFab("WAREHOUSE_SETUP",
+                    session.getUserRole(), user == null ? "" : user.getBusinessRoles());
+        }
         if ("suppliers".equals(type)) {
             return !SyncPermissionPolicy.canSyncSupplier(session.getUserRole(), item.getAction());
         }
@@ -244,6 +249,7 @@ public class AutoSyncWorker extends Worker {
                     case "warehouse_processing_picks":
                     case "warehouse_parts":
                     case "warehouse_locations":
+                    case "warehouse_setup":
                     case "location_moves":
                     case "warehouse_batch_location":
                         syncWarehouseRecord(syncItem);
@@ -335,6 +341,7 @@ public class AutoSyncWorker extends Worker {
             case "suppliers":
             case "warehouse_parts":
             case "warehouse_locations":
+            case "warehouse_setup":
             case "location_moves":
             case "warehouse_processing_picks":
             case "plant_machines":
@@ -524,6 +531,152 @@ public class AutoSyncWorker extends Worker {
         com.google.firebase.firestore.FirebaseFirestore fs=FirebaseFirestore.getInstance();
         com.google.firebase.firestore.DocumentReference base=fs.collection("farms").document(farm);
         switch(item.getEntityType()){
+            case "warehouse_setup": {
+                com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity audit=null;
+                for(com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity m:database.warehouseDao().moves(Long.parseLong(farm)))
+                    if(id.equals(m.getId())){audit=m;break;}
+                if(audit==null||audit.getReason()==null)throw new IllegalStateException("Warehouse setup audit missing");
+                final com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity saved=audit;
+                if(saved.getReason().startsWith("Warehouse setup · Delete location")){
+                    String code=saved.getToCode();
+                    com.google.firebase.firestore.DocumentReference ref=base.collection("warehouse_locations").document(code);
+                    com.google.firebase.firestore.DocumentReference auditRef=base.collection("location_moves").document(id);
+                    Tasks.await(fs.runTransaction(tx->{
+                        if(tx.get(auditRef).exists())return null;
+                        com.google.firebase.firestore.DocumentSnapshot snapshot=tx.get(ref);
+                        if(!snapshot.exists()||snapshot.get("currentBatchId")!=null)
+                            throw new IllegalStateException("Location is no longer empty");
+                        tx.delete(ref);
+                        java.util.Map<String,Object> fields=new java.util.HashMap<>();
+                        fields.put("batchId",0);fields.put("fromCode",code);fields.put("toCode",code);
+                        fields.put("reason",saved.getReason());fields.put("movedBy",saved.getMovedBy());
+                        fields.put("shift",saved.getShift());fields.put("movedAt",saved.getMovedAt());
+                        tx.set(auditRef,fields);return null;
+                    }));
+                    database.warehouseDao().markMoveSynced(id);
+                    break;
+                }
+                if(saved.getReason().startsWith("Warehouse setup · Set status")){
+                    String code=saved.getToCode();
+                    com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity bin=database.warehouseDao().location(code);
+                    if(bin==null)throw new IllegalStateException("Location missing");
+                    com.google.firebase.firestore.DocumentReference ref=base.collection("warehouse_locations").document(code);
+                    com.google.firebase.firestore.DocumentReference auditRef=base.collection("location_moves").document(id);
+                    Tasks.await(fs.runTransaction(tx->{
+                        if(tx.get(auditRef).exists())return null;
+                        com.google.firebase.firestore.DocumentSnapshot snapshot=tx.get(ref);
+                        if(!snapshot.exists()||snapshot.get("currentBatchId")!=null)
+                            throw new IllegalStateException("Location is no longer empty");
+                        tx.update(ref,"status",bin.getStatus(),"updatedAt",saved.getMovedAt());
+                        java.util.Map<String,Object> fields=new java.util.HashMap<>();
+                        fields.put("batchId",0);fields.put("fromCode",code);fields.put("toCode",code);
+                        fields.put("reason",saved.getReason());fields.put("movedBy",saved.getMovedBy());
+                        fields.put("shift",saved.getShift());fields.put("movedAt",saved.getMovedAt());
+                        tx.set(auditRef,fields);return null;
+                    }));
+                    database.warehouseDao().markMoveSynced(id);
+                    database.warehouseDao().markLocationSynced(code);
+                    break;
+                }
+                if(saved.getReason().startsWith("Warehouse setup · Change programme")){
+                    java.util.List<String> codes=new java.util.ArrayList<>();
+                    for(String line:saved.getReason().split("\n"))if(line.startsWith("Codes: "))codes.add(line.substring(7));
+                    if(codes.isEmpty()||codes.size()>499)throw new IllegalStateException("Invalid bay change");
+                    com.google.firebase.firestore.DocumentReference auditRef=base.collection("location_moves").document(id);
+                    Tasks.await(fs.runTransaction(tx->{
+                        if(tx.get(auditRef).exists())return null;
+                        java.util.List<com.google.firebase.firestore.DocumentReference> refs=new java.util.ArrayList<>();
+                        String programme=null;
+                        for(String code:codes){
+                            com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity bin=database.warehouseDao().location(code);
+                            if(bin==null)throw new IllegalStateException("Bay location missing");
+                            programme=bin.getProgrammeRestriction();
+                            com.google.firebase.firestore.DocumentReference ref=base.collection("warehouse_locations").document(code);
+                            com.google.firebase.firestore.DocumentSnapshot snapshot=tx.get(ref);
+                            if(!snapshot.exists()||snapshot.get("currentBatchId")!=null)throw new IllegalStateException("Bay is no longer empty");
+                            refs.add(ref);
+                        }
+                        for(com.google.firebase.firestore.DocumentReference ref:refs)
+                            tx.update(ref,"programmeRestriction",programme,"updatedAt",saved.getMovedAt());
+                        java.util.Map<String,Object> fields=new java.util.HashMap<>();
+                        fields.put("batchId",0);fields.put("fromCode",null);fields.put("toCode",saved.getToCode());
+                        fields.put("reason",saved.getReason());fields.put("movedBy",saved.getMovedBy());
+                        fields.put("shift",saved.getShift());fields.put("movedAt",saved.getMovedAt());
+                        tx.set(auditRef,fields);return null;
+                    }));
+                    database.warehouseDao().markMoveSynced(id);
+                    for(String code:codes)database.warehouseDao().markLocationSynced(code);
+                    break;
+                }
+                if(saved.getReason().startsWith("Warehouse setup · Edit location")){
+                    String oldCode=saved.getFromCode(),newCode=saved.getToCode();
+                    com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity bin=database.warehouseDao().location(newCode);
+                    if(bin==null)throw new IllegalStateException("Edited location missing");
+                    com.google.firebase.firestore.DocumentReference oldRef=base.collection("warehouse_locations").document(oldCode);
+                    com.google.firebase.firestore.DocumentReference newRef=base.collection("warehouse_locations").document(newCode);
+                    com.google.firebase.firestore.DocumentReference auditRef=base.collection("location_moves").document(id);
+                    Tasks.await(fs.runTransaction(tx->{
+                        if(tx.get(auditRef).exists())return null;
+                        com.google.firebase.firestore.DocumentSnapshot previous=tx.get(oldRef);
+                        boolean rename=!oldCode.equals(newCode);
+                        if(rename){
+                            if(!previous.exists()||previous.get("currentBatchId")!=null||tx.get(newRef).exists())
+                                throw new IllegalStateException("Location changed or destination already exists");
+                            java.util.Map<String,Object> fields=new java.util.HashMap<>();
+                            fields.put("code",newCode);fields.put("zone",bin.getZone());fields.put("bay",bin.getBay());
+                            fields.put("rack",bin.getRack());fields.put("level",bin.getLevel());fields.put("capacityKg",bin.getCapacityKg());
+                            fields.put("programmeRestriction",bin.getProgrammeRestriction());fields.put("status",previous.get("status"));
+                            fields.put("currentBatchId",null);fields.put("updatedAt",saved.getMovedAt());
+                            tx.set(newRef,fields);tx.delete(oldRef);
+                        }else{
+                            if(!previous.exists())throw new IllegalStateException("Location missing");
+                            tx.update(oldRef,"capacityKg",bin.getCapacityKg(),"updatedAt",saved.getMovedAt());
+                        }
+                        java.util.Map<String,Object> fields=new java.util.HashMap<>();
+                        fields.put("batchId",0);fields.put("fromCode",oldCode);fields.put("toCode",newCode);
+                        fields.put("reason",saved.getReason());fields.put("movedBy",saved.getMovedBy());
+                        fields.put("shift",saved.getShift());fields.put("movedAt",saved.getMovedAt());
+                        tx.set(auditRef,fields);return null;
+                    }));
+                    database.warehouseDao().markMoveSynced(id);
+                    database.warehouseDao().markLocationSynced(newCode);
+                    break;
+                }
+                java.util.List<String> codes=new java.util.ArrayList<>();
+                for(String line:saved.getReason().split("\n"))if(line.startsWith("Codes: "))codes.add(line.substring(7));
+                if(codes.isEmpty()||codes.size()>499)throw new IllegalStateException("Invalid warehouse setup");
+                com.google.firebase.firestore.DocumentReference auditRef=base.collection("location_moves").document(id);
+                Tasks.await(fs.runTransaction(tx->{
+                    if(tx.get(auditRef).exists())return null;
+                    java.util.List<com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity> bins=new java.util.ArrayList<>();
+                    for(String code:codes){
+                        com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity bin=database.warehouseDao().location(code);
+                        if(bin==null||tx.get(base.collection("warehouse_locations").document(code)).exists())
+                            throw new IllegalStateException("Warehouse code already exists: "+code);
+                        bins.add(bin);
+                    }
+                    for(com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity bin:bins){
+                        java.util.Map<String,Object> fields=new java.util.HashMap<>();
+                        fields.put("code",bin.getCode());fields.put("zone",bin.getZone());fields.put("bay",bin.getBay());
+                        fields.put("rack",bin.getRack());fields.put("level",bin.getLevel());fields.put("capacityKg",bin.getCapacityKg());
+                        fields.put("programmeRestriction",bin.getProgrammeRestriction());fields.put("status","HELD".equals(bin.getZone())?"held":"available");
+                        fields.put("currentBatchId",null);fields.put("updatedAt",saved.getMovedAt());
+                        tx.set(base.collection("warehouse_locations").document(bin.getCode()),fields);
+                    }
+                    java.util.Map<String,Object> fields=new java.util.HashMap<>();
+                    fields.put("batchId",0);fields.put("fromCode",null);fields.put("toCode",saved.getToCode());
+                    fields.put("reason",saved.getReason());fields.put("movedBy",saved.getMovedBy());
+                    fields.put("shift",saved.getShift());fields.put("movedAt",saved.getMovedAt());
+                    tx.set(auditRef,fields);return null;
+                }));
+                database.warehouseDao().markMoveSynced(id);
+                for(String code:codes){
+                    com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity bin=database.warehouseDao().location(code);
+                    if(bin!=null&&bin.getUpdatedAt()==saved.getMovedAt()&&bin.getCurrentBatchId()==null)
+                        database.warehouseDao().markLocationSynced(code);
+                }
+                break;
+            }
             case "warehouse_processing_picks": {
                 com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity p=database.processingPickDao().get(id);
                 if(p==null)throw new IllegalStateException("Processing pick missing");

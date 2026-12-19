@@ -17,6 +17,7 @@ import com.afrinuts.farmos.data.local.entity.WarehousePartEntity;
  @Query("SELECT * FROM warehouse_locations WHERE code=:code LIMIT 1") WarehouseLocationEntity location(String code);
  @Insert(onConflict=OnConflictStrategy.REPLACE) void putLocation(WarehouseLocationEntity location);
  @Query("DELETE FROM warehouse_locations WHERE code=:code AND currentBatchId IS NULL") int deleteEmptyLocation(String code);
+ @Query("UPDATE warehouse_locations SET status=:status,updatedAt=:updatedAt,isSynced=0 WHERE code=:code AND currentBatchId IS NULL") int setEmptyStatus(String code,String status,long updatedAt);
  @Query("UPDATE warehouse_locations SET currentBatchId=:batchId,status=:status,updatedAt=:updatedAt,isSynced=0 WHERE code=:code") void occupy(String code,Long batchId,String status,long updatedAt);
  @Query("UPDATE warehouse_locations SET currentBatchId=:batchId,status='full',updatedAt=:updatedAt,isSynced=0 WHERE code=:code AND currentBatchId IS NULL AND status!='blocked' AND NOT EXISTS (SELECT 1 FROM warehouse_locations WHERE currentBatchId=:batchId)") int claimEmpty(String code,long batchId,long updatedAt);
  @Query("UPDATE warehouse_locations SET currentBatchId=:batchId,status='full',updatedAt=:updatedAt,isSynced=0 WHERE code=:code AND currentBatchId IS NULL AND status!='blocked'") int claimPart(String code,long batchId,long updatedAt);

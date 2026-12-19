@@ -32,7 +32,11 @@ final class WarehouseReadSync {
                     private boolean receivedServer;
                     @Override public void onEvent(QuerySnapshot snapshot, FirebaseFirestoreException error) {
                     if (error != null) { Log.w("WarehouseReadSync", collection, error); return; }
-                    if (snapshot == null || snapshot.getMetadata().isFromCache()) return;
+                    if (snapshot == null || snapshot.getMetadata().isFromCache() || snapshot.getMetadata().hasPendingWrites()) return;
+                    if ("warehouse_locations".equals(collection))
+                        com.google.firebase.FirebaseApp.getInstance().getApplicationContext()
+                            .getSharedPreferences("warehouse_read",android.content.Context.MODE_PRIVATE)
+                            .edit().putLong("locations_"+farm,System.currentTimeMillis()).apply();
                     List<DocumentChange> changes = receivedServer
                             ? snapshot.getDocumentChanges() : snapshot.getDocumentChanges(MetadataChanges.INCLUDE);
                     if (!receivedServer) {
