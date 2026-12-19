@@ -34,6 +34,7 @@ public class QualityBatchRepository {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final long farmId;
+    private final Context context;
 
     public interface InsertCallback {
         void onSuccess(long id);
@@ -50,6 +51,7 @@ public class QualityBatchRepository {
     }
 
     public QualityBatchRepository(Context context, long farmId) {
+        this.context = context.getApplicationContext();
         this.database = AppDatabase.getInstance(context);
         this.syncManager = SyncManager.getInstance(context);
         this.firestoreSyncManager = FirestoreSyncManager.getInstance(context);
@@ -221,20 +223,28 @@ public class QualityBatchRepository {
                             String regradeBy, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
+                boolean qcOfficer = new com.afrinuts.farmos.utils.SessionManager(context).getUserRole()
+                        == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER;
+                QualityBatchEntity target = batch;
+                if (qcOfficer && batch.isRcn()) {
+                    target = database.qualityBatchDao().getBatchById(batch.getId());
+                    if (target == null) throw new IllegalStateException("Batch not found");
+                    copyIntakeFields(batch, target);
+                }
                 if (!firestoreSyncManager.isRemoteUpdate()) {
-                    batch.setUpdatedAt(System.currentTimeMillis());
+                    target.setUpdatedAt(System.currentTimeMillis());
                 }
                 // ✅ Step 2: recompute grade before persisting
-                applyComputedGrade(batch, mode, regradeNote, regradeBy);
+                applyComputedGrade(target, mode, regradeNote, regradeBy);
 
-                database.qualityBatchDao().update(batch);
+                database.qualityBatchDao().update(target);
                 Log.d(TAG, "Quality batch updated locally: " + batch.getId()
                         + " productType=" + batch.getProductType()
                         + " grade=" + batch.getQualityGrade());
 
                 if (!firestoreSyncManager.isRemoteUpdate()) {
                     syncManager.queueForSync("quality_batch", batch.getId(), SyncEntity.SyncAction.UPDATE);
-                    if (batch.getSupplierId() != null) {
+                    if (!qcOfficer && batch.getSupplierId() != null) {
                         long supplierId = batch.getSupplierId();
                         SupplierEntity supplier = database.supplierDao().getSupplierById(supplierId);
                         if (supplier != null) {
@@ -259,6 +269,24 @@ public class QualityBatchRepository {
         });
     }
 
+
+    private void copyIntakeFields(QualityBatchEntity form, QualityBatchEntity target) {
+        target.setMoistureContent(form.getMoistureContent());
+        target.setNutCountPerKg(form.getNutCountPerKg());
+        target.setDefectiveRate(form.getDefectiveRate());
+        target.setKorSampleGrams(form.getKorSampleGrams());
+        target.setKorKernelGrams(form.getKorKernelGrams());
+        target.setKorGPerKg(form.getKorGPerKg());
+        target.setMouldyRate(form.getMouldyRate());
+        target.setImmatureRate(form.getImmatureRate());
+        target.setInsectDamagedRate(form.getInsectDamagedRate());
+        target.setShrivelledRate(form.getShrivelledRate());
+        target.setForeignMatter(form.getForeignMatter());
+        target.setDryingMethod(form.getDryingMethod());
+        target.setInspectionDate(form.getInspectionDate());
+        target.setInspectedBy(form.getInspectedBy());
+        target.setNotes(form.getNotes());
+    }
 
     private void applyComputedGrade(QualityBatchEntity batch, GradeUpdateMode mode,
                                     String regradeNote, String regradeBy) {

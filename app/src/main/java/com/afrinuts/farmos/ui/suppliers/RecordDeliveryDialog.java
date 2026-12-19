@@ -54,6 +54,7 @@ public class RecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDialog
     private TextInputEditText etDeliveryDate;
     private TextInputEditText etHarvestDate;
     private TextInputEditText etQuantity;
+    private TextInputEditText etDeliveryBagCount;
     private MaterialAutoCompleteTextView etSourceType;  // Added
     private MaterialAutoCompleteTextView etBatchType;
     private TextInputEditText etNotes;
@@ -146,6 +147,7 @@ public class RecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDialog
         etDeliveryDate = view.findViewById(R.id.etDeliveryDate);
         etHarvestDate = view.findViewById(R.id.etHarvestDate);
         etQuantity = view.findViewById(R.id.etQuantity);
+        etDeliveryBagCount = view.findViewById(R.id.etDeliveryBagCount);
         etSourceType = view.findViewById(R.id.etSourceType);  // Added
         etBatchType = view.findViewById(R.id.etBatchType);
         etNotes = view.findViewById(R.id.etNotes);
@@ -362,6 +364,12 @@ public class RecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDialog
                     QualityBatchEntity.QualityGrade.STANDARD,
                     notes
             );
+            String bags = etDeliveryBagCount.getText().toString().trim();
+            if (!bags.isEmpty()) {
+                int count = Integer.parseInt(bags);
+                if (count <= 0) { etDeliveryBagCount.setError("Bag count must be positive"); return; }
+                batch.setBagCount(count);
+            }
             batch.setHarvestDate(selectedHarvestDate.getTimeInMillis());
             batch.setProductType("RCN");
 

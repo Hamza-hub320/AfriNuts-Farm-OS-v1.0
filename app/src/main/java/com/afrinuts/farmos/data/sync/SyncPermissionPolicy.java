@@ -14,6 +14,19 @@ final class SyncPermissionPolicy {
         return role == UserEntity.UserRole.FIELD_OFFICER && action == SyncEntity.SyncAction.CREATE;
     }
 
+    static boolean canSyncJourneyRecord(UserEntity.UserRole role, String type, SyncEntity.SyncAction action,
+                                        boolean rcn, boolean saleable) {
+        boolean internal = role == UserEntity.UserRole.OWNER || role == UserEntity.UserRole.CEO
+                || role == UserEntity.UserRole.MANAGER || role == UserEntity.UserRole.COMPLIANCE_OFFICER;
+        if (internal) return true;
+        if ("quality_batch".equals(type)) {
+            return (role == UserEntity.UserRole.FIELD_OFFICER && action == SyncEntity.SyncAction.CREATE && rcn)
+                    || (role == UserEntity.UserRole.QC_OFFICER && action == SyncEntity.SyncAction.UPDATE && rcn);
+        }
+        return "batch_traceability".equals(type) && role == UserEntity.UserRole.QC_OFFICER
+                && action == SyncEntity.SyncAction.CREATE && rcn && saleable;
+    }
+
     static boolean canSyncFieldActivation(UserEntity.UserRole role, SyncEntity.SyncAction action, boolean active) {
         return role == UserEntity.UserRole.FIELD_OFFICER && action == SyncEntity.SyncAction.UPDATE && active;
     }

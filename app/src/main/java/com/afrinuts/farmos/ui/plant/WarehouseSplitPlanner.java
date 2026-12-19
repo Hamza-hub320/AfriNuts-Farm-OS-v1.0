@@ -12,61 +12,76 @@ public final class WarehouseSplitPlanner {
         final double kg;
         Part(WarehouseLocationEntity bin,int bags,double kg){this.bin=bin;this.bags=bags;this.kg=kg;}
     }
-    static List<Part> allocate(List<WarehouseLocationEntity> bins,int bags,double kg){
-        if(bags<=0||kg<=0||!Double.isFinite(kg))return Collections.emptyList();
-        List<WarehouseLocationEntity> candidates=new ArrayList<>(bins);
+    static double practicalCapacity(WarehouseLocationEntity bin) {
+        return "RCN".equals(bin.getZone()) && bin.getCapacityKg() == 1500
+                ? 18 * STANDARD_JUTE_BAG_KG : bin.getCapacityKg();
+    }
+
+    private static int unitsFit(WarehouseLocationEntity bin, double perUnit) {
+        return (int) Math.min(Integer.MAX_VALUE, Math.floor((practicalCapacity(bin) + 0.000001) / perUnit));
+    }
+
+    static List<Part> allocate(List<WarehouseLocationEntity> bins, int bags, double kg) {
+        if (bags <= 0 || kg <= 0 || !Double.isFinite(kg)) return Collections.emptyList();
+        List<WarehouseLocationEntity> candidates = new ArrayList<>(bins);
         candidates.sort(Comparator.comparing(WarehouseLocationEntity::getCode));
-        double perBag=kg/bags;
-        for(int n=1;n<=Math.min(bags,candidates.size());n++){
-            List<Part> best=null; long bestScore=Long.MAX_VALUE;
-            // Prefer stacked bins, then neighboring racks in one bay, then another bay.
-            for(int start=0;start<candidates.size();start++){
-                WarehouseLocationEntity anchor=candidates.get(start);
-                List<WarehouseLocationEntity> ordered=new ArrayList<>(candidates);
-                ordered.sort(Comparator.comparingInt((WarehouseLocationEntity l)->distance(anchor,l))
-                        .thenComparingDouble(WarehouseLocationEntity::getCapacityKg)
-                        .thenComparing(WarehouseLocationEntity::getCode));
-                List<Part> parts=new ArrayList<>();long score=0;boolean fits=true;
-                for(int i=0;i<n;i++){
-                    int count=bags/n+(i<bags%n?1:0);
-                    double weight=i==n-1?kg-parts.stream().mapToDouble(p->p.kg).sum():perBag*count;
-                    WarehouseLocationEntity bin=null;
-                    for(WarehouseLocationEntity candidate:ordered){
-                        boolean used=false;for(Part p:parts)if(p.bin.getCode().equals(candidate.getCode()))used=true;
-                        if(!used&&candidate.getCapacityKg()+0.000001>=weight){bin=candidate;break;}
-                    }
-                    if(bin==null){fits=false;break;}
-                    score+=distance(anchor,bin);
-                    parts.add(new Part(bin,count,weight));
-                }
-                if(fits&&score<bestScore){best=parts;bestScore=score;}
+        double perBag = kg / bags;
+        List<Part> best = Collections.emptyList();
+        long bestScore = Long.MAX_VALUE;
+        for (WarehouseLocationEntity anchor : candidates) {
+            List<WarehouseLocationEntity> ordered = new ArrayList<>(candidates);
+            ordered.sort(Comparator.comparingInt((WarehouseLocationEntity l) -> distance(anchor, l))
+                    .thenComparing(WarehouseLocationEntity::getCode));
+            List<Part> parts = new ArrayList<>();
+            int remaining = bags;
+            double used = 0;
+            long score = 0;
+            for (WarehouseLocationEntity bin : ordered) {
+                int count = Math.min(remaining, unitsFit(bin, perBag));
+                if (count <= 0) continue;
+                double weight = count == remaining ? kg - used : count * perBag;
+                parts.add(new Part(bin, count, weight));
+                used += weight;
+                remaining -= count;
+                score += distance(anchor, bin);
+                if (remaining == 0) break;
             }
-            if(best!=null){
-                best.sort(Comparator.comparing((Part p)->p.bin.getBay()).thenComparing(p->p.bin.getRack()).thenComparingInt(p->p.bin.getLevel()));
-                return best;
+            if (remaining == 0 && (best.isEmpty() || parts.size() < best.size()
+                    || (parts.size() == best.size() && score < bestScore))) {
+                best = parts;
+                bestScore = score;
             }
         }
-        return Collections.emptyList();
+        return best;
     }
-    /** Plan whole packages against the bay's physical capacity, retaining missing slots. */
-    static List<Part> partial(List<WarehouseLocationEntity> available,List<WarehouseLocationEntity> capacityBins,int units,double kg) {
-        if(units<=0||kg<=0||capacityBins.isEmpty())return Collections.emptyList();
-        double per=kg/units;
-        double max=capacityBins.stream().mapToDouble(WarehouseLocationEntity::getCapacityKg).max().orElse(0);
-        int perBin=(int)Math.floor((max+0.000001)/per);
-        if(perBin<1)return Collections.emptyList();
-        int count=(units+perBin-1)/perBin;
-        List<WarehouseLocationEntity> free=new ArrayList<>(available);
+
+    /** Retain blocked slots when eligible physical bins cannot hold the lot. */
+    static List<Part> partial(List<WarehouseLocationEntity> available, List<WarehouseLocationEntity> capacityBins,
+                              int units, double kg) {
+        if (units <= 0 || kg <= 0 || !Double.isFinite(kg) || capacityBins.isEmpty()) return Collections.emptyList();
+        double per = kg / units;
+        int maxUnits = capacityBins.stream().mapToInt(b -> unitsFit(b, per)).max().orElse(0);
+        if (maxUnits < 1) return Collections.emptyList();
+        List<WarehouseLocationEntity> free = new ArrayList<>(available);
         free.sort(Comparator.comparing(WarehouseLocationEntity::getCode));
-        List<Part> result=new ArrayList<>();
-        double used=0;
-        for(int i=0;i<count;i++){
-            int n=units/count+(i<units%count?1:0);
-            double weight=i==count-1?kg-used:per*n;
-            WarehouseLocationEntity chosen=null;
-            for(WarehouseLocationEntity bin:free)if(bin.getCapacityKg()+0.000001>=weight){chosen=bin;break;}
-            if(chosen!=null)free.remove(chosen);
-            result.add(new Part(chosen,n,weight));used+=weight;
+        List<Part> result = new ArrayList<>();
+        int remaining = units;
+        double used = 0;
+        for (WarehouseLocationEntity bin : free) {
+            int count = Math.min(remaining, unitsFit(bin, per));
+            if (count <= 0) continue;
+            double weight = count == remaining ? kg - used : count * per;
+            result.add(new Part(bin, count, weight));
+            used += weight;
+            remaining -= count;
+            if (remaining == 0) return result;
+        }
+        while (remaining > 0) {
+            int count = Math.min(remaining, maxUnits);
+            double weight = count == remaining ? kg - used : count * per;
+            result.add(new Part(null, count, weight));
+            used += weight;
+            remaining -= count;
         }
         return result;
     }

@@ -98,7 +98,7 @@ async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
       let dest=String(p.code).startsWith('PENDING-') ? D.bestBin(all.filter(l=>!used.has(l.code)&&D.bayFits(l,D.programme(b),all)),zone,D.programme(b),p.kg) : all.find(l=>l.code===p.code);
       if(dest)used.add(dest.code);
       await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',
-        from:b.kernelQcVerdict?'Packing area':'Intake',to:dest?.code||'',kg:p.kg,units:count?D.splitUnits(count,p.partIndex,p.totalParts):p.bags,unit:zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags',
+        from:b.kernelQcVerdict?'Packing area':'Intake',to:dest?.code||'',kg:p.kg,units:count?D.unitsForWeight(count,Number(b.weightKg),Number(p.kg)):p.bags,unit:zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags',
         estimatedUnits:!b.kernelQcVerdict && !count,blocked:!dest,reason:dest?'':'Needs an eligible '+D.programme(b)+' '+zone+' bin',createdBy:actor||'QC',zone});
     }
     return;
@@ -300,7 +300,7 @@ exports.plan = onDocumentWritten({document:'farms/{farmId}/warehouse_parts/{id}'
   // Only a QC-triggered batch may acquire split task events.
   if(!(await events(f).doc(D.key(trigger,String(b.id),1)).get()).exists)return;
   const count=b.kernelQcVerdict?0:await recordedBags(f,b);
-  await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',from:b.kernelQcVerdict?'Packing area':'Intake',to:p.code,kg:p.kg,units:count?D.splitUnits(count,p.partIndex,p.totalParts):p.bags,estimatedUnits:!b.kernelQcVerdict && !count,provisional:false,
+  await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',from:b.kernelQcVerdict?'Packing area':'Intake',to:p.code,kg:p.kg,units:count?D.unitsForWeight(count,Number(b.weightKg),Number(p.kg)):p.bags,estimatedUnits:!b.kernelQcVerdict && !count,provisional:false,
     unit:b.kernelQcVerdict?'cartons':'bags',blocked:false,reason:'',createdBy:'Warehouse',
     zone:b.kernelQcVerdict?(b.kernelQcVerdict==='PASS'?'FINISHED':'HELD'):'RCN'});
   if(p.partIndex===1){
@@ -421,8 +421,8 @@ exports.remind = onSchedule('* * * * *',async()=>{
             }
             const count=bagCounts.get(id);
             if(count>0 && event.partIndex>0 && event.totalParts>=event.partIndex){
-              const units=D.splitUnits(count,event.partIndex,event.totalParts);
               const b=await batch(f.ref,id);
+              const units=D.unitsForWeight(count,Number(b?.weightKg),Number(event.kg));
               const kg=Number(b?.weightKg);
               await doc.ref.update({units,...(kg>0?{kg:kg/count*units}:{}),estimatedUnits:false});
             }

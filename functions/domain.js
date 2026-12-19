@@ -48,8 +48,9 @@ const reminderPlan = (event, createdTime, clock) => {
   return {anchor,generation,count,sendDue:count<3 && clock>=nextAt,nextAt};
 };
 const splitUnits = (total,index,parts) => Math.floor(total/parts)+(index<=total%parts?1:0);
+const practicalCapacity = l => l.zone==='RCN' && Number(l.capacityKg)===1500 ? 18*STANDARD_JUTE_BAG_KG : Number(l.capacityKg)||0;
 const eligible = (l, zone, prog, kg) => l && l.zone === zone && l.currentBatchId == null
-  && String(l.status).toLowerCase() !== 'blocked' && Number(l.capacityKg) >= kg
+  && String(l.status).toLowerCase() !== 'blocked' && practicalCapacity(l) >= kg
   && (!l.programmeRestriction || l.programmeRestriction === 'ANY' || l.programmeRestriction === prog);
 const bestBin = (bins, zone, prog, kg) => bins.filter(l => eligible(l,zone,prog,kg))
   .sort((a,b) => a.capacityKg-b.capacityKg || String(a.code).localeCompare(String(b.code)))[0];
@@ -81,16 +82,21 @@ const shortLot = (lot, programme) => {
 };
 function partialSplit(available,capacityBins,units,kg) {
   if(!(units>0&&kg>0)||!capacityBins.length)return [];
-  const per=kg/units,max=Math.max(...capacityBins.map(l=>Number(l.capacityKg)||0));
-  const perBin=Math.floor((max+0.000001)/per);
-  if(perBin<1)return [];
-  const count=Math.ceil(units/perBin),free=[...available].sort((a,b)=>String(a.code).localeCompare(String(b.code)));
-  const result=[];let used=0;
-  for(let i=0;i<count;i++){
-    const n=splitUnits(units,i+1,count),weight=i===count-1?kg-used:per*n;
-    const index=free.findIndex(l=>Number(l.capacityKg)+0.000001>=weight);
-    const bin=index<0?null:free.splice(index,1)[0];
-    result.push({bin,units:n,kg:weight});used+=weight;
+  const per=kg/units, max=Math.max(...capacityBins.map(practicalCapacity));
+  const maxUnits=Math.floor((max+0.000001)/per);
+  if(maxUnits<1)return [];
+  const free=[...available].sort((a,b)=>String(a.code).localeCompare(String(b.code)));
+  const result=[];let remaining=units,used=0;
+  for(const bin of free){
+    const n=Math.min(remaining,Math.floor((practicalCapacity(bin)+0.000001)/per));
+    if(n<1)continue;
+    const weight=n===remaining?kg-used:per*n;
+    result.push({bin,units:n,kg:weight});remaining-=n;used+=weight;
+    if(!remaining)return result;
+  }
+  while(remaining>0){
+    const n=Math.min(remaining,maxUnits),weight=n===remaining?kg-used:per*n;
+    result.push({bin:null,units:n,kg:weight});remaining-=n;used+=weight;
   }
   return result;
 }
@@ -100,22 +106,25 @@ function splitBins(all, zone, prog, kg, units=0) {
   const groups=[...new Set(candidates.map(l=>l.bay))].map(b=>candidates.filter(l=>l.bay===b));
   groups.push(candidates);
   for(const group of groups){
+    if(units>0){
+      const result=partialSplit(group,group,units,kg);
+      if(result.length && result.every(p=>p.bin))return result;
+      continue;
+    }
     for(let n=2;n<=group.length;n++){
-      if(units && n>units)break;
-      const weights=Array.from({length:n},(_,i)=>units
-        ? kg*(Math.floor(units/n)+(i<units%n?1:0))/units : kg/n);
-      const available=[...group].sort((a,b)=>Number(a.capacityKg)-Number(b.capacityKg));
+      const available=[...group].sort((a,b)=>practicalCapacity(a)-practicalCapacity(b));
       const result=[];
       for(let i=0;i<n;i++){
-        const j=available.findIndex(l=>Number(l.capacityKg)+1e-8>=weights[i]);
+        const j=available.findIndex(l=>practicalCapacity(l)+1e-8>=kg/n);
         if(j<0)break;
-        result.push({bin:available.splice(j,1)[0],kg:weights[i],units:units?Math.floor(units/n)+(i<units%n?1:0):0});
+        result.push({bin:available.splice(j,1)[0],kg:kg/n,units:0});
       }
       if(result.length===n)return result;
     }
   }
   return [];
 }
+const unitsForWeight = (total,lotKg,partKg) => Math.max(1,Math.round(partKg/(lotKg/total)));
 const quantity = event => {
   const unit=event.unit||'bags',units=Number(event.units)||0;
   if(!units && unit!=='bags')return 'Cartons to count';
@@ -128,4 +137,4 @@ const warehouseMessage = (token,title,body,data) => ({
     clickAction:'com.afrinuts.farmos.WAREHOUSE_TASK',visibility:'public',
     sound:'warehouse_task_tone',defaultVibrateTimings:true}}
 });
-module.exports={recordedIntakeCorrection,quantity,partialSplit,bayFits,splitUnits,millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};
+module.exports={practicalCapacity,unitsForWeight,recordedIntakeCorrection,quantity,partialSplit,bayFits,splitUnits,millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};

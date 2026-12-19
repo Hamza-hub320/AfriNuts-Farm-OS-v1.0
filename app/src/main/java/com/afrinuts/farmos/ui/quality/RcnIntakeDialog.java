@@ -398,6 +398,8 @@ public class RcnIntakeDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragm
         b.setId(selectedBatch.getId());
         b.setProductType("RCN");
         b.setHarvestDate(selectedBatch.getHarvestDate());
+        b.setBagCount(selectedBatch.getBagCount());
+        b.setLocationCode(selectedBatch.getLocationCode());
 
 // ✅ Inspection metadata
         b.setInspectionDate(inspectionTs);
@@ -534,6 +536,11 @@ public class RcnIntakeDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragm
                             Toast.makeText(getContext(),
                                     "RCN quality recorded for " + updated.getBatchNumber(),
                                     Toast.LENGTH_LONG).show();
+                            if (new com.afrinuts.farmos.utils.SessionManager(requireContext()).getUserRole()
+                                    == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER) {
+                                new com.afrinuts.farmos.utils.TraceabilityAutoCreator(requireContext().getApplicationContext(), farmId)
+                                        .createTraceabilityForBatch(batchId);
+                            }
                             if (listener != null) listener.onBatchCreated(batchId);
                             dismiss();
                         });

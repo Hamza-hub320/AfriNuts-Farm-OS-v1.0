@@ -443,7 +443,7 @@ public class WarehouseFragment extends Fragment {
     private long warehouseSyncedAt(){return requireContext().getSharedPreferences("warehouse_read",0).getLong("locations_"+farmId,0);}
     private String syncLabel(){if(scaleFixture)return "SIMULATION · in-memory scale fixture";long at=warehouseSyncedAt();return at==0?"Not synced yet":"Last synced · "+date(at)+" "+new java.text.SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date(at));}
     private void browse(String zone,String bay){bayProgrammeFilter="";bayFreeOnly=false;browseZone=zone;browseBay=bay;expandedBay=null;rackPage=0;bayPage=0;searchText="";filterMode=false;resultPage=0;selected=null;mapScrollY=0;restoringMap=true;render();}
-    private double practical(WarehouseLocationEntity l){return "RCN".equals(l.getZone())&&l.getCapacityKg()==1500?1440:l.getCapacityKg();}
+    private double practical(WarehouseLocationEntity l){return WarehouseSplitPlanner.practicalCapacity(l);}
     private double stored(List<WarehouseLocationEntity> ls){double n=0;for(WarehouseLocationEntity l:ls){QualityBatchEntity b=batches.get(l.getCurrentBatchId());if(b!=null)n+=binWeight(l,b);}return n;}
     private int used(List<WarehouseLocationEntity> ls){int n=0;for(WarehouseLocationEntity l:ls)if(l.getCurrentBatchId()!=null)n++;return n;}
     private double capacity(List<WarehouseLocationEntity> ls){double n=0;for(WarehouseLocationEntity l:ls)n+=practical(l);return n;}

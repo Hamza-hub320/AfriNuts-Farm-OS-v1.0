@@ -48,4 +48,13 @@ public class SyncPermissionPolicyTest {
         assertFalse(SyncPermissionPolicy.isPermissionMessage("UNAVAILABLE"));
         assertFalse(SyncPermissionPolicy.isPermissionMessage(null));
     }
+    @Test public void journeyWritesFollowRoleAndAction() {
+        assertTrue(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.QC_OFFICER,"quality_batch",SyncAction.UPDATE,true,true));
+        assertTrue(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.QC_OFFICER,"batch_traceability",SyncAction.CREATE,true,true));
+        assertFalse(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.QC_OFFICER,"quality_batch",SyncAction.CREATE,true,true));
+        assertFalse(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.QC_OFFICER,"batch_traceability",SyncAction.UPDATE,true,true));
+        assertFalse(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.QC_OFFICER,"master_traceability",SyncAction.CREATE,true,true));
+        assertFalse(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.FIELD_OFFICER,"quality_batch",SyncAction.UPDATE,true,true));
+        assertFalse(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.FORKLIFT_OPERATOR,"quality_batch",SyncAction.UPDATE,true,true));
+    }
 }

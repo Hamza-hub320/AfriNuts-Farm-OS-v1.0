@@ -66,8 +66,8 @@ test('estimated bag splits preserve whole units and total weight',()=>{
   assert.equal(D.estimatedBags(2000),25);
   const bins=[1,2].map(i=>({code:'RCN-B-0'+i+'-1',bay:'B',zone:'RCN',capacityKg:1500,programmeRestriction:'CONV'}));
   const parts=D.splitBins(bins,'RCN','CONV',2000,D.estimatedBags(2000));
-  assert.deepEqual(parts.map(p=>p.units),[13,12]);
-  assert.deepEqual(parts.map(p=>p.kg),[1040,960]);
+  assert.deepEqual(parts.map(p=>p.units),[18,7]);
+  assert.deepEqual(parts.map(p=>p.kg),[1440,560]);
   assert.equal(parts.reduce((n,p)=>n+p.kg,0),2000);
 });
 test('reminders use a stable server fallback for absent and future legacy clocks',()=>{
@@ -132,4 +132,13 @@ test('recorded intake corrections match only the supplied lot and weight',()=>{
   assert.equal(D.recordedIntakeCorrection({...lot,bagCount:91}),0);
   assert.equal(D.recordedIntakeCorrection({batchNumber:'AFN-COOP-CONV-261217-746AFF',weightKg:2000}),25);
   assert.equal(D.recordedIntakeCorrection({batchNumber:'OTHER',weightKg:7200}),0);
+});
+
+test('practical RCN splits fill first and retain blocked remainder',()=>{
+  const bins=[1,2].map(i=>({code:'RCN-C01-01-'+i,bay:'C01',zone:'RCN',capacityKg:1500,programmeRestriction:'CONV'}));
+  assert.deepEqual(D.splitBins(bins,'RCN','CONV',2880,36).map(p=>p.units),[18,18]);
+  const partial=D.partialSplit(bins.slice(0,1),bins,25,2000);
+  assert.deepEqual(partial.map(p=>p.units),[18,7]);
+  assert.equal(partial[1].bin,null);
+  assert.equal(partial.reduce((n,p)=>n+p.kg,0),2000);
 });

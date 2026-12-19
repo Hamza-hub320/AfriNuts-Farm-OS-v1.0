@@ -122,7 +122,9 @@ public class TraceabilityAutoCreator {
                 batch.getKernelRatio() > 0;
 
         // Check if batch has supplier
-        boolean hasSupplier = batch.getSupplierId() != null && batch.getSupplierId() > 0;
+        boolean hasSupplier = (batch.getSupplierId() != null && batch.getSupplierId() > 0)
+                || (batch.isRcn() && new com.afrinuts.farmos.utils.SessionManager(context).getUserRole()
+                == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER);
 
         // Check if batch has quality grade
         boolean hasGrade = batch.getQualityGrade() != null;

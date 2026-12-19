@@ -52,6 +52,46 @@ service cloud.firestore {
       return canWarehouseView()
         && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId;
     }
+    function qcMember(farmId) {
+      return hasRole('QC_OFFICER')
+        && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId;
+    }
+    function validRcnIntake(farmId) {
+      let d = request.resource.data;
+      let changes = d.diff(resource.data).affectedKeys();
+      return qcMember(farmId) && resource.data.get('productType', '') == 'RCN'
+        && resource.data.get('farmId', 0) == int(farmId)
+        && changes.hasOnly(['moistureContent', 'nutCountPerKg', 'defectiveRate', 'kernelRatio',
+          'qualityGrade', 'intakeGrade', 'intakeRcnQualityScore', 'qualityScore', 'rcnQualityScore',
+          'korGPerKg', 'korSampleGrams', 'korKernelGrams', 'mouldyRate', 'immatureRate',
+          'insectDamagedRate', 'shrivelledRate', 'foreignMatter', 'dryingMethod', 'inspectionDate',
+          'inspectedBy', 'notes', 'updatedAt'])
+        && (resource.data.get('inspectionDate', 0) == 0 || changes.size() == 0)
+        && d.get('inspectionDate', 0) > 0 && d.get('korGPerKg', 0) > 0
+        && d.get('intakeGrade', '') in ['PREMIUM', 'STANDARD', 'REJECT']
+        && d.get('qualityGrade', '') == d.get('intakeGrade', '');
+    }
+    function validQcTrace(farmId, traceId) {
+      let t = request.resource.data;
+      let batch = get(/databases/$(database)/documents/farms/$(farmId)/rcn_quality_batches/$(string(t.qualityBatchId))).data;
+      return qcMember(farmId)
+        && t.keys().hasOnly(['id', 'batchNumber', 'farmId', 'revenueId', 'harvestYear', 'qualityBatchId',
+          'supplierId', 'supplierName', 'qualityGrade', 'certificationIds', 'verificationCode',
+          'sustainabilityMetrics', 'processingLocation', 'processingMethod', 'processingFacility',
+          'rawWeightKg', 'kernelWeightKg', 'yieldPercentage', 'shellingMethod', 'gradingMethod',
+          'processingDate', 'exportDate', 'buyer', 'destination', 'weightKg', 'grade', 'pricePerKg',
+          'totalAmount', 'documents', 'traceabilityUrl', 'masterBatchId', 'createdAt', 'updatedAt', 'isSynced'])
+        && t.qualityBatchId is int && t.farmId == int(farmId)
+        && t.id == int(traceId) && batch.productType == 'RCN'
+        && batch.get('inspectionDate', 0) > 0 && batch.intakeGrade in ['PREMIUM', 'STANDARD']
+        && t.batchNumber == batch.batchNumber && t.supplierId == batch.supplierId
+        && t.rawWeightKg == batch.weightKg && t.qualityGrade is string
+        && t.qualityGrade.upper() == batch.intakeGrade
+        && t.get('revenueId', null) == null && t.get('buyer', null) == null
+        && t.get('destination', null) == null && t.get('pricePerKg', 0) == 0
+        && t.get('totalAmount', 0) == 0 && t.get('kernelWeightKg', 0) == 0
+        && t.get('yieldPercentage', 0) == 0;
+    }
     function canRequestProcessing(farmId) {
       return warehouseMember(farmId)
         && (isOwner() || hasRole('CEO') || isManager() || hasRole('SUPERVISOR'));
@@ -253,6 +293,7 @@ service cloud.firestore {
       }
 
       match /rcn_quality_batches/{batchId} {
+        allow update: if validRcnIntake(farmId);
         allow create: if isFieldOfficer()
           && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
           && request.resource.data.get('farmId', 0) == int(farmId)
@@ -379,6 +420,7 @@ service cloud.firestore {
       }
 
       match /batch_traceability/{traceabilityId} {
+        allow create: if validQcTrace(farmId, traceabilityId);
         allow read, write: if isInternal();
       }
 

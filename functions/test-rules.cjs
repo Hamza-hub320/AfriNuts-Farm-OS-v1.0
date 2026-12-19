@@ -38,6 +38,19 @@ async function main(){
   assert.equal((await put(activationPath,{status:'PENDING',isActive:false,updatedAt:3,name:'Madinani'},auth('field'))).status,403,'no reverse transition');
   const deleteAttempt=await fetch(base+activationPath,{method:'DELETE',headers:{Authorization:'Bearer '+auth('field')}});
   assert.equal(deleteAttempt.status,403,'no supplier delete');
+  const intakePath='farms/1/rcn_quality_batches/9100';
+  const original={id:9100,farmId:1,supplierId:14,productType:'RCN',batchNumber:'QC-test',weightKg:2000,inspectionDate:0,intakeGrade:'STANDARD'};
+  const graded={...original,inspectionDate:10,korGPerKg:280,intakeGrade:'PREMIUM',qualityGrade:'PREMIUM'};
+  await put(intakePath,original,'owner');
+  assert.equal((await put(intakePath,graded,auth('qc'))).status,200,'QC intake');
+  assert.equal((await put(intakePath,{...graded,weightKg:2100},auth('qc'))).status,403,'QC weight denied');
+  assert.equal((await put(intakePath,{...graded,supplierId:15},auth('qc'))).status,403,'QC supplier denied');
+  assert.equal((await put(intakePath,{...graded,qualityGrade:'STANDARD'},auth('field'))).status,403,'FO update denied');
+  assert.equal((await fetch(base+intakePath,{method:'DELETE',headers:{Authorization:'Bearer '+auth('qc')}})).status,403,'QC delete denied');
+  const trace={id:9101,farmId:1,qualityBatchId:9100,supplierId:14,batchNumber:'QC-test',qualityGrade:'Premium',rawWeightKg:2000,pricePerKg:0,totalAmount:0};
+  assert.equal((await put('farms/1/batch_traceability/9101',trace,auth('qc'))).status,200,'QC linked trace');
+  assert.equal((await put('farms/1/batch_traceability/9101',{...trace,rawWeightKg:3000},auth('qc'))).status,403,'QC trace update denied');
+  assert.equal((await put('farms/2/batch_traceability/9102',{...trace,id:9102,farmId:2},auth('qc'))).status,403,'cross farm trace denied');
   for(const collection of ['rcn_quality_batches','kernel_quality_batches','processing_stage_records']){
     await put('farms/1/'+collection+'/sample',{farmId:1,stage:2},'owner');
     await put('farms/2/'+collection+'/sample',{farmId:2,stage:2},'owner');

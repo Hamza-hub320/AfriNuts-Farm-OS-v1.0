@@ -179,10 +179,22 @@ public class AutoSyncWorker extends Worker {
             return !SyncPermissionPolicy.canSyncFieldActivation(session.getUserRole(), item.getAction(),
                     supplier != null && supplier.getStatus() == com.afrinuts.farmos.data.local.entity.SupplierEntity.SupplierStatus.ACTIVE && supplier.isActive());
         }
-        if (session.isFieldOfficer() && "quality_batch".equals(type)) {
-            QualityBatchEntity batch = database.qualityBatchDao().getBatchById(item.getEntityId());
-            return !SyncPermissionPolicy.canSyncFieldDelivery(session.getUserRole(), item.getAction(),
-                    batch != null && batch.isRcn());
+        if ("quality_batch".equals(type) || "batch_traceability".equals(type) || "master_traceability".equals(type)) {
+            QualityBatchEntity batch = null;
+            if ("quality_batch".equals(type)) {
+                batch = database.qualityBatchDao().getBatchById(item.getEntityId());
+            } else if ("batch_traceability".equals(type)) {
+                BatchTraceabilityEntity trace = database.batchTraceabilityDao().getById(item.getEntityId());
+                if (trace != null && trace.getQualityBatchId() != null)
+                    batch = database.qualityBatchDao().getBatchById(trace.getQualityBatchId());
+                if (session.getUserRole() == UserEntity.UserRole.QC_OFFICER && batch != null) {
+                    // The linked intake must reach the server before its create-only trace.
+                    for (SyncEntity pending : database.syncDao().getByEntity("quality_batch", batch.getId()))
+                        if (pending.getStatus() != SyncEntity.SyncStatus.COMPLETED) return true;
+                }
+            }
+            return !SyncPermissionPolicy.canSyncJourneyRecord(session.getUserRole(), type, item.getAction(),
+                    batch != null && batch.isRcn(), batch != null && batch.isSaleable());
         }
         if (session.getUserRole() != UserEntity.UserRole.SUPERVISOR) return false;
         if ("batch_traceability".equals(type)
@@ -347,6 +359,8 @@ public class AutoSyncWorker extends Worker {
         }
         switch (item.getEntityType()) {
             case "suppliers":
+            case "batch_traceability":
+            case "master_traceability":
             case "warehouse_parts":
             case "warehouse_locations":
             case "warehouse_setup":
@@ -832,7 +846,12 @@ public class AutoSyncWorker extends Worker {
                     Log.e(TAG, "Traceability not found in local DB: " + syncItem.getEntityId());
                     throw new IllegalStateException("Local record not found");
                 }
-                firebaseManager.saveBatchTraceability(traceability, farmId);
+                if (new com.afrinuts.farmos.utils.SessionManager(getApplicationContext()).getUserRole() == UserEntity.UserRole.QC_OFFICER) {
+                    if (syncItem.getAction() != SyncEntity.SyncAction.CREATE) throw new SecurityException("Trace creation only");
+                    firebaseManager.createQcTrace(traceability, farmId);
+                } else {
+                    firebaseManager.saveBatchTraceability(traceability, farmId);
+                }
                 Log.d(TAG, "Traceability saved to Firestore: " + traceability.getBatchNumber());
                 break;
 
@@ -1258,6 +1277,9 @@ public class AutoSyncWorker extends Worker {
                     if (!SyncPermissionPolicy.canSyncFieldDelivery(UserEntity.UserRole.FIELD_OFFICER,
                             syncItem.getAction(), batch.isRcn())) throw new SecurityException("Delivery creation only");
                     firebaseManager.createFieldDelivery(batch, farmId);
+                } else if (new com.afrinuts.farmos.utils.SessionManager(getApplicationContext()).getUserRole() == UserEntity.UserRole.QC_OFFICER
+                        && batch.isRcn() && syncItem.getAction() == SyncEntity.SyncAction.UPDATE) {
+                    firebaseManager.updateRcnIntake(batch, farmId);
                 } else {
                     firebaseManager.saveQualityBatch(batch, farmId);
                 }

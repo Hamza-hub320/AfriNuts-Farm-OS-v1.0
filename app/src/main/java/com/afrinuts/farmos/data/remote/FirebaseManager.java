@@ -595,6 +595,33 @@ public class FirebaseManager {
 // QUALITY BATCH OPERATIONS
 // ========================================
 
+    public void updateRcnIntake(QualityBatchEntity batch, String farmId) throws Exception {
+        Map<String, Object> all = EntityMapper.qualityBatchToMap(batch);
+        Map<String, Object> fields = new HashMap<>();
+        for (String key : new String[]{"moistureContent", "nutCountPerKg", "defectiveRate", "kernelRatio",
+                "qualityGrade", "intakeGrade", "intakeRcnQualityScore", "qualityScore", "rcnQualityScore",
+                "korGPerKg", "korSampleGrams", "korKernelGrams", "mouldyRate", "immatureRate",
+                "insectDamagedRate", "shrivelledRate", "foreignMatter", "dryingMethod", "inspectionDate",
+                "inspectedBy", "notes", "updatedAt"}) fields.put(key, all.get(key));
+        Tasks.await(db.collection(COLLECTION_FARMS).document(farmId)
+                .collection(SUBCOLLECTION_RCN_QUALITY_BATCHES).document(String.valueOf(batch.getId())).update(fields));
+    }
+
+    public void createQcTrace(com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity trace, String farmId) throws Exception {
+        if (trace.getQualityBatchId() == null) throw new IllegalArgumentException("Batch required");
+        com.google.firebase.firestore.DocumentSnapshot batch = Tasks.await(db.collection(COLLECTION_FARMS)
+                .document(farmId).collection(SUBCOLLECTION_RCN_QUALITY_BATCHES)
+                .document(String.valueOf(trace.getQualityBatchId())).get(com.google.firebase.firestore.Source.SERVER));
+        Map<String, Object> fields = EntityMapper.batchTraceabilityToMap(trace);
+        fields.put("supplierId", batch.get("supplierId"));
+        fields.put("revenueId", null); fields.put("buyer", null); fields.put("destination", null);
+        fields.put("pricePerKg", 0); fields.put("totalAmount", 0);
+        fields.put("kernelWeightKg", 0); fields.put("yieldPercentage", 0);
+        fields.put("weightKg", batch.get("weightKg"));
+        Tasks.await(db.collection(COLLECTION_FARMS).document(farmId).collection("batch_traceability")
+                .document(String.valueOf(trace.getId())).set(fields));
+    }
+
     public void createFieldDelivery(QualityBatchEntity batch, String farmId) throws Exception {
         if (!batch.isRcn()) throw new IllegalArgumentException("RCN delivery required");
         Tasks.await(db.collection(COLLECTION_FARMS).document(farmId)
