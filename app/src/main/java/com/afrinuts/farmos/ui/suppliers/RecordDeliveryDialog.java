@@ -365,11 +365,10 @@ public class RecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDialog
                     notes
             );
             String bags = etDeliveryBagCount.getText().toString().trim();
-            if (!bags.isEmpty()) {
-                int count = Integer.parseInt(bags);
-                if (count <= 0) { etDeliveryBagCount.setError("Bag count must be positive"); return; }
-                batch.setBagCount(count);
-            }
+            int count;
+            try { count = BagCountInput.parse(bags, false); }
+            catch (IllegalArgumentException e) { etDeliveryBagCount.setError(e.getMessage()); return; }
+            batch.setBagCount(count);
             batch.setHarvestDate(selectedHarvestDate.getTimeInMillis());
             batch.setProductType("RCN");
 

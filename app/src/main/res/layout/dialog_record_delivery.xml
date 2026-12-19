@@ -267,8 +267,8 @@
                 android:id="@+id/etDeliveryBagCount"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Counted bags (optional)"
-                android:inputType="number" />
+                android:hint="Bag count *"
+                android:inputType="numberDecimal" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <TextView

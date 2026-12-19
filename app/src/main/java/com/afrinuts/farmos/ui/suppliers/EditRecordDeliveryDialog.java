@@ -49,6 +49,7 @@ public class EditRecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDi
     private TextInputEditText etSupplierName;
     private TextInputEditText etDeliveryDate;
     private TextInputEditText etQuantity;
+    private TextInputEditText etDeliveryBagCount;
     private MaterialAutoCompleteTextView etGrade;
     private MaterialAutoCompleteTextView etSourceType;
     private MaterialAutoCompleteTextView etBatchType;
@@ -153,6 +154,7 @@ public class EditRecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDi
         etSupplierName = view.findViewById(R.id.etSupplierName);
         etDeliveryDate = view.findViewById(R.id.etDeliveryDate);
         etQuantity = view.findViewById(R.id.etQuantity);
+        etDeliveryBagCount = view.findViewById(R.id.etDeliveryBagCount);
         etGrade = view.findViewById(R.id.etGrade);
         etSourceType = view.findViewById(R.id.etSourceType);
         etBatchType = view.findViewById(R.id.etBatchType);
@@ -218,6 +220,7 @@ public class EditRecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDi
 
         // Quantity
         etQuantity.setText(String.valueOf(batch.getWeightKg()));
+        etDeliveryBagCount.setText(batch.getBagCount() > 0 ? String.valueOf(batch.getBagCount()) : "");
 
         // Grade (without emoji)
         etGrade.setText(batch.getQualityGrade().getDisplayName(), false);
@@ -356,12 +359,17 @@ public class EditRecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDi
                 return;
             }
 
+            int bags;
+            try { bags = BagCountInput.parse(etDeliveryBagCount.getText().toString().trim(), batch.getBagCount() == 0); }
+            catch (IllegalArgumentException e) { etDeliveryBagCount.setError(e.getMessage()); return; }
+
             // Get new values
             QualityBatchEntity.QualityGrade grade = getGradeFromDisplay(gradeStr);
             QualityBatchEntity.SourceType sourceType = getSourceTypeFromDisplay(sourceTypeStr);
 
             // Update batch with all changes
             batch.setWeightKg(quantity);
+            batch.setBagCount(bags);
             batch.setQualityGrade(grade);
             batch.setSourceType(sourceType);
             batch.setBatchNumber(newBatchNumber);

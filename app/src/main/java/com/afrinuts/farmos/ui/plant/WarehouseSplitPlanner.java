@@ -17,7 +17,16 @@ public final class WarehouseSplitPlanner {
                 ? 18 * STANDARD_JUTE_BAG_KG : bin.getCapacityKg();
     }
 
+    static boolean standardRcnPallet(WarehouseLocationEntity bin) {
+        return "RCN".equals(bin.getZone()) && (bin.getCapacityKg() == 1500 || bin.getCapacityKg() == 18 * STANDARD_JUTE_BAG_KG);
+    }
+
+    static boolean fitsPart(WarehouseLocationEntity bin, int units, double kg) {
+        return standardRcnPallet(bin) ? units > 0 && units <= 18 : kg <= bin.getCapacityKg() + 0.000001;
+    }
+
     private static int unitsFit(WarehouseLocationEntity bin, double perUnit) {
+        if (standardRcnPallet(bin)) return 18;
         return (int) Math.min(Integer.MAX_VALUE, Math.floor((practicalCapacity(bin) + 0.000001) / perUnit));
     }
 

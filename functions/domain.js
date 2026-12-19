@@ -49,10 +49,15 @@ const reminderPlan = (event, createdTime, clock) => {
 };
 const splitUnits = (total,index,parts) => Math.floor(total/parts)+(index<=total%parts?1:0);
 const practicalCapacity = l => l.zone==='RCN' && Number(l.capacityKg)===1500 ? 18*STANDARD_JUTE_BAG_KG : Number(l.capacityKg)||0;
+const standardRcnPallet = l => l?.zone==='RCN' && [1440,1500].includes(Number(l.capacityKg));
+const unitsFit = (l,per) => standardRcnPallet(l) ? 18 : Math.floor((practicalCapacity(l)+0.000001)/per);
+const fitsPart = (l,units,kg) => standardRcnPallet(l) && units>0 ? units<=18 : Number(l.capacityKg)+0.000001>=kg;
+
 const eligible = (l, zone, prog, kg) => l && l.zone === zone && l.currentBatchId == null
   && String(l.status).toLowerCase() !== 'blocked' && practicalCapacity(l) >= kg
   && (!l.programmeRestriction || l.programmeRestriction === 'ANY' || l.programmeRestriction === prog);
-const bestBin = (bins, zone, prog, kg) => bins.filter(l => eligible(l,zone,prog,kg))
+const bestBin = (bins, zone, prog, kg, units=0) => bins.filter(l =>
+  standardRcnPallet(l) && units>0 ? eligible(l,zone,prog,0) && fitsPart(l,units,kg) : eligible(l,zone,prog,kg))
   .sort((a,b) => a.capacityKg-b.capacityKg || String(a.code).localeCompare(String(b.code)))[0];
 const approvedIds = buyer => {
   const allowed = new Set((buyer?.allowedBatchIds || []).map(String)), out = new Set();
@@ -82,13 +87,12 @@ const shortLot = (lot, programme) => {
 };
 function partialSplit(available,capacityBins,units,kg) {
   if(!(units>0&&kg>0)||!capacityBins.length)return [];
-  const per=kg/units, max=Math.max(...capacityBins.map(practicalCapacity));
-  const maxUnits=Math.floor((max+0.000001)/per);
+  const per=kg/units, maxUnits=Math.max(...capacityBins.map(l=>unitsFit(l,per)));
   if(maxUnits<1)return [];
   const free=[...available].sort((a,b)=>String(a.code).localeCompare(String(b.code)));
   const result=[];let remaining=units,used=0;
   for(const bin of free){
-    const n=Math.min(remaining,Math.floor((practicalCapacity(bin)+0.000001)/per));
+    const n=Math.min(remaining,unitsFit(bin,per));
     if(n<1)continue;
     const weight=n===remaining?kg-used:per*n;
     result.push({bin,units:n,kg:weight});remaining-=n;used+=weight;
@@ -137,4 +141,4 @@ const warehouseMessage = (token,title,body,data) => ({
     clickAction:'com.afrinuts.farmos.WAREHOUSE_TASK',visibility:'public',
     sound:'warehouse_task_tone',defaultVibrateTimings:true}}
 });
-module.exports={practicalCapacity,unitsForWeight,recordedIntakeCorrection,quantity,partialSplit,bayFits,splitUnits,millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};
+module.exports={fitsPart,standardRcnPallet,practicalCapacity,unitsForWeight,recordedIntakeCorrection,quantity,partialSplit,bayFits,splitUnits,millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};

@@ -90,12 +90,12 @@ async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
   // Legacy unconfirmed proposals may point to a different programme's bay.
   const validPlan=ps.every(p=>String(p.code).startsWith('PENDING-') ||
     all.some(l=>l.code===p.code && l.zone===zone && D.bayFits(l,D.programme(b),all)
-      && Number(l.capacityKg)>=Number(p.kg)));
+      && D.fitsPart(l,Number(p.bags),Number(p.kg))));
   if(ps.length && validPlan) {
     const count=zone==='RCN'||(!b.kernelQcVerdict && zone==='HELD')?await recordedBags(f,b):0;
     const used=new Set(allParts.filter(p=>!String(p.code).startsWith('PENDING-')).map(p=>p.code));
     for(const p of ps){
-      let dest=String(p.code).startsWith('PENDING-') ? D.bestBin(all.filter(l=>!used.has(l.code)&&D.bayFits(l,D.programme(b),all)),zone,D.programme(b),p.kg) : all.find(l=>l.code===p.code);
+      let dest=String(p.code).startsWith('PENDING-') ? D.bestBin(all.filter(l=>!used.has(l.code)&&D.bayFits(l,D.programme(b),all)),zone,D.programme(b),p.kg,p.bags) : all.find(l=>l.code===p.code);
       if(dest)used.add(dest.code);
       await writeEvent(f,trigger,b,p.partIndex,p.totalParts,{type:'PUTAWAY',
         from:b.kernelQcVerdict?'Packing area':'Intake',to:dest?.code||'',kg:p.kg,units:count?D.unitsForWeight(count,Number(b.weightKg),Number(p.kg)):p.bags,unit:zone==='FINISHED'||b.kernelQcVerdict?'cartons':'bags',
@@ -112,7 +112,6 @@ async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
   const capacity=all.filter(l=>l.zone===zone && D.bayFits(l,D.programme(b),all)
     && String(l.status).toLowerCase()!=='blocked' && Number(l.capacityKg)>0);
   const available=all.filter(l=>!reserved.has(l.code) && D.bayFits(l,D.programme(b),all));
-  const bin=D.bestBin(available,zone,D.programme(b),kg);
   let units=0;
   if(b.kernelQcVerdict){
     const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
@@ -123,6 +122,7 @@ async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
   const bagCount=unit==='bags'?await recordedBags(f,b):0;
   const estimatedUnits=unit==='bags' && !(bagCount>0);
   if(unit==='bags')units=bagCount||D.estimatedBags(kg);
+  const bin=D.bestBin(available,zone,D.programme(b),kg,bagCount);
   const from=b.kernelQcVerdict?'Packing area':'Intake';
   const split=bin?[]:D.splitBins(available,zone,D.programme(b),kg,units);
   if(!bin && !split.length && units>0){

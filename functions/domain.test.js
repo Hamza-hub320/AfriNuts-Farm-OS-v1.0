@@ -142,3 +142,15 @@ test('practical RCN splits fill first and retain blocked remainder',()=>{
   assert.equal(partial[1].bin,null);
   assert.equal(partial.reduce((n,p)=>n+p.kg,0),2000);
 });
+
+test('physical bag count governs RCN pallets when weight differs from estimate',()=>{
+  const bins=[1,2].map(i=>({code:'RCN-C01-01-'+i,bay:'C01',zone:'RCN',capacityKg:1500,programmeRestriction:'CONV'}));
+  const parts=D.splitBins(bins,'RCN','CONV',2050,25);
+  assert.deepEqual(parts.map(p=>p.units),[18,7]);
+  assert.deepEqual(parts.map(p=>p.kg),[1476,574]);
+  assert.ok(D.fitsPart(bins[0],18,1476));
+  assert.ok(!D.fitsPart(bins[0],19,1400));
+  assert.equal(D.bestBin(bins,'RCN','CONV',1476,18).code,bins[0].code);
+  assert.equal(D.bestBin(bins,'RCN','CONV',1400,19),undefined);
+  assert.deepEqual(D.partialSplit(bins.slice(0,1),bins,25,2050).map(p=>p.units),[18,7]);
+});

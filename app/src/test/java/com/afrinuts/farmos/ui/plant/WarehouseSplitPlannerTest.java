@@ -53,4 +53,16 @@ public class WarehouseSplitPlannerTest {
         assertNull(partial.get(1).bin);assertEquals(7,partial.get(1).bags);
         assertEquals(2000,partial.stream().mapToDouble(p->p.kg).sum(),0.00001);
     }
+    @Test public void physicalBagsGovernWhenWeightDiffersFromEstimate() {
+        List<WarehouseLocationEntity> bins=Arrays.asList(bin("A","01",1,1500),bin("B","01",2,1500));
+        List<WarehouseSplitPlanner.Part> parts=WarehouseSplitPlanner.allocate(bins,25,2050);
+        assertEquals(2,parts.size());
+        assertEquals(18,parts.get(0).bags);assertEquals(1476,parts.get(0).kg,0.00001);
+        assertEquals(7,parts.get(1).bags);assertEquals(574,parts.get(1).kg,0.00001);
+        assertTrue(WarehouseSplitPlanner.fitsPart(bins.get(0),18,1476));
+        assertFalse(WarehouseSplitPlanner.fitsPart(bins.get(0),19,1400));
+        List<WarehouseSplitPlanner.Part> partial=WarehouseSplitPlanner.partial(bins.subList(0,1),bins,25,2050);
+        assertEquals(18,partial.get(0).bags);assertNull(partial.get(1).bin);
+        assertEquals(2050,partial.stream().mapToDouble(p->p.kg).sum(),0.00001);
+    }
 }

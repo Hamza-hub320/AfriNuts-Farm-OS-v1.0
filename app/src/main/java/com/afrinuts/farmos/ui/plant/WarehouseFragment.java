@@ -883,11 +883,11 @@ public class WarehouseFragment extends Fragment {
                     WarehouseLocationEntity planned=null;
                     if(p.code.startsWith("PENDING-")){
                         for(WarehouseLocationEntity l:splitCandidates(batch))
-                            if(!reserved.contains(l.getCode())&&l.getCapacityKg()+0.000001>=p.kg){planned=l;break;}
+                            if(!reserved.contains(l.getCode())&&WarehouseSplitPlanner.fitsPart(l,p.bags,p.kg)){planned=l;break;}
                     }else for(WarehouseLocationEntity l:locations)if(p.code.equals(l.getCode())){planned=l;break;}
                     final WarehouseLocationEntity destination=planned;
                     boolean blocked=planned==null||planned.getCurrentBatchId()!=null||"blocked".equalsIgnoreCase(planned.getStatus())
-                            ||planned.getCapacityKg()+0.000001<p.kg||!Objects.equals(targetZone(batch),planned.getZone())
+                            ||!WarehouseSplitPlanner.fitsPart(planned,p.bags,p.kg)||!Objects.equals(targetZone(batch),planned.getZone())
                             ||!restrictionFits(planned,programme(batch));
                     if(!blocked)reserved.add(planned.getCode());
                     String code=blocked?"":planned.getCode();
@@ -1809,7 +1809,10 @@ public class WarehouseFragment extends Fragment {
     private boolean canSplit(QualityBatchEntity b){
         if(inProcess(b)||awaitingIntakeQc(b)||awaitingKernelQc(b)||isRejectRcn(b))return false;
         List<WarehouseLocationEntity> bins=splitCandidates(b);
-        return bins.size()>1&&bins.stream().mapToDouble(WarehouseLocationEntity::getCapacityKg).sum()+0.000001>=batchWeight(b);
+        if (bins.size()<2) return false;
+        int count=recordedUnits(b);
+        if ("RCN".equals(targetZone(b)) && count>0) return !WarehouseSplitPlanner.allocate(bins,count,batchWeight(b)).isEmpty();
+        return bins.stream().mapToDouble(WarehouseLocationEntity::getCapacityKg).sum()+0.000001>=batchWeight(b);
     }
     private String operatorSubtitle(QualityBatchEntity b){return session.getUserName()+" · "+currentShift(b);}
     private void openSplitPart(QualityBatchEntity b,String code,int index,int total){
@@ -1879,7 +1882,7 @@ public class WarehouseFragment extends Fragment {
                     WarehouseSplitPlanner.Part p=proposed.get(i);WarehouseLocationEntity bin=db.warehouseDao().location(p.bin.getCode());
                     if(bin==null||db.processingPickDao().reserved(farmId).contains(bin.getCode())||bin.getCurrentBatchId()!=null||"blocked".equalsIgnoreCase(bin.getStatus())
                             ||db.processingPickDao().reserved(farmId).contains(bin.getCode())
-                        ||!Objects.equals(targetZone(db.qualityBatchDao().getBatchById(b.getId())),bin.getZone())||!restrictionFits(bin,programme(b))||bin.getCapacityKg()+0.000001<p.kg)
+                        ||!Objects.equals(targetZone(db.qualityBatchDao().getBatchById(b.getId())),bin.getZone())||!restrictionFits(bin,programme(b))||!WarehouseSplitPlanner.fitsPart(bin,p.bags,p.kg))
                         throw new IllegalStateException();
                     WarehousePartEntity part=new WarehousePartEntity(UUID.randomUUID().toString(),farmId,b.getId(),bin.getCode(),i+1,proposed.size(),
                             p.bags,p.kg,false,0,null,shift,bin.getCode(),reason,0,null,null);
@@ -1920,7 +1923,7 @@ public class WarehouseFragment extends Fragment {
                                 if(x.bin!=null){
                                     WarehouseLocationEntity fresh=db.warehouseDao().location(code);
                                     if(fresh==null||fresh.getCurrentBatchId()!=null||!restrictionFits(fresh,programme(b))
-                                            ||fresh.getCapacityKg()+0.000001<x.kg)throw new IllegalStateException();
+                                            ||!WarehouseSplitPlanner.fitsPart(fresh,x.bags,x.kg))throw new IllegalStateException();
                                 }
                                 WarehousePartEntity part=i==index?selectedPart:new WarehousePartEntity(UUID.randomUUID().toString(),farmId,b.getId(),code,
                                         i+1,plan.size(),x.bags,x.kg,false,0,null,currentShift(b),x.bin==null?null:code,"Directed split",0,null,null);
@@ -1945,7 +1948,7 @@ public class WarehouseFragment extends Fragment {
                         db.runInTransaction(()->{
                             WarehouseLocationEntity bin=db.warehouseDao().location(dest.getCode());
                             if(bin==null||bin.getCurrentBatchId()!=null||!restrictionFits(bin,programme(b))
-                                    ||bin.getCapacityKg()+0.000001<p.kg)throw new IllegalStateException();
+                                    ||!WarehouseSplitPlanner.fitsPart(bin,p.bags,p.kg))throw new IllegalStateException();
                             for(WarehousePartEntity x:db.warehouseDao().batchParts(farmId,b.getId()))
                                 if(x.id.equals(p.id)&&!x.confirmed&&x.code.startsWith("PENDING-")){
                                     x.code=dest.getCode();x.proposal=x.code;db.warehouseDao().putPart(x);return;
@@ -1978,7 +1981,7 @@ public class WarehouseFragment extends Fragment {
                 for(WarehousePartEntity p:all)if(p.id.equals(part.id))fresh=p;
                 WarehouseLocationEntity bin=db.warehouseDao().location(part.code);
                 QualityBatchEntity current=db.qualityBatchDao().getBatchById(b.getId());
-                if(current==null||DisposalExits.isDisposed(db,b.getId())||awaitingKernelQc(current)||fresh==null||fresh.confirmed||bin==null||bin.getCapacityKg()+0.000001<fresh.kg||!restrictionFits(bin,programme(b))
+                if(current==null||DisposalExits.isDisposed(db,b.getId())||awaitingKernelQc(current)||fresh==null||fresh.confirmed||bin==null||!WarehouseSplitPlanner.fitsPart(bin,fresh.bags,fresh.kg)||!restrictionFits(bin,programme(b))
                         ||!Objects.equals(targetZone(current),bin.getZone())||db.warehouseDao().claimPart(part.code,b.getId(),now)!=1)throw new IllegalStateException();
                 fresh.confirmed=true;fresh.confirmedAt=now;fresh.confirmedBy=who;fresh.shift=shift;db.warehouseDao().putPart(fresh);
                 boolean complete=true;for(WarehousePartEntity p:all)if(!p.id.equals(part.id)&&!p.confirmed)complete=false;
@@ -2086,7 +2089,7 @@ public class WarehouseFragment extends Fragment {
                         WarehouseLocationEntity dest=db.warehouseDao().location(destinations.get(i).getCode());
                         String prog=WarehouseProgramme.of(batch);
                         if(dest==null||!zone.equals(dest.getZone())||dest.getCurrentBatchId()!=null||"blocked".equalsIgnoreCase(dest.getStatus())
-                                ||dest.getCapacityKg()+0.000001<p.kg||!WarehouseProgramme.fits(dest,prog,db.warehouseDao().locations(farm))
+                                ||!WarehouseSplitPlanner.fitsPart(dest,p.bags,p.kg)||!WarehouseProgramme.fits(dest,prog,db.warehouseDao().locations(farm))
                                 ||db.processingPickDao().reserved(farm).contains(dest.getCode())||!seen.add(dest.getCode()))throw new IllegalStateException();
                         for(WarehousePartEntity reserved:db.warehouseDao().parts(farm))if(reserved.code.equals(dest.getCode()))throw new IllegalStateException();
                     }
@@ -2467,7 +2470,12 @@ public class WarehouseFragment extends Fragment {
         for(WarehouseProcessingPickEntity p:processingPicks)if("PENDING".equals(p.status)&&Objects.equals(code,p.stagingBin))return true;
         return false;
     }
-    private List<WarehouseLocationEntity> eligible(QualityBatchEntity b,String zone,String programme){List<WarehouseLocationEntity> out=new ArrayList<>();if(isRejectRcn(b)||zone==null)return out;for(WarehouseLocationEntity l:locations)if(zone.equals(l.getZone())&&l.getCurrentBatchId()==null&&!processingReserved(l.getCode())&&!partsByCode.containsKey(l.getCode())&&!("blocked".equalsIgnoreCase(l.getStatus()))&&l.getCapacityKg()>=batchWeight(b)&&restrictionFits(l,programme)&&readyHeldCompatible(l,b))out.add(l);out.sort(Comparator.comparingDouble(WarehouseLocationEntity::getCapacityKg).thenComparingInt(l->adjacencyScore(l,b,zone)).thenComparing(WarehouseLocationEntity::getCode));return out;}
+    private boolean fitsBatch(WarehouseLocationEntity l,QualityBatchEntity b){
+        int count=recordedUnits(b);
+        return WarehouseSplitPlanner.standardRcnPallet(l)&&count>0
+                ? WarehouseSplitPlanner.fitsPart(l,count,batchWeight(b)) : l.getCapacityKg()>=batchWeight(b);
+    }
+    private List<WarehouseLocationEntity> eligible(QualityBatchEntity b,String zone,String programme){List<WarehouseLocationEntity> out=new ArrayList<>();if(isRejectRcn(b)||zone==null)return out;for(WarehouseLocationEntity l:locations)if(zone.equals(l.getZone())&&l.getCurrentBatchId()==null&&!processingReserved(l.getCode())&&!partsByCode.containsKey(l.getCode())&&!("blocked".equalsIgnoreCase(l.getStatus()))&&fitsBatch(l,b)&&restrictionFits(l,programme)&&readyHeldCompatible(l,b))out.add(l);out.sort(Comparator.comparingDouble(WarehouseLocationEntity::getCapacityKg).thenComparingInt(l->adjacencyScore(l,b,zone)).thenComparing(WarehouseLocationEntity::getCode));return out;}
     private int adjacencyScore(WarehouseLocationEntity candidate,QualityBatchEntity entering,String zone){QualityBatchEntity oldest=null;WarehouseLocationEntity anchor=null;for(WarehouseLocationEntity l:locations){if(!zone.equals(l.getZone())||l.getCurrentBatchId()==null)continue;QualityBatchEntity b=batches.get(l.getCurrentBatchId());if(b==null||!readyHeldCompatible(l,b))continue;StageRecordEntity s=latest.get(b.getId());boolean belongs="RCN".equals(zone)?isRcn(b)&&s==null:"STAGING".equals(zone)?s!=null&&s.getStage()<9:"HELD".equals(zone)?"FAIL".equalsIgnoreCase(b.getKernelQcVerdict()):isPacked(b);if(!belongs)continue;if(oldest==null||queueDate(b,zone)<queueDate(oldest,zone)||(queueDate(b,zone)==queueDate(oldest,zone)&&String.valueOf(b.getBatchNumber()).compareTo(String.valueOf(oldest.getBatchNumber()))<0)){oldest=b;anchor=l;}}if(anchor==null)return 0;int dist=Math.abs(numeric(anchor.getRack())-numeric(candidate.getRack()))*100+Math.abs(anchor.getLevel()-candidate.getLevel());if(!Objects.equals(anchor.getBay(),candidate.getBay()))dist+=10000;return dist;}
     private long queueDate(QualityBatchEntity b,String zone){if("FINISHED".equals(zone)||"DISPATCH".equals(zone)){StageRecordEntity s=latest.get(b.getId());if(s!=null)return s.getDate();}return b.getProcessingDate();}
     private int numeric(String s){try{return Integer.parseInt(s);}catch(Exception ignored){return 0;}}
