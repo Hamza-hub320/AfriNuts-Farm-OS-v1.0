@@ -654,13 +654,15 @@ public class SupplierDetailActivity extends BaseActivity {
             return;
         }
 
-        int count = batches.size();
+        int count = 0;
         double totalVolume = 0;
         double totalKor = 0;
         int korSamples = 0;
         int premiumCount = 0;
         int standardCount = 0;
         for (QualityBatchEntity batch : batches) {
+            if (batch.isCancelled()) continue;
+            count++;
             totalVolume += batch.getWeightKg();
             if (batch.getKorGPerKg() > 0) {
                 totalKor += batch.getKorGPerKg();

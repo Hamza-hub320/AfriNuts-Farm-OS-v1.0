@@ -261,7 +261,11 @@ public final class IntegrityScanner {
         Set<String> masterKeys = new HashSet<>(), traceIds = new HashSet<>(), batchNumbers = new HashSet<>(), localBatchIds = new HashSet<>(), supplierInspectionIds = new HashSet<>();
         for (MasterBatchTraceabilityEntity m : masters) { masterKeys.add(String.valueOf(m.getId())); masterKeys.add(clean(m.getMasterBatchNumber())); }
         for (BatchTraceabilityEntity t : traces) { traceIds.add(String.valueOf(t.getId())); batchNumbers.add(clean(t.getBatchNumber())); }
-        for (Long id : batchById.keySet()) localBatchIds.add(String.valueOf(id));
+        // INT-17 checks existence, including cancelled records retained for audit.
+        for (QualityBatchEntity b : db.qualityBatchDao().getBatchesByFarmId(farmId)) {
+            localBatchIds.add(String.valueOf(b.getId()));
+            batchNumbers.add(clean(b.getBatchNumber()));
+        }
         for (SupplierInspectionEntity i : supplierInspections) supplierInspectionIds.add(String.valueOf(i.getId()));
         for (BatchTraceabilityEntity t : traces) if (!missing(t.getMasterBatchId()) && !masterKeys.contains(t.getMasterBatchId()))
             finding(scanId, farmId, "batch_traceability", t.getId(), "INT-17", "Warning", "Traceability record links to a missing master batch.", "Existing master batch", t.getMasterBatchId(), null, null);

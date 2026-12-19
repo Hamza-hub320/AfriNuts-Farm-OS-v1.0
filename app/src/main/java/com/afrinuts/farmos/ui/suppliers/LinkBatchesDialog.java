@@ -131,7 +131,7 @@ public class LinkBatchesDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
                 }
                 if (eligibleBatches.isEmpty()) {
                     TextView tv = new TextView(getContext());
-                    tv.setText("All batches are already linked to a commitment.");
+                    tv.setText("No active, unlinked batches are available.");
                     containerBatches.addView(tv);
                     btnSave.setEnabled(false);
                     return;

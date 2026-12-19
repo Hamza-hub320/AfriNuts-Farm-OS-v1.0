@@ -126,7 +126,11 @@ public class SupplierCommitmentRepository {
 
                 List<Long> current = c.getLinkedBatchIdList();
                 for (Long id : batchIds) {
-                    if (id != null && !current.contains(id)) current.add(id);
+                    if (id == null || current.contains(id)) continue;
+                    QualityBatchEntity batch = batchDao.getBatchById(id);
+                    if (batch == null || batch.isCancelled() || !java.util.Objects.equals(batch.getSupplierId(), c.getSupplierId()))
+                        throw new IllegalStateException("Batch is unavailable for linking: " + id);
+                    current.add(id);
                 }
                 c.setLinkedBatchIdList(current);
                 c.setUpdatedAt(System.currentTimeMillis());
@@ -223,12 +227,15 @@ public class SupplierCommitmentRepository {
             SupplierCommitmentEntity c = commitmentDao.getById(commitmentId);
             if (c == null) return 0.0;
 
-            double total = 0;
-            for (Long batchId : c.getLinkedBatchIdList()) {
-                QualityBatchEntity b = batchDao.getBatchById(batchId);
-                if (b != null) total += b.getWeightKg();
+            // Keep the original links for audit. Withdrawn deliveries contribute no kg.
+            java.util.List<QualityBatchEntity> linked = new java.util.ArrayList<>();
+            for (Long batchId : new java.util.HashSet<>(c.getLinkedBatchIdList())) {
+                if (batchId != null) {
+                    QualityBatchEntity batch = batchDao.getBatchById(batchId);
+                    if (batch != null) linked.add(batch);
+                }
             }
-            return total;
+            return CommitmentDelivery.sum(linked);
         }, executor);
     }
 
