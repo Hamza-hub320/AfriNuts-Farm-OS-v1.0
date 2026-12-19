@@ -281,7 +281,7 @@ exports.intake = onDocumentWritten({document:'farms/{farmId}/rcn_quality_batches
 });
 exports.kernel = onDocumentWritten({document:'farms/{farmId}/kernel_quality_batches/{id}',retry:true},async e=>{
   const a=data(e.data.after),old=data(e.data.before);
-  if(a?.batchStatus==='CANCEL_PENDING')return cancelBatch(farm(e.params.farmId),e.data.after.ref,a);
+  // Cancellation requests are handled only by the existing RCN intake trigger.
   if(D.cancelled(a))return;
   if(a && ['PASS','FAIL'].includes(a.kernelQcVerdict)
     && (!old || a.kernelQcDate!==old.kernelQcDate||a.kernelQcVerdict!==old.kernelQcVerdict))
