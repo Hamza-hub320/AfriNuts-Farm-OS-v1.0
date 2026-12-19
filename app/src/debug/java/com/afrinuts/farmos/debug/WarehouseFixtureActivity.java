@@ -7,7 +7,7 @@ import androidx.fragment.app.Fragment;
 import androidx.viewpager2.adapter.FragmentStateAdapter;
 import androidx.viewpager2.widget.ViewPager2;
 import com.afrinuts.farmos.R;
-import com.afrinuts.farmos.ui.BaseHubActivity;
+import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.tabs.TabLayoutMediator;
 import androidx.fragment.app.FragmentContainerView;
@@ -18,13 +18,33 @@ import java.util.List;
 import java.util.Locale;
 
 /** Debug-only, in-memory layout fixture. No records are saved or uploaded. */
-public class WarehouseFixtureActivity extends BaseHubActivity {
-    @Override protected int getLayoutResourceId(){return R.layout.activity_plant_hub;}
-    @Override protected int getCurrentNavItem(){return 5;}
-    @Override protected boolean checkRoleAccess(){return true;}
-    @Override protected UserEntity.UserRole navigationPresentationRole(){return UserEntity.UserRole.OWNER;}
-    @Override protected boolean showAnalyticsInNavigation(){return true;}
-    @Override protected void onHubCreate(Bundle state) {
+public class WarehouseFixtureActivity extends AppCompatActivity {
+    private static Long fixtureBatchId(boolean samplePart,boolean occupied,long sampleId,long id){
+        if(samplePart)return Long.valueOf(sampleId);
+        if(occupied)return Long.valueOf(id);
+        return null;
+    }
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        setContentView(R.layout.activity_plant_hub);
+        int[] navItems={R.id.navHome,R.id.navFarm,R.id.navFinance,R.id.navAnalytics,R.id.navCompliance,R.id.navPlant};
+        int[] navIcons={R.id.navHomeIcon,R.id.navFarmIcon,R.id.navFinanceIcon,R.id.navAnalyticsIcon,R.id.navComplianceIcon,R.id.navPlantIcon};
+        int[] navLabels={R.id.navHomeText,R.id.navFarmText,R.id.navFinanceText,R.id.navAnalyticsText,R.id.navComplianceText,R.id.navPlantText};
+        float density=getResources().getDisplayMetrics().density;
+        for(int i=0;i<navItems.length;i++){
+            LinearLayout item=findViewById(navItems[i]);
+            android.widget.ImageView icon=findViewById(navIcons[i]);
+            TextView label=findViewById(navLabels[i]);
+            boolean active=i==5;
+            item.setVisibility(android.view.View.VISIBLE);
+            item.setGravity(android.view.Gravity.CENTER);
+            item.setOrientation(active?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+            item.setBackgroundResource(active?R.drawable.bg_nav_active_pill:0);
+            item.setPadding(active?(int)(16*density):0,0,active?(int)(16*density):0,0);
+            icon.setColorFilter(active?0xFFFFFFFF:0xFFC9C2B4);
+            label.setVisibility(active?android.view.View.VISIBLE:android.view.View.GONE);
+            item.setLayoutParams(new LinearLayout.LayoutParams(active?-2:(int)(44*density),(int)(48*density)));
+        }
         TextView date=findViewById(R.id.plantDateText);
         date.setText("SIMULATION · 10,000 MT");
         ((TextView)findViewById(R.id.plantProfileButton)).setText("HS");
@@ -60,7 +80,7 @@ public class WarehouseFixtureActivity extends BaseHubActivity {
                     lot.setId(n);lots.add(lot);
                 }
                 bins.add(new WarehouseLocationEntity(code,1,zones[z],bay,String.format(Locale.ROOT,"%02d",r),
-                    l,cap[z],programme,occupied?"full":"available",samplePart?Long.valueOf(sample.getId()):occupied?Long.valueOf(n):(Long)null,now,true));
+                    l,cap[z],programme,occupied?"full":"available",fixtureBatchId(samplePart,occupied,sample.getId(),n),now,true));
             }
         }
         pager.setAdapter(new FragmentStateAdapter(this) {

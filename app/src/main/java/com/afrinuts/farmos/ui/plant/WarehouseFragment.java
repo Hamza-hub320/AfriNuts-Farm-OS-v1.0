@@ -521,8 +521,11 @@ public class WarehouseFragment extends Fragment {
     private void clearBrowserSearch(){searchText="";filterMode=false;filterZone=filterBay=filterProgramme=filterGrade=filterState=filterAge="";resultPage=0;mapScrollY=0;restoringMap=true;render();}
     private void renderBrowser(LinearLayout host){
         browserTasks=scaleFixture?Collections.emptyList():collectTasks();
+        if(browseZone==null && searchText.isEmpty() && !filterMode)
+            host.addView(text("Warehouse Map",20,0xFF1C1B1A,true),margin(-1,-2,0,0,0,10));
         LinearLayout body=new LinearLayout(requireContext());body.setOrientation(LinearLayout.VERTICAL);
-        browserSearch(host,()->{body.removeAllViews();renderBrowserContent(body);});
+        // An open bay keeps its back control and physical bin grid in view.
+        if(browseBay==null)browserSearch(host,()->{body.removeAllViews();renderBrowserContent(body);});
         host.addView(body,new LinearLayout.LayoutParams(-1,-2));
         renderBrowserContent(body);
     }
@@ -532,8 +535,9 @@ public class WarehouseFragment extends Fragment {
         if(!searchText.isEmpty()||filterMode){renderBrowserResults(host);return;}
         if(browseZone==null){
             renderWarehouseHero(host);
-            for(String zone:ZONES)renderZoneCard(host,zone);
             if(!scaleFixture)renderTasks(host);
+            else renderFixtureTasks(host);
+            for(String zone:ZONES)renderZoneCard(host,zone);
         }else{
             TextView back=text("‹  "+(browseBay==null?"Warehouse summary":"Back to "+labelZone(browseZone)+" bays"),14,0xFF0E6B3C,true);
             host.addView(back,margin(-1,44,0,0,0,8));back.setGravity(Gravity.CENTER_VERTICAL);
@@ -563,9 +567,14 @@ public class WarehouseFragment extends Fragment {
     }
     private void renderWarehouseHero(LinearLayout host){
         double kg=stored(locations),cap=capacity(locations);int count=used(locations);
-        LinearLayout hero=card(host,0xFF0E6B3C,24,()->{});hero.setPadding(dp(18),dp(18),dp(18),dp(18));
+        LinearLayout hero=card(host,0xFF0E6B3C,24,()->{});hero.setPadding(dp(20),dp(24),dp(20),dp(24));hero.setMinimumHeight(dp(160));
         hero.addView(text("Warehouse · Built capacity",14,0xFFDBEFE3,true));
-        hero.addView(text(fmt(kg)+" kg stored",27,0xFFFFFFFF,true),margin(-1,-2,0,5,0,3));
+        TextView headline=text("",30,0xFFFFFFFF,true);
+        android.text.SpannableString amount=new android.text.SpannableString(fmt(kg)+" kg stored");
+        int unitStart=fmt(kg).length();
+        amount.setSpan(new android.text.style.RelativeSizeSpan(0.55f),unitStart,amount.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        headline.setText(amount);
+        hero.addView(headline,margin(-1,-2,0,6,0,5));
         hero.addView(text((cap>0?Math.round(kg/cap*100):0)+"% of "+fmt(cap)+" kg built · "+count+" of "+locations.size()+" bins occupied",14,0xFFFFFFFF,false));
         hero.addView(text("Design capacity 10,067 MT · bays are added as needed",13,0xFFDBEFE3,false),margin(-1,-2,0,6,0,0));
         for(WarehouseTask task:browserTasks)if(task.blocked){
@@ -802,6 +811,16 @@ public class WarehouseFragment extends Fragment {
                 v.layout(x,y,x+w,y+h);x+=w+dp(12);row=Math.max(row,h);
             }
         }
+    }
+    /** Layout-only task example for the debug scale preview. */
+    private void renderFixtureTasks(LinearLayout host){
+        LinearLayout c=card(host,0xFFFFFFFF,20,()->{});
+        c.setPadding(dp(16),dp(14),dp(16),dp(14));
+        LinearLayout title=new LinearLayout(requireContext());
+        title.addView(text("Today’s tasks",17,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));
+        title.addView(text("1 open",13,0xFF625D55,true));c.addView(title);
+        c.addView(text("1 putaway task · SIMULATION",13,0xFF625D55,false),margin(-1,-2,0,5,0,5));
+        c.addView(text("LOT-65D030 · Needs an ORG RCN store bin",14,0xFFB3402A,true));
     }
     private void renderTasks(LinearLayout host){
         if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
@@ -2463,7 +2482,7 @@ public class WarehouseFragment extends Fragment {
         for(WarehouseMoveEntity m:movementHistory)if(m.getReason()!=null&&m.getReason().startsWith(SETUP_AUDIT_PREFIX)&&m.getToCode()!=null){
             String[] p=m.getToCode().split("-");if(p.length>=4&&p[0].equals(zonePrefix(zone)))highest=Math.max(highest,baySequence(p[1],letter));
         }
-        return letter+String.format(Locale.ROOT,"%02d",highest+legacyBays.size()+1);
+        return letter+String.format(Locale.ROOT,"%02d",Math.max(highest,legacyBays.size())+1);
     }
     private int baySequence(String bay,String letter){
         if(bay==null||!bay.startsWith(letter))return 0;
@@ -2543,7 +2562,7 @@ public class WarehouseFragment extends Fragment {
                     explanation.setText(newBay[0]?"Creates "+n+" empty bins · "+first+" … "+last+" · "+
                             fmt(n*capacityValue(cap))+" kg practical capacity · "+("HELD".equals(z)?"Held":"Ready")+
                             ". The bay code is the next "+pr+" code in "+labelZone(z)+
-                            " — generated, never typed, never reused, and no existing bay is renumbered.":
+                            " — generated, never typed, never reused. Legacy bays A, B and C keep their labels and lot locations. New bays use codes such as RCN-O02; existing bays are never renumbered.":
                             "One empty bin joins Bay "+bayName(z,b)+". Its programme is the bay’s — locked, generated and never reused.");
                 }else{previewCode.setText("—");explanation.setText("");}
                 error.setText(message);if(submit[0]!=null){submit[0].setText(newBay[0]?"Add bay":"Add bin");submit[0].setEnabled(message.isEmpty());submit[0].setAlpha(message.isEmpty()?1f:.45f);}
