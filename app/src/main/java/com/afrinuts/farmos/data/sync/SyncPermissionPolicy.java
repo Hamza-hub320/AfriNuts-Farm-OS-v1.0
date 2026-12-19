@@ -14,6 +14,10 @@ final class SyncPermissionPolicy {
         return role == UserEntity.UserRole.FIELD_OFFICER && action == SyncEntity.SyncAction.CREATE;
     }
 
+    static boolean canSyncFieldDelivery(UserEntity.UserRole role, SyncEntity.SyncAction action, boolean rcn) {
+        return role == UserEntity.UserRole.FIELD_OFFICER && action == SyncEntity.SyncAction.CREATE && rcn;
+    }
+
     static boolean isPermissionMessage(String message) {
         return message != null && message.contains("PERMISSION_DENIED");
     }

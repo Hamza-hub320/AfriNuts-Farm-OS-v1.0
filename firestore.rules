@@ -246,6 +246,13 @@ service cloud.firestore {
       }
 
       match /rcn_quality_batches/{batchId} {
+        allow create: if isFieldOfficer()
+          && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
+          && request.resource.data.get('farmId', 0) == int(farmId)
+          && request.resource.data.get('productType', '') == 'RCN'
+          && request.resource.data.get('supplierId', 0) is int
+          && request.resource.data.get('supplierId', 0) > 0
+          && request.resource.data.get('weightKg', 0) > 0;
         allow read: if warehouseViewer(farmId);
         allow read, write: if isInternal();
         allow update: if canWarehouseConfirm()

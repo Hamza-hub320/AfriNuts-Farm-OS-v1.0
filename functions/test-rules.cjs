@@ -15,9 +15,21 @@ async function put(path,fields,token){
 }
 async function get(path,token){return fetch(base+path,{headers:{Authorization:'Bearer '+token}});}
 async function main(){
+  await put('users/qc',{role:'QC_OFFICER',farmId:1,isActive:true},'owner');
+  await put('users/field',{role:'FIELD_OFFICER',farmId:1,isActive:true},'owner');
+  await put('users/otherfield',{role:'FIELD_OFFICER',farmId:2,isActive:true},'owner');
+  const delivery={id:9001,farmId:1,supplierId:14,productType:'RCN',weightKg:1440,batchNumber:'Madinani-test'};
+  const deliveryPath='farms/1/rcn_quality_batches/9001';
+  assert.equal((await put(deliveryPath,delivery,auth('field'))).status,200,'field creates RCN');
+  assert.equal((await get(deliveryPath,auth('qc'))).status,200,'QC reads delivery');
+  assert.equal((await put(deliveryPath,{...delivery,weightKg:1500},auth('field'))).status,403,'field cannot update');
+  assert.equal((await put('farms/1/rcn_quality_batches/9002',delivery,auth('otherfield'))).status,403,'cross farm denied');
+  assert.equal((await put('farms/1/rcn_quality_batches/9003',{...delivery,productType:'KERNEL'},auth('field'))).status,403);
+  assert.equal((await put('farms/1/kernel_quality_batches/9004',delivery,auth('field'))).status,403);
+  assert.equal((await put('farms/1/suppliers/14',{name:'Madinani'},'owner')).status,200);
+  assert.equal((await put('farms/1/suppliers/14',{name:'changed'},auth('field'))).status,403);
   await put('users/driver',{role:'FORKLIFT_OPERATOR',farmId:1,isActive:true},'owner');
   await put('users/supervisor',{role:'SUPERVISOR',farmId:1,isActive:true},'owner');
-  await put('users/qc',{role:'QC_OFFICER',farmId:1,isActive:true},'owner');
   await put('users/operator',{role:'OPERATOR',farmId:1,isActive:true},'owner');
   for(const collection of ['rcn_quality_batches','kernel_quality_batches','processing_stage_records']){
     await put('farms/1/'+collection+'/sample',{farmId:1,stage:2},'owner');

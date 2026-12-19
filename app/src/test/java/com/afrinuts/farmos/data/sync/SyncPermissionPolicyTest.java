@@ -19,6 +19,13 @@ public class SyncPermissionPolicyTest {
         assertFalse(SyncPermissionPolicy.canSyncSupplier(UserRole.FIELD_OFFICER, SyncAction.DELETE));
     }
 
+    @Test public void fieldOfficerCanOnlyCreateRcnDeliveries() {
+        assertTrue(SyncPermissionPolicy.canSyncFieldDelivery(UserRole.FIELD_OFFICER, SyncAction.CREATE, true));
+        assertFalse(SyncPermissionPolicy.canSyncFieldDelivery(UserRole.FIELD_OFFICER, SyncAction.UPDATE, true));
+        assertFalse(SyncPermissionPolicy.canSyncFieldDelivery(UserRole.FIELD_OFFICER, SyncAction.DELETE, true));
+        assertFalse(SyncPermissionPolicy.canSyncFieldDelivery(UserRole.FIELD_OFFICER, SyncAction.CREATE, false));
+    }
+
     @Test public void permissionFailuresAreDistinguishedFromTransientErrors() {
         assertTrue(SyncPermissionPolicy.isPermissionMessage("PERMISSION_DENIED: suppliers/14"));
         assertTrue(SyncPermissionPolicy.isPermissionMessage("ExecutionException: PERMISSION_DENIED"));

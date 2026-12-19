@@ -61,6 +61,10 @@ public class QualityBatchRepository {
     // ========================================
 
     public void insertBatch(QualityBatchEntity batch, InsertCallback callback) {
+        insertBatch(batch, true, callback);
+    }
+
+    public void insertBatch(QualityBatchEntity batch, boolean updateSupplierMetrics, InsertCallback callback) {
         executor.execute(() -> {
             try {
                 if (!firestoreSyncManager.isRemoteUpdate()) {
@@ -79,7 +83,7 @@ public class QualityBatchRepository {
                         + " rcnScore=" + batch.getRcnQualityScore()
                         + " kernelScore=" + batch.getKernelQualityScore());
 
-                if (batch.getSupplierId() != null && batch.getSupplierId() > 0) {
+                if (updateSupplierMetrics && batch.getSupplierId() != null && batch.getSupplierId() > 0) {
                     createDeliveryFromBatch(batch);
                 }
 

@@ -176,6 +176,11 @@ public class AutoSyncWorker extends Worker {
         if ("suppliers".equals(type)) {
             return !SyncPermissionPolicy.canSyncSupplier(session.getUserRole(), item.getAction());
         }
+        if (session.isFieldOfficer() && "quality_batch".equals(type)) {
+            QualityBatchEntity batch = database.qualityBatchDao().getBatchById(item.getEntityId());
+            return !SyncPermissionPolicy.canSyncFieldDelivery(session.getUserRole(), item.getAction(),
+                    batch != null && batch.isRcn());
+        }
         if (session.getUserRole() != UserEntity.UserRole.SUPERVISOR) return false;
         if ("batch_traceability".equals(type)
                 || "master_traceability".equals(type) || "quality_batch".equals(type)) return true;
@@ -1237,7 +1242,14 @@ public class AutoSyncWorker extends Worker {
                     Log.e(TAG, "Quality batch not found in local DB: " + syncItem.getEntityId());
                     throw new IllegalStateException("Local record not found");
                 }
-                firebaseManager.saveQualityBatch(batch, farmId);
+                boolean fieldOfficer = new com.afrinuts.farmos.utils.SessionManager(getApplicationContext()).isFieldOfficer();
+                if (fieldOfficer) {
+                    if (!SyncPermissionPolicy.canSyncFieldDelivery(UserEntity.UserRole.FIELD_OFFICER,
+                            syncItem.getAction(), batch.isRcn())) throw new SecurityException("Delivery creation only");
+                    firebaseManager.createFieldDelivery(batch, farmId);
+                } else {
+                    firebaseManager.saveQualityBatch(batch, farmId);
+                }
                 Log.d(TAG, "Quality batch saved to Firestore: " + batch.getBatchNumber());
                 break;
 

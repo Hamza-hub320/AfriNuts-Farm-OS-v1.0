@@ -595,6 +595,13 @@ public class FirebaseManager {
 // QUALITY BATCH OPERATIONS
 // ========================================
 
+    public void createFieldDelivery(QualityBatchEntity batch, String farmId) throws Exception {
+        if (!batch.isRcn()) throw new IllegalArgumentException("RCN delivery required");
+        Tasks.await(db.collection(COLLECTION_FARMS).document(farmId)
+                .collection(SUBCOLLECTION_RCN_QUALITY_BATCHES).document(String.valueOf(batch.getId()))
+                .set(EntityMapper.qualityBatchToMap(batch)));
+    }
+
     public void saveQualityBatch(QualityBatchEntity batch, String farmId) throws Exception {
         Map<String, Object> batchMap = EntityMapper.qualityBatchToMap(batch);
         String ownCollection = batch.isKernel()
