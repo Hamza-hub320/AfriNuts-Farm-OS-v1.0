@@ -221,6 +221,7 @@ public class QualityBatchDetailActivity extends BaseActivity {
         btnEdit.setOnClickListener(v -> showEditDialog(false));
         btnRegrade.setOnClickListener(v -> showEditDialog(true));
         btnDelete.setText("Cancel batch");
+        CancellationPresentation.danger(btnDelete);
         btnDelete.setOnClickListener(v -> openCancelBatch());
 
         if (btnGenerateTraceability != null) {
@@ -342,14 +343,19 @@ public class QualityBatchDetailActivity extends BaseActivity {
                 gradeIcon = R.drawable.ic_cancel;
                 break;
         }
+        if (batch.isCancelled()) {
+            gradeColor = CancellationPresentation.INK;
+        }
         tvGrade.setTextColor(gradeColor);
         int gradeFill = batch.getQualityGrade() == QualityBatchEntity.QualityGrade.PREMIUM
                 ? 0xFFE3F0E7 : batch.getQualityGrade() == QualityBatchEntity.QualityGrade.STANDARD
                 ? 0xFFF3EAD8 : 0xFFF8E4DD;
+        if (batch.isCancelled()) gradeFill = CancellationPresentation.FILL;
         if (tvGrade instanceof Chip) {
             ((Chip) tvGrade).setChipBackgroundColor(android.content.res.ColorStateList.valueOf(gradeFill));
             ((Chip) tvGrade).setCheckedIconVisible(false);
         }
+        CancellationPresentation.grade(tvGrade, batch);
         if (qualityProgress != null) qualityProgress.setIndicatorColor(gradeColor);
 
         double score = batch.isKernel()
@@ -409,8 +415,7 @@ public class QualityBatchDetailActivity extends BaseActivity {
             btnShare.setAlpha(canSell ? 1f : 0.4f);
         }
 
-        if(batch.isCancelled()) tvBatchDate.append("\n"+batch.getBatchStatus()+" · "+batch.getCancelReason()
-                +" · "+batch.getCancelledBy()+" · "+batch.getCancelledAt());
+        if (batch.isCancelled()) tvBatchDate.append("\n" + CancellationPresentation.audit(this, batch));
         String bn = batch.getBatchNumber();
         if (bn.contains("-ORG-")) tvBatchType.setText("Organic");
         else if (bn.contains("-CONV-")) tvBatchType.setText("Conventional");

@@ -126,7 +126,8 @@ public class EditRecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDi
         View view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_edit_record_delivery, null);
 
         initViews(view);
-        android.widget.Button cancelBatch=view.findViewById(R.id.btnCancelBatch);
+        com.google.android.material.button.MaterialButton cancelBatch=view.findViewById(R.id.btnCancelBatch);
+        com.afrinuts.farmos.ui.quality.CancellationPresentation.danger(cancelBatch);
         cancelBatch.setVisibility(com.afrinuts.farmos.ui.quality.CancelBatchDialog.allowed(sessionManager)
                 ? View.VISIBLE : View.GONE);
         cancelBatch.setOnClickListener(v->{

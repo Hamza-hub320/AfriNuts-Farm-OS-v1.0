@@ -206,7 +206,7 @@ public class QualityBatchDetailFragment extends Fragment {
         String dateText = date > 0 ? dateFormat.format(date) : "—";
         tvBatchNumber.setText((batch.getBatchNumber() == null ? "—" : batch.getBatchNumber())
                 + (batch.isCancelled()?" · "+batch.getBatchStatus():""));
-        if(batch.isCancelled())tvBatchNumber.append("\n"+batch.getCancelReason()+" · "+batch.getCancelledBy()+" · "+batch.getCancelledAt());
+        if (batch.isCancelled()) tvBatchNumber.append("\n" + CancellationPresentation.audit(requireContext(), batch));
         String supplierLabel = supplier == null || supplier.getName() == null ? "" : supplier.getName();
         String coop = supplier != null && supplier.getCooperativeName() != null && !supplier.getCooperativeName().trim().isEmpty()
                 ? supplier.getCooperativeName().trim() : batch.getSourceType() == null ? "" : batch.getSourceType().getDisplayName();
@@ -231,6 +231,7 @@ public class QualityBatchDetailFragment extends Fragment {
         int gradeFill = batch.getQualityGrade() == QualityBatchEntity.QualityGrade.PREMIUM ? 0xFFE3F0E7
                 : batch.getQualityGrade() == QualityBatchEntity.QualityGrade.STANDARD ? 0xFFF3EAD8 : 0xFFF8E4DD;
         if (tvGrade instanceof Chip) ((Chip) tvGrade).setChipBackgroundColor(android.content.res.ColorStateList.valueOf(gradeFill));
+        CancellationPresentation.grade(tvGrade, batch);
         String bn = batch.getBatchNumber() == null ? "" : batch.getBatchNumber();
         if (bn.contains("-ORG-")) tvBatchType.setText("Organic");
         else if (bn.contains("-CONV-")) tvBatchType.setText("Conventional");

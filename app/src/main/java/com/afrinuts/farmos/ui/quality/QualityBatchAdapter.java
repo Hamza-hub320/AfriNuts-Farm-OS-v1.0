@@ -119,6 +119,7 @@ public class QualityBatchAdapter extends RecyclerView.Adapter<QualityBatchAdapte
         void bind(QualityBatchEntity batch, OnBatchClickListener listener, boolean selected) {
             boolean tablet = itemView.getResources().getConfiguration().screenWidthDp >= 600;
             cardView.setCardBackgroundColor(selected ? Color.rgb(225, 240, 231) : Color.WHITE);
+            itemView.setAlpha(batch.isCancelled() ? 0.72f : 1f);
             if (tabletRowDivider != null) tabletRowDivider.setVisibility(selected ? View.GONE : View.VISIBLE);
             boolean isRcn = "RCN".equalsIgnoreCase(batch.getProductType());
 
@@ -194,12 +195,13 @@ public class QualityBatchAdapter extends RecyclerView.Adapter<QualityBatchAdapte
             gradePill.setColor(badgeBackground);
             gradePill.setCornerRadius(itemView.getResources().getDisplayMetrics().density * 999f);
             tvGrade.setBackground(gradePill);
+            CancellationPresentation.grade(tvGrade, batch);
             if (tvRegradedMarker != null) {
                 GradientDrawable regradedPill = new GradientDrawable();
                 regradedPill.setColor(Color.rgb(243, 234, 216));
                 regradedPill.setCornerRadius(itemView.getResources().getDisplayMetrics().density * 999f);
                 tvRegradedMarker.setBackground(regradedPill);
-                tvRegradedMarker.setVisibility(batch.getRegradeGrade() != null ? View.VISIBLE : View.GONE);
+                tvRegradedMarker.setVisibility(!batch.isCancelled() && batch.getRegradeGrade() != null ? View.VISIBLE : View.GONE);
             }
             if (ivGradeIcon != null) ivGradeIcon.setVisibility(View.GONE);
 

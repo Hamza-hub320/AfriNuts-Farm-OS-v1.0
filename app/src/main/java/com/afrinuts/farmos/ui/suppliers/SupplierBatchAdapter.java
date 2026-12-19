@@ -178,6 +178,14 @@ public class SupplierBatchAdapter extends RecyclerView.Adapter<SupplierBatchAdap
                 }
             }
 
+            itemView.setAlpha(batch.isCancelled() ? 0.72f : 1f);
+            com.afrinuts.farmos.ui.quality.CancellationPresentation.grade(tvGrade, batch);
+            if (batch.isCancelled() && gradeDot != null) {
+                android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+                dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                dot.setColor(com.afrinuts.farmos.ui.quality.CancellationPresentation.INK);
+                gradeDot.setBackground(dot);
+            }
             if (tvQualityScore != null) tvQualityScore.setText(String.valueOf((int) batch.getQualityScore()));
 
             cardView.setOnClickListener(v -> {
