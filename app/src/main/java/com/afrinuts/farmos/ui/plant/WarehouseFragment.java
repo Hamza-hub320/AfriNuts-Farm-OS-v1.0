@@ -521,11 +521,19 @@ public class WarehouseFragment extends Fragment {
     private void clearBrowserSearch(){searchText="";filterMode=false;filterZone=filterBay=filterProgramme=filterGrade=filterState=filterAge="";resultPage=0;mapScrollY=0;restoringMap=true;render();}
     private void renderBrowser(LinearLayout host){
         browserTasks=scaleFixture?Collections.emptyList():collectTasks();
-        if(browseZone==null && searchText.isEmpty() && !filterMode)
-            host.addView(text("Warehouse Map",20,0xFF1C1B1A,true),margin(-1,-2,0,0,0,10));
         LinearLayout body=new LinearLayout(requireContext());body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout searchHost=host;
+        if(browseZone==null)searchHost=renderSummary(host);
         // An open bay keeps its back control and physical bin grid in view.
-        if(browseBay==null)browserSearch(host,()->{body.removeAllViews();renderBrowserContent(body);});
+        if(browseBay==null){
+            int searchIndex=searchHost.getChildCount();
+            browserSearch(searchHost,()->{body.removeAllViews();renderBrowserContent(body);});
+            if(browseZone==null){
+                View search=searchHost.getChildAt(searchIndex);
+                LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)search.getLayoutParams();
+                lp.topMargin=dp(12);lp.bottomMargin=0;search.setLayoutParams(lp);
+            }
+        }
         host.addView(body,new LinearLayout.LayoutParams(-1,-2));
         renderBrowserContent(body);
     }
@@ -772,24 +780,25 @@ public class WarehouseFragment extends Fragment {
             mapScrollY=0;restoringMap=true;render();});
     }
 
-    private void renderSummary(LinearLayout host){
+    private LinearLayout renderSummary(LinearLayout host){
         LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(16),dp(16),dp(16));
         int total=locations.size(),occupied=occupiedCount(),held=heldCount();double kg=0;for(WarehouseLocationEntity l:locations)if(l.getCurrentBatchId()!=null){QualityBatchEntity b=batches.get(l.getCurrentBatchId());if(b!=null)kg+=binWeight(l,b);}
-        LinearLayout title=new LinearLayout(requireContext());title.setGravity(Gravity.CENTER_VERTICAL);title.addView(text("Warehouse map",18,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));TextView count=text(occupied+" OF "+total+" BINS",12,0xFF80601D,true);count.setGravity(Gravity.CENTER);count.setPadding(dp(12),dp(6),dp(12),dp(6));count.setBackground(bg(0xFFF3EAD8,999,0));title.addView(count);c.addView(title);
-        c.addView(text(occupied+" bins occupied · "+Math.max(0,total-occupied)+" empty · "+held+" held · "+fmt(kg)+" kg stored. One batch per bin.",14,0xFF625D55,false),margin(-1,-2,0,8,0,0));
+        LinearLayout title=new LinearLayout(requireContext());title.setGravity(Gravity.CENTER_VERTICAL);title.addView(text("Warehouse Map",18,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));TextView count=text(occupied+" OF "+total+" BINS",12,0xFF80601D,true);count.setGravity(Gravity.CENTER);count.setPadding(dp(12),dp(6),dp(12),dp(6));count.setBackground(bg(0xFFF3EAD8,999,0));title.addView(count);c.addView(title);
+        c.addView(text(occupied+" bins occupied · "+Math.max(0,total-occupied)+" empty · "+held+" held · "+fmt(kg)+" kg stored. One batch per bin — the code on the floor is the code on the screen.",14,0xFF625D55,false),margin(-1,-2,0,8,0,0));
         View divider=new View(requireContext());divider.setBackgroundColor(0xFFECE2CF);c.addView(divider,margin(-1,1,0,12,0,10));
-        LinearLayout legend=new LinearLayout(requireContext());legend.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout legendTop=new LinearLayout(requireContext());legendTop.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout legendBottom=new LinearLayout(requireContext());legendBottom.setGravity(Gravity.CENTER_VERTICAL);
-        String[] names={"ORG","CONV","Held","Empty","Proposed putaway"};int[] colors={0xFFE2F0E7,0xFFF3EAD8,0xFFF9E3DE,0xFFF7F3E9,0xFFFFFFFF};int[] strokes={0xFF0E6B3C,0xFFC9A96B,0xFFB3402A,0xFFD8CBB5,0xFF0E6B3C};
-        FlowLegend flow=tablet?new FlowLegend(requireContext()):null;
-        for(int i=0;i<names.length;i++){LinearLayout item=new LinearLayout(requireContext());item.setGravity(Gravity.CENTER_VERTICAL);
+        FlowLegend legend=new FlowLegend(requireContext());
+        String[] names={"ORG","CONV","Held","Empty","Proposed putaway"};
+        int[] colors={0xFFE2F0E7,0xFFF3EAD8,0xFFF9E3DE,0xFFF7F3E9,0xFFFFFFFF};
+        int[] strokes={0xFF0E6B3C,0xFFC9A96B,0xFFB3402A,0xFFD8CBB5,0xFF0E6B3C};
+        for(int i=0;i<names.length;i++){
+            LinearLayout item=new LinearLayout(requireContext());item.setGravity(Gravity.CENTER_VERTICAL);
             View swatch=new View(requireContext());swatch.setBackground(indicator(colors[i],strokes[i],i>=3));
             item.addView(swatch,new LinearLayout.LayoutParams(dp(14),dp(14)));
             item.addView(text(names[i],12,0xFF3F3B35,true),margin(-2,-2,5,0,0,0));
-            if(tablet)flow.addView(item);else{item.setPadding(0,0,dp(12),0);(i<3?legendTop:legendBottom).addView(item);}
+            legend.addView(item);
         }
-        if(tablet)c.addView(flow);else{legend.addView(legendTop);legend.addView(legendBottom,margin(-1,-2,0,8,0,0));c.addView(legend);}
+        c.addView(legend,new LinearLayout.LayoutParams(-1,-2));
+        return c;
     }
     private final class FlowLegend extends ViewGroup {
         FlowLegend(Context c){super(c);}
