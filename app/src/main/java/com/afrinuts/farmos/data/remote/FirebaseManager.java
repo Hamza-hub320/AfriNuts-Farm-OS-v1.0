@@ -653,8 +653,6 @@ public class FirebaseManager {
                         .document(String.valueOf(batch.getId())).set(batchMap, com.google.firebase.firestore.SetOptions.merge()));
                 return;
             }
-            deleteQualityBatchFromCollection(farmId, batch.getId(), otherCollection);
-            deleteQualityBatchFromCollection(farmId, batch.getId(), SUBCOLLECTION_QUALITY_BATCHES);
             Tasks.await(db.collection(COLLECTION_FARMS)
                     .document(farmId)
                     .collection(ownCollection)
@@ -674,31 +672,25 @@ public class FirebaseManager {
                 .get();
     }
 
-    public void deleteQualityBatch(String farmId, long batchId) throws Exception {
-        try {
-            deleteQualityBatchFromCollection(farmId, batchId, SUBCOLLECTION_QUALITY_BATCHES);
-            deleteQualityBatchFromCollection(farmId, batchId, SUBCOLLECTION_RCN_QUALITY_BATCHES);
-            deleteQualityBatchFromCollection(farmId, batchId, SUBCOLLECTION_KERNEL_QUALITY_BATCHES);
-            Log.d(TAG, "Quality batch deleted: " + batchId);
-        } catch (Exception e) {
-            Log.e(TAG, "Error deleting quality batch", e);
-            throw new Exception("Failed to delete quality batch from Firestore", e);
-        }
+    public void requestBatchCancellation(QualityBatchEntity batch,String farmId) throws Exception {
+        String collection=batch.isKernel()?SUBCOLLECTION_KERNEL_QUALITY_BATCHES:SUBCOLLECTION_RCN_QUALITY_BATCHES;
+        Map<String,Object> fields=new HashMap<>();
+        fields.put("batchStatus","CANCEL_PENDING");fields.put("cancelledBy",batch.getCancelledBy());
+        fields.put("cancelReason",batch.getCancelReason());fields.put("cancelledAt",0L);
+        fields.put("cancelRequestedAt",batch.getCancelRequestedAt());
+        fields.put("cancelRejectedReason",null);fields.put("updatedAt",batch.getUpdatedAt());
+        com.google.firebase.firestore.DocumentReference ref=db.collection(COLLECTION_FARMS)
+                .document(farmId).collection(collection).document(String.valueOf(batch.getId()));
+        Tasks.await(db.runTransaction(tx -> {
+            com.google.firebase.firestore.DocumentSnapshot current=tx.get(ref);
+            Long requested=current.getLong("cancelRequestedAt");
+            if(requested!=null && requested==batch.getCancelRequestedAt()
+                    && current.getString("batchStatus")!=null) return null;
+            tx.update(ref,fields);
+            return null;
+        }));
     }
 
-    private void deleteQualityBatchFromCollection(String farmId, long batchId, String subcollection)
-            throws Exception {
-        try {
-            Tasks.await(db.collection(COLLECTION_FARMS)
-                    .document(farmId)
-                    .collection(subcollection)
-                    .document(String.valueOf(batchId))
-                    .delete());
-        } catch (ExecutionException | InterruptedException e) {
-            Log.e(TAG, "Error deleting quality batch " + batchId + " from " + subcollection, e);
-            throw new Exception("Failed to delete quality batch from " + subcollection, e);
-        }
-    }
 
 // ========================================
 // SUPPLIER OPERATIONS

@@ -828,13 +828,7 @@ public class FirestoreSyncManager {
                                         List<QualityBatchEntity> batches = database.qualityBatchDao()
                                                 .getBatchesBySupplierIdSync(remoteSupplier.getId());
 
-                                        // 2. Delete all batches
-                                        for (QualityBatchEntity batch : batches) {
-                                            database.qualityBatchDao().delete(batch);
-                                            Log.d(TAG, "🗑️ Deleted batch: " + batch.getBatchNumber() +
-                                                    " for supplier: " + remoteSupplier.getName());
-                                        }
-
+                                        // Preserve batch history when a supplier is removed remotely.
                                         // 3. Delete the supplier
                                         database.supplierDao().delete(remoteSupplier);
                                         Log.d(TAG, "🗑️ Deleted supplier: " + remoteSupplier.getName() +
@@ -1004,27 +998,6 @@ public class FirestoreSyncManager {
     }
 
     // Add this helper method
-    private void deleteSupplierAndBatches(SupplierEntity supplier) {
-        try {
-            // 1. Get all batches for this supplier
-            List<QualityBatchEntity> batches = database.qualityBatchDao()
-                    .getBatchesBySupplierIdSync(supplier.getId());
-
-            // 2. Delete all batches
-            for (QualityBatchEntity batch : batches) {
-                database.qualityBatchDao().delete(batch);
-                Log.d(TAG, "🗑️ Deleted batch: " + batch.getBatchNumber() + " for supplier: " + supplier.getName());
-            }
-
-            // 3. Delete the supplier
-            database.supplierDao().delete(supplier);
-            Log.d(TAG, "🗑️ Deleted supplier: " + supplier.getName() + " with " + batches.size() + " batches");
-
-        } catch (Exception e) {
-            Log.e(TAG, "Error deleting supplier and batches", e);
-        }
-    }
-
     // ========================================
 // SUPPLIER COMMITMENTS LISTENER
 // ========================================
@@ -1380,7 +1353,10 @@ public class FirestoreSyncManager {
                                             Log.d(TAG, "➕ New quality batch: " + remoteBatch.getBatchNumber()
                                                     + " (id=" + remoteBatch.getId() + ")"
                                                     + " remoteUpdatedAt=" + remoteBatch.getUpdatedAt());
-                                        } else if (remoteBatch.getUpdatedAt() > localBatch.getUpdatedAt()) {
+                                        } else if (("CANCELLED".equals(remoteBatch.getBatchStatus()) && !"CANCELLED".equals(localBatch.getBatchStatus()))
+                                            || remoteBatch.getUpdatedAt() > localBatch.getUpdatedAt()
+                                            || ("CANCEL_PENDING".equals(localBatch.getBatchStatus())
+                                                && remoteBatch.getCancelRejectedReason()!=null)) {
                                             database.qualityBatchDao().update(remoteBatch);
                                             Log.d(TAG, "📥 Updated quality batch: " + remoteBatch.getBatchNumber()
                                                     + " (id=" + remoteBatch.getId() + ")"
@@ -1402,8 +1378,7 @@ public class FirestoreSyncManager {
                                     break;
 
                                 case REMOVED:
-                                    database.qualityBatchDao().delete(remoteBatch);
-                                    Log.d(TAG, "❌ Quality batch deleted: " + remoteBatch.getBatchNumber());
+                                    Log.w(TAG, "Ignoring remote batch deletion to preserve history: " + remoteBatch.getId());
                                     break;
                             }
                         }

@@ -47,6 +47,9 @@ public interface QualityBatchDao {
     @Query("SELECT * FROM quality_batches WHERE farmId = :farmId ORDER BY processingDate DESC")
     List<QualityBatchEntity> getBatchesByFarmId(long farmId);
 
+    @Query("SELECT * FROM quality_batches WHERE farmId = :farmId AND COALESCE(batchStatus,'') NOT IN ('CANCELLED','CANCEL_PENDING') ORDER BY processingDate DESC")
+    List<QualityBatchEntity> getActiveBatchesByFarmId(long farmId);
+
     @Query("SELECT * FROM quality_batches WHERE farmId = :farmId ORDER BY processingDate DESC")
     LiveData<List<QualityBatchEntity>> getBatchesByFarmIdLiveData(long farmId);
 
@@ -97,10 +100,10 @@ public interface QualityBatchDao {
     void markAsSynced(long id);
 
     // Statistics
-    @Query("SELECT COUNT(*) FROM quality_batches WHERE farmId = :farmId")
+    @Query("SELECT COUNT(*) FROM quality_batches WHERE farmId = :farmId AND COALESCE(batchStatus,'') NOT IN ('CANCELLED','CANCEL_PENDING')")
     int getTotalBatchCount(long farmId);
 
-    @Query("SELECT SUM(weightKg) FROM quality_batches WHERE farmId = :farmId")
+    @Query("SELECT SUM(weightKg) FROM quality_batches WHERE farmId = :farmId AND COALESCE(batchStatus,'') NOT IN ('CANCELLED','CANCEL_PENDING')")
     double getTotalProcessedWeight(long farmId);
 
     @Query("SELECT * FROM quality_batches WHERE supplierId = :supplierId ORDER BY processingDate DESC")
@@ -110,9 +113,9 @@ public interface QualityBatchDao {
     List<QualityBatchEntity> getBatchesBySupplierIdSync(long supplierId);
 
 
-    @Query("SELECT COUNT(*) FROM quality_batches WHERE supplierId = :supplierId")
+    @Query("SELECT COUNT(*) FROM quality_batches WHERE supplierId = :supplierId AND COALESCE(batchStatus,'') NOT IN ('CANCELLED','CANCEL_PENDING')")
     int getBatchCountBySupplierId(long supplierId);
 
-    @Query("SELECT SUM(weightKg) FROM quality_batches WHERE supplierId = :supplierId")
+    @Query("SELECT SUM(weightKg) FROM quality_batches WHERE supplierId = :supplierId AND COALESCE(batchStatus,'') NOT IN ('CANCELLED','CANCEL_PENDING')")
     double getTotalWeightBySupplierId(long supplierId);
 }

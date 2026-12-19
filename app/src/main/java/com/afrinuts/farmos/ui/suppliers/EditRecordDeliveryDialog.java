@@ -126,6 +126,16 @@ public class EditRecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDi
         View view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_edit_record_delivery, null);
 
         initViews(view);
+        android.widget.Button cancelBatch=view.findViewById(R.id.btnCancelBatch);
+        cancelBatch.setVisibility(com.afrinuts.farmos.ui.quality.CancelBatchDialog.allowed(sessionManager)
+                ? View.VISIBLE : View.GONE);
+        cancelBatch.setOnClickListener(v->{
+            if(batch==null)return;
+            com.afrinuts.farmos.ui.quality.CancelBatchDialog d=
+                    com.afrinuts.farmos.ui.quality.CancelBatchDialog.forBatch(batch.getId());
+            d.onSaved(()->{if(listener!=null)listener.onDeliveryUpdated();dismiss();});
+            d.show(getParentFragmentManager(),"CancelBatch");
+        });
         setupDatePicker();
         setupGradeDropdown();
         setupSourceTypeDropdown();

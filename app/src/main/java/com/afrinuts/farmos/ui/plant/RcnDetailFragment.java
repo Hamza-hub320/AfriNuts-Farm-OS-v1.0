@@ -52,7 +52,7 @@ public class RcnDetailFragment extends Fragment {
             AppDatabase db=AppDatabase.getInstance(app);UserEntity user=db.userDao().getUserByUid(uid);String loadedRoles=user==null?"":user.getBusinessRoles();
             QualityBatchEntity loadedBatch=db.qualityBatchDao().getBatchById(Long.parseLong(id));if(loadedBatch==null)throw new IllegalStateException("Lot unavailable");
             List<com.afrinuts.farmos.data.local.entity.WarehousePartEntity> loadedParts=db.warehouseDao().batchParts(loadedBatch.getFarmId(),loadedBatch.getId());
-            List<QualityBatchEntity> allBatches=db.qualityBatchDao().getBatchesByFarmId(loadedBatch.getFarmId());List<StageRecordEntity> allRecords=db.stageRecordDao().getAll();
+            List<QualityBatchEntity> allBatches=db.qualityBatchDao().getActiveBatchesByFarmId(loadedBatch.getFarmId());List<StageRecordEntity> allRecords=db.stageRecordDao().getAll();
             java.util.Map<String,List<StageRecordEntity>> stageMap=new java.util.HashMap<>();for(StageRecordEntity record:allRecords)stageMap.computeIfAbsent(record.getBatchId(),k->new java.util.ArrayList<>()).add(record);
             java.util.Set<Long> revenueIds=new java.util.HashSet<>(),traceIds=new java.util.HashSet<>(),exportedIds=new java.util.HashSet<>();
             for(QualityBatchEntity candidate:allBatches){if(!db.revenueDao().getRevenuesByBatchId(candidate.getId()).isEmpty())revenueIds.add(candidate.getId());com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity trace=db.batchTraceabilityDao().getByQualityBatchId(candidate.getId());if(trace!=null){traceIds.add(candidate.getId());if(trace.isExported())exportedIds.add(candidate.getId());}}

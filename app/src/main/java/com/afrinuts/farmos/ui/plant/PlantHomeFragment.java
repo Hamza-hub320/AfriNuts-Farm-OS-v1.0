@@ -60,7 +60,7 @@ public class PlantHomeFragment extends Fragment {
             UserEntity user = db.userDao().getUserByUid(uid);
             long farmId = user == null ? 1 : user.getFarmId();
             java.util.Set<String> farmBatchIds = new java.util.HashSet<>();
-            for (QualityBatchEntity batch : db.qualityBatchDao().getBatchesByFarmId(farmId)) farmBatchIds.add(String.valueOf(batch.getId()));
+            for (QualityBatchEntity batch : db.qualityBatchDao().getActiveBatchesByFarmId(farmId)) farmBatchIds.add(String.valueOf(batch.getId()));
             rows.removeIf(record -> !farmBatchIds.contains(record.getBatchId()));
             Map<String,List<StageRecordEntity>> grouped = new LinkedHashMap<>();
             for (StageRecordEntity record : rows) grouped.computeIfAbsent(record.getBatchId(), k -> new ArrayList<>()).add(record);

@@ -178,7 +178,7 @@ public class ReportDetailFragment extends Fragment {
             List<ExpenseEntity> loadedExpenses = database.expenseDao().getExpensesByFarmId(loadedFarm.getId());
             List<RevenueEntity> loadedRevenues = database.revenueDao().getRevenuesByFarmId(loadedFarm.getId());
             List<TaskEntity> loadedTasks = database.taskDao().getTasksByFarmId(loadedFarm.getId());
-            List<QualityBatchEntity> loadedQuality = database.qualityBatchDao().getBatchesByFarmId(loadedFarm.getId());
+            List<QualityBatchEntity> loadedQuality = database.qualityBatchDao().getActiveBatchesByFarmId(loadedFarm.getId());
             for (QualityBatchEntity batch : loadedQuality) if (batch.getSupplierId() != null) {
                 SupplierEntity supplier = database.supplierDao().getSupplierById(batch.getSupplierId());
                 if (supplier != null) batch.setSupplierName(supplier.getName());

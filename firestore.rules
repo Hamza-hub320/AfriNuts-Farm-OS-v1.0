@@ -30,6 +30,41 @@ service cloud.firestore {
       in ['OWNER', 'CEO', 'COMPLIANCE_OFFICER', 'MANAGER'];
     }
 
+    function cancelFields() {
+      return ['batchStatus','cancelledBy','cancelledAt','cancelRequestedAt','cancelReason','cancelRejectedReason'];
+    }
+    function cancelOwner(farmId) {
+      return (isOwner() || hasRole('CEO'))
+        && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId;
+    }
+    function ordinaryBatchCreate() {
+      return !request.resource.data.keys().hasAny(cancelFields());
+    }
+    function ordinaryBatchUpdate() {
+      return resource.data.get('batchStatus', '') != 'CANCEL_PENDING'
+        && resource.data.get('batchStatus', '') != 'CANCELLED'
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(cancelFields());
+    }
+    function requestBatchCancel(farmId) {
+      let b = resource.data;
+      let a = request.resource.data;
+      return cancelOwner(farmId) && b.get('farmId', 0) == int(farmId)
+        && b.get('batchStatus', '') in ['', 'ACTIVE']
+        && b.get('locationCode', null) in [null, '']
+        && b.get('kernelQcDate', 0) == 0 && b.get('kernelOutputKg', 0) == 0
+        && b.get('productType', '') != 'KERNEL'
+        && a.get('batchStatus', '') == 'CANCEL_PENDING'
+        && a.get('cancelledBy', '') == request.auth.uid
+        && a.get('cancelRequestedAt', 0) is int && a.cancelRequestedAt > 0
+        && a.get('cancelledAt', 0) == 0
+        && a.get('cancelReason', '') is string && a.cancelReason.size() > 0 && a.cancelReason.size() <= 1000
+        && a.diff(b).affectedKeys().hasOnly(['batchStatus','cancelledBy','cancelRequestedAt',
+          'cancelledAt','cancelReason','cancelRejectedReason','updatedAt']);
+    }
+    function cancelledWarehouseBatch(farmId, id) {
+      let path = /databases/$(database)/documents/farms/$(farmId)/rcn_quality_batches/$(string(id));
+      return exists(path) && get(path).data.get('batchStatus', '') in ['CANCEL_PENDING','CANCELLED'];
+    }
     function isFieldOfficer() {
       return hasRole('FIELD_OFFICER');
     }
@@ -59,7 +94,7 @@ service cloud.firestore {
     function validRcnIntake(farmId) {
       let d = request.resource.data;
       let changes = d.diff(resource.data).affectedKeys();
-      return qcMember(farmId) && resource.data.get('productType', '') == 'RCN'
+      return qcMember(farmId) && ordinaryBatchUpdate() && resource.data.get('productType', '') == 'RCN'
         && resource.data.get('farmId', 0) == int(farmId)
         && changes.hasOnly(['moistureContent', 'nutCountPerKg', 'defectiveRate', 'kernelRatio',
           'qualityGrade', 'intakeGrade', 'intakeRcnQualityScore', 'qualityScore', 'rcnQualityScore',
@@ -82,7 +117,7 @@ service cloud.firestore {
           'processingDate', 'exportDate', 'buyer', 'destination', 'weightKg', 'grade', 'pricePerKg',
           'totalAmount', 'documents', 'traceabilityUrl', 'masterBatchId', 'createdAt', 'updatedAt', 'isSynced'])
         && t.qualityBatchId is int && t.farmId == int(farmId)
-        && t.id == int(traceId) && batch.productType == 'RCN'
+        && t.id == int(traceId) && batch.get('batchStatus','') in ['', 'ACTIVE'] && batch.productType == 'RCN'
         && batch.get('inspectionDate', 0) > 0 && batch.intakeGrade in ['PREMIUM', 'STANDARD']
         && t.batchNumber == batch.batchNumber && t.supplierId == batch.supplierId
         && t.rawWeightKg == batch.weightKg && t.qualityGrade is string
@@ -289,12 +324,15 @@ service cloud.firestore {
       }
 
       match /quality_batches/{batchId} {
-        allow read, write: if isInternal();
+        allow read: if isInternal();
+        allow create: if isInternal() && ordinaryBatchCreate();
+        allow update: if isInternal() && ordinaryBatchUpdate();
+        allow delete: if false;
       }
 
       match /rcn_quality_batches/{batchId} {
         allow update: if validRcnIntake(farmId);
-        allow create: if isFieldOfficer()
+        allow create: if isFieldOfficer() && ordinaryBatchCreate()
           && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
           && request.resource.data.get('farmId', 0) == int(farmId)
           && request.resource.data.get('productType', '') == 'RCN'
@@ -303,16 +341,22 @@ service cloud.firestore {
           && request.resource.data.get('weightKg', 0) is number
           && request.resource.data.get('weightKg', 0) > 0;
         allow read: if warehouseViewer(farmId);
-        allow read, write: if isInternal();
-        allow update: if canWarehouseConfirm()
+        allow read: if isInternal();
+        allow create: if isInternal() && ordinaryBatchCreate();
+        allow update: if (isInternal() && ordinaryBatchUpdate()) || requestBatchCancel(farmId);
+        allow update: if canWarehouseConfirm() && ordinaryBatchUpdate()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locationCode']);
+        allow delete: if false;
       }
 
       match /kernel_quality_batches/{batchId} {
         allow read: if warehouseViewer(farmId);
-        allow read, write: if isInternal();
-        allow update: if canWarehouseConfirm()
+        allow read: if isInternal();
+        allow create: if isInternal() && ordinaryBatchCreate();
+        allow update: if isInternal() && ordinaryBatchUpdate();
+        allow update: if canWarehouseConfirm() && ordinaryBatchUpdate()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locationCode']);
+        allow delete: if false;
       }
 
       match /warehouse_locations/{locationCode} {
@@ -359,7 +403,9 @@ service cloud.firestore {
 
       match /warehouse_parts/{partId} {
         allow read: if canWarehouseView();
-        allow create, update, delete: if canWarehouseConfirm();
+        allow create, update: if canWarehouseConfirm()
+          && !cancelledWarehouseBatch(farmId, request.resource.data.get('batchId', 0));
+        allow delete: if canWarehouseConfirm();
       }
 
       match /location_moves/{moveId} {
@@ -420,8 +466,12 @@ service cloud.firestore {
       }
 
       match /batch_traceability/{traceabilityId} {
-        allow create: if validQcTrace(farmId, traceabilityId);
-        allow read, write: if isInternal();
+        allow create: if validQcTrace(farmId, traceabilityId)
+          || (isInternal() && !cancelledWarehouseBatch(farmId, request.resource.data.get('qualityBatchId', 0)));
+        allow read: if isInternal();
+        allow update: if isInternal() && resource.data.get('status', '') != 'CANCELLED'
+          && request.resource.data.get('status', '') != 'CANCELLED';
+        allow delete: if false;
       }
 
       match /master_traceability/{traceabilityId} {

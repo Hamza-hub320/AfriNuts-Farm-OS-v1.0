@@ -133,7 +133,7 @@ public class QualityBatchRepository {
         double total = 0;
         int count = 0;
         for (QualityBatchEntity batch : batches) {
-            if (batch.getIntakeRcnQualityScore() <= 0) continue;
+            if (batch.isCancelled() || batch.getIntakeRcnQualityScore() <= 0) continue;
             total += batch.getIntakeRcnQualityScore();
             count++;
         }
@@ -177,7 +177,7 @@ public class QualityBatchRepository {
     }
 
     public List<QualityBatchEntity> getAllBatchesSync() {
-        return database.qualityBatchDao().getBatchesByFarmId(farmId);
+        return database.qualityBatchDao().getActiveBatchesByFarmId(farmId);
     }
 
     // Supplier-related batch queries
@@ -328,32 +328,7 @@ public class QualityBatchRepository {
     }
 
 
-    // ========================================
-    // DELETE
-    // ========================================
 
-    // In QualityBatchRepository.java
-    public void deleteBatch(QualityBatchEntity batch, RepositoryCallback<Boolean> callback) {
-        executor.execute(() -> {
-            try {
-                // Delete from local database
-                database.qualityBatchDao().delete(batch);
-                Log.d(TAG, "Quality batch deleted locally: " + batch.getBatchNumber());
-
-                // Queue for sync to Firestore
-                if (!firestoreSyncManager.isRemoteUpdate()) {
-                    syncManager.queueForSync("quality_batch", batch.getId(), SyncEntity.SyncAction.DELETE);
-                    syncManager.triggerAutoSync();
-                }
-
-                mainHandler.post(() -> callback.onSuccess(true));
-
-            } catch (Exception e) {
-                Log.e(TAG, "Error deleting quality batch", e);
-                mainHandler.post(() -> callback.onError(e.getMessage()));
-            }
-        });
-    }
 
     // ========================================
     // ANALYTICS

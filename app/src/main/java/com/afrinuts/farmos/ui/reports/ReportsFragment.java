@@ -292,7 +292,7 @@ public class ReportsFragment extends Fragment {
                 List<ExpenseEntity> expenses = database.expenseDao().getExpensesByFarmId(farm.getId());
                 List<RevenueEntity> revenues = database.revenueDao().getRevenuesByFarmId(farm.getId());
                 List<TaskEntity> tasks = database.taskDao().getTasksByFarmId(farm.getId());
-                List<QualityBatchEntity> qualityBatches = database.qualityBatchDao().getBatchesByFarmId(farm.getId());
+                List<QualityBatchEntity> qualityBatches = database.qualityBatchDao().getActiveBatchesByFarmId(farm.getId());
                 for (QualityBatchEntity batch : qualityBatches) {
                     if (batch.getSupplierId() != null) {
                         com.afrinuts.farmos.data.local.entity.SupplierEntity supplier =

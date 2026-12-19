@@ -59,6 +59,14 @@ public class QualityBatchEntity {
     private double weightKg;
     @androidx.room.ColumnInfo(defaultValue = "0")
     private int bagCount;
+    private String batchStatus;
+    private String cancelledBy;
+    private String cancelReason;
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    private long cancelledAt;
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    private long cancelRequestedAt;
+    private String cancelRejectedReason;
 
     private QualityGrade qualityGrade;
     private QualityGrade intakeGrade;
@@ -431,13 +439,26 @@ public class QualityBatchEntity {
         return inspectionDate > 0 && korGPerKg > 0;
     }
 
+    public String getBatchStatus(){return batchStatus;}
+    public void setBatchStatus(String v){batchStatus=v;}
+    public String getCancelledBy(){return cancelledBy;}
+    public void setCancelledBy(String v){cancelledBy=v;}
+    public String getCancelReason(){return cancelReason;}
+    public void setCancelReason(String v){cancelReason=v;}
+    public long getCancelledAt(){return cancelledAt;}
+    public void setCancelledAt(long v){cancelledAt=v;}
+    public long getCancelRequestedAt(){return cancelRequestedAt;}
+    public void setCancelRequestedAt(long v){cancelRequestedAt=v;}
+    public String getCancelRejectedReason(){return cancelRejectedReason;}
+    public void setCancelRejectedReason(String v){cancelRejectedReason=v;}
+    public boolean isCancelled(){return "CANCELLED".equals(batchStatus) || "CANCEL_PENDING".equals(batchStatus);}
     /**
      * SOP §4.5 + §4.6: only inspected, non-rejected batches may be sold or shipped.
      * A fresh delivery (STANDARD placeholder, no measurements) is not saleable.
      * A REJECT is not saleable.
      */
     public boolean isSaleable() {
-        if (!isInspected()) return false;
+        if (isCancelled() || !isInspected()) return false;
         if (qualityGrade == QualityBatchEntity.QualityGrade.REJECT) return false;
         return true;
     }

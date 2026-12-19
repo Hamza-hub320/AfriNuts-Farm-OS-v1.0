@@ -204,7 +204,9 @@ public class QualityBatchDetailFragment extends Fragment {
         SimpleDateFormat dateFormat = new SimpleDateFormat("MMM dd, yyyy", Locale.getDefault());
         long date = batch.getRelevantDate();
         String dateText = date > 0 ? dateFormat.format(date) : "—";
-        tvBatchNumber.setText(batch.getBatchNumber() == null ? "—" : batch.getBatchNumber());
+        tvBatchNumber.setText((batch.getBatchNumber() == null ? "—" : batch.getBatchNumber())
+                + (batch.isCancelled()?" · "+batch.getBatchStatus():""));
+        if(batch.isCancelled())tvBatchNumber.append("\n"+batch.getCancelReason()+" · "+batch.getCancelledBy()+" · "+batch.getCancelledAt());
         String supplierLabel = supplier == null || supplier.getName() == null ? "" : supplier.getName();
         String coop = supplier != null && supplier.getCooperativeName() != null && !supplier.getCooperativeName().trim().isEmpty()
                 ? supplier.getCooperativeName().trim() : batch.getSourceType() == null ? "" : batch.getSourceType().getDisplayName();
@@ -495,7 +497,7 @@ public class QualityBatchDetailFragment extends Fragment {
         addWeightedAction(topRow, share, 0.9f);
         actions.addView(topRow);
 
-        MaterialButton delete = actionButton("Delete", 0xFFF8E4DD, 0xFFB3402A, false);
+        MaterialButton delete = actionButton("Cancel batch", 0xFFF8E4DD, 0xFFB3402A, false);
         LinearLayout.LayoutParams deleteParams = new LinearLayout.LayoutParams(-1, dp(58));
         deleteParams.topMargin = dp(8);
         actions.addView(delete, deleteParams);
@@ -505,7 +507,7 @@ public class QualityBatchDetailFragment extends Fragment {
                 ? com.afrinuts.farmos.utils.AccessMap.canRecordKernelQc(session.getUserRole(), businessRoles)
                 : com.afrinuts.farmos.utils.AccessMap.canDoQualityControl(session.getUserRole());
         edit.setVisibility(canCorrectQc ? View.VISIBLE : View.GONE);
-        delete.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        delete.setVisibility(CancelBatchDialog.allowed(session) ? View.VISIBLE : View.GONE);
         boolean canSell = batch != null && batch.isSaleable();
         export.setEnabled(canSell); export.setAlpha(canSell ? 1f : 0.4f);
         share.setEnabled(canSell); share.setAlpha(canSell ? 1f : 0.4f);
@@ -520,7 +522,7 @@ public class QualityBatchDetailFragment extends Fragment {
         regrade.setOnClickListener(v -> showEditDialog(true));
         export.setOnClickListener(v -> exportQRCode());
         share.setOnClickListener(v -> shareTraceability());
-        delete.setOnClickListener(v -> confirmDelete());
+        delete.setOnClickListener(v -> openCancelBatch());
         return actions;
     }
 
@@ -608,24 +610,10 @@ public class QualityBatchDetailFragment extends Fragment {
         startActivity(Intent.createChooser(intent, "Share Traceability"));
     }
 
-    private void confirmDelete() {
-        if (batch == null || !session.canEditData()) return;
-        new MaterialAlertDialogBuilder(requireContext()).setTitle("Delete Batch")
-                .setMessage("Are you sure you want to delete batch " + batch.getBatchNumber() + "?")
-                .setNegativeButton("Cancel", null).setPositiveButton("Delete", (dialog, which) -> executor.execute(() -> {
-                    repository.deleteBatch(batch, new QualityBatchRepository.RepositoryCallback<Boolean>() {
-                        @Override public void onSuccess(Boolean result) {
-                            if (!isAdded()) return;
-                            requireActivity().runOnUiThread(() -> {
-                                Toast.makeText(requireContext(), "Batch deleted", Toast.LENGTH_SHORT).show();
-                                getParentFragmentManager().beginTransaction().remove(QualityBatchDetailFragment.this).commit();
-                            });
-                        }
-                        @Override public void onError(String error) {
-                            if (isAdded()) requireActivity().runOnUiThread(() -> Toast.makeText(requireContext(), "Error: " + error, Toast.LENGTH_LONG).show());
-                        }
-                    });
-                })).show();
+    private void openCancelBatch() {
+        if(batch==null || !CancelBatchDialog.allowed(session))return;
+        CancelBatchDialog d=CancelBatchDialog.forBatch(batch.getId());
+        d.onSaved(this::loadBatch);d.show(getParentFragmentManager(),"CancelBatch");
     }
 
     private void addSectionTitle(LinearLayout parent, String title) {

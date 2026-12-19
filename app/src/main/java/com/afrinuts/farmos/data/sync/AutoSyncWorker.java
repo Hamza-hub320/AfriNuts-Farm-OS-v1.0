@@ -1117,14 +1117,9 @@ public class AutoSyncWorker extends Worker {
                 Log.d(TAG, "Deleting supplier from Firestore: ID=" + syncItem.getEntityId());
                 try {
                     // First, delete all associated quality batches from Firestore
-                    List<QualityBatchEntity> batches = database.qualityBatchDao()
-                            .getBatchesBySupplierIdSync(syncItem.getEntityId());
-
-                    for (QualityBatchEntity batch : batches) {
-                        firebaseManager.deleteQualityBatch(farmId, batch.getId());
-                        Log.d(TAG, "Deleted associated batch from Firestore: " + batch.getBatchNumber());
-                    }
-
+                    // Supplier deletion must never erase linked batch history.
+                    if (!database.qualityBatchDao().getBatchesBySupplierIdSync(syncItem.getEntityId()).isEmpty())
+                        throw new IllegalStateException("Supplier has batch history");
                     // Then delete the supplier
                     firebaseManager.deleteSupplier(farmId, syncItem.getEntityId());
                     Log.d(TAG, "Supplier deleted from Firestore: ID=" + syncItem.getEntityId());
@@ -1272,6 +1267,11 @@ public class AutoSyncWorker extends Worker {
                     Log.e(TAG, "Quality batch not found in local DB: " + syncItem.getEntityId());
                     throw new IllegalStateException("Local record not found");
                 }
+                if ("CANCEL_PENDING".equals(batch.getBatchStatus())) {
+                    firebaseManager.requestBatchCancellation(batch,farmId);
+                    break;
+                }
+                if (batch.isCancelled()) break;
                 boolean fieldOfficer = new com.afrinuts.farmos.utils.SessionManager(getApplicationContext()).isFieldOfficer();
                 if (fieldOfficer) {
                     if (!SyncPermissionPolicy.canSyncFieldDelivery(UserEntity.UserRole.FIELD_OFFICER,
@@ -1287,16 +1287,7 @@ public class AutoSyncWorker extends Worker {
                 break;
 
             case DELETE:
-                // For DELETE, the batch might already be gone from local DB
-                Log.d(TAG, "Deleting quality batch from Firestore: ID=" + syncItem.getEntityId());
-                try {
-                    firebaseManager.deleteQualityBatch(farmId, syncItem.getEntityId());
-                    Log.d(TAG, "Quality batch deleted from Firestore: ID=" + syncItem.getEntityId());
-                } catch (Exception e) {
-                    Log.e(TAG, "Failed to delete quality batch from Firestore", e);
-                    throw e;
-                }
-                break;
+                throw new IllegalStateException("Batch deletion is disabled; use Cancel batch");
         }
     }
 

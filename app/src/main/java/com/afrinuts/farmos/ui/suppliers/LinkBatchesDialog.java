@@ -116,7 +116,7 @@ public class LinkBatchesDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
 
             List<QualityBatchEntity> eligibleBatches = new ArrayList<>();
             for (QualityBatchEntity batch : batches) {
-                if (!linkedBatchIds.contains(batch.getId())) eligibleBatches.add(batch);
+                if (!batch.isCancelled() && !linkedBatchIds.contains(batch.getId())) eligibleBatches.add(batch);
             }
 
             if (getActivity() == null) return;

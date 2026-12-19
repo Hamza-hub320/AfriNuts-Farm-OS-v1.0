@@ -282,7 +282,10 @@ public class SupplierDetailFragment extends Fragment {
                 int korSamples = 0;
                 int premiumCount = 0;
                 int standardCount = 0;
+                int activeCount=0;
                 for (QualityBatchEntity batch : batches) {
+                    if(batch.isCancelled())continue;
+                    activeCount++;
                     totalWeight += batch.getWeightKg();
                     if (batch.getKorGPerKg() > 0) {
                         totalKor += batch.getKorGPerKg();
@@ -292,12 +295,12 @@ public class SupplierDetailFragment extends Fragment {
                     else if (batch.getQualityGrade() == QualityBatchEntity.QualityGrade.STANDARD) standardCount++;
                 }
                 TextView count = root.findViewById(R.id.tvPaneBatchStatsCount);
-                count.setText(batches.size() + " total");
+                count.setText(activeCount + " total");
                 ((TextView) root.findViewById(R.id.tvPaneBatchVolume)).setText(
                         String.format(Locale.getDefault(), "%,.0f kg", totalWeight));
                 ((TextView) root.findViewById(R.id.tvPaneBatchAverageKor)).setText(korSamples == 0
                         ? "—" : String.format(Locale.getDefault(), "%.0f g/kg", totalKor / korSamples));
-                ((TextView) root.findViewById(R.id.tvPaneBatchPremiumCount)).setText(premiumCount + " of " + batches.size());
+                ((TextView) root.findViewById(R.id.tvPaneBatchPremiumCount)).setText(premiumCount + " of " + activeCount);
                 ((TextView) root.findViewById(R.id.tvPaneGradeLegendPremium)).setText(
                         "Premium · " + premiumCount + " batches");
                 ((TextView) root.findViewById(R.id.tvPaneGradeLegendStandard)).setText(
@@ -308,7 +311,7 @@ public class SupplierDetailFragment extends Fragment {
                 if (paneVolume != null) paneVolume.setText(formattedVolume);
                 if (annualVolume != null) annualVolume.setText(formattedVolume);
 
-                float remainderWeight = Math.max(0, batches.size() - premiumCount);
+                float remainderWeight = Math.max(0, activeCount - premiumCount);
                 LinearLayout.LayoutParams premiumParams = (LinearLayout.LayoutParams)
                         root.findViewById(R.id.viewPanePremiumBar).getLayoutParams();
                 premiumParams.width = 0;

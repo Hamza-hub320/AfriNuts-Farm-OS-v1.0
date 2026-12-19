@@ -135,19 +135,10 @@ public class SupplierRepository {
     public void deleteSupplier(SupplierEntity supplier, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
-                // 1. Get all batches for this supplier
-                List<QualityBatchEntity> batches = database.qualityBatchDao()
-                        .getBatchesBySupplierIdSync(supplier.getId());
-
-                // 2. Delete each batch from local database and queue for sync
-                for (QualityBatchEntity batch : batches) {
-                    database.qualityBatchDao().delete(batch);
-                    if (!firestoreSyncManager.isRemoteUpdate()) {
-                        syncManager.queueForSync("quality_batch", batch.getId(), SyncEntity.SyncAction.DELETE);
-                    }
-                    Log.d(TAG, "Deleted associated batch: " + batch.getBatchNumber());
+                if (database.qualityBatchDao().getBatchesBySupplierIdSync(supplier.getId()).size() > 0) {
+                    mainHandler.post(() -> callback.onError("Supplier has batch history and cannot be deleted"));
+                    return;
                 }
-
                 // 3. Delete the supplier from local database
                 database.supplierDao().delete(supplier);
                 Log.d(TAG, "Supplier deleted locally: " + supplier.getName());

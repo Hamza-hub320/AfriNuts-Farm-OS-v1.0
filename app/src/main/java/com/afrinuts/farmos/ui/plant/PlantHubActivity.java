@@ -319,7 +319,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         new Thread(()->{
             AppDatabase db=AppDatabase.getInstance(getApplicationContext());
             java.util.Set<String> ids=new java.util.HashSet<>();
-            for(com.afrinuts.farmos.data.local.entity.QualityBatchEntity b:db.qualityBatchDao().getBatchesByFarmId(farm))ids.add(String.valueOf(b.getId()));
+            for(com.afrinuts.farmos.data.local.entity.QualityBatchEntity b:db.qualityBatchDao().getActiveBatchesByFarmId(farm))ids.add(String.valueOf(b.getId()));
             java.util.Map<String,StageRecordEntity> latest=new java.util.HashMap<>();
             for(StageRecordEntity r:db.stageRecordDao().getAll())if(ids.contains(r.getBatchId())){
                 StageRecordEntity old=latest.get(r.getBatchId());
@@ -398,7 +398,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             if (summaryUser == null && uid != null) summaryUser = db.userDao().getUserByUid(uid);
             final long farmId = summaryUser == null ? 1 : summaryUser.getFarmId();
             java.util.Set<String> batchIds = new java.util.HashSet<>();
-            for (QualityBatchEntity batch : db.qualityBatchDao().getBatchesByFarmId(farmId)) batchIds.add(String.valueOf(batch.getId()));
+            for (QualityBatchEntity batch : db.qualityBatchDao().getActiveBatchesByFarmId(farmId)) batchIds.add(String.valueOf(batch.getId()));
             List<StageRecordEntity> rows = db.stageRecordDao().getAll();
             rows.removeIf(record -> !batchIds.contains(record.getBatchId()));
             java.util.Map<String, StageRecordEntity> latest = new java.util.HashMap<>();
@@ -545,7 +545,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             AppDatabase db = AppDatabase.getInstance(getApplicationContext());
             java.util.Set<String> farmBatchIds = new java.util.HashSet<>();
             long farmId = localUser == null ? 1 : localUser.getFarmId();
-            for (QualityBatchEntity batch : db.qualityBatchDao().getBatchesByFarmId(farmId)) farmBatchIds.add(String.valueOf(batch.getId()));
+            for (QualityBatchEntity batch : db.qualityBatchDao().getActiveBatchesByFarmId(farmId)) farmBatchIds.add(String.valueOf(batch.getId()));
             List<StageRecordEntity> records = db.stageRecordDao().getAll();
             records.removeIf(record -> !farmBatchIds.contains(record.getBatchId()));
             java.util.Map<String, Integer> nextStageByBatch = new java.util.LinkedHashMap<>();
@@ -598,7 +598,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private void openSendToProcessing() {
         new Thread(() -> {
             AppDatabase db = AppDatabase.getInstance(getApplicationContext());
-            List<QualityBatchEntity> available = db.qualityBatchDao().getBatchesByFarmId(localUser == null ? 1 : localUser.getFarmId());
+            List<QualityBatchEntity> available = db.qualityBatchDao().getActiveBatchesByFarmId(localUser == null ? 1 : localUser.getFarmId());
             List<StageRecordEntity> inProcess = db.stageRecordDao().getAll();
             long farmId = localUser == null ? 1 : localUser.getFarmId();
             java.util.Set<String> masterBatchNumbers = new java.util.HashSet<>();
@@ -705,7 +705,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             SessionManager session = new SessionManager(host);
             UserEntity user = db.userDao().getUserByUid(session.getUserUid());
             long farmId = user == null ? 1 : user.getFarmId();
-            List<QualityBatchEntity> allBatches = db.qualityBatchDao().getBatchesByFarmId(farmId);
+            List<QualityBatchEntity> allBatches = db.qualityBatchDao().getActiveBatchesByFarmId(farmId);
             List<StageRecordEntity> stages = db.stageRecordDao().getAll();
             StageRecordEntity latestShiftRecord=null;for(StageRecordEntity record:stages)if(record.getShift()!=null&&!record.getShift().trim().isEmpty()&&(latestShiftRecord==null||record.getDate()>latestShiftRecord.getDate()))latestShiftRecord=record;final String activeShift=latestShiftRecord==null?"Shift not recorded":latestShiftRecord.getShift().trim();
             Map<String,List<StageRecordEntity>> stageMap=new java.util.HashMap<>();for(StageRecordEntity record:stages)stageMap.computeIfAbsent(record.getBatchId(),k->new ArrayList<>()).add(record);

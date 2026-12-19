@@ -76,6 +76,23 @@ async function main(){
     method:'PATCH',headers:{Authorization:'Bearer '+auth('driver'),'Content-Type':'application/json'},
     body:JSON.stringify({fields:{state:{stringValue:'DONE'}}})});
   assert.equal(bad.status,403);
-  console.log('Delivery, supplier activation and warehouse rules passed');
+  await put('users/realowner',{role:'OWNER',farmId:1,isActive:true},'owner');
+  await put('users/ceo',{role:'CEO',farmId:1,isActive:true},'owner');
+  await put('users/manager',{role:'MANAGER',farmId:1,isActive:true},'owner');
+  const cancelPath='farms/1/rcn_quality_batches/9200';
+  const live={id:9200,farmId:1,productType:'RCN',weightKg:2000,locationCode:'',kernelQcDate:0,kernelOutputKg:0};
+  const pending={...live,batchStatus:'CANCEL_PENDING',cancelledBy:'realowner',cancelRequestedAt:10,
+    cancelledAt:0,cancelReason:'Duplicate delivery',updatedAt:10};
+  await put(cancelPath,live,'owner');
+  for(const uid of ['manager','qc','field','supervisor','driver','ceo'])
+    assert.equal((await put(cancelPath,pending,auth(uid))).status,403,'cannot request as '+uid);
+  assert.equal((await put(cancelPath,{...pending,cancelReason:''},auth('realowner'))).status,403);
+  assert.equal((await put(cancelPath,{...pending,batchStatus:'CANCELLED'},auth('realowner'))).status,403);
+  assert.equal((await put(cancelPath,pending,auth('realowner'))).status,200,'owner requests cancellation');
+  assert.equal((await put(cancelPath,live,auth('realowner'))).status,403,'cannot undo pending cancellation');
+  assert.equal((await fetch(base+cancelPath,{method:'DELETE',headers:{Authorization:'Bearer '+auth('realowner')}})).status,403);
+  await put('farms/1/rcn_quality_batches/9201',{...live,id:9201,locationCode:'RCN-C01-01-1'},'owner');
+  assert.equal((await put('farms/1/rcn_quality_batches/9201',{...pending,id:9201,locationCode:'RCN-C01-01-1'},auth('realowner'))).status,403,'occupied denied');
+  console.log('Delivery, supplier activation, warehouse and cancellation rules passed');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

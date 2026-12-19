@@ -352,7 +352,7 @@ public class WarehouseFragment extends Fragment {
         });
     }
 
-    private void load(){if(scaleFixture){render();return;}android.app.Activity host=getActivity();if(host==null)return;new Thread(()->{DisposalExits.prepare(host.getApplicationContext(),farmId,session);List<WarehouseLocationEntity> initialLocations=db.warehouseDao().locations(farmId);if(removeLegacyDemoLocations(initialLocations))initialLocations=db.warehouseDao().locations(farmId);List<WarehouseLocationEntity> ls=initialLocations;List<QualityBatchEntity> bs=db.qualityBatchDao().getBatchesByFarmId(farmId);List<BatchTraceabilityEntity> traces=db.batchTraceabilityDao().getByFarmId(farmId);List<StageRecordEntity> ss=db.stageRecordDao().getAll();List<WarehouseMoveEntity> moves=db.warehouseDao().moves(farmId);List<WarehousePartEntity> parts=db.warehouseDao().parts(farmId);
+    private void load(){if(scaleFixture){render();return;}android.app.Activity host=getActivity();if(host==null)return;new Thread(()->{DisposalExits.prepare(host.getApplicationContext(),farmId,session);List<WarehouseLocationEntity> initialLocations=db.warehouseDao().locations(farmId);if(removeLegacyDemoLocations(initialLocations))initialLocations=db.warehouseDao().locations(farmId);List<WarehouseLocationEntity> ls=initialLocations;List<QualityBatchEntity> bs=db.qualityBatchDao().getActiveBatchesByFarmId(farmId);List<BatchTraceabilityEntity> traces=db.batchTraceabilityDao().getByFarmId(farmId);List<StageRecordEntity> ss=db.stageRecordDao().getAll();List<WarehouseMoveEntity> moves=db.warehouseDao().moves(farmId);List<WarehousePartEntity> parts=db.warehouseDao().parts(farmId);
         for(QualityBatchEntity b:bs)if(b.getSupplierId()!=null){SupplierEntity supplier=db.supplierDao().getSupplierById(b.getSupplierId());if(supplier!=null){b.setSupplierName(supplier.getName());b.setSupplierCooperativeName(supplier.getCooperativeName());}}Map<Long,StageRecordEntity> lm=new HashMap<>(),gm=new HashMap<>();Set<Long> ids=new HashSet<>();for(QualityBatchEntity b:bs)ids.add(b.getId());for(StageRecordEntity s:ss){try{long bid=Long.parseLong(s.getBatchId());if(!ids.contains(bid))continue;StageRecordEntity old=lm.get(bid);if(old==null||s.getStage()>old.getStage()||(s.getStage()==old.getStage()&&s.getDate()>old.getDate()))lm.put(bid,s);if(s.getStage()==8){StageRecordEntity grade=gm.get(bid);if(grade==null||s.getDate()>grade.getDate())gm.put(bid,s);}}catch(Exception ignored){}}
         UserEntity localUser=session.getUserRole()==UserEntity.UserRole.OPERATOR?db.userDao().getUserByUid(session.getUserUid()):null;
         boolean stageTwo=localUser!=null&&Integer.valueOf(2).equals(localUser.getPlantStage());
@@ -1146,7 +1146,7 @@ public class WarehouseFragment extends Fragment {
                 snapshot.locations.addAll(db.warehouseDao().locations(id));
                 snapshot.movementHistory.addAll(db.warehouseDao().moves(id));
                 snapshot.processingPicks = db.processingPickDao().all(id);
-                for (QualityBatchEntity batch : db.qualityBatchDao().getBatchesByFarmId(id))
+                for (QualityBatchEntity batch : db.qualityBatchDao().getActiveBatchesByFarmId(id))
                     snapshot.batches.put(batch.getId(), batch);
                 for (WarehousePartEntity part : db.warehouseDao().parts(id)) {
                     snapshot.partsByBatch.computeIfAbsent(part.batchId, k -> new ArrayList<>()).add(part);

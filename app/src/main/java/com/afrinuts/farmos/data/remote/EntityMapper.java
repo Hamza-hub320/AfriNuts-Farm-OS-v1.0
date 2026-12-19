@@ -859,6 +859,14 @@ public class EntityMapper {
         map.put("kernelQcDate", batch.getKernelQcDate());
         map.put("kernelQcBy", batch.getKernelQcBy());
         map.put("kernelQcVerdict", batch.getKernelQcVerdict());
+        if(batch.getBatchStatus()!=null) {
+            map.put("batchStatus",batch.getBatchStatus());
+            map.put("cancelledBy",batch.getCancelledBy());
+            map.put("cancelReason",batch.getCancelReason());
+            map.put("cancelledAt",batch.getCancelledAt());
+            map.put("cancelRequestedAt",batch.getCancelRequestedAt());
+            map.put("cancelRejectedReason",batch.getCancelRejectedReason());
+        }
         map.put("weightKg", batch.getWeightKg());
         if (batch.getBagCount() > 0) map.put("bagCount", batch.getBagCount());
         map.put("qualityGrade", batch.getQualityGrade().name());
@@ -993,6 +1001,12 @@ public class EntityMapper {
             }
             batch.setProductType(productType);
             batch.setLocationCode(doc.getString("locationCode"));
+            batch.setBatchStatus(doc.getString("batchStatus"));
+            batch.setCancelledBy(doc.getString("cancelledBy"));
+            batch.setCancelReason(doc.getString("cancelReason"));
+            batch.setCancelledAt(doc.getLong("cancelledAt")==null?0:doc.getLong("cancelledAt"));
+            batch.setCancelRequestedAt(doc.getLong("cancelRequestedAt")==null?0:doc.getLong("cancelRequestedAt"));
+            batch.setCancelRejectedReason(doc.getString("cancelRejectedReason"));
             Long recordedBagCount = getLongSafe(doc, "bagCount");
             if (recordedBagCount != null && recordedBagCount > 0 && recordedBagCount <= Integer.MAX_VALUE)
                 batch.setBagCount(recordedBagCount.intValue());

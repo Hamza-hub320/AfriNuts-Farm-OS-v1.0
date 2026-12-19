@@ -341,6 +341,8 @@ public class QualityMetricsFragment extends Fragment {
         filteredBatches.clear();
 
         for (QualityBatchEntity batch : allBatches) {
+            if(batch.isCancelled() && !new com.afrinuts.farmos.utils.SessionManager(requireContext()).isOwner()
+                    && !new com.afrinuts.farmos.utils.SessionManager(requireContext()).isCEO())continue;
             switch (currentFilter) {
                 case "ALL":
                     filteredBatches.add(batch);
@@ -406,9 +408,11 @@ public class QualityMetricsFragment extends Fragment {
         double totalScore = 0;
         double totalKernel = 0;
         int totalNutCount = 0;
-        int count = filteredBatches.size();
+        int count = 0;
 
         for (QualityBatchEntity batch : filteredBatches) {
+            if(batch.isCancelled())continue;
+            count++;
             totalMoisture += batch.getMoistureContent();
             totalDefective += batch.getDefectiveRate();
             totalScore += batch.getQualityScore();
@@ -419,6 +423,7 @@ public class QualityMetricsFragment extends Fragment {
             totalNutCount += batch.getNutCountPerKg();
         }
 
+        if(count==0){avgMoistureValue.setText("0");avgDefectiveValue.setText("0");avgKernelValue.setText("0");avgNutCountValue.setText("0");avgQualityScoreValue.setText("0");return;}
         double avgMoisture = totalMoisture / count;
         double avgDefective = totalDefective / count;
         double avgScore = totalScore / count;

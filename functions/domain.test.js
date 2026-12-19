@@ -154,3 +154,14 @@ test('physical bag count governs RCN pallets when weight differs from estimate',
   assert.equal(D.bestBin(bins,'RCN','CONV',1400,19),undefined);
   assert.deepEqual(D.partialSplit(bins.slice(0,1),bins,25,2050).map(p=>p.units),[18,7]);
 });
+
+test('cancellation guards physical and financial history',()=>{
+  assert.equal(D.cancelBlock({productType:'RCN'},{}),'');
+  for(const key of ['confirmed','occupied','stage','offer','financial','move'])
+    assert.ok(D.cancelBlock({productType:'RCN'},{[key]:true}),key);
+  assert.ok(D.cancelBlock({locationCode:'RCN-C01-01-1'}));
+  assert.ok(D.cancelBlock({kernelQcDate:10}));
+  assert.ok(D.cancelled({batchStatus:'CANCEL_PENDING'}));
+  assert.ok(D.cancelled({batchStatus:'CANCELLED'}));
+  assert.ok(!D.cancelled({batchStatus:'ACTIVE'}));
+});

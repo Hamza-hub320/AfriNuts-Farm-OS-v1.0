@@ -141,4 +141,14 @@ const warehouseMessage = (token,title,body,data) => ({
     clickAction:'com.afrinuts.farmos.WAREHOUSE_TASK',visibility:'public',
     sound:'warehouse_task_tone',defaultVibrateTimings:true}}
 });
-module.exports={fitsPart,standardRcnPallet,practicalCapacity,unitsForWeight,recordedIntakeCorrection,quantity,partialSplit,bayFits,splitUnits,millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};
+const cancelled = b => ['CANCEL_PENDING','CANCELLED'].includes(b?.batchStatus);
+function cancelBlock(b,h={}) {
+  if(h.confirmed)return 'Putaway already confirmed';
+  if(h.occupied || b?.locationCode)return 'Bin already occupied';
+  if(h.stage)return 'Processing history exists';
+  if(h.offer)return 'Sale offer exists';
+  if(h.financial || h.move)return 'Financial or movement history exists';
+  if(b?.kernelQcDate || b?.productType==='KERNEL' || b?.kernelOutputKg>0)return 'Batch is packed or processed';
+  return '';
+}
+module.exports={cancelled,cancelBlock,fitsPart,standardRcnPallet,practicalCapacity,unitsForWeight,recordedIntakeCorrection,quantity,partialSplit,bayFits,splitUnits,millis,reminderAnchor,reminderPlan,warehouseMessage,STANDARD_JUTE_BAG_KG,estimatedBags,shortLot,splitBins,key,json,programme,inspected,grade,dueSequence,eligible,bestBin,approvedIds};

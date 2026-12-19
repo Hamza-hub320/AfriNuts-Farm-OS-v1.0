@@ -52,6 +52,8 @@ async function writeEvent(f, trigger, b, index, total, fields) {
   if(fields.type==='PUTAWAY')fields.planVersion=3;
   const id=D.key(trigger,String(b.id),index), ref=events(f).doc(id);
   await db.runTransaction(async tx=>{
+    const source=await tx.get(f.collection(b.productType==='KERNEL'?'kernel_quality_batches':'rcn_quality_batches').doc(String(b.id)));
+    if(!source.exists || D.cancelled(source.data()))return;
     const old=await tx.get(ref);
     const readyRef=events(f).doc(D.key(trigger+':ready',String(b.id),index));
     const ready=old.exists && old.data().blocked && !fields.blocked ? await tx.get(readyRef) : null;
@@ -80,7 +82,7 @@ async function writeEvent(f, trigger, b, index, total, fields) {
   });
 }
 async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
-  if(!b || !(kg>0))return;
+  if(!b || D.cancelled(b) || !(kg>0))return;
   const all=await bins(f);
   // A synced historical QC record must not announce stock already stored or dispatched.
   if(all.some(l=>String(l.currentBatchId)===String(b.id) && l.zone===zone)
@@ -150,7 +152,7 @@ async function putaway(f, b, trigger, zone, kg, actor, migration=null) {
     createdBy:actor||'QC',zone,...(migration?{suppressInitial:true,createdAt:migration.createdAt}:{})});
 }
 async function qc(f,b,kind) {
-  if(!b)return;
+  if(!b || D.cancelled(b))return;
   if(kind==='RCN' && D.inspected(b)) {
     const zone=b.qualityGrade==='REJECT' && !['STANDARD','PREMIUM'].includes(b.regradeGrade)?'HELD':'RCN';
     await putaway(f,b,'intake:'+b.inspectionDate+':'+(b.regradeDate||0),zone,Number(b.weightKg),b.inspectedBy);
@@ -165,7 +167,7 @@ async function qc(f,b,kind) {
 }
 async function processing(f,p) {
   if(!p)return;
-  const b=await batch(f,p.batchId);if(!b)return;
+  const b=await batch(f,p.batchId);if(!b || D.cancelled(b))return;
   const trigger='processing:'+p.requestId;
   if(p.status==='CONFIRMED'){
     await close(f,D.key(trigger,String(b.id),p.partIndex),p.confirmedBy,p.confirmedAt);
@@ -228,13 +230,60 @@ async function disposal(f,s) {
       createdBy:audit.who||'Disposal'});
   }
 }
+// Finalize the request in one transaction. All history reads precede writes.
+async function cancelBatch(f, ref, requested) {
+  return db.runTransaction(async tx=>{
+    const current=await tx.get(ref);
+    if(!current.exists)return;
+    const b=current.data();
+    if(b.batchStatus!=='CANCEL_PENDING' || b.cancelRequestedAt!==requested.cancelRequestedAt)return;
+    const id=Number(b.id), sid=String(b.id);
+    const query=(collection,field,op,value)=>f.collection(collection).where(field,op,value);
+    const queries=[
+      query('warehouse_parts','batchId','==',id),
+      query('warehouse_locations','currentBatchId','==',id),
+      query('processing_stage_records','batchId','==',sid),
+      query('sale_offers','batchIds','array-contains',sid),
+      query('sale_offers','batchIds','array-contains',id),
+      query('revenues','batchId','==',id),
+      query('invoices','batchId','==',id),
+      query('location_moves','batchId','==',id),
+      query('warehouse_notification_events','batchId','==',id),
+      query('batch_traceability','qualityBatchId','==',id)
+    ];
+    const [parts,bins,stages,offers,numberOffers,revenue,invoices,moves,notices,traces]=
+      await Promise.all(queries.map(q=>tx.get(q)));
+    const reason=D.cancelBlock(b,{confirmed:parts.docs.some(d=>d.data().confirmed),
+      occupied:!bins.empty,stage:!stages.empty,offer:!offers.empty||!numberOffers.empty,
+      financial:!revenue.empty||!invoices.empty,move:!moves.empty});
+    if(reason){
+      tx.update(ref,{batchStatus:'ACTIVE',cancelRejectedReason:reason,updatedAt:now()});
+      return;
+    }
+    const writes=1+parts.size+notices.size+traces.size;
+    if(writes>500)throw new Error('Cancellation exceeds transaction write limit');
+    const at=now();
+    // Reservations are unconfirmed parts only. Never change occupied bin documents.
+    for(const d of parts.docs)tx.delete(d.ref);
+    for(const d of notices.docs)if(d.data().state==='OPEN')
+      tx.update(d.ref,{state:'DONE',resolution:'BATCH_CANCELLED',closedAt:at});
+    for(const d of traces.docs)tx.update(d.ref,{status:'CANCELLED',cancelledAt:at});
+    tx.update(ref,{batchStatus:'CANCELLED',cancelledAt:at,cancelRejectedReason:null,updatedAt:at});
+  });
+}
 exports.intake = onDocumentWritten({document:'farms/{farmId}/rcn_quality_batches/{id}',retry:true},async e=>{
-  const a=data(e.data.after),old=data(e.data.before);if(a && D.inspected(a)
+  const a=data(e.data.after),old=data(e.data.before);
+  if(a?.batchStatus==='CANCEL_PENDING')return cancelBatch(farm(e.params.farmId),e.data.after.ref,a);
+  if(D.cancelled(a))return;
+  if(a && D.inspected(a)
     && (!old || !D.inspected(old)||a.inspectionDate!==old.inspectionDate||a.regradeDate!==old.regradeDate))
     await qc(farm(e.params.farmId),a,'RCN');
 });
 exports.kernel = onDocumentWritten({document:'farms/{farmId}/kernel_quality_batches/{id}',retry:true},async e=>{
-  const a=data(e.data.after),old=data(e.data.before);if(a && ['PASS','FAIL'].includes(a.kernelQcVerdict)
+  const a=data(e.data.after),old=data(e.data.before);
+  if(a?.batchStatus==='CANCEL_PENDING')return cancelBatch(farm(e.params.farmId),e.data.after.ref,a);
+  if(D.cancelled(a))return;
+  if(a && ['PASS','FAIL'].includes(a.kernelQcVerdict)
     && (!old || a.kernelQcDate!==old.kernelQcDate||a.kernelQcVerdict!==old.kernelQcVerdict))
     await qc(farm(e.params.farmId),a,'KERNEL');
 });
@@ -264,7 +313,7 @@ exports.available = onDocumentWritten({document:'farms/{farmId}/warehouse_locati
   for(const doc of blocked.docs){
     const v=doc.data();if(v.state!=='OPEN')continue;
     if(v.type==='PUTAWAY'){
-      const b=await batch(f,v.batchId);if(!b)continue;
+      const b=await batch(f,v.batchId);if(!b || D.cancelled(b))continue;
       let total=Number(b.weightKg);
       if(b.kernelQcVerdict){
         const stages=await f.collection('processing_stage_records').where('batchId','==',String(b.id)).get();
@@ -294,7 +343,7 @@ exports.move = onDocumentCreated({document:'farms/{farmId}/location_moves/{id}',
 });
 exports.plan = onDocumentWritten({document:'farms/{farmId}/warehouse_parts/{id}',retry:true},async e=>{
   const p=data(e.data.after);if(!p || p.confirmed || !p.proposal || !p.code)return;
-  const f=farm(e.params.farmId),b=await batch(f,p.batchId);if(!b)return;
+  const f=farm(e.params.farmId),b=await batch(f,p.batchId);if(!b || D.cancelled(b))return;
   const trigger=b.kernelQcVerdict ? 'kernel:'+b.kernelQcDate+':'+b.kernelQcVerdict
     : 'intake:'+b.inspectionDate+':'+(b.regradeDate||0);
   // Only a QC-triggered batch may acquire split task events.

@@ -220,7 +220,8 @@ public class QualityBatchDetailActivity extends BaseActivity {
         btnEdit.setText(batch != null && batch.isKernel() ? (batch.getKernelQcDate() > 0 ? "Re-record Kernel QC" : "Record Kernel QC") : "Correct QC");
         btnEdit.setOnClickListener(v -> showEditDialog(false));
         btnRegrade.setOnClickListener(v -> showEditDialog(true));
-        btnDelete.setOnClickListener(v -> confirmDelete());
+        btnDelete.setText("Cancel batch");
+        btnDelete.setOnClickListener(v -> openCancelBatch());
 
         if (btnGenerateTraceability != null) {
             btnGenerateTraceability.setVisibility(View.GONE);
@@ -408,6 +409,8 @@ public class QualityBatchDetailActivity extends BaseActivity {
             btnShare.setAlpha(canSell ? 1f : 0.4f);
         }
 
+        if(batch.isCancelled()) tvBatchDate.append("\n"+batch.getBatchStatus()+" · "+batch.getCancelReason()
+                +" · "+batch.getCancelledBy()+" · "+batch.getCancelledAt());
         String bn = batch.getBatchNumber();
         if (bn.contains("-ORG-")) tvBatchType.setText("Organic");
         else if (bn.contains("-CONV-")) tvBatchType.setText("Conventional");
@@ -450,6 +453,7 @@ public class QualityBatchDetailActivity extends BaseActivity {
         }
 
         boolean canRecordKernelQc = com.afrinuts.farmos.utils.AccessMap.canRecordKernelQc(sessionManager.getUserRole(), businessRoles);
+        btnDelete.setVisibility(CancelBatchDialog.allowed(sessionManager) ? View.VISIBLE : View.GONE);
         if (!sessionManager.canEditData()) {
             btnEdit.setVisibility(View.GONE);
             btnRegrade.setVisibility(View.GONE);
@@ -897,38 +901,10 @@ public class QualityBatchDetailActivity extends BaseActivity {
         }
     }
 
-    private void confirmDelete() {
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Delete Batch")
-                .setMessage("Are you sure you want to delete batch " + batch.getBatchNumber() + "?")
-                .setPositiveButton("Delete", (dialog, which) -> deleteBatch())
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
-    private void deleteBatch() {
-        Toast.makeText(this, "Deleting batch...", Toast.LENGTH_SHORT).show();
-
-        executor.execute(() -> {
-            repository.deleteBatch(batch, new QualityBatchRepository.RepositoryCallback<Boolean>() {
-                @Override
-                public void onSuccess(Boolean result) {
-                    runOnUiThread(() -> {
-                        Toast.makeText(QualityBatchDetailActivity.this,
-                                "Batch deleted", Toast.LENGTH_SHORT).show();
-                        finish();
-                    });
-                }
-
-                @Override
-                public void onError(String error) {
-                    runOnUiThread(() ->
-                            Toast.makeText(QualityBatchDetailActivity.this,
-                                    "Error: " + error, Toast.LENGTH_LONG).show()
-                    );
-                }
-            });
-        });
+    private void openCancelBatch() {
+        if(batch==null || !CancelBatchDialog.allowed(sessionManager))return;
+        CancelBatchDialog d=CancelBatchDialog.forBatch(batch.getId());
+        d.onSaved(this::loadBatchData);d.show(getSupportFragmentManager(),"CancelBatch");
     }
 
     @Override
