@@ -31,6 +31,13 @@ async function main(){
   await put('users/driver',{role:'FORKLIFT_OPERATOR',farmId:1,isActive:true},'owner');
   await put('users/supervisor',{role:'SUPERVISOR',farmId:1,isActive:true},'owner');
   await put('users/operator',{role:'OPERATOR',farmId:1,isActive:true},'owner');
+  const activationPath='farms/1/suppliers/15';
+  await put(activationPath,{status:'PENDING',isActive:false,updatedAt:1,name:'Madinani'},'owner');
+  assert.equal((await put(activationPath,{status:'ACTIVE',isActive:true,updatedAt:2,name:'Madinani'},auth('field'))).status,200,'first delivery activates supplier');
+  assert.equal((await put(activationPath,{status:'ACTIVE',isActive:true,updatedAt:3,name:'changed'},auth('field'))).status,403,'no general supplier edit');
+  assert.equal((await put(activationPath,{status:'PENDING',isActive:false,updatedAt:3,name:'Madinani'},auth('field'))).status,403,'no reverse transition');
+  const deleteAttempt=await fetch(base+activationPath,{method:'DELETE',headers:{Authorization:'Bearer '+auth('field')}});
+  assert.equal(deleteAttempt.status,403,'no supplier delete');
   for(const collection of ['rcn_quality_batches','kernel_quality_batches','processing_stage_records']){
     await put('farms/1/'+collection+'/sample',{farmId:1,stage:2},'owner');
     await put('farms/2/'+collection+'/sample',{farmId:2,stage:2},'owner');
@@ -56,6 +63,6 @@ async function main(){
     method:'PATCH',headers:{Authorization:'Bearer '+auth('driver'),'Content-Type':'application/json'},
     body:JSON.stringify({fields:{state:{stringValue:'DONE'}}})});
   assert.equal(bad.status,403);
-  console.log('Warehouse notification rules passed');
+  console.log('Delivery, supplier activation and warehouse rules passed');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

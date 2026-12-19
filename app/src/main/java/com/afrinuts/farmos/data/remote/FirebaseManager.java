@@ -680,6 +680,19 @@ public class FirebaseManager {
     /**
      * Save supplier to Firestore
      */
+    public void activateFieldSupplier(SupplierEntity supplier, String farmId) throws Exception {
+        com.google.firebase.firestore.DocumentReference ref = db.collection(COLLECTION_FARMS)
+                .document(farmId).collection(SUBCOLLECTION_SUPPLIERS).document(String.valueOf(supplier.getId()));
+        // The first delivery may already have been activated by another session.
+        com.google.firebase.firestore.DocumentSnapshot snapshot = Tasks.await(ref.get(com.google.firebase.firestore.Source.SERVER));
+        if ("ACTIVE".equals(snapshot.getString("status"))) return;
+        Map<String, Object> fields = new HashMap<>();
+        fields.put("status", "ACTIVE");
+        fields.put("isActive", true);
+        fields.put("updatedAt", supplier.getUpdatedAt());
+        Tasks.await(ref.update(fields));
+    }
+
     public void saveSupplier(SupplierEntity supplier, String farmId) throws Exception {
         Map<String, Object> data = EntityMapper.supplierToMap(supplier);
         Task<Void> task = db.collection(COLLECTION_FARMS)

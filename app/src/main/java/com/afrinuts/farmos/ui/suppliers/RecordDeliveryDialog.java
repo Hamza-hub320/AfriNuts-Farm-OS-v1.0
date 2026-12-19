@@ -299,10 +299,10 @@ public class RecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDialog
     }
 
     private void recordDelivery() {
-        if (!com.afrinuts.farmos.utils.AccessMap.canRecordDelivery(sessionManager.getUserRole())) {
+        if (!sessionManager.canOnboardSuppliers()) {
             new MaterialAlertDialogBuilder(requireContext())
                     .setTitle("Cannot perform this action")
-                    .setMessage("Only management and Field Officers can record deliveries.")
+                    .setMessage("Only Owners, Managers and Field Officers can record a delivery.")
                     .setPositiveButton("OK", null)
                     .show();
             return;
@@ -405,7 +405,7 @@ public class RecordDeliveryDialog extends com.afrinuts.farmos.ui.farm.FarmDialog
             qualityBatchRepository.insertBatch(batch, !fieldOfficer, new QualityBatchRepository.InsertCallback() {
                 @Override
                 public void onSuccess(long id) {
-                    boolean activateSupplier = !fieldOfficer && firstShipment
+                    boolean activateSupplier = firstShipment
                             && supplierBeforeDelivery != null
                             && supplierBeforeDelivery.getStatus() == SupplierEntity.SupplierStatus.PENDING;
                     if (activateSupplier) {

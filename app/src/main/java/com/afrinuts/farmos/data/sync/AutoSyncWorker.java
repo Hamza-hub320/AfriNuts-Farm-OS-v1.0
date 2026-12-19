@@ -174,7 +174,10 @@ public class AutoSyncWorker extends Worker {
                     session.getUserRole(), user == null ? "" : user.getBusinessRoles());
         }
         if ("suppliers".equals(type)) {
-            return !SyncPermissionPolicy.canSyncSupplier(session.getUserRole(), item.getAction());
+            if (SyncPermissionPolicy.canSyncSupplier(session.getUserRole(), item.getAction())) return false;
+            com.afrinuts.farmos.data.local.entity.SupplierEntity supplier = database.supplierDao().getSupplierById(item.getEntityId());
+            return !SyncPermissionPolicy.canSyncFieldActivation(session.getUserRole(), item.getAction(),
+                    supplier != null && supplier.getStatus() == com.afrinuts.farmos.data.local.entity.SupplierEntity.SupplierStatus.ACTIVE && supplier.isActive());
         }
         if (session.isFieldOfficer() && "quality_batch".equals(type)) {
             QualityBatchEntity batch = database.qualityBatchDao().getBatchById(item.getEntityId());
@@ -1078,7 +1081,15 @@ public class AutoSyncWorker extends Worker {
                     Log.e(TAG, "Supplier not found in local DB: " + syncItem.getEntityId());
                     throw new IllegalStateException("Local record not found");
                 }
-                firebaseManager.saveSupplier(supplier, farmId);
+                if (new com.afrinuts.farmos.utils.SessionManager(getApplicationContext()).isFieldOfficer()
+                        && syncItem.getAction() == SyncEntity.SyncAction.UPDATE) {
+                    if (!SyncPermissionPolicy.canSyncFieldActivation(UserEntity.UserRole.FIELD_OFFICER,
+                            syncItem.getAction(), supplier.getStatus() == com.afrinuts.farmos.data.local.entity.SupplierEntity.SupplierStatus.ACTIVE && supplier.isActive()))
+                        throw new SecurityException("Supplier activation only");
+                    firebaseManager.activateFieldSupplier(supplier, farmId);
+                } else {
+                    firebaseManager.saveSupplier(supplier, farmId);
+                }
                 Log.d(TAG, "Supplier saved to Firestore: " + supplier.getName());
                 break;
 

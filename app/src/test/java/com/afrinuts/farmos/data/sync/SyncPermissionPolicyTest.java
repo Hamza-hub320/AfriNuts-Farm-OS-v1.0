@@ -19,11 +19,27 @@ public class SyncPermissionPolicyTest {
         assertFalse(SyncPermissionPolicy.canSyncSupplier(UserRole.FIELD_OFFICER, SyncAction.DELETE));
     }
 
+    @Test public void fieldOfficerActivationIsNarrow() {
+        assertTrue(SyncPermissionPolicy.canSyncFieldActivation(UserRole.FIELD_OFFICER, SyncAction.UPDATE, true));
+        assertFalse(SyncPermissionPolicy.canSyncFieldActivation(UserRole.FIELD_OFFICER, SyncAction.UPDATE, false));
+        assertFalse(SyncPermissionPolicy.canSyncFieldActivation(UserRole.FIELD_OFFICER, SyncAction.DELETE, true));
+        assertFalse(SyncPermissionPolicy.canSyncFieldActivation(UserRole.SUPERVISOR, SyncAction.UPDATE, true));
+    }
+
     @Test public void fieldOfficerCanOnlyCreateRcnDeliveries() {
         assertTrue(SyncPermissionPolicy.canSyncFieldDelivery(UserRole.FIELD_OFFICER, SyncAction.CREATE, true));
         assertFalse(SyncPermissionPolicy.canSyncFieldDelivery(UserRole.FIELD_OFFICER, SyncAction.UPDATE, true));
         assertFalse(SyncPermissionPolicy.canSyncFieldDelivery(UserRole.FIELD_OFFICER, SyncAction.DELETE, true));
         assertFalse(SyncPermissionPolicy.canSyncFieldDelivery(UserRole.FIELD_OFFICER, SyncAction.CREATE, false));
+    }
+
+    @Test public void deliveryDialogUsesOnboardingGate() {
+        for (UserRole role : new UserRole[]{UserRole.OWNER, UserRole.MANAGER, UserRole.CEO, UserRole.FIELD_OFFICER})
+            assertTrue(com.afrinuts.farmos.utils.AccessMap.canOnboardSuppliers(role));
+        for (UserRole role : UserRole.values()) {
+            if (role != UserRole.OWNER && role != UserRole.MANAGER && role != UserRole.CEO && role != UserRole.FIELD_OFFICER)
+                assertFalse(com.afrinuts.farmos.utils.AccessMap.canOnboardSuppliers(role));
+        }
     }
 
     @Test public void permissionFailuresAreDistinguishedFromTransientErrors() {

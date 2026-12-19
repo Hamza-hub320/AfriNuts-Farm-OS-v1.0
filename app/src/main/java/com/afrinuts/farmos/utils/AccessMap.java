@@ -102,9 +102,6 @@ public final class AccessMap {
     public static boolean canEditData(UserRole role) {
         return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
     }
-    public static boolean canRecordDelivery(UserRole role) {
-        return canEditData(role) || role == UserRole.FIELD_OFFICER;
-    }
     public static boolean canRecordAttendance(UserRole role) {
         return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
                 || role == UserRole.SUPERVISOR;

@@ -14,6 +14,10 @@ final class SyncPermissionPolicy {
         return role == UserEntity.UserRole.FIELD_OFFICER && action == SyncEntity.SyncAction.CREATE;
     }
 
+    static boolean canSyncFieldActivation(UserEntity.UserRole role, SyncEntity.SyncAction action, boolean active) {
+        return role == UserEntity.UserRole.FIELD_OFFICER && action == SyncEntity.SyncAction.UPDATE && active;
+    }
+
     static boolean canSyncFieldDelivery(UserEntity.UserRole role, SyncEntity.SyncAction action, boolean rcn) {
         return role == UserEntity.UserRole.FIELD_OFFICER && action == SyncEntity.SyncAction.CREATE && rcn;
     }
