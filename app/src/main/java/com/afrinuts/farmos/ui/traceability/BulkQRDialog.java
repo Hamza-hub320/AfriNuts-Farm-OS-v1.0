@@ -33,6 +33,7 @@ import java.util.List;
 
 public class BulkQRDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment {
 
+    private final java.util.Map<Long, Double> bulkWeights = new java.util.HashMap<>();
     private AppDatabase database;
     private List<Long> selectedBatchIds = new ArrayList<>();
     private List<BatchTraceabilityEntity> allBatches = new ArrayList<>();
@@ -121,8 +122,13 @@ public class BulkQRDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment
     private void loadBatchesForSelection() {
         new Thread(() -> {
             List<BatchTraceabilityEntity> loaded = database.batchTraceabilityDao().getAll();
+            java.util.Map<Long, Double> weights = new java.util.HashMap<>();
+            if (loaded != null) for (BatchTraceabilityEntity batch : loaded)
+                weights.put(batch.getId(), com.afrinuts.farmos.data.repository.BulkWeightResolver.resolve(database, batch));
             if (!isAdded()) return;
             requireActivity().runOnUiThread(() -> {
+                bulkWeights.clear();
+                bulkWeights.putAll(weights);
                 allBatches = loaded != null ? loaded : new ArrayList<>();
                 btnGenerateAll.setEnabled(!allBatches.isEmpty());
                 populateBatchRows();
@@ -185,7 +191,7 @@ public class BulkQRDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment
             labels.addView(batchNumber);
 
             TextView detail = new TextView(requireContext());
-            detail.setText(batch.getFormattedProcessingDate() + " · " + batch.getFormattedWeight());
+            detail.setText(batch.getFormattedProcessingDate() + " · " + String.format(java.util.Locale.getDefault(), "%,.0f kg", bulkWeights.getOrDefault(batch.getId(), 0.0)));
             detail.setTextColor(0xFF59544C);
             detail.setTextSize(12);
             detail.setTypeface(ResourcesCompat.getFont(requireContext(), R.font.manrope_medium));

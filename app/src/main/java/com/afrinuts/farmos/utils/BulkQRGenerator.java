@@ -14,6 +14,7 @@ import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.SyncEntity;
 import com.afrinuts.farmos.data.repository.BatchTraceabilityRepository;
+import com.afrinuts.farmos.data.repository.BulkWeightResolver;
 import com.itextpdf.kernel.colors.DeviceRgb;
 import com.itextpdf.kernel.geom.PageSize;
 import com.itextpdf.kernel.pdf.PdfDocument;
@@ -212,8 +213,9 @@ public class BulkQRGenerator {
                             .setFontColor(new DeviceRgb(100, 100, 100)));
                 }
 
-                if (batch.getWeightKg() > 0) {
-                    cell.add(new Paragraph(String.format(Locale.getDefault(), "%.0f kg", batch.getWeightKg()))
+                double weight = BulkWeightResolver.resolve(database, batch);
+                if (weight > 0) {
+                    cell.add(new Paragraph(String.format(Locale.getDefault(), "%.0f kg", weight))
                             .setTextAlignment(TextAlignment.CENTER)
                             .setFontSize(8)
                             .setFontColor(new DeviceRgb(100, 100, 100)));

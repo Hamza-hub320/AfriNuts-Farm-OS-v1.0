@@ -33,6 +33,7 @@ import com.afrinuts.farmos.data.local.entity.MasterBatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
 import com.afrinuts.farmos.data.remote.PortalApiClient;
 import com.afrinuts.farmos.data.repository.BaseRepository;
+import com.afrinuts.farmos.data.repository.BulkWeightResolver;
 import com.afrinuts.farmos.data.repository.BatchTraceabilityRepository;
 import com.afrinuts.farmos.data.repository.MasterTraceabilityRepository;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -113,7 +114,7 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
 
                     QualityBatchEntity qualityBatch = batch.getQualityBatchId() == null ? null
                             : database.qualityBatchDao().getBatchById(batch.getQualityBatchId());
-                    if (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict())) continue;
+                    if (qualityBatch != null && isHeld(qualityBatch)) continue;
                     String productType = qualityBatch == null ? null : qualityBatch.getProductType();
                     String grade = null;
                     if (qualityBatch != null && qualityBatch.getQualityGrade() != null) {
@@ -121,7 +122,8 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
                     } else if (!TextUtils.isEmpty(batch.getQualityGrade())) {
                         grade = batch.getQualityGrade();
                     }
-                    eligible.add(new MasterBatchCandidate(batch, productType, grade));
+                    double weight = BulkWeightResolver.resolve(database, batch);
+                    if (weight > 0) eligible.add(new MasterBatchCandidate(batch, productType, grade, weight));
                 }
             }
             availableBatches = eligible;
@@ -447,14 +449,20 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
     }
 
     private double bulkWeight(BatchTraceabilityEntity trace) {
-        Long id=trace.getQualityBatchId();
-        if(id!=null){
-            for(com.afrinuts.farmos.data.local.entity.StageRecordEntity stage:database.stageRecordDao().getByBatchId(String.valueOf(id)))
-                if(stage.getStage()==9&&stage.getOutputWeightKg()>0)return stage.getOutputWeightKg();
-            QualityBatchEntity batch=database.qualityBatchDao().getBatchById(id);
-            if(batch!=null&&batch.getKernelOutputKg()>0)return batch.getKernelOutputKg();
+        return BulkWeightResolver.resolve(database, trace);
+    }
+
+    private boolean isHeld(QualityBatchEntity batch) {
+        if (batch.isCancelled() || "FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())) return true;
+        boolean regraded = batch.getRegradeGrade() == QualityBatchEntity.QualityGrade.PREMIUM
+                || batch.getRegradeGrade() == QualityBatchEntity.QualityGrade.STANDARD;
+        if (batch.isRcn() && batch.getQualityGrade() == QualityBatchEntity.QualityGrade.REJECT && !regraded) return true;
+        for (com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity location :
+                database.warehouseDao().locations(batch.getFarmId())) {
+            if ("HELD".equals(location.getZone()) && location.getCurrentBatchId() != null
+                    && location.getCurrentBatchId() == batch.getId()) return true;
         }
-        return trace.getWeightKg();
+        return false;
     }
 
     private boolean isDispatched(BatchTraceabilityEntity batch) {
@@ -488,8 +496,10 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
         final BatchTraceabilityEntity traceability;
         final String productType;
         final String grade;
+        final double weight;
 
-        MasterBatchCandidate(BatchTraceabilityEntity traceability, String productType, String grade) {
+        MasterBatchCandidate(BatchTraceabilityEntity traceability, String productType, String grade, double weight) {
+            this.weight = weight;
             this.traceability = traceability;
             this.productType = productType;
             this.grade = grade;
@@ -535,7 +545,7 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
 
             selected.setChecked(selectedBatchIds.contains(batch.getId()));
             number.setText(batch.getBatchNumber());
-            details.setText(batch.getFormattedProcessingDate() + " · " + batch.getFormattedWeight());
+            details.setText(batch.getFormattedProcessingDate() + " · " + String.format(Locale.getDefault(), "%,.0f kg", candidate.weight));
             buyer.setText(TextUtils.isEmpty(batch.getBuyer()) ? "No buyer" : batch.getBuyer());
 
             if ("KERNEL".equalsIgnoreCase(candidate.productType)) {
@@ -640,7 +650,7 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
             try {
                 // Re-read and validate every selected batch before creating anything.
                 List<BatchTraceabilityEntity> selectedBatches = new ArrayList<>();
-                for (Long id : selectedIds) {
+                for (Long id : new java.util.LinkedHashSet<>(selectedIds)) {
                     BatchTraceabilityEntity batch = batchRepository.getTraceabilityByIdSync(id);
                     if (batch == null) {
                         rejectCreation("A selected batch is no longer available");
@@ -648,7 +658,11 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
                     }
                     if (batch.getQualityBatchId() != null) {
                         QualityBatchEntity qualityBatch = database.qualityBatchDao().getBatchById(batch.getQualityBatchId());
-                        if (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict())) {
+                        if (qualityBatch != null && qualityBatch.isCancelled()) {
+                            rejectCreation("Cancelled batch cannot be added to a bulk: " + batch.getBatchNumber());
+                            return;
+                        }
+                        if (qualityBatch != null && isHeld(qualityBatch)) {
                             rejectCreation("Held lots cannot be added to a bulk: " + batch.getBatchNumber());
                             return;
                         }
@@ -691,7 +705,12 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
 
                 for (BatchTraceabilityEntity batch : selectedBatches) {
                     if (batch != null) {
-                        totalWeight += bulkWeight(batch);
+                        double weight = bulkWeight(batch);
+                        if (weight <= 0) {
+                            rejectCreation("Packed weight is unavailable for " + batch.getBatchNumber());
+                            return;
+                        }
+                        totalWeight += weight;
                         batchNumbers.add(batch.getBatchNumber());
                         batchIds.add(batch.getId());
                         if (batch.getGrade() != null && !grades.contains(batch.getGrade())) {

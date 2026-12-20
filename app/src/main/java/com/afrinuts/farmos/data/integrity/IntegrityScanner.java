@@ -99,7 +99,7 @@ public final class IntegrityScanner {
             List<BatchTraceabilityEntity> children = db.batchTraceabilityDao().getChildrenOfMaster(m.getMasterBatchNumber());
             double sum = 0;
             boolean isSettled = settled("master_traceability", m.getId(), m.isSynced());
-            for (BatchTraceabilityEntity c : children) { sum += c.getWeightKg(); isSettled &= settled("batch_traceability", c.getId(), c.isSynced()); }
+            for (BatchTraceabilityEntity c : children) { sum += com.afrinuts.farmos.data.repository.BulkWeightResolver.resolve(db, c); isSettled &= settled("batch_traceability", c.getId(), c.isSynced()); }
             if (Math.abs(sum - m.getTotalWeightKg()) > 0.0001 || children.size() != m.getTotalBatches())
                 finding(scanId, farmId, "master_batch", m.getMasterBatchNumber(), "INT-01", isSettled ? "Critical" : "Warning",
                         "Master totals do not match its child batches.", m.getTotalWeightKg() + " kg / " + m.getTotalBatches() + " batches",

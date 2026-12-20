@@ -32,6 +32,7 @@ public class MasterTraceabilityDetailActivity extends BaseActivity {
     private MasterBatchTraceabilityEntity master;
     private List<BatchTraceabilityEntity> linkedBatches = new ArrayList<>();
 
+    private final java.util.Map<Long, Double> childWeights = new java.util.HashMap<>();
     private MasterTraceabilityRepository repository;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
@@ -124,7 +125,14 @@ public class MasterTraceabilityDetailActivity extends BaseActivity {
             }
 
             List<BatchTraceabilityEntity> children = repository.repairMissingChildrenSync(master);
+            java.util.Map<Long, Double> weights = new java.util.HashMap<>();
+            com.afrinuts.farmos.data.local.database.AppDatabase db =
+                    com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(this);
+            for (BatchTraceabilityEntity child : children) weights.put(child.getId(),
+                    com.afrinuts.farmos.data.repository.BulkWeightResolver.resolve(db, child));
 
+            childWeights.clear();
+            childWeights.putAll(weights);
             linkedBatches.clear();
             for (BatchTraceabilityEntity batch : children) {
                 if (batch != null) {
@@ -205,7 +213,7 @@ public class MasterTraceabilityDetailActivity extends BaseActivity {
                     ? R.drawable.bg_revenue_premium_badge
                     : R.drawable.bg_revenue_standard_badge);
             grade.setTextColor(premium ? 0xFF0A5530 : 0xFF80601E);
-            weightAndDate.setText(batch.getFormattedWeight() + " · "
+            weightAndDate.setText(String.format(Locale.getDefault(), "%,.0f kg", childWeights.getOrDefault(batch.getId(), 0.0)) + " · "
                     + batch.getFormattedProcessingDate());
             divider.setVisibility(position == linkedBatches.size() - 1
                     ? View.GONE : View.VISIBLE);

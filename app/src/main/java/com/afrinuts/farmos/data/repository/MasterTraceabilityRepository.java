@@ -248,6 +248,11 @@ public class MasterTraceabilityRepository extends BaseRepository {
             traceabilityIds.add(c.getId());
         }
 
+        java.util.Map<Long, Double> weights = new java.util.LinkedHashMap<>();
+        for (BatchTraceabilityEntity child : children) weights.put(child.getId(), BulkWeightResolver.resolve(database, child));
+        BulkWeightResolver.Totals totals = BulkWeightResolver.totals(weights);
+        master.setTotalWeightKg(totals.weight);
+        master.setTotalBatches(totals.count);
         master.setBatchNumbersJson(new Gson().toJson(batchNumbers));
         master.setBatchTraceabilityIdsJson(new Gson().toJson(traceabilityIds));
         master.setUpdatedAt(System.currentTimeMillis());
@@ -333,7 +338,7 @@ public class MasterTraceabilityRepository extends BaseRepository {
         int recoveryCandidateCount = Math.max(0, recoveryIds.size() - children.size());
         if (recoveryIds.size() < master.getTotalBatches()) {
             double linkedWeight = 0;
-            for (BatchTraceabilityEntity child : children) linkedWeight += child.getWeightKg();
+            for (BatchTraceabilityEntity child : children) linkedWeight += BulkWeightResolver.resolve(database, child);
             int missingCount = master.getTotalBatches() - children.size();
             double missingWeight = master.getTotalWeightKg() - linkedWeight;
             List<Long> exactUniqueSet = findUniqueUnlinkedChildren(master, missingCount, missingWeight);
@@ -374,39 +379,13 @@ public class MasterTraceabilityRepository extends BaseRepository {
                 .getUnlinkedForMasterRecovery(master.getBuyer(), master.getDestination(), start, end);
         if (candidates == null || candidates.size() < expectedCount || candidates.size() > 24) return null;
 
-        MatchingSet match = new MatchingSet();
-        matchChildren(candidates, 0, expectedCount, expectedWeight, 0,
-                new ArrayList<>(), match);
-        return match.matches == 1 ? match.ids : null;
-    }
-
-    private void matchChildren(List<BatchTraceabilityEntity> candidates, int start, int remainingCount,
-                               double targetWeight, double currentWeight, List<Long> selected,
-                               MatchingSet result) {
-        if (result.matches > 1) return;
-        if (remainingCount == 0) {
-            if (Math.abs(currentWeight - targetWeight) <= 0.5) {
-                result.matches++;
-                if (result.matches == 1) result.ids = new ArrayList<>(selected);
-            }
-            return;
-        }
-        for (int i = start; i <= candidates.size() - remainingCount && result.matches <= 1; i++) {
-            BatchTraceabilityEntity candidate = candidates.get(i);
-            selected.add(candidate.getId());
-            matchChildren(candidates, i + 1, remainingCount - 1, targetWeight,
-                    currentWeight + candidate.getWeightKg(), selected, result);
-            selected.remove(selected.size() - 1);
-        }
+        java.util.Map<Long, Double> weights = new java.util.HashMap<>();
+        for (BatchTraceabilityEntity candidate : candidates) weights.put(candidate.getId(), BulkWeightResolver.resolve(database, candidate));
+        return BulkWeightResolver.uniqueMatch(new ArrayList<>(weights.keySet()), weights, expectedCount, expectedWeight);
     }
 
     private boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
-    }
-
-    private static class MatchingSet {
-        int matches;
-        List<Long> ids;
     }
 
     // ========================================

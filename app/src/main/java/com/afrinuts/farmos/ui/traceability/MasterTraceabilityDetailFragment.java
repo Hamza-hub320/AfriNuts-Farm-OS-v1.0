@@ -46,6 +46,7 @@ public class MasterTraceabilityDetailFragment extends Fragment {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final List<BatchTraceabilityEntity> linkedBatches = new ArrayList<>();
     private long masterId = -1;
+    private final java.util.Map<Long, Double> childWeights = new java.util.HashMap<>();
     private MasterTraceabilityRepository repository;
     private MasterBatchTraceabilityEntity master;
     private View root;
@@ -113,12 +114,19 @@ public class MasterTraceabilityDetailFragment extends Fragment {
             }
 
             List<BatchTraceabilityEntity> children = repository.repairMissingChildrenSync(loaded);
+            java.util.Map<Long, Double> weights = new java.util.HashMap<>();
+            com.afrinuts.farmos.data.local.database.AppDatabase db =
+                    com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(requireContext());
+            for (BatchTraceabilityEntity child : children) weights.put(child.getId(),
+                    com.afrinuts.farmos.data.repository.BulkWeightResolver.resolve(db, child));
 
             List<BatchTraceabilityEntity> result = new ArrayList<>();
             for (BatchTraceabilityEntity child : children) if (child != null) result.add(child);
             MasterBatchTraceabilityEntity masterResult = loaded;
             List<BatchTraceabilityEntity> batchResult = result;
             postToUi(() -> {
+                childWeights.clear();
+                childWeights.putAll(weights);
                 master = masterResult;
                 linkedBatches.clear();
                 linkedBatches.addAll(batchResult);
@@ -165,7 +173,7 @@ public class MasterTraceabilityDetailFragment extends Fragment {
             boolean premium = gradeLabel.toLowerCase(Locale.ROOT).contains("premium");
             grade.setBackgroundResource(premium ? R.drawable.bg_revenue_premium_badge : R.drawable.bg_revenue_standard_badge);
             grade.setTextColor(premium ? 0xFF0A5530 : 0xFF80601E);
-            weightAndDate.setText(batch.getFormattedWeight() + " · " + batch.getFormattedProcessingDate());
+            weightAndDate.setText(String.format(Locale.getDefault(), "%,.0f kg", childWeights.getOrDefault(batch.getId(), 0.0)) + " · " + batch.getFormattedProcessingDate());
             divider.setVisibility(position == linkedBatches.size() - 1 ? View.GONE : View.VISIBLE);
             row.setOnClickListener(v -> {
                 if (getActivity() instanceof AnalyticsHubActivity) {
