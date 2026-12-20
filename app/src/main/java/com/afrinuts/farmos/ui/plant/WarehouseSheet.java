@@ -65,6 +65,7 @@ final class WarehouseSheet {
         heading.setOrientation(LinearLayout.VERTICAL);
         TextView titleView = text(c,title,20,0xFF1C1B1A,true);
         titleView.setTypeface(FarmDialogStyle.bold(c));
+        if("Print format".equals(title))titleView.setTextColor(0xFF0A5530);
         titleView.setGravity(Gravity.CENTER_VERTICAL);
         heading.addView(titleView,new LinearLayout.LayoutParams(-1,dp(d,36)));
         TextView subtitleView = text(c,subtitle,14,0xFF625D55,true);

@@ -106,15 +106,58 @@ final class WarehouseLabelPrints {
         return new android.print.PrintAttributes.Builder().setMediaSize(
             new android.print.PrintAttributes.MediaSize("THERMAL_100_150","100 × 150 mm",3937,5906)).build();
     }
+    static android.app.Dialog chooseFormat(Activity a,java.util.function.Consumer<Boolean> selected){
+        LinearLayout options=new LinearLayout(a);options.setOrientation(LinearLayout.VERTICAL);
+        float density=a.getResources().getDisplayMetrics().density;
+        int pad=Math.round(16*density),gap=Math.round(10*density);
+        LinearLayout[] rows=new LinearLayout[2];
+        final int[] choice={0};
+        String[] names={"A4","Thermal · 100 × 150 mm"};
+        String[] details={"4 labels per page · 2 × 2 cut grid","1 label per page"};
+        Runnable refresh=()->{
+            for(int i=0;i<rows.length;i++){
+                if(rows[i]==null)continue;
+                android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+                bg.setCornerRadius(16*density);
+                bg.setColor(i==choice[0]?0xffe3f0e7:0xfff5f0e6);
+                bg.setStroke(Math.max(1,Math.round(density)),i==choice[0]?0xff0e6b3c:0xffe5dccb);
+                rows[i].setBackground(bg);rows[i].setSelected(i==choice[0]);
+            }
+        };
+        for(int i=0;i<2;i++){
+            final int index=i;
+            LinearLayout row=new LinearLayout(a);rows[i]=row;row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(pad,pad,pad,pad);
+            TextView name=new TextView(a);name.setText(names[i]);name.setTextSize(17);
+            name.setTextColor(0xff0a5530);name.setTypeface(com.afrinuts.farmos.ui.farm.FarmDialogStyle.bold(a));
+            TextView detail=new TextView(a);detail.setText(details[i]);detail.setTextSize(14);detail.setTextColor(0xff59544c);
+            row.addView(name);row.addView(detail);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);if(i>0)lp.topMargin=gap;
+            options.addView(row,lp);row.setFocusable(true);row.setContentDescription(names[i]+" · "+details[i]);row.setOnClickListener(v->{choice[0]=index;refresh.run();});
+        }
+        refresh.run();
+        return WarehouseSheet.show(a,"Print format","Choose paper size",options,"Cancel","Print",d->{
+            selected.accept(choice[0]==1);return true;
+        });
+    }
     static void chooseLabelFormat(Activity a,String title,List<String> documents,Runnable printed){
-        new android.app.AlertDialog.Builder(a)
-            .setTitle("Print format")
-            .setItems(new String[]{"A4 · 4 labels per page","Thermal · 100 × 150 mm"},(dialog,choice)->{
-                boolean thermal=choice==1;
-                String layout=LabelPrintLayout.build(documents,thermal);
-                printDocument(a,title,layout,thermal?thermalAttributes():
-                    new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build(),printed);
-            }).setNegativeButton("Cancel",null).show();
+        chooseFormat(a,thermal->{
+            String layout=LabelPrintLayout.build(documents,thermal);
+            printDocument(a,title,layout,thermal?thermalAttributes():
+                new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build(),printed);
+        });
+    }
+    static void printCartons(Activity a,String title,JsonObject snapshot,boolean thermal,Runnable printed){
+        PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);
+        if(pm==null)return;
+        android.print.PrintAttributes attrs=thermal?thermalAttributes():
+            new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build();
+        PrintJob job=pm.print(title,new CartonPdfPrinter(snapshot,thermal),attrs);
+        android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+        handler.post(new Runnable(){int tries;public void run(){
+            if(job.isCompleted())printed.run();
+            else if(!job.isCancelled()&&!job.isFailed()&&++tries<=600)handler.postDelayed(this,1000);
+        }});
     }
     static void printDocument(Activity a,String title,String html,android.print.PrintAttributes attributes,Runnable printed){
         PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);
@@ -133,6 +176,9 @@ final class WarehouseLabelPrints {
         output.loadDataWithBaseURL(null,html,"text/html","UTF-8",null);
     }
     static void preview(Activity a,String title,String subtitle,String html,String cancel,String action,Runnable printed){
+        preview(a,title,subtitle,html,cancel,action,printed,null);
+    }
+    private static void preview(Activity a,String title,String subtitle,String html,String cancel,String action,Runnable printed,JsonObject cartonSnapshot){
         LinearLayout body=new LinearLayout(a);body.setOrientation(1);
         boolean cartonPreview=title.toLowerCase(Locale.ROOT).contains("carton");
         WebView web=new WebView(a);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
@@ -154,8 +200,8 @@ final class WarehouseLabelPrints {
         }
         web.loadDataWithBaseURL(null,html,"text/html","UTF-8",null);
         WarehouseSheet.showScrollableActions(a,title,subtitle,body,cancel,action,d->{
-            if(cartonPreview){
-                chooseLabelFormat(a,title,Collections.singletonList(html),printed);
+            if(cartonSnapshot!=null){
+                chooseFormat(a,thermal->printCartons(a,title,cartonSnapshot,thermal,printed));
                 return true;
             }
             PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);if(pm==null)return false;
@@ -239,7 +285,7 @@ final class WarehouseLabelPrints {
                         CARTONS+saved,session.getUserName(),stage.getShift(),now,false);
                     new Thread(()->{db.warehouseDao().addMove(m);WarehouseFragment.syncWarehouseMove(b.getFarmId(),m);
                         SyncManager.getInstance(app).triggerAutoSync();a.runOnUiThread(refreshed);}).start();
-                });
+                },saved);
             });
         }).start();
     }
