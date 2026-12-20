@@ -844,17 +844,28 @@ public class WarehouseFragment extends Fragment {
         if(!driver())c.addView(text(taskBreakdown(),13,0xFF625D55,false),margin(-1,-2,0,4,0,8));
         if(saleLookupError!=null)c.addView(text("Sale lookup unavailable — "+saleLookupError,13,0xFFB3402A,false),margin(-1,-2,0,0,0,8));
         List<WarehouseTask> rows=collectTasks();
-        rows.sort(Comparator.comparing((WarehouseTask row)->!highlightedDriver(row)).thenComparing((WarehouseTask row)->row.blocked).thenComparingInt(row->"PUTAWAY".equals(row.kind)?0:"PICK".equals(row.kind)?1:2).thenComparing(row->row.batch.getProcessingDate()).thenComparing(row->String.valueOf(row.batch.getBatchNumber())));
+        Comparator<WarehouseTask> tie=Comparator.comparing((WarehouseTask row)->!highlightedDriver(row))
+            .thenComparingInt(row->"PUTAWAY".equals(row.kind)?0:"PICK".equals(row.kind)?1:2)
+            .thenComparing(row->row.batch.getProcessingDate()).thenComparing(row->String.valueOf(row.batch.getBatchNumber()));
+        WarehouseTaskOrder.sort(rows,this::taskOrderKey,row->row.partIndex,row->row.blocked,tie);
+        Map<String,Integer> firstParts=WarehouseTaskOrder.firstParts(rows,this::taskOrderKey,row->row.partIndex);
         for(int i=0;i<rows.size();i++){
             WarehouseTask row=rows.get(i);
             int before=c.getChildCount();
-            if(driver())driverTaskRow(c,row,i<rows.size()-1);
-            else taskRow(c,row.kind,row.title,row.detail,row.batch,row.blocked,notified(row),row.action,i<rows.size()-1);
-            boolean isNew=driver()?highlightedDriver(row):notified(row);
-            if(isNew || matchesNotification(row)){
+            int first=firstParts.get(taskOrderKey(row));
+            boolean later=row.partIndex>first;
+            boolean next=row.totalParts>1&&!later&&!row.blocked;
+            boolean isNew=!later&&!next&&(driver()?highlightedDriver(row):notified(row));
+            String suffix=later?" · after Part "+first:"";
+            Runnable action=later?()->toast("Confirm Part "+first+" first."):row.action;
+            if(driver())driverTaskRow(c,row,i<rows.size()-1,next,later,isNew,suffix,action);
+            else taskRow(c,row.kind,row.title,row.detail+suffix,row.batch,row.blocked,isNew,next,later,action,i<rows.size()-1);
+            boolean selected=!later&&(next||isNew||matchesNotification(row));
+            if(later)c.getChildAt(before).setAlpha(.48f);
+            if(selected){
                 View selectedRow=c.getChildAt(before);
                 selectedRow.setBackground(row.blocked?bg(0xFFF8E2DC,16,0xFFB3402A):bg(0xFFE2F0E7,16,0xFF0E6B3C));
-                if(scrollToHighlighted && mapScroll!=null){
+                if(scrollToHighlighted && mapScroll!=null&&(matchesNotification(row)||next&&sameHighlightedTask(row))){
                     pendingHighlightView=selectedRow;
                 }
             }
@@ -1061,7 +1072,7 @@ public class WarehouseFragment extends Fragment {
                 (p.bags>0?p.bags+" bags · ":"")+fmt(p.kg)+" kg";
             rows.add(new WarehouseTask("PICK",shortBatchId(b.getBatchNumber())+" · Processing",detail,b,blocked,()->
                 {if(blocked)ProcessingPicks.replan(requireActivity(),p.requestId,this::load);
-                 else ProcessingPicks.confirm(requireActivity(),p.id,this::load);}).part(p.partIndex,p.totalParts,p.bags,p.kg,p.stagingBin,false));
+                 else ProcessingPicks.confirm(requireActivity(),p.id,this::load);}).part(p.partIndex,p.totalParts,p.bags,p.kg,p.stagingBin,false).route(p.sourceBin));
         }
         for(QualityBatchEntity b:batches.values()){
             if(disposed(b))continue;
@@ -1294,14 +1305,26 @@ public class WarehouseFragment extends Fragment {
     private String taskBreakdown(){int puts=0,picks=0;for(WarehouseTask row:collectTasks())if("PUTAWAY".equals(row.kind))puts++;else if("PICK".equals(row.kind))picks++;return puts+" putaway tasks · "+picks+" picks";}
     private static final class WarehouseTask{
         final String kind,title,detail;final QualityBatchEntity batch;final boolean blocked;final Runnable action;
-        int partIndex=1,totalParts=1,units;double kg;String destination="";boolean estimated;
+        int partIndex=1,totalParts=1,units;double kg;String destination="",source="";boolean estimated;
         WarehouseTask(String kind,String title,String detail,QualityBatchEntity batch,boolean blocked,Runnable action){
             this.kind=kind;this.title=title;this.detail=detail;this.batch=batch;this.blocked=blocked;this.action=action;
         }
+        WarehouseTask route(String source){this.source=source;return this;}
         WarehouseTask part(int index,int total,int units,double kg,String destination,boolean estimated){
             this.partIndex=index;this.totalParts=total;this.units=units;this.kg=kg;
             this.destination=destination;this.estimated=estimated;return this;
         }
+    }
+    private String taskOrderKey(WarehouseTask row){
+        String subtype="PUTAWAY".equals(row.kind)?"putaway":
+            row.title.contains("Sale dispatch")?"dispatch":row.title.contains("Disposal")?"disposal":
+            row.title.contains("Processing")?"processing":row.title.contains("Recover")?"recovery":row.kind;
+        return row.batch.getId()+":"+row.kind+":"+subtype;
+    }
+    private boolean sameHighlightedTask(WarehouseTask row){
+        if(highlightedBatch!=null)return highlightedBatch.equals(String.valueOf(row.batch.getId()))
+            && ("PUTAWAY".equals(highlightedType)?"PUTAWAY".equals(row.kind):"PICK".equals(row.kind));
+        return highlightedDriver(row)||notified(row);
     }
     private boolean highlightedDriver(WarehouseTask row){
         if(!driver())return notified(row);
@@ -1321,7 +1344,7 @@ public class WarehouseFragment extends Fragment {
             if(matchesEvent(row,e))return e;
         return null;
     }
-    private void driverTaskRow(LinearLayout host,WarehouseTask row,boolean divider){
+    private void driverTaskRow(LinearLayout host,WarehouseTask row,boolean divider,boolean next,boolean later,boolean isNew,String suffix,Runnable action){
         com.google.firebase.firestore.DocumentSnapshot event=noticeFor(row);
         java.util.Map<String,String> n=event==null?null:
             com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.from(event,session.getUserUid(),String.valueOf(farmId));
@@ -1336,8 +1359,8 @@ public class WarehouseFragment extends Fragment {
         TextView title=text(type+" · "+lot,15,0xFF1C1B1A,true);
         title.setMaxWidth(Math.max(dp(110),getResources().getDisplayMetrics().widthPixels-dp(135)));
         heading.addView(title,new LinearLayout.LayoutParams(-2,-2));
-        if(highlightedDriver(row)||row.blocked){
-            TextView badge=text(row.blocked?"BLOCKED":"NEW",10,row.blocked?0xFFFFFFFF:0xFFFFFFFF,true);
+        if(next||isNew||row.blocked){
+            TextView badge=text(row.blocked?"BLOCKED":next?"NEXT":"NEW",10,row.blocked?0xFFFFFFFF:0xFFFFFFFF,true);
             badge.setPadding(dp(8),dp(4),dp(8),dp(4));badge.setBackground(bg(row.blocked?0xFFB3402A:0xFF0E6B3C,999,0));
             LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.leftMargin=dp(6);heading.addView(badge,bp);
         }
@@ -1352,6 +1375,9 @@ public class WarehouseFragment extends Fragment {
             detail="Part "+row.partIndex+" of "+row.totalParts+" · "+com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.quantity(quantity)+" → "+
                     (row.destination.isEmpty()?"No bin yet":row.destination);
             if(row.blocked)detail+=" · Needs an "+programme(row.batch)+" "+labelZone(targetZone(row.batch))+" bin";
+        }else if(row.totalParts>1&&!row.source.isEmpty()&&!row.blocked){
+            detail="Part "+row.partIndex+" of "+row.totalParts+" · "+row.units+" bags · "+fmt(row.kg)
+                    +" kg · "+row.source+" to "+row.destination;
         }else if(n!=null){
             if(row.blocked)detail=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.value(n,"reason","No eligible bin");
             else detail=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.part(n)+" · "+
@@ -1373,13 +1399,13 @@ public class WarehouseFragment extends Fragment {
             if(bin.find())detail+=(detail.isEmpty()?"":" → ")+bin.group(1);
             if(row.blocked||detail.isEmpty())detail=row.detail.replace(" · Proposed split","").replace("Split putaway required","Needs eligible bins");
         }
-        item.addView(text(detail,13,row.blocked?0xFFB3402A:0xFF59544C,false),margin(-1,-2,0,4,0,0));
-        item.setOnClickListener(v->row.action.run());
+        item.addView(text(detail+suffix,13,row.blocked?0xFFB3402A:0xFF59544C,false),margin(-1,-2,0,4,0,0));
+        item.setOnClickListener(v->action.run());
         host.addView(item,new LinearLayout.LayoutParams(-1,-2));
         if(divider){View line=new View(requireContext());line.setBackgroundColor(0xFFECE2CF);host.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}
     }
     private void taskRow(LinearLayout host,String tag,String titleText,String detailText,QualityBatchEntity batch,
-                         boolean blocked,boolean isNew,Runnable run,boolean showDivider){
+                         boolean blocked,boolean isNew,boolean next,boolean later,Runnable run,boolean showDivider){
         LinearLayout row=new LinearLayout(requireContext());
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0,dp(8),0,dp(8));
@@ -1400,8 +1426,8 @@ public class WarehouseFragment extends Fragment {
         TextView title=text(titleText,15,0xFF1C1B1A,true);
         title.setMaxWidth(Math.max(dp(90),getResources().getDisplayMetrics().widthPixels-dp(230)));
         heading.addView(title,new LinearLayout.LayoutParams(-2,-2));
-        if(isNew || blocked){
-            TextView badge=text(blocked?"BLOCKED":"NEW",10,0xFFFFFFFF,true);
+        if(isNew || blocked || next){
+            TextView badge=text(blocked?"BLOCKED":next?"NEXT":"NEW",10,0xFFFFFFFF,true);
             badge.setPadding(dp(7),dp(4),dp(7),dp(4));
             badge.setBackground(bg(blocked?0xFFB3402A:0xFF0E6B3C,999,0));
             heading.addView(badge,margin(-2,-2,dp(6),0,0,0));
