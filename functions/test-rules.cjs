@@ -93,7 +93,7 @@ async function main(){
     method:'PATCH',headers:{Authorization:'Bearer '+auth('driver'),'Content-Type':'application/json'},
     body:JSON.stringify({fields:{state:{stringValue:'DONE'}}})});
   assert.equal(bad.status,403);
-  await put('users/realowner',{role:'OWNER',farmId:1,isActive:true},'owner');
+  await put('users/realowner',{name:'Hamza Sangare',role:'OWNER',farmId:1,isActive:true},'owner');
   await put('users/ceo',{role:'CEO',farmId:1,isActive:true},'owner');
   await put('users/manager',{role:'MANAGER',farmId:1,isActive:true},'owner');
   await put('users/ndc',{role:'MANAGER',farmId:1,isActive:true,businessRoles:['NDC_MANAGER']},'owner');
@@ -130,7 +130,9 @@ async function main(){
     assert.equal((await put(cancelPath,pending,auth(uid))).status,403,'cannot request as '+uid);
   assert.equal((await put(cancelPath,{...pending,cancelReason:''},auth('realowner'))).status,403);
   assert.equal((await put(cancelPath,{...pending,batchStatus:'CANCELLED'},auth('realowner'))).status,403);
-  assert.equal((await put(cancelPath,pending,auth('realowner'))).status,200,'owner requests cancellation');
+  assert.equal((await put(cancelPath,{...pending,cancelledByName:'Someone else'},auth('realowner'))).status,403,'spoofed name denied');
+  assert.equal((await put(cancelPath,{...pending,cancelledByRole:'CEO'},auth('realowner'))).status,403,'spoofed role denied');
+  assert.equal((await put(cancelPath,{...pending,cancelledByName:'Hamza Sangare',cancelledByRole:'OWNER'},auth('realowner'))).status,200,'owner snapshot accepted');
   assert.equal((await put(cancelPath,live,auth('realowner'))).status,403,'cannot undo pending cancellation');
   assert.equal((await fetch(base+cancelPath,{method:'DELETE',headers:{Authorization:'Bearer '+auth('realowner')}})).status,403);
   await put('farms/1/rcn_quality_batches/9201',{...live,id:9201,locationCode:'RCN-C01-01-1'},'owner');

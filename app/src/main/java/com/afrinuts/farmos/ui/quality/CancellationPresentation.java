@@ -9,6 +9,9 @@ import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.button.MaterialButton;
 import java.util.Date;
+import com.afrinuts.farmos.data.local.database.AppDatabase;
+import com.afrinuts.farmos.data.local.entity.UserEntity;
+import com.afrinuts.farmos.utils.SessionManager;
 
 /** Shared presentation for retained, withdrawn batch records. */
 public final class CancellationPresentation {
@@ -32,12 +35,37 @@ public final class CancellationPresentation {
         }
     }
 
-    public static String audit(Context context, QualityBatchEntity batch) {
+    /** Call on a background thread while loading the detail. Never display an unresolved UID. */
+    public static String resolveActor(AppDatabase db, SessionManager session, QualityBatchEntity batch) {
+        String uid=batch.getCancelledBy();
+        UserEntity user=uid==null?null:db.userDao().getUserByUid(uid);
+        String name=clean(batch.getCancelledByName());
+        String role=clean(batch.getCancelledByRole());
+        if(name.isEmpty() && user!=null) name=clean(user.getName());
+        if(role.isEmpty() && user!=null && user.getRole()!=null) role=user.getRole().name();
+        if(name.isEmpty() && user!=null) name=clean(user.getEmail());
+        if(name.isEmpty() && uid!=null && uid.equals(session.getUserUid())) {
+            name=clean(session.getUserName());
+            if(role.isEmpty() && session.getUserRole()!=null) role=session.getUserRole().name();
+        }
+        return actorLabel(name,role);
+    }
+    private static String clean(String value){return value==null?"":value.trim();}
+    public static String actorLabel(String name,String role) {
+        name=clean(name); role=clean(role);
+        String displayRole=role;
+        try {displayRole=UserEntity.UserRole.valueOf(role).getDisplayName();}
+        catch(IllegalArgumentException ignored) {}
+        if(name.isEmpty()) return displayRole.isEmpty()?"Unknown user":displayRole;
+        return displayRole.isEmpty()?name:name+" ("+displayRole+")";
+    }
+
+    public static String audit(Context context, QualityBatchEntity batch, String resolvedActor) {
         long time = batch.getCancelledAt() > 0 ? batch.getCancelledAt() : batch.getCancelRequestedAt();
         String date = time > 0 ? DateFormat.getMediumDateFormat(context).format(new Date(time))
                 + " · " + DateFormat.getTimeFormat(context).format(new Date(time)) : "Date unavailable";
         String reason = batch.getCancelReason() == null ? "Reason unavailable" : batch.getCancelReason();
-        String actor = batch.getCancelledBy() == null ? "" : "\nBy " + batch.getCancelledBy();
+        String actor = "\nBy " + (resolvedActor==null?"Unknown user":resolvedActor);
         return ("CANCELLED".equals(batch.getBatchStatus()) ? "Cancelled" : "Cancellation pending")
                 + " · " + date + "\nReason: " + reason + actor;
     }

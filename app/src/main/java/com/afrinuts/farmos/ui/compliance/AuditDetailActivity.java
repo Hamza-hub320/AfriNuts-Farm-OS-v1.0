@@ -191,14 +191,7 @@ public class AuditDetailActivity extends BaseActivity {
     }
 
     private String resolveValidatorName(String uid) {
-        if (uid == null || uid.isEmpty()) return uid;
-        try {
-            UserEntity validator = database.userDao().getUserByUid(uid);
-            String name = validator != null ? validator.getName() : null;
-            return name != null && !name.trim().isEmpty() ? name : uid;
-        } catch (Exception ignored) {
-            return uid;
-        }
+        return com.afrinuts.farmos.utils.AuditActorNames.resolveUid(database,uid);
     }
 
     private void displayAuditData(String validatedByDisplayName) {

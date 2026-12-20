@@ -98,6 +98,10 @@ public final class CancelBatchDialog extends FarmDialogFragment {
                         if(problem!=null)throw new IllegalStateException(problem);
                         long now=System.currentTimeMillis();
                         b.setBatchStatus("CANCEL_PENDING");b.setCancelledBy(session.getUserUid());
+                        com.afrinuts.farmos.data.local.entity.UserEntity actor=db.userDao().getUserByUid(session.getUserUid());
+                        b.setCancelledByName(actor!=null?actor.getName():session.getUserName());
+                        b.setCancelledByRole(actor!=null&&actor.getRole()!=null?actor.getRole().name():
+                                session.getUserRole()==null?null:session.getUserRole().name());
                         b.setCancelReason(why);b.setCancelRequestedAt(now);b.setCancelledAt(0);
                         b.setCancelRejectedReason(null);b.setUpdatedAt(now);b.setSynced(false);
                         db.qualityBatchDao().update(b);

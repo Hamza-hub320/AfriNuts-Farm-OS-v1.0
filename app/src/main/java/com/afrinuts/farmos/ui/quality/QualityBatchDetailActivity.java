@@ -41,6 +41,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class QualityBatchDetailActivity extends BaseActivity {
+    private String cancellationActor;
+
 
     public static final String EXTRA_BATCH_ID = "batch_id";
     private static final String TAG = "QualityBatchDetail";
@@ -261,6 +263,7 @@ public class QualityBatchDetailActivity extends BaseActivity {
 
             // Load batch and resolve trace existence off the main thread.
             batch = repository.getBatchByIdSync(batchId);
+            cancellationActor = batch!=null && batch.isCancelled() ? CancellationPresentation.resolveActor(database,sessionManager,batch) : null;
             com.afrinuts.farmos.data.local.entity.UserEntity currentUser = database.userDao().getUserByUid(sessionManager.getUserUid());
             businessRoles = currentUser == null ? "" : currentUser.getBusinessRoles();
             boolean hasTraceability = batch != null
@@ -417,7 +420,7 @@ public class QualityBatchDetailActivity extends BaseActivity {
             btnShare.setAlpha(canSell ? 1f : 0.4f);
         }
 
-        if (batch.isCancelled()) tvBatchDate.append("\n" + CancellationPresentation.audit(this, batch));
+        if (batch.isCancelled()) tvBatchDate.append("\n" + CancellationPresentation.audit(this, batch, cancellationActor));
         String bn = batch.getBatchNumber();
         if (bn.contains("-ORG-")) tvBatchType.setText("Organic");
         else if (bn.contains("-CONV-")) tvBatchType.setText("Conventional");

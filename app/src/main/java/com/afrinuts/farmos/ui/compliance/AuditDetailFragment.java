@@ -301,14 +301,7 @@ public class AuditDetailFragment extends Fragment {
     }
 
     private String resolveValidatorName(String uid) {
-        if (uid == null || uid.isEmpty()) return uid;
-        try {
-            UserEntity validator = database.userDao().getUserByUid(uid);
-            String name = validator == null ? null : validator.getName();
-            return name == null || name.trim().isEmpty() ? uid : name;
-        } catch (Exception ignored) {
-            return uid;
-        }
+        return com.afrinuts.farmos.utils.AuditActorNames.resolveUid(database,uid);
     }
 
     private void loadSupersededState() {

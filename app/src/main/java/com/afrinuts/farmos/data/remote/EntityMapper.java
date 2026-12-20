@@ -863,6 +863,8 @@ public class EntityMapper {
         if(batch.getBatchStatus()!=null) {
             map.put("batchStatus",batch.getBatchStatus());
             map.put("cancelledBy",batch.getCancelledBy());
+            if(batch.getCancelledByName()!=null) map.put("cancelledByName",batch.getCancelledByName());
+            if(batch.getCancelledByRole()!=null) map.put("cancelledByRole",batch.getCancelledByRole());
             map.put("cancelReason",batch.getCancelReason());
             map.put("cancelledAt",batch.getCancelledAt());
             map.put("cancelRequestedAt",batch.getCancelRequestedAt());
@@ -1004,6 +1006,8 @@ public class EntityMapper {
             batch.setLocationCode(doc.getString("locationCode"));
             batch.setBatchStatus(doc.getString("batchStatus"));
             batch.setCancelledBy(doc.getString("cancelledBy"));
+            batch.setCancelledByName(doc.getString("cancelledByName"));
+            batch.setCancelledByRole(doc.getString("cancelledByRole"));
             batch.setCancelReason(doc.getString("cancelReason"));
             batch.setCancelledAt(doc.getLong("cancelledAt")==null?0:doc.getLong("cancelledAt"));
             batch.setCancelRequestedAt(doc.getLong("cancelRequestedAt")==null?0:doc.getLong("cancelRequestedAt"));

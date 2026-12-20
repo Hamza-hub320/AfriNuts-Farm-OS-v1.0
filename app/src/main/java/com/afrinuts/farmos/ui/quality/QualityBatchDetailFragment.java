@@ -42,6 +42,8 @@ import java.util.concurrent.Executors;
 
 /** Tablet host for the phone batch detail content. */
 public class QualityBatchDetailFragment extends Fragment {
+    private String cancellationActor;
+
     private static final String ARG_BATCH_ID = "batch_id";
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private long batchId;
@@ -172,6 +174,7 @@ public class QualityBatchDetailFragment extends Fragment {
         executor.execute(() -> {
             try {
                 QualityBatchEntity loaded = database.qualityBatchDao().getBatchById(batchId);
+                String loadedActor=loaded!=null && loaded.isCancelled()?CancellationPresentation.resolveActor(database,session,loaded):null;
                 if (loaded == null || !isAdded()) return;
                 com.afrinuts.farmos.data.local.entity.UserEntity currentUser = database.userDao().getUserByUid(session.getUserUid());
                 String loadedBusinessRoles = currentUser == null ? "" : currentUser.getBusinessRoles();
@@ -186,6 +189,7 @@ public class QualityBatchDetailFragment extends Fragment {
                 requireActivity().runOnUiThread(() -> {
                     if (root == null || !isAdded()) return;
                     batch = loaded;
+                    cancellationActor = loadedActor;
                     businessRoles = loadedBusinessRoles;
                     supplier = loadedSupplier;
                     repository = batches;
@@ -206,7 +210,7 @@ public class QualityBatchDetailFragment extends Fragment {
         String dateText = date > 0 ? dateFormat.format(date) : "—";
         com.afrinuts.farmos.utils.LotTextViews.headline(tvBatchNumber,batch.getBatchNumber(),
                 com.afrinuts.farmos.ui.plant.WarehouseProgramme.of(batch));
-        if (batch.isCancelled()) tvBatchNumber.append("\n" + CancellationPresentation.audit(requireContext(), batch));
+        if (batch.isCancelled()) tvBatchNumber.append("\n" + CancellationPresentation.audit(requireContext(), batch, cancellationActor));
         String supplierLabel = supplier == null || supplier.getName() == null ? "" : supplier.getName();
         String coop = supplier != null && supplier.getCooperativeName() != null && !supplier.getCooperativeName().trim().isEmpty()
                 ? supplier.getCooperativeName().trim() : batch.getSourceType() == null ? "" : batch.getSourceType().getDisplayName();

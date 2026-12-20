@@ -31,7 +31,7 @@ service cloud.firestore {
     }
 
     function cancelFields() {
-      return ['batchStatus','cancelledBy','cancelledAt','cancelRequestedAt','cancelReason','cancelRejectedReason'];
+      return ['batchStatus','cancelledBy','cancelledByName','cancelledByRole','cancelledAt','cancelRequestedAt','cancelReason','cancelRejectedReason'];
     }
     function cancelOwner(farmId) {
       return (isOwner() || hasRole('CEO'))
@@ -55,10 +55,14 @@ service cloud.firestore {
         && b.get('productType', '') != 'KERNEL'
         && a.get('batchStatus', '') == 'CANCEL_PENDING'
         && a.get('cancelledBy', '') == request.auth.uid
+        && (!a.keys().hasAny(['cancelledByName']) || a.cancelledByName ==
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('name', null))
+        && (!a.keys().hasAny(['cancelledByRole']) || a.cancelledByRole ==
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', null))
         && a.get('cancelRequestedAt', 0) is int && a.cancelRequestedAt > 0
         && a.get('cancelledAt', 0) == 0
         && a.get('cancelReason', '') is string && a.cancelReason.size() > 0 && a.cancelReason.size() <= 1000
-        && a.diff(b).affectedKeys().hasOnly(['batchStatus','cancelledBy','cancelRequestedAt',
+        && a.diff(b).affectedKeys().hasOnly(['batchStatus','cancelledBy','cancelledByName','cancelledByRole','cancelRequestedAt',
           'cancelledAt','cancelReason','cancelRejectedReason','updatedAt']);
     }
     function cancelledWarehouseBatch(farmId, id) {

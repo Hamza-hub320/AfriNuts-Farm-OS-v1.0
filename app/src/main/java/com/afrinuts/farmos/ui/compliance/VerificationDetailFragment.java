@@ -298,12 +298,7 @@ public class VerificationDetailFragment extends Fragment {
     }
 
     private String resolveValidatorName(String uid) {
-        if (uid == null || uid.isEmpty()) return uid;
-        try {
-            UserEntity user = database.userDao().getUserByUid(uid);
-            String name = user == null ? null : user.getName();
-            return name == null || name.trim().isEmpty() ? uid : name;
-        } catch (Exception ignored) { return uid; }
+        return com.afrinuts.farmos.utils.AuditActorNames.resolveUid(database,uid);
     }
 
     private void displayVerificationData(String validatorName) {

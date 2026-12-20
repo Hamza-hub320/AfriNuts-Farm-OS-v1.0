@@ -687,6 +687,8 @@ public class FirebaseManager {
         String collection=batch.isKernel()?SUBCOLLECTION_KERNEL_QUALITY_BATCHES:SUBCOLLECTION_RCN_QUALITY_BATCHES;
         Map<String,Object> fields=new HashMap<>();
         fields.put("batchStatus","CANCEL_PENDING");fields.put("cancelledBy",batch.getCancelledBy());
+        if(batch.getCancelledByName()!=null) fields.put("cancelledByName",batch.getCancelledByName());
+        if(batch.getCancelledByRole()!=null) fields.put("cancelledByRole",batch.getCancelledByRole());
         fields.put("cancelReason",batch.getCancelReason());fields.put("cancelledAt",0L);
         fields.put("cancelRequestedAt",batch.getCancelRequestedAt());
         fields.put("cancelRejectedReason",null);fields.put("updatedAt",batch.getUpdatedAt());

@@ -61,6 +61,8 @@ public class QualityBatchEntity {
     private int bagCount;
     private String batchStatus;
     private String cancelledBy;
+    private String cancelledByName;
+    private String cancelledByRole;
     private String cancelReason;
     @androidx.room.ColumnInfo(defaultValue = "0")
     private long cancelledAt;
@@ -443,6 +445,10 @@ public class QualityBatchEntity {
     public void setBatchStatus(String v){batchStatus=v;}
     public String getCancelledBy(){return cancelledBy;}
     public void setCancelledBy(String v){cancelledBy=v;}
+    public String getCancelledByName(){return cancelledByName;}
+    public void setCancelledByName(String v){cancelledByName=v;}
+    public String getCancelledByRole(){return cancelledByRole;}
+    public void setCancelledByRole(String v){cancelledByRole=v;}
     public String getCancelReason(){return cancelReason;}
     public void setCancelReason(String v){cancelReason=v;}
     public long getCancelledAt(){return cancelledAt;}
