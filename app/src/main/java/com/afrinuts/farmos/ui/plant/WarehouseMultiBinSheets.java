@@ -188,7 +188,7 @@ final class WarehouseMultiBinSheets {
                 +row("Batch total",parts.stream().mapToInt(x->x.bags).sum()+" "+unit+" · "+amount(parts.stream().mapToDouble(x->x.kg).sum())+" kg")
                 +row("Putaway",date+" · "+p.shift)+"</table>"
                 +(held?"<p class='band'>HELD — FAIL · "+escape(failure)+"</p>":"")
-                +(p.totalParts>1?"<p class='band'>"+p.partIndex+" of "+p.totalParts+" — pick all "+p.totalParts+" bins<br>Other bin: "+escape(others.toString())+"</p>":"")
+                +(p.totalParts>1?"<p class='band'>"+p.partIndex+" of "+p.totalParts+" — pick all "+p.totalParts+" bins<br>Other bin: "+escape(others.toString())+"</p>":"<p class='band'>1 of 1</p>")
                 +"<table class='foot'><tr><td>Belongs in bin<br><h2>"+escape(p.code)+"</h2></td>"
                 +"<td class='qr'><img src='data:image/png;base64,"+encoded+"'><br>Internal record<br>login required</td></tr></table></section></body></html>";
     }

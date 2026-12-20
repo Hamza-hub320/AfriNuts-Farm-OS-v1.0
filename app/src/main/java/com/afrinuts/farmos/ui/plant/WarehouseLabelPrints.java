@@ -33,6 +33,9 @@ final class WarehouseLabelPrints {
         +".rack-card h1{font-size:36px;overflow-wrap:anywhere}.rack-card p{font-size:17px;margin:4px 0}"
         +".rack-footer{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:22px;color:white;font-size:16px}"
         +".rack-footer strong{display:block}.qr-tile{display:flex;flex-direction:column;align-items:center;flex-shrink:0;background:white;color:#59544c;border-radius:14px;padding:8px;text-align:center;font-size:11px;font-weight:bold;line-height:1.2}.qr-tile .qr{width:100px;height:100px;display:block}.qr-caption{margin-top:4px}"
+        +".carton-footer{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:14px}"
+        +".carton-footer .caption{font-size:14px;font-weight:normal}.carton-footer .caption strong{display:block;font-weight:bold}"
+        +".carton-footer .carton-qr{width:100px;height:100px;flex-shrink:0;image-rendering:pixelated}"
         +".band{background:#0e6b3c;color:white;padding:10px;border-radius:8px;text-align:center;font-weight:bold}"
         +".qr{width:86px;height:86px;image-rendering:pixelated}"
         +"@media print{section{break-after:auto;page-break-after:auto;margin:0}.green{width:100%;min-height:240mm;padding:12mm}.green h1{font-size:44pt}.green p{font-size:20pt}.green small{font-size:12pt}.rack-card{display:block;position:relative}.rack-footer{position:absolute;bottom:12mm;left:12mm;right:12mm;font-size:18pt}.qr-tile .qr{width:38mm;height:38mm}.qr-caption{font-size:10pt}.bay-sign{padding-top:75mm}.green+.green{break-before:page;page-break-before:always}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}"
@@ -105,10 +108,24 @@ final class WarehouseLabelPrints {
     }
     static void preview(Activity a,String title,String subtitle,String html,String cancel,String action,Runnable printed){
         LinearLayout body=new LinearLayout(a);body.setOrientation(1);
+        boolean cartonPreview=title.toLowerCase(Locale.ROOT).contains("carton");
         WebView web=new WebView(a);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
         web.getSettings().setBlockNetworkLoads(true);
         int density=(int)(a.getResources().getDisplayMetrics().density*420);
         body.addView(web,new LinearLayout.LayoutParams(-1,density));
+        if(cartonPreview){
+            // Let the sheet scroll the entire set so the actions follow the final carton.
+            web.setVerticalScrollBarEnabled(false);
+            web.setHorizontalScrollBarEnabled(false);
+            web.setOnTouchListener((v,event)->true);
+            web.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
+                view.postDelayed(()->{
+                    if(view.getParent()==null)return;
+                    int height=(int)Math.ceil(view.getContentHeight()*view.getScale());
+                    if(height>0){ViewGroup.LayoutParams lp=view.getLayoutParams();lp.height=height+4;view.setLayoutParams(lp);}
+                },200);
+            }});
+        }
         web.loadDataWithBaseURL(null,html,"text/html","UTF-8",null);
         WarehouseSheet.showScrollableActions(a,title,subtitle,body,cancel,action,d->{
             PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);if(pm==null)return false;
@@ -154,8 +171,8 @@ final class WarehouseLabelPrints {
             +"</h1><small>"+esc(full)+"</small><hr><table>"+row("Grade",c.get("grade").getAsString())
             +row("Programme",LotDisplay.programmeText(prog))+row("Net weight",c.get("kg").getAsString()+" kg")
             +row("Packed",date(s.get("date").getAsLong()))+"</table><p class='band'>Carton "+(index+1)+" of "+rows.size()
-            +"</p><table><tr><td>AfriNuts Export SARL<br><small>Internal QR · login required</small></td><td>"
-            +qr("farmos://warehouse/batch/"+s.get("batchId").getAsLong())+"</td></tr></table></section>";
+            +"</p><div class='carton-footer'><div class='caption'>AfriNuts Export SARL<strong>Internal QR — login required</strong></div>"
+            +qr("farmos://warehouse/batch/"+s.get("batchId").getAsLong(),4).replace("class='qr'","class='carton-qr'")+"</div></section>";
     }
     // Movement records are synced audit records. A later physical move invalidates the snapshot.
     static WarehouseMoveEntity lastCartonPrint(List<WarehouseMoveEntity> moves,long batch){
