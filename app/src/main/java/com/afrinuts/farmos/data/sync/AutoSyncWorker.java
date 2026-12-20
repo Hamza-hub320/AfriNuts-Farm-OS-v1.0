@@ -1330,7 +1330,8 @@ public class AutoSyncWorker extends Worker {
                     firebaseManager.createFieldDelivery(batch, farmId);
                 } else if (new com.afrinuts.farmos.utils.SessionManager(getApplicationContext()).getUserRole() == UserEntity.UserRole.QC_OFFICER
                         && batch.isRcn() && syncItem.getAction() == SyncEntity.SyncAction.UPDATE) {
-                    firebaseManager.updateRcnIntake(batch, farmId);
+                    if (batch.getKernelQcDate() > 0) firebaseManager.updateRcnKernelQc(batch, farmId);
+                    else firebaseManager.updateRcnIntake(batch, farmId);
                 } else {
                     firebaseManager.saveQualityBatch(batch, farmId);
                 }

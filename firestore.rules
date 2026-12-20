@@ -106,6 +106,19 @@ service cloud.firestore {
         && d.get('intakeGrade', '') in ['PREMIUM', 'STANDARD', 'REJECT']
         && d.get('qualityGrade', '') == d.get('intakeGrade', '');
     }
+    function validRcnKernelQc(farmId) {
+      let d = request.resource.data;
+      return qcMember(farmId) && ordinaryBatchUpdate()
+        && resource.data.get('productType', '') == 'RCN'
+        && resource.data.get('farmId', 0) == int(farmId)
+        && d.diff(resource.data).affectedKeys().hasOnly([
+          'kernelMoistureContent','kernelNutCountPerKg','kernelDefectiveRate','brokenKernels',
+          'aflatoxinPpb','aflatoxinB1Ppb','heavyMetalsPpb','pesticideResiduePpb','kernelQualityScore',
+          'testResults','kernelQcDate','kernelQcBy','kernelQcVerdict','updatedAt'])
+        && d.get('kernelQcVerdict', '') in ['PASS','FAIL']
+        && d.get('kernelQcDate', 0) is int && d.kernelQcDate > 0
+        && d.get('kernelQcBy', '') is string && d.kernelQcBy.size() > 0;
+    }
     function validQcTrace(farmId, traceId) {
       let t = request.resource.data;
       let batch = get(/databases/$(database)/documents/farms/$(farmId)/rcn_quality_batches/$(string(t.qualityBatchId))).data;
@@ -350,7 +363,7 @@ service cloud.firestore {
       }
 
       match /rcn_quality_batches/{batchId} {
-        allow update: if validRcnIntake(farmId);
+        allow update: if validRcnIntake(farmId) || validRcnKernelQc(farmId);
         allow create: if isFieldOfficer() && ordinaryBatchCreate()
           && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
           && request.resource.data.get('farmId', 0) == int(farmId)

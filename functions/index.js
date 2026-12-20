@@ -275,6 +275,10 @@ exports.intake = onDocumentWritten({document:'farms/{farmId}/rcn_quality_batches
   const a=data(e.data.after),old=data(e.data.before);
   if(a?.batchStatus==='CANCEL_PENDING')return cancelBatch(farm(e.params.farmId),e.data.after.ref,a);
   if(D.cancelled(a))return;
+  // Packing retains the original RCN document and its lot identity.
+  if(a && ['PASS','FAIL'].includes(a.kernelQcVerdict)
+    && (!old || a.kernelQcDate!==old.kernelQcDate||a.kernelQcVerdict!==old.kernelQcVerdict))
+    await qc(farm(e.params.farmId),a,'KERNEL');
   if(a && D.inspected(a)
     && (!old || !D.inspected(old)||a.inspectionDate!==old.inspectionDate||a.regradeDate!==old.regradeDate))
     await qc(farm(e.params.farmId),a,'RCN');

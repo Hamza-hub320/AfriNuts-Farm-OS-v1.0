@@ -90,6 +90,12 @@ public class EditUserDialog extends FarmDialogFragment {
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getChildFragmentManager().setFragmentResultListener(PlantAssignmentDialog.RESULT, this, (key, result) -> {
+            selectedPlantLine = result.getInt("line", 1);
+            java.util.ArrayList<Integer> stages = result.getIntegerArrayList("stages");
+            selectedPlantStages = stages == null ? new java.util.TreeSet<>() : new java.util.TreeSet<>(stages);
+            updateAssignmentButton();
+        });
         database = AppDatabase.getInstance(requireContext());
         firebaseManager = FirebaseManager.getInstance();
 
@@ -233,11 +239,7 @@ public class EditUserDialog extends FarmDialogFragment {
     }
 
     private void choosePlantStage() {
-        PlantAssignmentDialog.show(requireContext(), selectedPlantLine, selectedPlantStages, (line, stages) -> {
-            selectedPlantLine = line;
-            selectedPlantStages = new java.util.TreeSet<>(stages);
-            updateAssignmentButton();
-        });
+        PlantAssignmentDialog.show(getChildFragmentManager(), selectedPlantLine, selectedPlantStages);
     }
     private void updateAssignmentButton() {
         if (assignmentButton == null) return;

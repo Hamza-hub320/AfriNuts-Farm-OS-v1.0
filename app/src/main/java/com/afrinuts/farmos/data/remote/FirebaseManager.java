@@ -607,6 +607,17 @@ public class FirebaseManager {
                 .collection(SUBCOLLECTION_RCN_QUALITY_BATCHES).document(String.valueOf(batch.getId())).update(fields));
     }
 
+    public void updateRcnKernelQc(QualityBatchEntity batch, String farmId) throws Exception {
+        Map<String,Object> all=EntityMapper.qualityBatchToMap(batch);
+        Map<String,Object> fields=new HashMap<>();
+        for(String key:new String[]{"kernelMoistureContent","kernelNutCountPerKg","kernelDefectiveRate",
+                "brokenKernels","aflatoxinPpb","aflatoxinB1Ppb","heavyMetalsPpb","pesticideResiduePpb",
+                "kernelQualityScore","testResults","kernelQcDate","kernelQcBy","kernelQcVerdict","updatedAt"})
+            fields.put(key,all.get(key));
+        Tasks.await(db.collection(COLLECTION_FARMS).document(farmId)
+            .collection(SUBCOLLECTION_RCN_QUALITY_BATCHES).document(String.valueOf(batch.getId())).update(fields));
+    }
+
     public void createQcTrace(com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity trace, String farmId) throws Exception {
         if (trace.getQualityBatchId() == null) throw new IllegalArgumentException("Batch required");
         com.google.firebase.firestore.DocumentSnapshot batch = Tasks.await(db.collection(COLLECTION_FARMS)

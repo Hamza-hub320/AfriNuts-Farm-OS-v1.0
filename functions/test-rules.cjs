@@ -51,6 +51,14 @@ async function main(){
   assert.equal((await put('farms/1/batch_traceability/9101',trace,auth('qc'))).status,200,'QC linked trace');
   assert.equal((await put('farms/1/batch_traceability/9101',{...trace,rawWeightKg:3000},auth('qc'))).status,403,'QC trace update denied');
   assert.equal((await put('farms/2/batch_traceability/9102',{...trace,id:9102,farmId:2},auth('qc'))).status,403,'cross farm trace denied');
+  const packedPath='farms/1/rcn_quality_batches/9150';
+  const packed={id:9150,farmId:1,productType:'RCN',weightKg:2000,batchNumber:'LOT-9150',kernelQcDate:0};
+  await put(packedPath,packed,'owner');
+  const kernelQc={...packed,kernelQcDate:123,kernelQcBy:'QC',kernelQcVerdict:'PASS'};
+  assert.equal((await put(packedPath,kernelQc,auth('qc'))).status,200,'QC records kernel verdict on RCN lot');
+  assert.equal((await put(packedPath,{...kernelQc,weightKg:3000},auth('qc'))).status,403,'QC cannot change intake weight');
+  assert.equal((await put(packedPath,{...kernelQc,kernelQcVerdict:'INVALID'},auth('qc'))).status,403);
+  assert.equal((await put(packedPath,{...kernelQc,kernelQcVerdict:'FAIL'},auth('driver'))).status,403);
   for(const collection of ['rcn_quality_batches','kernel_quality_batches','processing_stage_records']){
     await put('farms/1/'+collection+'/sample',{farmId:1,stage:2},'owner');
     await put('farms/2/'+collection+'/sample',{farmId:2,stage:2},'owner');
