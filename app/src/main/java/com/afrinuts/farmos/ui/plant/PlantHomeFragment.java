@@ -66,13 +66,11 @@ public class PlantHomeFragment extends Fragment {
             for (StageRecordEntity record : rows) grouped.computeIfAbsent(record.getBatchId(), k -> new ArrayList<>()).add(record);
             Map<String,QualityBatchEntity> batches = new LinkedHashMap<>();
             for (String id : grouped.keySet()) try { batches.put(id, db.qualityBatchDao().getBatchById(Long.parseLong(id))); } catch (Exception ignored) { }
-            int assignedStage = 0;
-            if (user != null) { businessRoles=user.getBusinessRoles(); if (role == UserEntity.UserRole.OPERATOR && user.getPlantStage() != null) assignedStage = user.getPlantStage(); }
-            final int stage = assignedStage;
+            if (user != null) businessRoles=user.getBusinessRoles();
             activity.runOnUiThread(() -> {
                 if (!isAdded() || list == null || getActivity() != activity) return;
                 list.removeAllViews();
-                if (role == UserEntity.UserRole.OPERATOR && stage == 0) { showEmpty("No stage assigned yet."); return; }
+                if (role == UserEntity.UserRole.OPERATOR && user == null) { showEmpty("Operator assignment unavailable."); return; }
                 List<Map.Entry<String,List<StageRecordEntity>>> entries = new ArrayList<>(grouped.entrySet());
                 entries.sort(Comparator.comparingLong(entry -> intakeDate(entry.getKey(), batches)));
                 for (Map.Entry<String,List<StageRecordEntity>> entry : entries) {
@@ -80,7 +78,7 @@ public class PlantHomeFragment extends Fragment {
                     records.sort(Comparator.comparingInt(StageRecordEntity::getStage).thenComparingLong(StageRecordEntity::getDate));
                     int currentStage = records.get(records.size() - 1).getStage();
                     if (currentStage >= 9) continue;
-                    if (role == UserEntity.UserRole.OPERATOR && currentStage + 1 != stage) continue;
+                    if (role == UserEntity.UserRole.OPERATOR && !com.afrinuts.farmos.utils.PlantAssignment.allows(user, currentStage + 1)) continue;
                     addLotCard(entry.getKey(), batches.get(entry.getKey()), records);
                 }
                 if (list.getChildCount() == 0) showEmpty("No lots in process yet.");

@@ -577,9 +577,7 @@ public class MainActivity extends AppCompatActivity {
                         roles = user.getBusinessRoles();
                         farmId = user.getFarmId();
                         if (role == UserEntity.UserRole.OPERATOR) {
-                            Integer stage = user.getPlantStage();
-                            String label = stage == null || stage < 1 || stage > 9
-                                    ? "No stage assigned" : "Stage " + stage + " · " + overviewStageName(stage);
+                            String label = com.afrinuts.farmos.utils.PlantAssignment.label(user);
                             runOnUiThread(() -> {
                                 TextView view = findViewById(R.id.roleOverviewStage);
                                 if (view != null && generation == warehouseOverviewGeneration) view.setText(label);

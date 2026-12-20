@@ -208,9 +208,14 @@ service cloud.firestore {
         )));
     }
     function machineStageAllowed(farmId, stage) {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let stages = u.get('plantStages', null);
+      let legacy = u.get('plantStage', null);
       return machineMember(farmId) && stage is int && stage >= 1 && stage <= 9
-        && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') != 'OPERATOR' ||
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('plantStage', 0) == stage);
+        && (u.get('role', '') != 'OPERATOR' ||
+          (u.get('plantLine', 1) == 1 && stage >= 2 &&
+            (stages is list ? (stages.size() == 0 || stage in stages) :
+              (!(legacy is int) || legacy == stage))));
     }
     function validMachineFields(farmId, m) {
       return m.farmId == int(farmId) && m.stage is int && m.stage >= 1 && m.stage <= 9
@@ -563,7 +568,7 @@ service cloud.firestore {
       allow update: if isActiveUser()
         && request.auth.uid == uid
         && !request.resource.data.diff(resource.data)
-          .affectedKeys().hasAny(['role', 'isActive', 'investorTier', 'farmId', 'businessRoles', 'plantStage']);
+          .affectedKeys().hasAny(['role', 'isActive', 'investorTier', 'farmId', 'businessRoles', 'plantStage', 'plantLine', 'plantStages']);
     }
   }
 }

@@ -129,8 +129,9 @@ public class MachineDialog extends FarmDialogFragment {
         String selected=requireArguments().getString("machine",""),rec=requireArguments().getString("record","");
         new Thread(()->{
             UserEntity u=AppDatabase.getInstance(app).userDao().getUserByUid(new SessionManager(app).getUserUid());
-            Integer restriction=u!=null&&u.getRole()==UserEntity.UserRole.OPERATOR?u.getPlantStage():null;
-            List<MachineStore.Entry> list=MachineStore.catalogue(app,farm,restriction);
+            List<MachineStore.Entry> list=MachineStore.catalogue(app,farm,null);
+            if(u!=null && u.getRole()==UserEntity.UserRole.OPERATOR)
+                list.removeIf(entry -> !com.afrinuts.farmos.utils.PlantAssignment.allows(u,entry.machine.stage));
             MachineDowntimeEntity d=rec==null||rec.isEmpty()?null:AppDatabase.getInstance(app).plantMachineDao().downtime(rec);
             if(getActivity()!=null)getActivity().runOnUiThread(()->{
                 if(!isAdded())return;entries=list;existing=d;

@@ -16,13 +16,17 @@ public final class MachineSync {
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private ListenerRegistration machines, downtime;
     public MachineSync(Context context){app=context.getApplicationContext();}
-    public void start(long farm, Integer stage, boolean operator){
+    public void start(long farm, java.util.Set<Integer> stages, boolean operator){
         stop();
-        if(operator && (stage==null || stage<1 || stage>9))return;
+
         FirebaseFirestore fs=FirebaseFirestore.getInstance();
         DocumentReference base=fs.collection("farms").document(String.valueOf(farm));
         Query mq=base.collection("plant_machines"), dq=base.collection("machine_downtimes");
-        if(operator){mq=mq.whereEqualTo("stage",stage);dq=dq.whereEqualTo("stage",stage);}
+        if(operator){
+            java.util.List<Integer> allowed=new java.util.ArrayList<>();
+            for(int stage=2;stage<=9;stage++) if(stages.isEmpty()||stages.contains(stage)) allowed.add(stage);
+            mq=mq.whereIn("stage",allowed); dq=dq.whereIn("stage",allowed);
+        }
         machines=mq.addSnapshotListener((snap,error)->{
             if(error!=null){Log.w("MachineSync","Machine download failed",error);return;}
             if(snap==null || snap.getMetadata().isFromCache())return;

@@ -90,7 +90,9 @@ public class AddUserDialog extends FarmDialogFragment {
 
     private UserEntity.UserRole selectedRole = UserEntity.UserRole.WORKER;
     private String selectedInvestorTier = "NDA_SIGNED";
-    private Integer selectedPlantStage;
+    private int selectedPlantLine = 1;
+    private java.util.Set<Integer> selectedPlantStages = new java.util.TreeSet<>();
+    private android.widget.Button assignmentButton;
     private UserEntity.AuthMethod selectedAuthMethod = UserEntity.AuthMethod.PIN;
 
     // Custom buttons
@@ -169,6 +171,8 @@ public class AddUserDialog extends FarmDialogFragment {
         etPhone = view.findViewById(R.id.etPhone);
         etEmail = view.findViewById(R.id.etEmail);
         etRole = view.findViewById(R.id.etRole);
+        assignmentButton = view.findViewById(R.id.btnPlantAssignment);
+        assignmentButton.setOnClickListener(v -> choosePlantStage());
         layoutInvestorTier = view.findViewById(R.id.layoutInvestorTier);
         layoutEmail = view.findViewById(R.id.layoutEmail);
         etInvestorTier = view.findViewById(R.id.etInvestorTier);
@@ -302,7 +306,7 @@ public class AddUserDialog extends FarmDialogFragment {
             RoleItem selectedItem = (RoleItem) parent.getItemAtPosition(position);
             selectedRole = selectedItem.getRole();
             etRole.setText(selectedItem.getDisplayName(), false);
-            if (selectedRole == UserEntity.UserRole.OPERATOR) choosePlantStage(); else selectedPlantStage = null;
+            updateAssignmentButton();
 
             if (selectedRole == UserEntity.UserRole.WORKER) {
                 toggleAuthMethod.check(R.id.btnPin);
@@ -327,9 +331,18 @@ public class AddUserDialog extends FarmDialogFragment {
     }
 
     private void choosePlantStage() {
-        String[] stages = {"No stage assigned", "1 · Intake / storage", "2 · Calibration", "3 · Steaming / roasting", "4 · Shelling / cutting", "5 · Borma drying", "6 · Humidification", "7 · Peeling", "8 · Grading / colour sorting", "9 · Packing / metal detection"};
-        ProcessingStageChoiceDialog.show(getChildFragmentManager(), selectedPlantStage,
-                stage -> selectedPlantStage = stage == 0 ? null : stage);
+        PlantAssignmentDialog.show(requireContext(), selectedPlantLine, selectedPlantStages, (line, stages) -> {
+            selectedPlantLine = line;
+            selectedPlantStages = new java.util.TreeSet<>(stages);
+            updateAssignmentButton();
+        });
+    }
+    private void updateAssignmentButton() {
+        if (assignmentButton == null) return;
+        assignmentButton.setVisibility(selectedRole == UserEntity.UserRole.OPERATOR ? View.VISIBLE : View.GONE);
+        com.afrinuts.farmos.data.local.entity.UserEntity display = new com.afrinuts.farmos.data.local.entity.UserEntity("", UserEntity.UserRole.OPERATOR, "", "", "");
+        com.afrinuts.farmos.utils.PlantAssignment.set(display, selectedPlantLine, selectedPlantStages);
+        assignmentButton.setText(com.afrinuts.farmos.utils.PlantAssignment.label(display));
     }
 
     private void setupInvestorTierDropdown() {
@@ -621,7 +634,8 @@ public class AddUserDialog extends FarmDialogFragment {
 
             user.setEmployeeId(selectedEmployeeId == null ? "" : selectedEmployeeId);
             user.setBusinessRoles(selectedBusinessRoles == null ? "" : TextUtils.join(",", selectedBusinessRoles));
-            user.setPlantStage(selectedRole == UserEntity.UserRole.OPERATOR ? selectedPlantStage : null);
+            if (selectedRole == UserEntity.UserRole.OPERATOR) com.afrinuts.farmos.utils.PlantAssignment.set(user, selectedPlantLine, selectedPlantStages);
+            else com.afrinuts.farmos.utils.PlantAssignment.clear(user);
 
             long id = database.userDao().insert(user);
             if (id <= 0) {
@@ -682,7 +696,8 @@ public class AddUserDialog extends FarmDialogFragment {
         // ✅ Core fields (Admin Entered - Required)
         userMap.put("name", user.getName());
         userMap.put("role", user.getRole().name());
-        if (user.getRole() == UserEntity.UserRole.OPERATOR) userMap.put("plantStage", user.getPlantStage());
+        if (user.getRole() == UserEntity.UserRole.OPERATOR) userMap.putAll(com.afrinuts.farmos.utils.PlantAssignment.fields(user));
+        else { userMap.put("plantStage", null); userMap.put("plantLine", null); userMap.put("plantStages", null); }
         if (user.getRole() == UserEntity.UserRole.INVESTOR) {
             userMap.put("investorTier", selectedInvestorTier);
         }

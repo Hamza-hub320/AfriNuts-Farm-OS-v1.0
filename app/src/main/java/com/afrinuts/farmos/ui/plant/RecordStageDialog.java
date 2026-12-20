@@ -51,6 +51,7 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
     private static final String A_BATCH="batch", A_STAGE="stage", A_EDIT="edit", A_RECORD="record";
     private String batchId; private int initialStage; private boolean edit;
     private StageRecordEntity existing; private QualityBatchEntity batch; private SupplierEntity supplier;
+    private volatile UserEntity assignmentUser;
     private EditText input,output,moisture; private Spinner lotSpinner,stageSpinner,machineSpinner,shiftSpinner;
     private TextView lossText,dateText,operatorText,moistureLabel; private long selectedDate=System.currentTimeMillis();
     private final Map<String,EditText> detailFields=new LinkedHashMap<>();
@@ -90,7 +91,7 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
         android.content.Context app = requireContext().getApplicationContext();
         androidx.fragment.app.FragmentActivity activity = requireActivity();
         buildFields(fields,session);
-        new Thread(()->{QualityBatchEntity loaded=null;SupplierEntity loadedSupplier=null;List<QualityBatchEntity> batches=new ArrayList<>();List<StageRecordEntity> records=new ArrayList<>();long farmId=1;try{UserEntity user=AppDatabase.getInstance(app).userDao().getUserByUid(session.getUserUid());if(user!=null&&user.getFarmId()>0)farmId=user.getFarmId();}catch(Exception ignored){}try{AppDatabase db=AppDatabase.getInstance(app);loaded=db.qualityBatchDao().getBatchById(Long.parseLong(batchId));if(loaded!=null&&loaded.getSupplierId()!=null)loadedSupplier=db.supplierDao().getSupplierById(loaded.getSupplierId());batches=db.qualityBatchDao().getActiveBatchesByFarmId(farmId);records=db.stageRecordDao().getAll();}catch(Exception ignored){}QualityBatchEntity result=loaded;SupplierEntity supplierResult=loadedSupplier;List<QualityBatchEntity> batchResult=batches;List<StageRecordEntity> recordResult=records;if(isAdded())activity.runOnUiThread(()->{batch=result;supplier=supplierResult;initializePickers(batchResult,recordResult);renderStageDetails(stageSpinner.getSelectedItemPosition()+1);updateCalculated();});}).start();
+        new Thread(()->{QualityBatchEntity loaded=null;SupplierEntity loadedSupplier=null;List<QualityBatchEntity> batches=new ArrayList<>();List<StageRecordEntity> records=new ArrayList<>();long farmId=1;try{UserEntity user=AppDatabase.getInstance(app).userDao().getUserByUid(session.getUserUid());assignmentUser=user;if(user!=null&&user.getFarmId()>0)farmId=user.getFarmId();}catch(Exception ignored){}try{AppDatabase db=AppDatabase.getInstance(app);loaded=db.qualityBatchDao().getBatchById(Long.parseLong(batchId));if(loaded!=null&&loaded.getSupplierId()!=null)loadedSupplier=db.supplierDao().getSupplierById(loaded.getSupplierId());batches=db.qualityBatchDao().getActiveBatchesByFarmId(farmId);records=db.stageRecordDao().getAll();}catch(Exception ignored){}QualityBatchEntity result=loaded;SupplierEntity supplierResult=loadedSupplier;List<QualityBatchEntity> batchResult=batches;List<StageRecordEntity> recordResult=records;if(isAdded())activity.runOnUiThread(()->{batch=result;supplier=supplierResult;initializePickers(batchResult,recordResult);renderStageDetails(stageSpinner.getSelectedItemPosition()+1);updateCalculated();});}).start();
         LinearLayout actions=new LinearLayout(requireContext());actions.setOrientation(LinearLayout.HORIZONTAL);actions.setGravity(Gravity.CENTER_VERTICAL);actions.setClipChildren(false);LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,dp(64));actionParams.topMargin=dp(12);Button cancel=button("Cancel",false),save=button("Record stage",true);actions.addView(cancel,new LinearLayout.LayoutParams(0,-1,1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);p.leftMargin=dp(12);actions.addView(save,p);cancel.setOnClickListener(v->dismiss());save.setOnClickListener(v->saveRecord(session));fields.addView(actions,actionParams);LinearLayout.LayoutParams fieldsParams=new LinearLayout.LayoutParams(-1,-2);fieldsParams.topMargin=dp(4);content.addView(fields,fieldsParams);
         return new MaterialAlertDialogBuilder(requireContext()).setView(content).create();
     }
@@ -224,7 +225,14 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
         if(lotSpinner==null)return;machineRecords.clear();machineRecords.addAll(records);
         nextStageByBatch.clear();Map<String,Integer> maxByBatch=new HashMap<>();for(StageRecordEntity r:records)maxByBatch.put(r.getBatchId(),Math.max(maxByBatch.containsKey(r.getBatchId())?maxByBatch.get(r.getBatchId()):0,r.getStage()));for(QualityBatchEntity b:batches)nextStageByBatch.put(String.valueOf(b.getId()),Math.min(9,(maxByBatch.containsKey(String.valueOf(b.getId()))?maxByBatch.get(String.valueOf(b.getId())):0)+1));
         recordsByBatchStage.clear(); for (StageRecordEntity r : records) recordsByBatchStage.put(r.getBatchId()+":"+r.getStage(), r);
-        lotOptions.clear();for(QualityBatchEntity b:batches)if(!b.isCancelled())lotOptions.add(b);if(batch!=null&&!batch.isCancelled()&&!lotOptions.contains(batch))lotOptions.add(0,batch);if(lotOptions.isEmpty()&&batch!=null&&!batch.isCancelled())lotOptions.add(batch);
+        boolean operator=new SessionManager(requireContext()).getUserRole()==UserEntity.UserRole.OPERATOR;
+        lotOptions.clear();
+        for(QualityBatchEntity b:batches) {
+            int next=nextStageByBatch.get(String.valueOf(b.getId()));
+            if(!b.isCancelled() && (!operator || edit || com.afrinuts.farmos.utils.PlantAssignment.allows(assignmentUser,next))) lotOptions.add(b);
+        }
+        if(!operator && batch!=null&&!batch.isCancelled()&&!lotOptions.contains(batch))lotOptions.add(0,batch);
+        if(operator) stageSpinner.setEnabled(false);
         List<String> labels=new ArrayList<>();int selected=0;for(int i=0;i<lotOptions.size();i++){QualityBatchEntity b=lotOptions.get(i);labels.add(b.getBatchNumber()==null?"Lot "+b.getId():b.getBatchNumber());if(String.valueOf(b.getId()).equals(batchId))selected=i;}
         configuringLots=true;lotSpinner.setAdapter(new ArrayAdapter<>(requireContext(),android.R.layout.simple_spinner_dropdown_item,labels));lotSpinner.setSelection(selected,false);configuringLots=false;
         if(!edit&&batch!=null){int next=nextStageByBatch.containsKey(batchId)?nextStageByBatch.get(batchId):initialStage;stageSpinner.setSelection(Math.max(0,Math.min(8,next-1)));}
@@ -238,6 +246,10 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
     private void updateCalculated(){if(lossText==null)return;double i=number(input),o=number(output);String line="Loss "+fmt(i-o)+" kg · calculated from weights, not typed in";if(stageSpinner!=null&&stageSpinner.getSelectedItemPosition()==8&&batch!=null&&batch.getWeightKg()>0)line+=" · Production KOR "+fmt(o/batch.getWeightKg()*1000)+" g/kg";lossText.setText(line);}
     private void pickDate(){StageDateDialog.newInstance(selectedDate).show(getChildFragmentManager(),"stage_date");}
     private void saveRecord(SessionManager session){
+        if(session.getUserRole()==UserEntity.UserRole.OPERATOR &&
+                !com.afrinuts.farmos.utils.PlantAssignment.allows(assignmentUser,stageSpinner.getSelectedItemPosition()+1)) {
+            Toast.makeText(requireContext(),"Outside your assignment · "+com.afrinuts.farmos.utils.PlantAssignment.label(assignmentUser),Toast.LENGTH_LONG).show(); return;
+        }
         if(!edit && stageSpinner.getSelectedItemPosition()==1 && !recordsByBatchStage.containsKey(batchId+":2")){
             String selected=batchId;
             android.content.Context app=requireContext().getApplicationContext();
@@ -259,7 +271,15 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
         }
         saveRecord(session,null);
     }
-    private void saveRecord(SessionManager session,String releaseOverride){int selectedStage=stageSpinner.getSelectedItemPosition()+1;if(!edit&&selectedStage==9&&recordsByBatchStage.containsKey(batchId+":9")){Toast.makeText(requireContext(),"This lot is already packed after stage 9. Edit the packing record to make a correction.",Toast.LENGTH_LONG).show();return;}double i=number(input),o=number(output);if(i<=0||o<=0){Toast.makeText(requireContext(),"Enter valid input and output weights",Toast.LENGTH_LONG).show();return;}int stage=stageSpinner.getSelectedItemPosition()+1;if(o>i&&stage!=3&&stage!=6){Toast.makeText(requireContext(),"Output cannot exceed input except at steaming / roasting and humidification, where moisture gain is expected",Toast.LENGTH_LONG).show();return;}if(stageHasMoisture(stage)&&(moisture==null||moisture.getText().toString().trim().isEmpty())){Toast.makeText(requireContext(),"Moisture is required at this stage",Toast.LENGTH_LONG).show();return;}
+    private void saveRecord(SessionManager session,String releaseOverride){int selectedStage=stageSpinner.getSelectedItemPosition()+1;
+        if(session.getUserRole()==UserEntity.UserRole.OPERATOR && !com.afrinuts.farmos.utils.PlantAssignment.allows(assignmentUser,selectedStage)){
+            Toast.makeText(requireContext(),"Outside your assignment · "+com.afrinuts.farmos.utils.PlantAssignment.label(assignmentUser),Toast.LENGTH_LONG).show(); return;
+        }
+        if(session.getUserRole()==UserEntity.UserRole.OPERATOR && !edit &&
+                (!nextStageByBatch.containsKey(batchId) || nextStageByBatch.get(batchId)!=selectedStage)) {
+            Toast.makeText(requireContext(),"Record the next stage for this lot.",Toast.LENGTH_LONG).show(); return;
+        }
+        if(!edit&&selectedStage==9&&recordsByBatchStage.containsKey(batchId+":9")){Toast.makeText(requireContext(),"This lot is already packed after stage 9. Edit the packing record to make a correction.",Toast.LENGTH_LONG).show();return;}double i=number(input),o=number(output);if(i<=0||o<=0){Toast.makeText(requireContext(),"Enter valid input and output weights",Toast.LENGTH_LONG).show();return;}int stage=stageSpinner.getSelectedItemPosition()+1;if(o>i&&stage!=3&&stage!=6){Toast.makeText(requireContext(),"Output cannot exceed input except at steaming / roasting and humidification, where moisture gain is expected",Toast.LENGTH_LONG).show();return;}if(stageHasMoisture(stage)&&(moisture==null||moisture.getText().toString().trim().isEmpty())){Toast.makeText(requireContext(),"Moisture is required at this stage",Toast.LENGTH_LONG).show();return;}
         if (!validateStageFields(stage, i, o)) return;
         StageRecordEntity targetExisting=recordsByBatchStage.get(batchId+":"+stage);if(existing!=null&&existing.getStage()==stage)targetExisting=existing;
         StageRecordEntity item=targetExisting==null?new StageRecordEntity():targetExisting;long now=System.currentTimeMillis();if(targetExisting==null)item.setId("STAGE-"+(batch==null?batchId:batch.getBatchNumber())+"-"+stage+"-"+now);item.setBatchId(batchId);item.setStage(stage);item.setInputWeightKg(i);item.setOutputWeightKg(o);item.setLossKg(i-o);item.setMoisturePct(showMoisture(stage)&&!moisture.getText().toString().trim().isEmpty()?number(moisture):null);if(targetExisting==null){item.setOperatorId(session.getUserUid());item.setOperatorName(session.getUserName());}item.setMachine(machineSpinner.getSelectedItem()==null?"":machineSpinner.getSelectedItem().toString());item.setShift((String)shiftSpinner.getSelectedItem());item.setDate(selectedDate);item.setLotAgeDays(batch==null?0:(int)Math.max(0,(now-batch.getProcessingDate())/86400000L));JsonObject details=new JsonObject();for(Map.Entry<String,EditText> f:detailFields.entrySet())details.addProperty(f.getKey(),f.getValue().getText().toString().trim());if(stage==2&&releaseOverride!=null){

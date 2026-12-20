@@ -159,6 +159,7 @@ public class EntityMapper {
         map.put("authMethod", user.getAuthMethod().name());
         map.put("isActive", user.isActive());
         map.put("farmId", user.getFarmId());
+        if (user.getRole() == UserEntity.UserRole.OPERATOR) map.putAll(com.afrinuts.farmos.utils.PlantAssignment.fields(user));
 
         // ✅ Security & Authentication fields
         map.put("lastLoginAt", user.getLastLoginAt());
@@ -237,8 +238,8 @@ public class EntityMapper {
             } else {
                 user.setBusinessRoles("");
             }
-            Long plantStage = getNullableLong(doc, "plantStage");
-            user.setPlantStage(plantStage == null ? null : plantStage.intValue());
+            if (user.getRole() == UserEntity.UserRole.OPERATOR)
+                com.afrinuts.farmos.utils.PlantAssignment.read(user, doc.get("plantLine"), doc.get("plantStages"), doc.get("plantStage"));
 
             // Last login info
             Long lastLoginAt = getNullableLong(doc, "lastLoginAt");

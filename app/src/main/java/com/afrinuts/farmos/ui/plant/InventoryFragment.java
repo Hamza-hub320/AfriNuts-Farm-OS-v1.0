@@ -270,10 +270,11 @@ public class InventoryFragment extends Fragment {
         boolean qc = role == UserEntity.UserRole.QC_OFFICER;
         boolean compliance = role == UserEntity.UserRole.COMPLIANCE_OFFICER;
         if (operator) {
-            if (!tablet) title("Showing your stage only", null); else tabletGroupTitle("SHOWING YOUR STAGE ONLY");
-            int assigned = user == null || user.getPlantStage() == null ? 0 : user.getPlantStage();
-            if (assigned == 0) { if (tablet) tabletEmpty("No stage assigned yet."); else empty("No stage assigned yet."); return; }
-            wip.removeIf(b -> latestStage(stages.get(String.valueOf(b.getId()))) + 1 != assigned);
+            boolean all = com.afrinuts.farmos.utils.PlantAssignment.stages(user).isEmpty();
+            if (!tablet) title(all ? "Showing your line" : "Showing your stages", null);
+            else tabletGroupTitle(all ? "SHOWING YOUR LINE" : "SHOWING YOUR STAGES");
+            if (user == null) { if (tablet) tabletEmpty("Operator assignment unavailable."); else empty("Operator assignment unavailable."); return; }
+            wip.removeIf(b -> !com.afrinuts.farmos.utils.PlantAssignment.allows(user, latestStage(stages.get(String.valueOf(b.getId()))) + 1));
         }
         if (tablet) {
             if (offerCheckFailed && !operator) tabletOfferWarning();

@@ -52,11 +52,12 @@ public class MachinesFragment extends Fragment {
             SessionManager session=new SessionManager(app);UserEntity u=AppDatabase.getInstance(app).userDao().getUserByUid(session.getUserUid());
             boolean ok=u!=null&&u.getFarmId()==farm&&AccessMap.canViewMachines(u.getRole(),u.getBusinessRoles());
             boolean op=u!=null&&u.getRole()==UserEntity.UserRole.OPERATOR;
-            Integer assigned=op?u.getPlantStage():null;
-            List<MachineStore.Entry> data=ok&&(!op||assigned!=null&&assigned>=1&&assigned<=9)?MachineStore.catalogue(app,farm,assigned):Collections.emptyList();
+            Integer assigned=null;
+            List<MachineStore.Entry> data=ok?MachineStore.catalogue(app,farm,null):Collections.emptyList();
+            if(ok && op) data.removeIf(entry -> !com.afrinuts.farmos.utils.PlantAssignment.allows(u,entry.machine.stage));
             if(getActivity()!=null)getActivity().runOnUiThread(()->{
                 if(!isAdded()||list==null||g!=generation)return;allowed=ok;operator=op;stage=assigned;roles=u==null?"":u.getBusinessRoles();
-                if(isStarted()&&ok&&sync==null){sync=new com.afrinuts.farmos.data.sync.MachineSync(app);sync.start(farm,stage,operator);}
+                if(isStarted()&&ok&&(!op || com.afrinuts.farmos.utils.PlantAssignment.line(u)==1)&&sync==null){sync=new com.afrinuts.farmos.data.sync.MachineSync(app);sync.start(farm,com.afrinuts.farmos.utils.PlantAssignment.stages(u),operator);}
                 render(data);
             });
         }).start();
@@ -65,7 +66,7 @@ public class MachinesFragment extends Fragment {
     private void render(List<MachineStore.Entry> data){
         Context c=requireContext();list.removeAllViews();
         if(!allowed){add(list,text(c,"Machines are unavailable for your role.",15,MUTED,true),-1,-2,12);return;}
-        if(operator)add(list,text(c,"Showing your machine only",14,MUTED,true),-1,-2,8);
+        if(operator)add(list,text(c,"Showing machines for your assignment",14,MUTED,true),-1,-2,8);
         else if(!tablet()) {
             int[] totals=new int[4];for(MachineStore.Entry e:data)for(int i=0;i<4;i++)totals[i]+=e.minutes[i];
             LinearLayout summary=card(c),head=row(c);weight(head,text(c,"Downtime today — by cause",17,INK,true));

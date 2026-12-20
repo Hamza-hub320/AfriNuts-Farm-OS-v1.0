@@ -29,8 +29,8 @@ public final class StagingReleases {
         db.runInTransaction(()->{
             if(session.getUserRole()==UserEntity.UserRole.OPERATOR){
                 UserEntity user=db.userDao().getUserByUid(session.getUserUid());
-                if(user==null||!Integer.valueOf(2).equals(user.getPlantStage()))
-                    throw new IllegalStateException("Only the Stage 2 operator can release this pallet.");
+                if(!com.afrinuts.farmos.utils.PlantAssignment.allows(user, 2))
+                    throw new IllegalStateException("Your assignment must include Stage 2 to release this pallet.");
             }
             QualityBatchEntity b=db.qualityBatchDao().getBatchById(batch);
             WarehouseLocationEntity bin=db.warehouseDao().location(code);

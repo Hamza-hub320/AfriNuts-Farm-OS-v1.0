@@ -655,8 +655,8 @@ public class LoginActivity extends AppCompatActivity {
                 user.setBusinessRoles("");
             }
 
-            Long plantStage = doc.getLong("plantStage");
-            if (plantStage != null) user.setPlantStage(plantStage.intValue());
+            if (user.getRole() == UserEntity.UserRole.OPERATOR)
+                com.afrinuts.farmos.utils.PlantAssignment.read(user, doc.get("plantLine"), doc.get("plantStages"), doc.get("plantStage"));
 
             return user;
         } catch (Exception e) {

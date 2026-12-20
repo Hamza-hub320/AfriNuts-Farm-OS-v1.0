@@ -24,6 +24,8 @@ public class UserEntity {
     @NonNull @ColumnInfo(defaultValue = "''") private String employeeId = "";
     @NonNull @ColumnInfo(defaultValue = "''") private String businessRoles = "";
     private Integer plantStage;
+    private Integer plantLine;
+    private String plantStages;
 
     // Authentication fields
     private String passwordHash;
@@ -246,6 +248,10 @@ public class UserEntity {
 
     @NonNull public String getBusinessRoles() { return businessRoles; }
     public void setBusinessRoles(@NonNull String businessRoles) { this.businessRoles = businessRoles; }
+    public Integer getPlantLine() { return plantLine; }
+    public void setPlantLine(Integer line) { plantLine = line; }
+    public String getPlantStages() { return plantStages; }
+    public void setPlantStages(String stages) { plantStages = stages; }
     public Integer getPlantStage() { return plantStage; }
     public void setPlantStage(Integer plantStage) { this.plantStage = plantStage; }
     public List<String> getBusinessRolesList() {

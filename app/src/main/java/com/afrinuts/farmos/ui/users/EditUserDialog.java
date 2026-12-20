@@ -61,7 +61,9 @@ public class EditUserDialog extends FarmDialogFragment {
     private long userId;
     private UserEntity existingUser;
     private UserEntity.UserRole selectedRole;
-    private Integer selectedPlantStage;
+    private int selectedPlantLine = 1;
+    private java.util.Set<Integer> selectedPlantStages = new java.util.TreeSet<>();
+    private android.widget.Button assignmentButton;
 
     // Custom buttons
     private Button btnCancel;
@@ -139,6 +141,8 @@ public class EditUserDialog extends FarmDialogFragment {
         etPhone = view.findViewById(R.id.etPhone);
         etEmail = view.findViewById(R.id.etEmail);
         etRole = view.findViewById(R.id.etRole);
+        assignmentButton = view.findViewById(R.id.btnPlantAssignment);
+        assignmentButton.setOnClickListener(v -> choosePlantStage());
 
         // Profile Fields
         etBio = view.findViewById(R.id.etBio);
@@ -224,14 +228,23 @@ public class EditUserDialog extends FarmDialogFragment {
             RoleItem selectedItem = (RoleItem) parent.getItemAtPosition(position);
             selectedRole = selectedItem.getRole();
             etRole.setText(selectedItem.getDisplayName(), false);
-            if (selectedRole == UserEntity.UserRole.OPERATOR) choosePlantStage(); else selectedPlantStage = null;
+            updateAssignmentButton();
         });
     }
 
     private void choosePlantStage() {
-        String[] stages = {"No stage assigned", "1 · Intake / storage", "2 · Calibration", "3 · Steaming / roasting", "4 · Shelling / cutting", "5 · Borma drying", "6 · Humidification", "7 · Peeling", "8 · Grading / colour sorting", "9 · Packing / metal detection"};
-        ProcessingStageChoiceDialog.show(getChildFragmentManager(), selectedPlantStage,
-                stage -> selectedPlantStage = stage == 0 ? null : stage);
+        PlantAssignmentDialog.show(requireContext(), selectedPlantLine, selectedPlantStages, (line, stages) -> {
+            selectedPlantLine = line;
+            selectedPlantStages = new java.util.TreeSet<>(stages);
+            updateAssignmentButton();
+        });
+    }
+    private void updateAssignmentButton() {
+        if (assignmentButton == null) return;
+        assignmentButton.setVisibility(selectedRole == UserEntity.UserRole.OPERATOR ? View.VISIBLE : View.GONE);
+        com.afrinuts.farmos.data.local.entity.UserEntity display = new com.afrinuts.farmos.data.local.entity.UserEntity("", UserEntity.UserRole.OPERATOR, "", "", "");
+        com.afrinuts.farmos.utils.PlantAssignment.set(display, selectedPlantLine, selectedPlantStages);
+        assignmentButton.setText(com.afrinuts.farmos.utils.PlantAssignment.label(display));
     }
 
     private void populateFields() {
@@ -241,7 +254,9 @@ public class EditUserDialog extends FarmDialogFragment {
         etPhone.setText(existingUser.getPhone());
         etEmail.setText(existingUser.getEmail());
         selectedRole = existingUser.getRole();
-        selectedPlantStage = existingUser.getPlantStage();
+        selectedPlantLine = com.afrinuts.farmos.utils.PlantAssignment.line(existingUser);
+        selectedPlantStages = com.afrinuts.farmos.utils.PlantAssignment.stages(existingUser);
+        updateAssignmentButton();
         etRole.setText(selectedRole != null ? selectedRole.getDisplayName() : "", false);
 
         // Populate profile fields
@@ -322,7 +337,8 @@ public class EditUserDialog extends FarmDialogFragment {
         existingUser.setPhone(phone);
         existingUser.setEmail(email);
         existingUser.setRole(selectedRole);
-        existingUser.setPlantStage(selectedRole == UserEntity.UserRole.OPERATOR ? selectedPlantStage : null);
+        if (selectedRole == UserEntity.UserRole.OPERATOR) com.afrinuts.farmos.utils.PlantAssignment.set(existingUser, selectedPlantLine, selectedPlantStages);
+        else com.afrinuts.farmos.utils.PlantAssignment.clear(existingUser);
 
         // Set profile fields
         existingUser.setBio(bio.isEmpty() ? null : bio);
@@ -401,7 +417,8 @@ public class EditUserDialog extends FarmDialogFragment {
         // Core fields
         userMap.put("name", user.getName());
         userMap.put("role", user.getRole().name());
-        if (user.getRole() == UserEntity.UserRole.OPERATOR) userMap.put("plantStage", user.getPlantStage());
+        if (user.getRole() == UserEntity.UserRole.OPERATOR) userMap.putAll(com.afrinuts.farmos.utils.PlantAssignment.fields(user));
+        else { userMap.put("plantStage", null); userMap.put("plantLine", null); userMap.put("plantStages", null); }
         userMap.put("phone", user.getPhone());
         userMap.put("email", user.getEmail());
 

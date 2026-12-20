@@ -552,16 +552,9 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             for (StageRecordEntity record : records) nextStageByBatch.put(record.getBatchId(), Math.max(nextStageByBatch.containsKey(record.getBatchId()) ? nextStageByBatch.get(record.getBatchId()) : 0, record.getStage()));
             List<String> batchIds = new ArrayList<>();
             for (java.util.Map.Entry<String, Integer> entry : nextStageByBatch.entrySet()) if (entry.getValue() < 9) batchIds.add(entry.getKey());
-            if (sessionManager.getUserRole() == UserEntity.UserRole.OPERATOR) {
-                int stage = localUser == null || localUser.getPlantStage() == null ? 0 : localUser.getPlantStage();
-                List<String> assigned = new ArrayList<>();
-                for (java.util.Map.Entry<String, Integer> entry : nextStageByBatch.entrySet()) if (entry.getValue() + 1 == stage) assigned.add(entry.getKey());
-                String fixed = assigned.isEmpty() ? null : assigned.get(0); runOnUiThread(() -> {
-                    if (stage == 0) Toast.makeText(this, "No stage assigned yet.", Toast.LENGTH_LONG).show();
-                    else if (fixed == null) Toast.makeText(this, "No lots assigned to your stage yet.", Toast.LENGTH_SHORT).show();
-                    else RecordStageDialog.newInstance(fixed, stage, false).show(getSupportFragmentManager(), "record_stage");
-                });
-            } else runOnUiThread(() -> chooseBatchForRecord(batchIds));
+            if (sessionManager.getUserRole() == UserEntity.UserRole.OPERATOR)
+                batchIds.removeIf(id -> !com.afrinuts.farmos.utils.PlantAssignment.allows(localUser, nextStageByBatch.get(id) + 1));
+            runOnUiThread(() -> chooseBatchForRecord(batchIds));
         }).start();
     }
 

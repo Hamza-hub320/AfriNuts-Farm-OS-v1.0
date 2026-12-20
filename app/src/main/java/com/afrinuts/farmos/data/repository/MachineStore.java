@@ -142,8 +142,7 @@ public final class MachineStore {
                 || !AccessMap.canRecordDowntime(u.getRole(),u.getBusinessRoles()))return false;
         if(AccessMap.canManageMachines(u.getRole(),u.getBusinessRoles())
                 || u.getRole()==UserEntity.UserRole.SUPERVISOR)return true;
-        return u.getRole()==UserEntity.UserRole.OPERATOR && u.getPlantStage()!=null
-                && u.getPlantStage()==d.stage && Objects.equals(u.getUid(),d.createdById);
+        return u.getRole()==UserEntity.UserRole.OPERATOR && com.afrinuts.farmos.utils.PlantAssignment.allows(u,d.stage) && Objects.equals(u.getUid(),d.createdById);
     }
     private static void auditEdit(MachineDowntimeEntity d,MachineDowntimeEntity old,UserEntity u,String reason,long now){
         JsonArray history;
@@ -182,7 +181,7 @@ public final class MachineStore {
     public static void saveDowntime(Context c,MachineDowntimeEntity d,String editReason){
         AppDatabase db=AppDatabase.getInstance(c);UserEntity u=user(c);
         if(!AccessMap.canRecordDowntime(u.getRole(),u.getBusinessRoles())||u.getFarmId()!=d.farmId
-            ||(u.getRole()==UserEntity.UserRole.OPERATOR&&(u.getPlantStage()==null||u.getPlantStage()!=d.stage)))
+            ||(u.getRole()==UserEntity.UserRole.OPERATOR&&!com.afrinuts.farmos.utils.PlantAssignment.allows(u,d.stage)))
             throw new IllegalStateException("This machine is outside your assigned stage");
         if(d.stage<1||d.stage>9||d.minutes<=0||d.minutes>1440||!Arrays.asList(CAUSES).contains(d.cause)
             ||d.date<=0||d.date>System.currentTimeMillis()||(!"Shift A".equals(d.shift)&&!"Shift B".equals(d.shift)))

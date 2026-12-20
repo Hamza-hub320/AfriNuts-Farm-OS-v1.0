@@ -39,10 +39,10 @@ public class MachineDetailFragment extends Fragment {
         new Thread(()->{
             UserEntity u=AppDatabase.getInstance(app).userDao().getUserByUid(new SessionManager(app).getUserUid());
             boolean ok=u!=null&&u.getFarmId()==farm&&AccessMap.canViewMachines(u.getRole(),u.getBusinessRoles());
-            Integer stage=u!=null&&u.getRole()==UserEntity.UserRole.OPERATOR?u.getPlantStage():null;
             MachineStore.Entry found=null;
-            if(ok&&(u.getRole()!=UserEntity.UserRole.OPERATOR||stage!=null&&stage>=1&&stage<=9))
-                for(MachineStore.Entry e:MachineStore.catalogue(app,farm,stage))if(e.machine.id.equals(id))found=e;
+            if(ok) for(MachineStore.Entry e:MachineStore.catalogue(app,farm,null))
+                if(e.machine.id.equals(id) && (u.getRole()!=UserEntity.UserRole.OPERATOR ||
+                    com.afrinuts.farmos.utils.PlantAssignment.allows(u,e.machine.stage))) found=e;
             MachineStore.Entry result=found;
             if(getActivity()!=null)getActivity().runOnUiThread(()->{
                 if(!isAdded()||content==null||g!=generation)return;
