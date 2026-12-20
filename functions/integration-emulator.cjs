@@ -90,12 +90,24 @@ async function main(){
   assert.equal(exit.from,'HELD-A-01-1');
   await bins.doc('FIN-B-01-1').set({code:'FIN-B-01-1',zone:'FINISHED',programmeRestriction:'CONV',capacityKg:1500,currentBatchId:106});
   await bins.doc('DSP-A-01-1').set({code:'DSP-A-01-1',zone:'DISPATCH',programmeRestriction:'ANY',capacityKg:2000,currentBatchId:null});
-  await kernel.doc('106').set({...b,productType:'KERNEL',id:106,batchNumber:'LOT-106',kernelQcVerdict:'PASS',kernelQcDate:456,kernelOutputKg:900});
-  await f.collection('sale_offers').doc('offer').set({status:'ACCEPTED',buyerId:'buyer',batchIds:['106'],offerNumber:'SO-1'});
-  await f.collection('buyers').doc('buyer').set({companyName:'Buyer',allowedBatchIds:['106'],
-    auditTrail:[{action:'pending_assign_approved',payload:{kind:'batch',mode:'add',items:['106']}}]});
+  await kernel.doc('106').set({...b,productType:'KERNEL',id:106,batchNumber:'LOT-106',kernelQcVerdict:'PASS',kernelQcDate:456,kernelOutputKg:0});
+  await f.collection('processing_stage_records').doc('pack-106').set({batchId:'106',stage:9,
+    outputWeightKg:530,stageDataJson:'{"Carton count":24}'});
+  await f.collection('sale_offers').doc('offer').set({status:'ACCEPTED',buyerId:'buyer',batchIds:['LOT-106'],offerNumber:'SO-1'});
+  await f.collection('buyers').doc('buyer').set({companyName:'Buyer',allowedBatchIds:['LOT-106'],
+    auditTrail:[{action:'pending_assign_approved',payload:{kind:'batch',mode:'add',items:['LOT-106']}}]});
   const sale=await waitFor(async()=> (await eventFor(106)).find(e=>e.type==='DISPATCH'),'approved sale');
   assert.equal(sale.from,'FIN-B-01-1');assert.equal(sale.buyer,'Buyer');
+  assert.equal(sale.to,'DSP-A-01-1');assert.equal(sale.recipientRole,'FORKLIFT_OPERATOR');
+  assert.equal(sale.kg,530);assert.equal(sale.units,24);
+  await bins.doc('FIN-C-01-1').set({code:'FIN-C-01-1',zone:'FINISHED',programmeRestriction:'CONV',capacityKg:1500,currentBatchId:111});
+  await rcn.doc('111').set({...b,id:111,batchNumber:'LOT-CONV-111',kernelOutputKg:530});
+  await f.collection('sale_offers').doc('offer-blocked').set({status:'ACCEPTED',buyerId:'buyer-blocked',batchIds:['LOT-CONV-111']});
+  await f.collection('buyers').doc('buyer-blocked').set({companyName:'Buyer',allowedBatchIds:['LOT-CONV-111'],
+    auditTrail:[{action:'pending_assign_approved',payload:{kind:'batch',mode:'add',items:['LOT-CONV-111']}}]});
+  const blockedSale=await waitFor(async()=> (await eventFor(111)).find(e=>e.type==='DISPATCH'),'unpassed sale');
+  assert.equal(blockedSale.blocked,true);assert.equal(blockedSale.recipientRole,'SUPERVISOR');
+
   await f.collection('location_moves').doc('dispatch-pick').set({batchId:106,fromCode:'FIN-B-01-1',toCode:'DSP-A-01-1',reason:'Dispatch pick',movedBy:'Driver',movedAt:Date.now()});
   await waitFor(async()=> (await sale.ref.get()).data().state==='DONE','dispatch pick confirmation');
   console.log('Warehouse trigger integration passed');
