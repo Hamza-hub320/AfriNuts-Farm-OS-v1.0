@@ -8,6 +8,13 @@ public class WarehouseNoticePolicyTest {
         assertTrue(WarehouseNoticePolicy.driverCanSee("OPEN","FORKLIFT_OPERATOR","DISPATCH"));
         assertTrue(WarehouseNoticePolicy.driverCanSee("OPEN","FORKLIFT_OPERATOR","EXIT"));
     }
+    @Test public void managementUsesOnlyOpenDirectedEvents(){
+        assertTrue(WarehouseNoticePolicy.managementCanSee("OPEN","DISPATCH"));
+        assertTrue(WarehouseNoticePolicy.managementCanSee("OPEN","PUTAWAY"));
+        assertFalse(WarehouseNoticePolicy.managementCanSee("DONE","DISPATCH"));
+        assertFalse(WarehouseNoticePolicy.managementCanSee("CANCELLED","PUTAWAY"));
+        assertFalse(WarehouseNoticePolicy.managementCanSee("OPEN","UNKNOWN"));
+    }
     @Test public void closedAndOtherRecipientsStayHidden(){
         assertFalse(WarehouseNoticePolicy.driverCanSee("DONE","FORKLIFT_OPERATOR","PUTAWAY"));
         assertFalse(WarehouseNoticePolicy.driverCanSee("OPEN","SUPERVISOR","PUTAWAY"));

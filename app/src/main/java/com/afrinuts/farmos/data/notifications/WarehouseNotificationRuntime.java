@@ -350,7 +350,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
             String farmId=String.valueOf(farm);
             WarehousePushTokens.cacheFarm(a,uid,farmId);
             Query q=FirebaseFirestore.getInstance().collection("farms").document(farmId).collection("warehouse_notification_events");
-            if(String.valueOf(s.getUserRole()).equals("SUPERVISOR"))q=q.whereEqualTo("supervisorVisible",true);
+            if(String.valueOf(s.getUserRole()).equals("SUPERVISOR"))q=q.whereEqualTo("state","OPEN");
             listener=q.addSnapshotListener((snap,err)->{
                 if(snap==null||foreground.get()!=a)return;
                 java.util.List<DocumentSnapshot> open=new java.util.ArrayList<>();

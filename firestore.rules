@@ -418,7 +418,8 @@ service cloud.firestore {
       }
       match /warehouse_notification_events/{eventId} {
         allow read: if (warehouseNoticeReader(farmId)
-          && (hasRole('FORKLIFT_OPERATOR') || resource.data.supervisorVisible == true))
+          && (hasRole('FORKLIFT_OPERATOR') || resource.data.supervisorVisible == true
+            || (hasRole('SUPERVISOR') && resource.data.state == 'OPEN')))
           || (isActiveUser() && (isOwner() || hasRole('CEO'))
             && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId);
         allow update: if warehouseNoticeReader(farmId)

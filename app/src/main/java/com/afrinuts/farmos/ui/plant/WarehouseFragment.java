@@ -68,6 +68,35 @@ public class WarehouseFragment extends Fragment {
     private int mapScrollY, renderGeneration;
     private com.google.firebase.firestore.ListenerRegistration locationListener,moveListener,bagCountListener;
     private String pendingPutawayId;
+    private int loadGeneration;
+    private com.google.firebase.firestore.ListenerRegistration managementNoticeListener;
+    private List<com.google.firebase.firestore.DocumentSnapshot> managementNotices=Collections.emptyList();
+    private boolean managementNoticesReady;
+    private boolean directedManagement(){
+        UserEntity.UserRole role=session.getUserRole();
+        return !scaleFixture && (role==UserEntity.UserRole.OWNER||role==UserEntity.UserRole.CEO
+                ||role==UserEntity.UserRole.SUPERVISOR);
+    }
+    private void listenManagementNotices(){
+        if(!directedManagement())return;
+        managementNotices=Collections.emptyList();managementNoticesReady=false;
+        managementNoticeListener=FirebaseFirestore.getInstance().collection("farms")
+                .document(String.valueOf(farmId)).collection("warehouse_notification_events")
+                .whereEqualTo("state","OPEN").addSnapshotListener(
+                        com.google.firebase.firestore.MetadataChanges.INCLUDE,(snapshot,error)->{
+                    if(!isAdded())return;
+                    if(error!=null||snapshot==null||snapshot.getMetadata().isFromCache()
+                            ||snapshot.getMetadata().hasPendingWrites()){
+                        managementNotices=Collections.emptyList();managementNoticesReady=false;render();return;
+                    }
+                    managementNoticesReady=true;managementNotices=new ArrayList<>();
+                    for(com.google.firebase.firestore.DocumentSnapshot doc:snapshot.getDocuments())
+                        if(com.afrinuts.farmos.data.notifications.WarehouseNoticePolicy.managementCanSee(
+                                doc.getString("state"),doc.getString("type")))
+                            managementNotices.add(doc);
+                    render();
+                });
+    }
     private final Runnable notificationRefresh=()->{if(isAdded() && mapColumn!=null)render();};
     private final Map<Long,Integer> recordedBags=new HashMap<>();
     private void recordBags(StageRecordEntity stage,long batchId){
@@ -248,10 +277,10 @@ public class WarehouseFragment extends Fragment {
         if(saleOffersRequested){saleOffersRequested=false;loadSaleOffers();}
         saleRefreshHandler.postDelayed(this,60000);
     }};
-    @Override public void onStart(){super.onStart();if(scaleFixture)return;com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.observeTasks(notificationRefresh);listenRemote();saleOffersRequested=false;
+    @Override public void onStart(){super.onStart();if(scaleFixture)return;com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.observeTasks(notificationRefresh);listenManagementNotices();listenRemote();saleOffersRequested=false;
         if(AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))loadSaleOffers();
         saleRefreshHandler.postDelayed(saleRefresh,60000);}
-    @Override public void onStop(){com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.stopObservingTasks(notificationRefresh);super.onStop();saleRefreshHandler.removeCallbacks(saleRefresh);if(locationListener!=null){locationListener.remove();locationListener=null;}if(moveListener!=null){moveListener.remove();moveListener=null;}if(partListener!=null){partListener.remove();partListener=null;}if(bagCountListener!=null){bagCountListener.remove();bagCountListener=null;}}
+    @Override public void onStop(){if(managementNoticeListener!=null){managementNoticeListener.remove();managementNoticeListener=null;}managementNotices=Collections.emptyList();com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.stopObservingTasks(notificationRefresh);super.onStop();saleRefreshHandler.removeCallbacks(saleRefresh);if(locationListener!=null){locationListener.remove();locationListener=null;}if(moveListener!=null){moveListener.remove();moveListener=null;}if(partListener!=null){partListener.remove();partListener=null;}if(bagCountListener!=null){bagCountListener.remove();bagCountListener=null;}}
     private void listenRemote(){if(!isAdded())return;try{FirebaseFirestore fs=FirebaseFirestore.getInstance();
         bagCountListener=fs.collection("farms").document(String.valueOf(farmId))
                 .collection("rcn_quality_batches").addSnapshotListener((snap,error)->{
@@ -352,11 +381,11 @@ public class WarehouseFragment extends Fragment {
         });
     }
 
-    private void load(){if(scaleFixture){render();return;}android.app.Activity host=getActivity();if(host==null)return;new Thread(()->{DisposalExits.prepare(host.getApplicationContext(),farmId,session);List<WarehouseLocationEntity> initialLocations=db.warehouseDao().locations(farmId);if(removeLegacyDemoLocations(initialLocations))initialLocations=db.warehouseDao().locations(farmId);List<WarehouseLocationEntity> ls=initialLocations;List<QualityBatchEntity> bs=db.qualityBatchDao().getActiveBatchesByFarmId(farmId);List<BatchTraceabilityEntity> traces=db.batchTraceabilityDao().getByFarmId(farmId);List<StageRecordEntity> ss=db.stageRecordDao().getAll();List<WarehouseMoveEntity> moves=db.warehouseDao().moves(farmId);List<WarehousePartEntity> parts=db.warehouseDao().parts(farmId);
+    private void load(){if(scaleFixture){render();return;}android.app.Activity host=getActivity();if(host==null)return;final int generation=++loadGeneration;new Thread(()->{DisposalExits.prepare(host.getApplicationContext(),farmId,session);List<WarehouseLocationEntity> initialLocations=db.warehouseDao().locations(farmId);if(removeLegacyDemoLocations(initialLocations))initialLocations=db.warehouseDao().locations(farmId);List<WarehouseLocationEntity> ls=initialLocations;List<QualityBatchEntity> bs=db.qualityBatchDao().getActiveBatchesByFarmId(farmId);List<BatchTraceabilityEntity> traces=db.batchTraceabilityDao().getByFarmId(farmId);List<StageRecordEntity> ss=db.stageRecordDao().getAll();List<WarehouseMoveEntity> moves=db.warehouseDao().moves(farmId);List<WarehousePartEntity> parts=db.warehouseDao().parts(farmId);
         for(QualityBatchEntity b:bs)if(b.getSupplierId()!=null){SupplierEntity supplier=db.supplierDao().getSupplierById(b.getSupplierId());if(supplier!=null){b.setSupplierName(supplier.getName());b.setSupplierCooperativeName(supplier.getCooperativeName());}}Map<Long,StageRecordEntity> lm=new HashMap<>(),gm=new HashMap<>();Set<Long> ids=new HashSet<>();for(QualityBatchEntity b:bs)ids.add(b.getId());for(StageRecordEntity s:ss){try{long bid=Long.parseLong(s.getBatchId());if(!ids.contains(bid))continue;StageRecordEntity old=lm.get(bid);if(old==null||s.getStage()>old.getStage()||(s.getStage()==old.getStage()&&s.getDate()>old.getDate()))lm.put(bid,s);if(s.getStage()==8){StageRecordEntity grade=gm.get(bid);if(grade==null||s.getDate()>grade.getDate())gm.put(bid,s);}}catch(Exception ignored){}}
         UserEntity localUser=session.getUserRole()==UserEntity.UserRole.OPERATOR?db.userDao().getUserByUid(session.getUserUid()):null;
         boolean stageTwo=com.afrinuts.farmos.utils.PlantAssignment.allows(localUser, 2);
-        host.runOnUiThread(()->{if(!isAdded())return;stageTwoOperator=stageTwo;recordedBags.clear();for(StageRecordEntity stage:ss)try{recordBags(stage,Long.parseLong(stage.getBatchId()));}catch(Exception ignored){}partsByBatch.clear();partsByCode.clear();for(WarehousePartEntity part:parts){partsByBatch.computeIfAbsent(part.batchId,k->new ArrayList<>()).add(part);partsByCode.put(part.code,part);}
+        host.runOnUiThread(()->{if(!isAdded()||generation!=loadGeneration)return;stageTwoOperator=stageTwo;recordedBags.clear();for(StageRecordEntity stage:ss)try{recordBags(stage,Long.parseLong(stage.getBatchId()));}catch(Exception ignored){}partsByBatch.clear();partsByCode.clear();for(WarehousePartEntity part:parts){partsByBatch.computeIfAbsent(part.batchId,k->new ArrayList<>()).add(part);partsByCode.put(part.code,part);}
         locations.clear();locations.addAll(ls);movementHistory.clear();movementHistory.addAll(moves);batches.clear();for(QualityBatchEntity b:bs)batches.put(b.getId(),b);traceabilityByBatch.clear();for(BatchTraceabilityEntity trace:traces)if(trace.getQualityBatchId()!=null)traceabilityByBatch.put(trace.getQualityBatchId(),trace);latest.clear();latest.putAll(lm);gradeStages.clear();gradeStages.putAll(gm);render();if(pendingPutawayId!=null)openPendingPutaway();});}).start(); }
 
     private void render(){
@@ -520,7 +549,7 @@ public class WarehouseFragment extends Fragment {
     }
     private void clearBrowserSearch(){searchText="";filterMode=false;filterZone=filterBay=filterProgramme=filterGrade=filterState=filterAge="";resultPage=0;mapScrollY=0;restoringMap=true;render();}
     private void renderBrowser(LinearLayout host){
-        browserTasks=scaleFixture?Collections.emptyList():collectTasks();
+        browserTasks=scaleFixture?Collections.emptyList():directedManagement()?managementTasks():collectTasks();
         LinearLayout body=new LinearLayout(requireContext());body.setOrientation(LinearLayout.VERTICAL);
         LinearLayout searchHost=host;
         if(browseZone==null)searchHost=renderSummary(host);
@@ -839,7 +868,7 @@ public class WarehouseFragment extends Fragment {
     }
     private void renderTasks(LinearLayout host){
         if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
-        if(driver()){renderDirectedDriverTasks(host);return;}
+        if(driver()||directedManagement()){renderDirectedDriverTasks(host);return;}
         LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(14),dp(16),dp(14));
         LinearLayout title=new LinearLayout(requireContext());title.setGravity(Gravity.CENTER_VERTICAL);title.addView(text("Today’s tasks",17,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));title.addView(text(taskCount()+" open",13,0xFF625D55,true));c.addView(title);
         if(!driver())c.addView(text(taskBreakdown(),13,0xFF625D55,false),margin(-1,-2,0,4,0,8));
@@ -1193,6 +1222,14 @@ public class WarehouseFragment extends Fragment {
         Context app=context.getApplicationContext();
         // Driver work is directed by the event. Local stock projections can lag QC,
         // stage records or part synchronization and must not hide an OPEN task.
+        if(new SessionManager(app).getUserRole()==UserEntity.UserRole.SUPERVISOR){
+            List<com.google.firebase.firestore.DocumentSnapshot> directed=new ArrayList<>();
+            for(com.google.firebase.firestore.DocumentSnapshot doc:notices)
+                if(com.afrinuts.farmos.data.notifications.WarehouseNoticePolicy.managementCanSee(
+                        doc.getString("state"),doc.getString("type")))directed.add(doc);
+            result.accept(directed,directed.size(),Collections.emptyMap());
+            return;
+        }
         if(new SessionManager(app).getUserRole()==UserEntity.UserRole.FORKLIFT_OPERATOR){
             List<com.google.firebase.firestore.DocumentSnapshot> directed=new ArrayList<>();
             for(com.google.firebase.firestore.DocumentSnapshot doc:notices)
@@ -1282,6 +1319,19 @@ public class WarehouseFragment extends Fragment {
                 for (WarehouseLocationEntity bin : snapshot.locations)
                     if (bin.getCurrentBatchId() != null) occupied++;
                 final int occupiedCount = occupied;
+                if(snapshot.directedManagement()){
+                    FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(id))
+                            .collection("warehouse_notification_events").whereEqualTo("state","OPEN")
+                            .get(com.google.firebase.firestore.Source.SERVER)
+                            .addOnSuccessListener(result->{
+                                int count=0;
+                                for(com.google.firebase.firestore.DocumentSnapshot d:result.getDocuments())
+                                    if(com.afrinuts.farmos.data.notifications.WarehouseNoticePolicy.managementCanSee(
+                                            d.getString("state"),d.getString("type")))count++;
+                                callback.onCounts(occupiedCount,count);
+                            }).addOnFailureListener(e->callback.onUnavailable());
+                    return;
+                }
                 // Warehouse renders local work first, then adds approved dispatches when loaded.
                 if(snapshot.driver()){
                     callback.onCounts(occupiedCount,com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.openCount());
@@ -1316,7 +1366,7 @@ public class WarehouseFragment extends Fragment {
     }
     private WarehouseLocationEntity locationFor(QualityBatchEntity batch){if(batch==null||batch.getLocationCode()==null)return null;for(WarehouseLocationEntity l:locations)if(batch.getLocationCode().equals(l.getCode())&&Objects.equals(l.getCurrentBatchId(),batch.getId())&&!"blocked".equalsIgnoreCase(l.getStatus()))return l;return null;}
     private int putawayTaskCount(){int n=0;for(WarehouseTask row:collectTasks())if("PUTAWAY".equals(row.kind))n++;return n;}
-    private int taskCount(){return collectTasks().size();}
+    private int taskCount(){return directedManagement()?managementNotices.size():collectTasks().size();}
     private String taskBreakdown(){int puts=0,picks=0;for(WarehouseTask row:collectTasks())if("PUTAWAY".equals(row.kind))puts++;else if("PICK".equals(row.kind))picks++;return puts+" putaway tasks · "+picks+" picks";}
     private static final class WarehouseTask{
         final String kind,title,detail;final QualityBatchEntity batch;final boolean blocked;final Runnable action;
@@ -1426,14 +1476,14 @@ public class WarehouseFragment extends Fragment {
         Long n=d.getLong("partIndex");return n==null?1:n.intValue();
     }
     private void renderDirectedDriverTasks(LinearLayout host){
-        List<com.google.firebase.firestore.DocumentSnapshot> events=new ArrayList<>(
-                com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents());
+        List<com.google.firebase.firestore.DocumentSnapshot> events=new ArrayList<>(directedManagement()
+                ?managementNotices:com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents());
         events.sort(Comparator.comparing((com.google.firebase.firestore.DocumentSnapshot d)->!Boolean.TRUE.equals(d.getBoolean("blocked")))
                 .thenComparing(WarehouseFragment::noticePart).thenComparingInt(WarehouseFragment::noticeIndex));
         LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(14),dp(16),dp(14));
         LinearLayout heading=new LinearLayout(requireContext());heading.setGravity(Gravity.CENTER_VERTICAL);
         heading.addView(text("Today’s tasks",17,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));
-        heading.addView(text(events.size()+" open",13,0xFF625D55,true));c.addView(heading);
+        heading.addView(text(directedManagement()&&!managementNoticesReady?"Syncing…":events.size()+" open",13,0xFF625D55,true));c.addView(heading);
         Map<String,Integer> first=new HashMap<>();
         for(com.google.firebase.firestore.DocumentSnapshot d:events)
             first.merge(noticePart(d),noticeIndex(d),Math::min);
@@ -1463,10 +1513,45 @@ public class WarehouseFragment extends Fragment {
             row.addView(text(detail,13,blocked?0xFFB3402A:0xFF59544C,false),margin(-1,-2,0,4,0,0));
             row.setOnClickListener(v->{if(later)toast("Confirm Part "+earliest+" first.");
                 else if(blocked)toast(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.value(n,"reason","No eligible bin"));
+                else if(directedManagement())openManagementNotice(d);
                 else openDirectedDriverTask(d);});
             c.addView(row,margin(-1,-2,0,8,0,0));
         }
-        if(events.isEmpty())c.addView(text("No open warehouse tasks",13,0xFF8C867C,false),margin(-1,-2,0,8,0,0));
+        if(events.isEmpty())c.addView(text(directedManagement()&&!managementNoticesReady
+                ?"Waiting for task sync":"No open warehouse tasks",13,0xFF8C867C,false),margin(-1,-2,0,8,0,0));
+    }
+    private List<WarehouseTask> managementTasks(){
+        List<WarehouseTask> rows=new ArrayList<>();
+        for(com.google.firebase.firestore.DocumentSnapshot doc:managementNotices){
+            long id;
+            try{id=Long.parseLong(String.valueOf(doc.get("batchId")));}catch(Exception e){continue;}
+            QualityBatchEntity batch=batches.get(id);if(batch==null)continue;
+            Map<String,String> n=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.from(doc,session.getUserUid(),String.valueOf(farmId));
+            String type=doc.getString("type");
+            String kind="PUTAWAY".equals(type)?"PUTAWAY":"PICK";
+            String detail=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.routeFrom(n)+" → "+
+                    com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.routeTo(n)+" · "+
+                    com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.quantity(n);
+            if(Boolean.TRUE.equals(doc.getBoolean("blocked")))detail=String.valueOf(n.getOrDefault("reason","Blocked"));
+            rows.add(new WarehouseTask(kind,com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.type(n)+" · "+n.get("lot"),
+                    detail,batch,Boolean.TRUE.equals(doc.getBoolean("blocked")),()->openManagementNotice(doc))
+                    .part(noticeIndex(doc),doc.getLong("totalParts")==null?1:doc.getLong("totalParts").intValue(),
+                            doc.getLong("units")==null?0:doc.getLong("units").intValue(),
+                            doc.get("kg") instanceof Number?((Number)doc.get("kg")).doubleValue():0,
+                            doc.getString("to"),false).route(doc.getString("from")));
+        }
+        return rows;
+    }
+    private void openManagementNotice(com.google.firebase.firestore.DocumentSnapshot event){
+        // Actions may use the existing guarded workflow only for this OPEN event.
+        boolean open=false;
+        for(com.google.firebase.firestore.DocumentSnapshot d:managementNotices)
+            if(d.getId().equals(event.getId()))open=true;
+        if(!open)return;
+        for(WarehouseTask row:collectTasks()){
+            if(matchesEvent(row,event)&&!row.blocked){row.action.run();return;}
+        }
+        toast("Task is syncing. Refresh Warehouse and try again.");
     }
     private void openDirectedDriverTask(com.google.firebase.firestore.DocumentSnapshot event){
         if("DISPATCH".equals(event.getString("type"))){showDirectedDispatch(event);return;}

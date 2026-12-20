@@ -74,7 +74,16 @@ async function main(){
   assert.equal((await put('farms/1/warehouse_push_tokens/driver_device',token,auth('qc'))).status,403);
   assert.equal((await put('farms/2/warehouse_push_tokens/driver_device',{...token,farmId:'2'},auth('driver'))).status,403);
   assert.equal((await get('farms/1/warehouse_notification_events/e',auth('driver'))).status,200);
-  assert.equal((await get('farms/1/warehouse_notification_events/e',auth('supervisor'))).status,403);
+  assert.equal((await get('farms/1/warehouse_notification_events/e',auth('supervisor'))).status,200,'supervisor reads open directed tasks');
+  await put('farms/1/warehouse_notification_events/closed',{state:'DONE',supervisorVisible:false},'owner');
+  await put('farms/2/warehouse_notification_events/other',{state:'OPEN',supervisorVisible:false},'owner');
+  assert.equal((await get('farms/1/warehouse_notification_events/closed',auth('supervisor'))).status,403,'closed non-visible event remains restricted');
+  const openQuery=await fetch(base+'farms/1:runQuery',{
+    method:'POST',headers:{Authorization:'Bearer '+auth('supervisor'),'Content-Type':'application/json'},
+    body:JSON.stringify({structuredQuery:{from:[{collectionId:'warehouse_notification_events'}],
+      where:{fieldFilter:{field:{fieldPath:'state'},op:'EQUAL',value:{stringValue:'OPEN'}}}}})});
+  assert.equal(openQuery.status,200,'supervisor may query open tasks');
+  assert.equal((await get('farms/2/warehouse_notification_events/other',auth('supervisor'))).status,403,'cross-farm denied');
   assert.equal((await get('farms/1/warehouse_notification_events/e',auth('qc'))).status,403);
   const update=await fetch(base+'farms/1/warehouse_notification_events/e?updateMask.fieldPaths=seenAt&updateMask.fieldPaths=seenBy',{
     method:'PATCH',headers:{Authorization:'Bearer '+auth('driver'),'Content-Type':'application/json'},
