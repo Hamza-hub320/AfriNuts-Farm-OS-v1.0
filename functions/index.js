@@ -77,10 +77,18 @@ async function writeEvent(f, trigger, b, index, total, fields) {
       if(!ready.exists)tx.create(readyRef,values);
       else if(ready.data().state==='OPEN' && fields.type==='PUTAWAY')
         tx.update(readyRef,{...fields,partIndex:index,totalParts:total});
+      else if(ready.data().state==='OPEN' && fields.type==='DISPATCH' && ready.data().blocked)
+        tx.update(readyRef,{...fields,blocked:false,recipientRole:'FORKLIFT_OPERATOR',supervisorVisible:false});
       return;
     }
     if(old.exists){
       if(old.data().state==='DONE')return;
+      if(fields.type==='DISPATCH' && old.data().state==='OPEN' && !old.data().blocked) {
+        // Older directed events omitted the buyer reference needed for recovery.
+        if(old.data().buyerId!==fields.buyerId || old.data().offer!==fields.offer)
+          tx.update(ref,{buyerId:fields.buyerId,offer:fields.offer});
+        return;
+      }
       if(fields.type==='PUTAWAY' &&
          (old.data().to!==fields.to || old.data().totalParts!==total || old.data().units!==fields.units ||
           old.data().kg!==fields.kg || old.data().estimatedUnits!==fields.estimatedUnits ||
@@ -196,6 +204,16 @@ async function close(f,id,who,at) {
   await db.runTransaction(async tx=>{const s=await tx.get(ref);if(s.exists && s.data().state!=='DONE')
     tx.update(ref,{state:'DONE',confirmedBy:who||'Warehouse',confirmedAt:at||now()});});
 }
+async function suspendDispatch(f,b) {
+  if(!b)return;
+  const open=await events(f).where('batchId','==',b.id).where('state','==','OPEN').get();
+  for(const doc of open.docs) {
+    const e=doc.data();
+    if(e.type==='DISPATCH' && !e.blocked)
+      await doc.ref.update({blocked:true,recipientRole:'SUPERVISOR',supervisorVisible:true,
+        reason:'Kernel QC PASS required'});
+  }
+}
 async function dispatch(f, buyerId) {
   const bs=await f.collection('buyers').doc(String(buyerId)).get(); if(!bs.exists)return;
   const buyer=bs.data(), ids=D.approvedIds(buyer);if(!ids.size)return;
@@ -207,39 +225,56 @@ async function dispatch(f, buyerId) {
       if(!ids.has(id))continue;
       const b=await batchByReference(f,id);if(!b || D.cancelled(b))continue;
       const batchId=String(b.id);
-      if(all.some(l=>String(l.currentBatchId)===batchId && l.zone==='DISPATCH'))continue;
       const moves=await f.collection('location_moves').where('batchId','==',Number(batchId)).get();
       if(moves.docs.some(d=>String(d.data().fromCode||'').startsWith('DSP-') && !d.data().toCode))continue;
       const source=all.filter(l=>String(l.currentBatchId)===batchId && ['RCN','FINISHED'].includes(l.zone))
         .sort((a,b)=>String(a.code).localeCompare(String(b.code)));
       // Packed stock cannot be dispatched until Kernel QC passes.
       const stages=await f.collection('processing_stage_records').where('batchId','==',batchId).get();
-      const packedStage=stages.docs.map(d=>d.data()).find(s=>s.stage===9);
+      const packedStage=stages.docs.map(d=>d.data()).filter(s=>s.stage===9)
+        .sort((a,b)=>(b.updatedAt||b.date||0)-(a.updatedAt||a.date||0))[0];
       const packed=!!packedStage || Number(b.kernelOutputKg)>0 || !!b.kernelQcVerdict || source.some(l=>l.zone==='FINISHED');
-      const packedKg=Number(packedStage?.outputWeightKg)||Number(b.kernelOutputKg)||0;
-      const cartons=Number(D.json(packedStage?.stageDataJson,{})['Carton count'])||0;
-      const dispatchKg=packed?packedKg:Number(b.weightKg);
-      const qcBlocked=packed && b.kernelQcVerdict!=='PASS';
-      const ps=await parts(f,batchId), trigger='sale:'+offer.id;
-      if(qcBlocked) {
-        await writeEvent(f,trigger,b,1,1,{type:'DISPATCH',from:'',to:'',kg:dispatchKg,
-          units:cartons,unit:'cartons',blocked:true,recipientRole:'SUPERVISOR',reason:'Kernel QC PASS required',
-          buyer:buyer.companyName||'',buyerId:String(buyerId),offer:o.offerNumber||offer.id,createdBy:'Set Export'});
-        continue;
+      let packedKg=Number(packedStage?.outputWeightKg)||Number(b.kernelOutputKg)||0;
+      if(packed && !packedKg) {
+        const traces=await f.collection('batch_traceability').where('qualityBatchId','==',Number(batchId)).limit(1).get();
+        packedKg=Number(traces.docs[0]?.data().weightKg)||0;
       }
-      if(!source.length) {
-        await writeEvent(f,trigger,b,1,1,{type:'DISPATCH',from:'',to:'DISPATCH',kg:dispatchKg,
-          units:0,unit:b.kernelQcVerdict?'cartons':'bags',blocked:true,reason:'No occupied eligible source bin',
-          buyer:buyer.companyName||'',buyerId:String(buyerId),offer:o.offerNumber||offer.id,createdBy:'Set Export'});
+      const cartons=Number(D.json(packedStage?.stageDataJson,{})['Carton count'])||0;
+      // No directed work exists before QC PASS and a physical source.
+      if((packed && b.kernelQcVerdict!=='PASS') || !source.length)continue;
+      const ps=await parts(f,batchId), trigger='sale:'+offer.id;
+      const bags=packed?0:await recordedBags(f,b);
+      const open=await events(f).where('state','==','OPEN').get();
+      for(const d of open.docs) {
+        const e=d.data();
+        if(e.type==='DISPATCH' && !e.blocked && e.to && e.trigger!==trigger)
+          for(const l of all)if(l.code===e.to && l.currentBatchId==null)l.currentBatchId='RESERVED';
       }
       for(let i=0;i<source.length;i++) {
         const p=ps.find(p=>p.code===source[i].code);
-        const target=D.bestBin(all,'DISPATCH',D.programme(b),p?.kg||dispatchKg);
+        // Keep the physical part index after earlier parts have moved.
+        const index=p?.partIndex||i+1, total=p?.totalParts||source.length;
+        const key=D.key(trigger,batchId,index), existing=await events(f).doc(key).get();
+        if(existing.exists && existing.data().state==='DONE' && !existing.data().blocked)continue;
+        const readyKey=D.key(trigger+':ready',batchId,index);
+        const ready=existing.exists && existing.data().blocked ? await events(f).doc(readyKey).get():null;
+        const previous=ready?.exists?ready.data():existing.exists?existing.data():null;
+        if(previous && !previous.blocked && previous.state==='OPEN' && previous.to) {
+          for(const l of all)if(l.code===previous.to)l.currentBatchId='RESERVED';
+          if(previous.buyerId!==String(buyerId) || previous.offer!==(o.offerNumber||offer.id)) {
+            const ref=ready?.exists?events(f).doc(readyKey):events(f).doc(key);
+            await ref.update({buyerId:String(buyerId),offer:o.offerNumber||offer.id});
+          }
+          continue;
+        }
+        const kg=Number(p?.kg)||(packed?packedKg:Number(b.weightKg));
+        if(!(kg>0))continue;
+        const target=D.bestBin(all.filter(l=>D.bayFits(l,D.programme(b),all)),'DISPATCH',D.programme(b),kg);
         if(target)target.currentBatchId='RESERVED';
-        await writeEvent(f,trigger,b,i+1,source.length,{type:'DISPATCH',from:source[i].code,to:target?.code||'',
-          kg:p?.kg||dispatchKg,units:p?.bags||(packed?cartons:0),unit:packed?'cartons':'bags',
+        await writeEvent(f,trigger,b,index,total,{type:'DISPATCH',from:source[i].code,to:target?.code||'',
+          kg,units:p?.bags||(packed?cartons:bags),unit:packed?'cartons':'bags',
           blocked:!target,reason:target?'':'Needs eligible Dispatch bin',buyer:buyer.companyName||'',
-          offer:o.offerNumber||offer.id,createdBy:'Set Export'});
+          buyerId:String(buyerId),offer:o.offerNumber||offer.id,createdBy:'Set Export'});
       }
     }
   }
@@ -302,6 +337,8 @@ exports.intake = onDocumentWritten({document:'farms/{farmId}/rcn_quality_batches
   const a=data(e.data.after),old=data(e.data.before);
   if(a?.batchStatus==='CANCEL_PENDING')return cancelBatch(farm(e.params.farmId),e.data.after.ref,a);
   if(D.cancelled(a))return;
+  if(a && old?.kernelQcVerdict!==a.kernelQcVerdict && a.kernelQcVerdict!=='PASS')
+    await suspendDispatch(farm(e.params.farmId),a);
   // Packing retains the original RCN document and its lot identity.
   if(a && ['PASS','FAIL'].includes(a.kernelQcVerdict)
     && (!old || a.kernelQcDate!==old.kernelQcDate||a.kernelQcVerdict!==old.kernelQcVerdict))
@@ -314,6 +351,8 @@ exports.kernel = onDocumentWritten({document:'farms/{farmId}/kernel_quality_batc
   const a=data(e.data.after),old=data(e.data.before);
   // Cancellation requests are handled only by the existing RCN intake trigger.
   if(D.cancelled(a))return;
+  if(a && old?.kernelQcVerdict!==a.kernelQcVerdict && a.kernelQcVerdict!=='PASS')
+    await suspendDispatch(farm(e.params.farmId),a);
   if(a && ['PASS','FAIL'].includes(a.kernelQcVerdict)
     && (!old || a.kernelQcDate!==old.kernelQcDate||a.kernelQcVerdict!==old.kernelQcVerdict))
     await qc(farm(e.params.farmId),a,'KERNEL');
@@ -453,6 +492,7 @@ exports.remind = onSchedule('* * * * *',async()=>{
   const stats={eventsScanned:0,remindersSent:0,tokensSent:0,errors:0};
   try {
     const repair=await require('./dispatch-repair').repairDispatch(db,batchByReference,dispatch);
+    console.log('Dispatch repair',JSON.stringify(repair));
     if(repair.errors)stats.errors+=repair.errors;
   }catch(err){stats.errors++;console.error('Dispatch recovery failed',err.message);}
   // Repair previously recorded Plant verdicts without requiring QC re-entry.

@@ -4,7 +4,7 @@ const D=require('./domain');
 const PAGE_SIZE=25;
 async function repairDispatch(db, resolveBatch, dispatch) {
   const {randomUUID}=require('node:crypto');
-  const stats={scanned:0,errors:0};
+  const stats={scanned:0,repaired:0,errors:0};
   for(const farm of await db.collection('farms').listDocuments()) {
     const state=farm.collection('_maintenance').doc('dispatchRepair');
     const lease=randomUUID();
@@ -22,21 +22,44 @@ async function repairDispatch(db, resolveBatch, dispatch) {
       if(cursor)query=query.startAfter(cursor);
       const page=await query.get();
       next=page.size===PAGE_SIZE?page.docs[page.size-1].id:'';
-      const buyers=new Set();
+      const buyers=new Set(), candidates=[];
       for(const doc of page.docs) {
         stats.scanned++;
         const offer=doc.data();
         if(!offer.buyerId)continue;
+        const buyer=await farm.collection('buyers').doc(String(offer.buyerId)).get();
+        const approved=buyer.exists?D.approvedIds(buyer.data()):new Set();
         for(const ref of offer.batchIds||[]) {
+          if(!approved.has(String(ref)))continue;
           const batch=await resolveBatch(farm,String(ref));
           if(!batch || D.cancelled(batch))continue;
-          const event=await farm.collection('warehouse_notification_events')
-            .doc(D.key('sale:'+doc.id,String(batch.id),1)).get();
-          if(!event.exists || (event.data().blocked && event.data().state==='OPEN'))
-            buyers.add(String(offer.buyerId));
+          const bins=await farm.collection('warehouse_locations').where('currentBatchId','==',batch.id).get();
+          const sources=bins.docs.map(d=>d.data()).filter(l=>['RCN','FINISHED'].includes(l.zone));
+          if(!sources.length || (sources.some(l=>l.zone==='FINISHED') && batch.kernelQcVerdict!=='PASS'))continue;
+          const parts=await farm.collection('warehouse_parts').where('batchId','==',batch.id).get();
+          const events=farm.collection('warehouse_notification_events');
+          for(const source of sources) {
+            const part=parts.docs.map(d=>d.data()).find(p=>p.code===source.code);
+            const index=part?.partIndex||1;
+            const event=await events.doc(D.key('sale:'+doc.id,String(batch.id),index)).get();
+            const ready=event.exists && event.data().blocked
+              ? await events.doc(D.key('sale:'+doc.id+':ready',String(batch.id),index)).get():null;
+            const current=ready?.exists?ready:event;
+            if(!current.exists || (current.data().state==='OPEN' &&
+                (current.data().blocked || !current.data().buyerId || !current.data().offer)))
+              {buyers.add(String(offer.buyerId));candidates.push({
+                base:events.doc(D.key('sale:'+doc.id,String(batch.id),index)),
+                ready:events.doc(D.key('sale:'+doc.id+':ready',String(batch.id),index)),
+                before:current.exists?JSON.stringify(current.data()):''
+              });}
+          }
         }
       }
       for(const buyer of buyers)await dispatch(farm,buyer);
+      for(const candidate of candidates) {
+        const ready=await candidate.ready.get(), base=ready.exists?ready:await candidate.base.get();
+        if(base.exists && JSON.stringify(base.data())!==candidate.before)stats.repaired++;
+      }
     } catch(err) {
       stats.errors++;
       next=cursor;

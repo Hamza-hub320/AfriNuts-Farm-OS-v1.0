@@ -105,8 +105,22 @@ async function main(){
   await f.collection('sale_offers').doc('offer-blocked').set({status:'ACCEPTED',buyerId:'buyer-blocked',batchIds:['LOT-CONV-111']});
   await f.collection('buyers').doc('buyer-blocked').set({companyName:'Buyer',allowedBatchIds:['LOT-CONV-111'],
     auditTrail:[{action:'pending_assign_approved',payload:{kind:'batch',mode:'add',items:['LOT-CONV-111']}}]});
-  const blockedSale=await waitFor(async()=> (await eventFor(111)).find(e=>e.type==='DISPATCH'),'unpassed sale');
-  assert.equal(blockedSale.blocked,true);assert.equal(blockedSale.recipientRole,'SUPERVISOR');
+  await sleep(1200);
+  assert.equal((await eventFor(111)).filter(e=>e.type==='DISPATCH').length,0);
+  await rcn.doc('111').update({kernelQcVerdict:'FAIL',kernelQcDate:Date.now()});
+  await sleep(1000);
+  assert.equal((await eventFor(111)).filter(e=>e.type==='DISPATCH').length,0);
+  await bins.doc('DSP-A-01-1').update({currentBatchId:106});
+  await rcn.doc('111').update({kernelQcVerdict:'PASS',kernelQcDate:Date.now()});
+  await f.collection('buyers').doc('buyer-blocked').update({testRefresh:true});
+  await f.collection('sale_offers').doc('offer-blocked').update({status:'DRAFT'});
+  await f.collection('sale_offers').doc('offer-blocked').update({status:'ACCEPTED'});
+  const blockedSale=await waitFor(async()=> (await eventFor(111)).find(e=>e.type==='DISPATCH'),'no dispatch bin');
+  assert.equal(blockedSale.blocked,true);assert.equal(blockedSale.buyerId,'buyer-blocked');
+  await bins.doc('DSP-C-01-1').set({code:'DSP-C-01-1',zone:'DISPATCH',programmeRestriction:'ANY',capacityKg:2000,currentBatchId:null});
+  await waitFor(async()=> (await blockedSale.ref.get()).data().state==='DONE','blocked dispatch closed');
+  const unblocked=await waitFor(async()=> (await eventFor(111)).find(e=>e.type==='DISPATCH'&&!e.blocked&&e.state==='OPEN'),'dispatch unblocked');
+  assert.equal(unblocked.buyerId,'buyer-blocked');assert.equal(unblocked.to,'DSP-C-01-1');
 
   await f.collection('location_moves').doc('dispatch-pick').set({batchId:106,fromCode:'FIN-B-01-1',toCode:'DSP-A-01-1',reason:'Dispatch pick',movedBy:'Driver',movedAt:Date.now()});
   await waitFor(async()=> (await sale.ref.get()).data().state==='DONE','dispatch pick confirmation');

@@ -1469,6 +1469,7 @@ public class WarehouseFragment extends Fragment {
         if(events.isEmpty())c.addView(text("No open warehouse tasks",13,0xFF8C867C,false),margin(-1,-2,0,8,0,0));
     }
     private void openDirectedDriverTask(com.google.firebase.firestore.DocumentSnapshot event){
+        if("DISPATCH".equals(event.getString("type"))){showDirectedDispatch(event);return;}
         // Reuse the existing guarded confirmation flow once the local records are ready.
         for(WarehouseTask row:collectTasks()){
             if(!matchesEvent(row,event)||row.blocked)continue;
@@ -1489,6 +1490,140 @@ public class WarehouseFragment extends Fragment {
                 }
         }
         toast("Task is syncing. Refresh Warehouse and try again.");load();
+    }
+    // The OPEN event supplies the approved sale and directed route. Local sale
+    // projections may lag; physical bin and part checks still apply.
+    private void showDirectedDispatch(com.google.firebase.firestore.DocumentSnapshot event){
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
+        if(!com.afrinuts.farmos.data.notifications.WarehouseNoticePolicy.driverCanSee(
+                event.getString("state"),event.getString("recipientRole"),event.getString("type"))
+                ||Boolean.TRUE.equals(event.getBoolean("blocked")))return;
+        long id;
+        try{id=Long.parseLong(String.valueOf(event.get("batchId")));}catch(Exception e){return;}
+        QualityBatchEntity batch=batches.get(id);
+        WarehouseLocationEntity from=null,to=null;
+        for(WarehouseLocationEntity l:locations){
+            if(Objects.equals(l.getCode(),event.getString("from")))from=l;
+            if(Objects.equals(l.getCode(),event.getString("to")))to=l;
+        }
+        Number weight=event.get("kg") instanceof Number?(Number)event.get("kg"):null;
+        Number units=event.get("units") instanceof Number?(Number)event.get("units"):null;
+        int part=event.getLong("partIndex")==null?1:event.getLong("partIndex").intValue();
+        int total=event.getLong("totalParts")==null?1:event.getLong("totalParts").intValue();
+        if(batch==null||from==null||to==null||weight==null||weight.doubleValue()<=0
+                ||!Objects.equals(from.getCurrentBatchId(),id)
+                ||!("RCN".equals(from.getZone())||"FINISHED".equals(from.getZone()))
+                ||!"DISPATCH".equals(to.getZone())||batch.isCancelled()||disposed(batch)||isRejectRcn(batch)
+                ||"FAIL".equalsIgnoreCase(batch.getKernelQcVerdict())){
+            toast("Dispatch route changed. Refresh Warehouse and retry.");return;
+        }
+        WarehousePartEntity tracked=partsByCode.get(from.getCode());
+        if((total>1&&tracked==null)||(tracked!=null&&(!tracked.confirmed||tracked.batchId!=id
+                ||tracked.partIndex!=part||Math.abs(tracked.kg-weight.doubleValue())>0.01))){
+            toast("Dispatch parts are syncing. Refresh and retry.");return;
+        }
+        final boolean packed="FINISHED".equals(from.getZone());
+        if(!directedDispatchIsHead(batch,packed)){
+            toast("A supervisor must approve the FIFO override");return;
+        }
+        for(com.google.firebase.firestore.DocumentSnapshot other:
+                com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents()){
+            if("DISPATCH".equals(other.getString("type"))&&String.valueOf(id).equals(String.valueOf(other.get("batchId")))
+                    &&other.getLong("partIndex")!=null&&other.getLong("partIndex")<part){
+                toast("Confirm Part "+other.getLong("partIndex")+" first.");return;
+            }
+        }
+        final WarehouseLocationEntity source=from,destination=to;
+        final double kg=weight.doubleValue();final int count=units==null?0:units.intValue();
+        if(destination.getCurrentBatchId()!=null||"blocked".equalsIgnoreCase(destination.getStatus())
+                ||!WarehouseSplitPlanner.fitsPart(destination,count,kg)||!restrictionFits(destination,programme(batch))){
+            toast("Destination is no longer eligible");return;
+        }
+        String buyer=event.getString("buyer"),offer=event.getString("offer");
+        String reason="Dispatch pick · "+(buyer==null?"Buyer":buyer)+" · "+(offer==null?"Sale offer":offer);
+        LinearLayout form=new LinearLayout(requireContext());form.setOrientation(LinearLayout.VERTICAL);
+        form.addView(field(requireContext(),"Batch",readOnly(requireContext(),shortBatchId(batch.getBatchNumber())
+                +" · Part "+part+" of "+total+" · "+count+(packed?" cartons":" bags")+" · "+fmt(kg)+" kg")));
+        form.addView(field(requireContext(),"From bin",readOnly(requireContext(),source.getCode())));
+        form.addView(field(requireContext(),"Dispatch bin",readOnly(requireContext(),destination.getCode())));
+        form.addView(field(requireContext(),"Buyer / Sale Offer",readOnly(requireContext(),
+                (buyer==null?"Buyer":buyer)+" · "+(offer==null?"Sale offer":offer))));
+        WarehouseSheet.show(requireActivity(),"Directed picking",session.getUserName()+" · "+currentShift(batch),
+                form,"Cancel","Confirm pick",dialog->{
+            boolean open=false;
+            for(com.google.firebase.firestore.DocumentSnapshot d:
+                    com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents())
+                if(d.getId().equals(event.getId()))open=true;
+            if(!open){toast("Task changed. Refresh Warehouse.");return false;}
+            if(!directedDispatchIsHead(batch,packed)){
+                toast("A supervisor must approve the FIFO override");return false;
+            }
+            String who=session.getUserName(),shift=currentShift(batch);
+            new Thread(()->{
+                boolean ok=commitDirectedDispatch(batch.getId(),source.getCode(),destination.getCode(),
+                        part,total,count,kg,who,shift,reason);
+                if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();
+                    toast(ok?"Warehouse location updated":"Bins changed. Refresh and retry.");});
+            }).start();return true;
+        });
+    }
+    private boolean directedDispatchIsHead(QualityBatchEntity batch,boolean packed){
+        List<QualityBatchEntity> queue=fifoQueue(packed);
+        // Include the directed lot even if its local PASS has not arrived.
+        if(!queue.contains(batch))queue.add(batch);
+        queue.sort(Comparator.comparingLong((QualityBatchEntity b)->queueDate(b,packed?"FINISHED":"RCN"))
+                .thenComparing(QualityBatchEntity::getBatchNumber,Comparator.nullsLast(String::compareTo))
+                .thenComparingLong(QualityBatchEntity::getId));
+        return !queue.isEmpty()&&queue.get(0).getId()==batch.getId();
+    }
+    private boolean commitDirectedDispatch(long id,String fromCode,String toCode,int index,int total,
+                                            int units,double kg,String who,String shift,String reason){
+        long now=System.currentTimeMillis();
+        WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),farmId,id,fromCode,toCode,
+                reason+" · "+index+" of "+total,who,shift,now,false);
+        List<WarehousePartEntity> changed=new ArrayList<>();
+        try{
+            db.runInTransaction(()->{
+                QualityBatchEntity b=db.qualityBatchDao().getBatchById(id);
+                WarehouseLocationEntity from=db.warehouseDao().location(fromCode),to=db.warehouseDao().location(toCode);
+                List<WarehouseLocationEntity> bins=db.warehouseDao().locations(farmId);
+                if(b==null||b.isCancelled()||isRejectRcn(b)||DisposalExits.isDisposed(db,id)
+                        ||"FAIL".equalsIgnoreCase(b.getKernelQcVerdict())||from==null||to==null
+                        ||!Objects.equals(from.getCurrentBatchId(),id)
+                        ||!("RCN".equals(from.getZone())||"FINISHED".equals(from.getZone()))
+                        ||!"DISPATCH".equals(to.getZone())||to.getCurrentBatchId()!=null
+                        ||"blocked".equalsIgnoreCase(to.getStatus())||!WarehouseProgramme.fits(to,WarehouseProgramme.of(b),bins)
+                        ||!WarehouseSplitPlanner.fitsPart(to,units,kg)
+                        ||db.processingPickDao().reserved(farmId).contains(toCode))throw new IllegalStateException();
+                List<WarehousePartEntity> parts=db.warehouseDao().batchParts(farmId,id);
+                WarehousePartEntity current=null;
+                for(WarehousePartEntity p:parts){
+                    if(p.code.equals(fromCode)&&p.partIndex==index&&p.confirmed)current=p;
+                    if(p.partIndex<index){
+                        WarehouseLocationEntity prior=db.warehouseDao().location(p.code);
+                        if(prior==null||!"DISPATCH".equals(prior.getZone()))throw new IllegalStateException();
+                    }
+                }
+                if((total>1&&current==null)||(current!=null&&Math.abs(current.kg-kg)>0.01))
+                    throw new IllegalStateException();
+                for(WarehousePartEntity p:db.warehouseDao().parts(farmId))
+                    if(p.code.equals(toCode))throw new IllegalStateException();
+                if(db.warehouseDao().releaseBatch(fromCode,id,now)!=1||db.warehouseDao().claimPart(toCode,id,now)!=1)
+                    throw new IllegalStateException();
+                if(current!=null){
+                    current.code=toCode;current.proposal=toCode;current.confirmedAt=now;current.confirmedBy=who;
+                    current.shift=shift;current.printedAt=0;current.printedShift=null;current.labelSnapshot=null;
+                    db.warehouseDao().putPart(current);changed.add(current);
+                }
+                if(index==1){b.setLocationCode(toCode);b.setUpdatedAt(now);db.qualityBatchDao().update(b);}
+                db.warehouseDao().addMove(move);
+            });
+            for(WarehousePartEntity p:changed)uploadPart(farmId,p);
+            syncWarehouseLocation(farmId,db,db.warehouseDao().location(fromCode));
+            syncWarehouseLocation(farmId,db,db.warehouseDao().location(toCode));
+            syncWarehouseMove(farmId,move);
+            syncBatchLocation(db.qualityBatchDao().getBatchById(id));return true;
+        }catch(Exception e){return false;}
     }
     private void taskRow(LinearLayout host,String tag,String titleText,String detailText,QualityBatchEntity batch,
                          boolean blocked,boolean isNew,boolean next,boolean later,Runnable run,boolean showDivider){
