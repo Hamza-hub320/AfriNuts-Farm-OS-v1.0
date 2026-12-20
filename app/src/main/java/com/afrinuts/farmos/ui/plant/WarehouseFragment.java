@@ -451,7 +451,7 @@ public class WarehouseFragment extends Fragment {
     private String programmeOf(WarehouseLocationEntity l){return l.getProgrammeRestriction()==null?"ANY":l.getProgrammeRestriction().toUpperCase(Locale.ROOT);}
     private int zoneDesign(int i){return new int[]{174,10,34,6,20}[i];}
     private String bayName(String zone,String bay){String prefix=new String[]{"RCN","STG","FIN","HELD","DSP"}[Arrays.asList(ZONES).indexOf(zone)];return bay.length()==1?prefix+"-"+bay:prefix+"-"+bay;}
-    private String designation(List<WarehouseLocationEntity> ls){Set<String> p=new TreeSet<>();for(WarehouseLocationEntity l:ls)p.add(programmeOf(l));return p.size()==1?p.iterator().next():"Mixed";}
+    private String designation(List<WarehouseLocationEntity> ls){Set<String> p=new TreeSet<>();for(WarehouseLocationEntity l:ls)p.add(programmeOf(l));return p.size()==1&&!p.contains("ANY")?p.iterator().next():"Mixed";}
     private TextView browserPill(String label,int color,int fg){TextView t=text(label,12,fg,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(10),dp(5),dp(10),dp(5));t.setBackground(bg(color,999,0));return t;}
     private void browserSearch(LinearLayout host,Runnable refreshResults){
         LinearLayout search=new LinearLayout(requireContext());search.setGravity(Gravity.CENTER_VERTICAL);
@@ -623,7 +623,7 @@ public class WarehouseFragment extends Fragment {
         TextView more=browserPill("Filters",0xFFF6F1E7,0xFF59544C);
         chips.addView(more,margin(-2,40,0,0,6,0));more.setOnClickListener(v->openBrowserFilters());
         host.addView(filterScroll,margin(-1,-2,0,0,0,10));
-        bays.entrySet().removeIf(e->(!bayProgrammeFilter.isEmpty()&&!bayProgrammeFilter.equals(designation(e.getValue())))
+        bays.entrySet().removeIf(e->(!bayProgrammeFilter.isEmpty()&&!bayProgrammeFilter.equals(designation(e.getValue()))&&!(mixedZone(zone)&&"Mixed".equals(designation(e.getValue()))))
                 ||(bayFreeOnly&&used(e.getValue())==e.getValue().size()));
         host.addView(text(labelZone(zone)+" · "+bays.size()+" bays built · "+used(ls)+" of "+ls.size()+" bins · "+fmt(stored(ls))+" kg",13,0xFF625D55,true),margin(-1,-2,0,0,0,10));
         host.addView(text(syncLabel(),12,0xFF625D55,false),margin(-1,-2,0,0,0,8));
@@ -643,7 +643,7 @@ public class WarehouseFragment extends Fragment {
             if(oldest!=Long.MAX_VALUE)for(WarehouseLocationEntity x:ls)if(programmeOf(x).equals(pr)&&received(x)==oldest){fifo=true;break;}
             c.addView(text(occupied+" of "+bins.size()+" bins · "+fmt(stored(bins))+" kg · "+(bins.size()-occupied)+" free"+(oldest==Long.MAX_VALUE?"":" · oldest "+age(oldest))+(fifo?" · FIFO head":"")+("HELD".equals(zone)?" · Held":""),14,0xFF625D55,false),margin(-1,-2,0,5,0,0));
             for(WarehouseTask task:browserTasks)if(task.blocked&&"PUTAWAY".equals(task.kind)
-                    &&zone.equals(targetZone(task.batch))&&pr.equals(programme(task.batch))){
+                    &&zone.equals(targetZone(task.batch))&&(pr.equals(programme(task.batch))||"Mixed".equals(pr))){
                 TextView warning=text("Blocked · "+task.detail,13,0xFFB3402A,true);
                 c.addView(warning,margin(-1,-2,0,6,0,0));warning.setOnClickListener(v->showBlockedTask(task));
             }
@@ -673,6 +673,12 @@ public class WarehouseFragment extends Fragment {
         int per=racksPerPage();int start=Math.min(rackPage*per,Math.max(0,racks.size()-1));
         LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(12),dp(14),dp(12),dp(14));
         c.addView(text("Bay "+bayName(zone,bay)+"  ·  "+designation(bins)+"  ·  "+used(bins)+" of "+bins.size(),17,0xFF0E6B3C,true));
+        if(canDeleteEntireBay()&&!bins.isEmpty()){
+            Button delete=button("Delete bay",false);
+            delete.setTextColor(0xFFB3402A);
+            c.addView(delete);
+            delete.setOnClickListener(v->confirmDeleteBay(zone,bay));
+        }
         c.addView(text(fmt(stored(bins))+" kg · "+(bins.size()-used(bins))+" free · "+fmt(bins.isEmpty()?0:practical(bins.get(0)))+" kg/bin practical",13,0xFF625D55,false),margin(-1,-2,0,4,0,8));
         List<String> shown=racks.subList(start,Math.min(racks.size(),start+per));
         for(int level:levels){
@@ -2480,7 +2486,9 @@ public class WarehouseFragment extends Fragment {
     private long queueDate(QualityBatchEntity b,String zone){if("FINISHED".equals(zone)||"DISPATCH".equals(zone)){StageRecordEntity s=latest.get(b.getId());if(s!=null)return s.getDate();}return b.getProcessingDate();}
     private int numeric(String s){try{return Integer.parseInt(s);}catch(Exception ignored){return 0;}}
     private boolean restrictionFits(WarehouseLocationEntity l,String p){return WarehouseProgramme.fits(l,p,locations);}
-    private boolean readyHeldCompatible(WarehouseLocationEntity l,QualityBatchEntity b){if(isRejectRcn(b)&&!"HELD".equals(l.getZone()))return false;boolean batchHeld="FAIL".equalsIgnoreCase(b.getKernelQcVerdict());boolean destinationHeld="HELD".equals(l.getZone());if(batchHeld!=destinationHeld)return false;for(WarehouseLocationEntity x:locations){if(!Objects.equals(x.getZone(),l.getZone())||!Objects.equals(x.getBay(),l.getBay())||x.getCurrentBatchId()==null)continue;boolean otherHeld="HELD".equals(x.getZone());if(batchHeld!=otherHeld)return false;}return true;}
+    private boolean readyHeldCompatible(WarehouseLocationEntity l,QualityBatchEntity b){
+        return WarehouseProgramme.readyHeldCompatible(l,isRejectRcn(b),b.getKernelQcVerdict(),locations);
+    }
     private String targetZone(QualityBatchEntity b){if(disposed(b)||isRejectRcn(b)||awaitingKernelQc(b))return null;if("FAIL".equalsIgnoreCase(b.getKernelQcVerdict()))return "HELD";if(isPacked(b))return "FINISHED";StageRecordEntity s=latest.get(b.getId());if(s!=null&&s.getStage()>0&&s.getStage()<9)return null;return "RCN";}
     private boolean isRcn(QualityBatchEntity b){return b.isRcn();}
     private boolean isPacked(QualityBatchEntity b){StageRecordEntity s=latest.get(b.getId());return s!=null&&s.getStage()>=9||"KERNEL".equalsIgnoreCase(b.getProductType());}
@@ -2488,22 +2496,12 @@ public class WarehouseFragment extends Fragment {
     private double batchWeight(QualityBatchEntity b){StageRecordEntity s=latest.get(b.getId());return isPacked(b)&&s!=null&&s.getStage()==9&&s.getOutputWeightKg()>0?s.getOutputWeightKg():isPacked(b)&&b.getKernelOutputKg()>0?b.getKernelOutputKg():b.getWeightKg();}
 
     private static final String SETUP_AUDIT_PREFIX="Warehouse setup · ";
+    private static boolean mixedZone(String zone){return "HELD".equals(zone)||"DISPATCH".equals(zone);}
+    private static String[] programmeOptions(String zone){return mixedZone(zone)?new String[]{"Mixed (either programme)","ORG","CONV"}:new String[]{"ORG","CONV"};}
+    private static String programmeSelection(Object value){return "Mixed (either programme)".equals(value)?"ANY":String.valueOf(value);}
+    private static boolean validProgramme(String zone,String p){return "ORG".equals(p)||"CONV".equals(p)||(mixedZone(zone)&&"ANY".equals(p));}
     private String nextBay(String zone,String programme){
-        String letter="ORG".equals(programme)?"O":"C";int highest=0;
-        Set<String> legacyBays=new HashSet<>();
-        for(WarehouseLocationEntity l:locations)if(zone.equals(l.getZone())){
-            highest=Math.max(highest,baySequence(l.getBay(),letter));
-            if(programme.equals(programmeOf(l))&&l.getBay()!=null&&l.getBay().length()==1)
-                legacyBays.add(l.getBay());
-        }
-        for(WarehouseMoveEntity m:movementHistory)if(m.getReason()!=null&&m.getReason().startsWith(SETUP_AUDIT_PREFIX)&&m.getToCode()!=null){
-            String[] p=m.getToCode().split("-");if(p.length>=4&&p[0].equals(zonePrefix(zone)))highest=Math.max(highest,baySequence(p[1],letter));
-        }
-        return letter+String.format(Locale.ROOT,"%02d",Math.max(highest,legacyBays.size())+1);
-    }
-    private int baySequence(String bay,String letter){
-        if(bay==null||!bay.startsWith(letter))return 0;
-        try{return Integer.parseInt(bay.substring(1));}catch(Exception ignored){return 0;}
+        return WarehouseBayCodes.next(zone,zonePrefix(zone),programme,locations,movementHistory);
     }
     private String zonePrefix(String zone){return new String[]{"RCN","STG","FIN","HELD","DSP"}[Math.max(0,Arrays.asList(ZONES).indexOf(zone))];}
     private double practicalDefault(String zone){return "RCN".equals(zone)?1440:"STAGING".equals(zone)||"DISPATCH".equals(zone)?2500:1500;}
@@ -2521,7 +2519,7 @@ public class WarehouseFragment extends Fragment {
             modes.addView(bayMode,new LinearLayout.LayoutParams(0,dp(44),1));modes.addView(binMode,new LinearLayout.LayoutParams(0,dp(44),1));form.addView(modes,margin(-1,-2,0,0,0,12));
             bayMode.setOnClickListener(v->{newBay[0]=true;rebuild[0].run();});binMode.setOnClickListener(v->{newBay[0]=false;rebuild[0].run();});
             Spinner zone=picker(requireContext(),new String[]{"RCN — RCN store","STG — Processing staging","FIN — Finished kernels","HELD — Held / quarantine","DSP — Dispatch"});
-            Spinner programme=picker(requireContext(),new String[]{"ORG","CONV"});
+            Spinner programme=picker(requireContext(),programmeOptions("RCN"));
             EditText racks=sheetInput(requireContext(),"10",true),levels=sheetInput(requireContext(),"3",true),cap=sheetInput(requireContext(),"1440",true);
             racks.setText(newBay[0]?"10":"11");levels.setText(newBay[0]?"3":"1");cap.setText("1440");
             Spinner bay=picker(requireContext(),new String[]{"No bays"});TextView locked=text("—",16,0xFF0E6B3C,true);
@@ -2563,9 +2561,9 @@ public class WarehouseFragment extends Fragment {
             };
             Runnable update=()->{
                 String z=ZONES[zone.getSelectedItemPosition()];
-                String pr=newBay[0]?String.valueOf(programme.getSelectedItem()):"";
+                String pr=newBay[0]?programmeSelection(programme.getSelectedItem()):"";
                 String b=newBay[0]?nextBay(z,pr):bay.getSelectedItemPosition()>=0&&bay.getSelectedItemPosition()<bayKeys.size()?bayKeys.get(bay.getSelectedItemPosition()):"";
-                if(!newBay[0]){for(WarehouseLocationEntity l:locations)if(z.equals(l.getZone())&&b.equals(l.getBay())){pr=programmeOf(l);break;}locked.setText(pr.isEmpty()?"—":pr+" · from bay");}
+                if(!newBay[0]){for(WarehouseLocationEntity l:locations)if(z.equals(l.getZone())&&b.equals(l.getBay())){pr=programmeOf(l);break;}locked.setText(pr.isEmpty()?"—":("ANY".equals(pr)?"Mixed":pr)+" · from bay");}
                 int r=positive(racks),lv=positive(levels),n= newBay[0]&&r>0&&lv>0&&r<=499&&lv<=499?r*lv:1;
                 String message="";
                 if(b.isEmpty())message="Create a bay first.";
@@ -2578,7 +2576,7 @@ public class WarehouseFragment extends Fragment {
                     previewCode.setText(newBay[0]?zonePrefix(z)+"-"+b:first);
                     explanation.setText(newBay[0]?"Creates "+n+" empty bins · "+first+" … "+last+" · "+
                             fmt(n*capacityValue(cap))+" kg practical capacity · "+("HELD".equals(z)?"Held":"Ready")+
-                            ". The bay code is the next "+pr+" code in "+labelZone(z)+
+                            ". "+("ANY".equals(pr)?"Mixed bay — ORG and CONV lots may sit in neighbouring bins, never mixed in one bin. ":"")+"The bay code is the next "+("ANY".equals(pr)?"Mixed":pr)+" code in "+labelZone(z)+
                             " — generated, never typed, never reused. Legacy bays A, B and C keep their labels and lot locations. New bays use codes such as RCN-O02; existing bays are never renumbered.":
                             "One empty bin joins Bay "+bayName(z,b)+". Its programme is the bay’s — locked, generated and never reused.");
                 }else{previewCode.setText("—");explanation.setText("");}
@@ -2588,7 +2586,7 @@ public class WarehouseFragment extends Fragment {
             zone.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
                 public void onNothingSelected(AdapterView<?> a){}
                 public void onItemSelected(AdapterView<?> a,View v,int pos,long id){
-                    String z=ZONES[pos];if(!z.equals(previous[0])){previous[0]=z;cap.setText(String.valueOf((int)practicalDefault(z)));if(newBay[0])levels.setText("STAGING".equals(z)||"DISPATCH".equals(z)?"1":"3");if(!newBay[0])loadBays.run();}update.run();
+                    String z=ZONES[pos];if(!z.equals(previous[0])){previous[0]=z;if(newBay[0])programme.setAdapter(new ArrayAdapter<>(requireContext(),android.R.layout.simple_spinner_dropdown_item,programmeOptions(z)));cap.setText(String.valueOf((int)practicalDefault(z)));if(newBay[0])levels.setText("STAGING".equals(z)||"DISPATCH".equals(z)?"1":"3");if(!newBay[0])loadBays.run();}update.run();
                 }
             });
             AdapterView.OnItemSelectedListener listen=new AdapterView.OnItemSelectedListener(){
@@ -2607,10 +2605,10 @@ public class WarehouseFragment extends Fragment {
             form.setTag((java.util.function.Consumer<android.app.Dialog>)dialog->{
                 String z=ZONES[zone.getSelectedItemPosition()];
                 if(!newBay[0]&&(bay.getSelectedItemPosition()<0||bay.getSelectedItemPosition()>=bayKeys.size())){error.setText("Create a bay first.");return;}
-                String b=newBay[0]?nextBay(z,String.valueOf(programme.getSelectedItem())):bayKeys.get(bay.getSelectedItemPosition());
-                String pr=newBay[0]?String.valueOf(programme.getSelectedItem()):"";
+                String b=newBay[0]?nextBay(z,programmeSelection(programme.getSelectedItem())):bayKeys.get(bay.getSelectedItemPosition());
+                String pr=newBay[0]?programmeSelection(programme.getSelectedItem()):"";
                 if(!newBay[0])for(WarehouseLocationEntity l:locations)if(z.equals(l.getZone())&&b.equals(l.getBay())){pr=programmeOf(l);break;}
-                if(!"ORG".equals(pr)&&!"CONV".equals(pr)){error.setText("Assign an ORG or CONV programme to this empty bay first.");return;}
+                if(!validProgramme(z,pr)){error.setText("Assign a valid programme to this bay first.");return;}
                 saveWarehouseSetup(z,b,pr,newBay[0],positive(racks),positive(levels),capacityValue(cap),dialog,error,submit[0]);
             });
         };
@@ -2638,7 +2636,7 @@ public class WarehouseFragment extends Fragment {
     private void saveWarehouseSetup(String zone,String bay,String programme,boolean whole,int racks,int levels,double cap,
                                     android.app.Dialog dialog,TextView error,Button submit){
         if(scaleFixture){error.setText("Simulation · changes are not saved.");return;}
-        if(racks<=0||levels<=0||cap<=0||bay.isEmpty()||whole&&(long)racks*levels>499){error.setText("Check the setup fields.");return;}
+        if(!validProgramme(zone,programme)||racks<=0||levels<=0||cap<=0||bay.isEmpty()||whole&&(long)racks*levels>499){error.setText("Check the setup fields.");return;}
         if(submit!=null)submit.setEnabled(false);
         android.content.Context app=requireContext().getApplicationContext();String who=session.getUserName();
         List<WarehouseLocationEntity> created=new ArrayList<>();
@@ -2772,6 +2770,7 @@ public class WarehouseFragment extends Fragment {
         if(canManage)addLocationAction(content,"Change bay programme",()->{popup.dismiss();showBayDesignation(location);});
         if(canManage)addLocationAction(content,"blocked".equalsIgnoreCase(location.getStatus())?"Unblock location":"Block location",()->{popup.dismiss();toggleBlocked(location);});
         if(canDelete)addLocationAction(content,"Delete location",()->{popup.dismiss();confirmDeleteLocation(location);});
+        if(canDeleteEntireBay())addLocationAction(content,"Delete entire bay",()->{popup.dismiss();confirmDeleteBay(location.getZone(),location.getBay());});
         popup.showAsDropDown(anchor,0,dp(4),Gravity.END);
     }
     private void showBayDesignation(WarehouseLocationEntity location){
@@ -2780,13 +2779,15 @@ public class WarehouseFragment extends Fragment {
         for(WarehouseLocationEntity l:locations)if(location.getZone().equals(l.getZone())&&location.getBay().equals(l.getBay()))bayBins.add(l);
         if(used(bayBins)>0){toast("Only a completely empty bay can change programme.");return;}
         LinearLayout form=new LinearLayout(requireContext());form.setOrientation(LinearLayout.VERTICAL);
-        Spinner programme=picker(requireContext(),new String[]{"ORG","CONV"});
-        programme.setSelection("CONV".equals(programmeOf(location))?1:0);
+        String[] options=programmeOptions(location.getZone());
+        Spinner programme=picker(requireContext(),options);
+        for(int i=0;i<options.length;i++)if(programmeSelection(options[i]).equals(programmeOf(location)))programme.setSelection(i);
         EditText reason=sheetInput(requireContext(),"Reason for change",false);
         form.addView(field(requireContext(),"Programme",programme));form.addView(field(requireContext(),"Required reason",reason));
         form.addView(text("All bins in this empty bay change together. Existing codes and rack labels stay fixed.",13,0xFF625D55,false));
         WarehouseSheet.showScrollableActions(requireActivity(),"Change bay programme","Management only",form,"Cancel","Save change",dialog->{
-            String next=String.valueOf(programme.getSelectedItem()),why=reason.getText().toString().trim().replaceAll("[\r\n]+"," ");
+            String next=programmeSelection(programme.getSelectedItem()),why=reason.getText().toString().trim().replaceAll("[\r\n]+"," ");
+            if(!validProgramme(location.getZone(),next)){toast("Invalid programme");return false;}
             if(why.isEmpty()){reason.setError("A reason is required");return false;}
             android.content.Context app=requireContext().getApplicationContext();String who=session.getUserName();
             new Thread(()->{
@@ -2810,6 +2811,73 @@ public class WarehouseFragment extends Fragment {
         });
     }
     private void addLocationAction(LinearLayout menu,String label,Runnable action){TextView item=text(label,16,0xFF59544C,false);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(18),0,dp(18),0);item.setBackgroundResource(android.R.drawable.list_selector_background);menu.addView(item,new LinearLayout.LayoutParams(-1,dp(56)));item.setOnClickListener(v->action.run());}
+    private boolean canDeleteEntireBay(){
+        UserEntity.UserRole role=session.getUserRole();
+        return !scaleFixture&&(role==UserEntity.UserRole.OWNER||role==UserEntity.UserRole.CEO);
+    }
+    private List<WarehouseLocationEntity> bayBins(List<WarehouseLocationEntity> all,String zone,String bay){
+        List<WarehouseLocationEntity> result=new ArrayList<>();
+        for(WarehouseLocationEntity l:all)if(zone.equals(l.getZone())&&bay.equals(l.getBay()))result.add(l);
+        result.sort(Comparator.comparing(WarehouseLocationEntity::getCode));
+        return result;
+    }
+    private List<String> bayCodes(List<WarehouseLocationEntity> bins){
+        List<String> codes=new ArrayList<>();for(WarehouseLocationEntity l:bins)codes.add(l.getCode());return codes;
+    }
+    private Set<String> remoteBayTargets(List<String> codes) throws Exception {
+        return com.afrinuts.farmos.data.warehouse.WarehouseBaySafety.remoteTargets(
+            FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farmId)),codes);
+    }
+    private String bayBlock(String name,List<WarehouseLocationEntity> bins,Set<String> targets){
+        Set<String> open=new HashSet<>(targets);
+        for(WarehouseProcessingPickEntity pick:db.processingPickDao().all(farmId))
+            if("PENDING".equals(pick.status)||"BLOCKED".equals(pick.status)){open.add(pick.sourceBin);open.add(pick.stagingBin);}
+        for(WarehouseTask task:browserTasks)if(task.destination!=null&&!task.destination.isEmpty())open.add(task.destination);
+        return com.afrinuts.farmos.data.warehouse.WarehouseBaySafety.localBlock(name,bins,db.warehouseDao().parts(farmId),open);
+    }
+    private void confirmDeleteBay(String zone,String bay){
+        if(!canDeleteEntireBay())return;
+        String name=bayName(zone,bay);
+        new Thread(()->{
+            try{
+                List<WarehouseLocationEntity> bins=bayBins(db.warehouseDao().locations(farmId),zone,bay);
+                Set<String> targets=remoteBayTargets(bayCodes(bins));
+                String block=bayBlock(name,bins,targets);
+                if(isAdded())requireActivity().runOnUiThread(()->{
+                    if(!canDeleteEntireBay())return;
+                    if(block!=null){toast(block);return;}
+                    if(bins.size()>499){toast("Bay exceeds the atomic deletion limit.");return;}
+                    com.afrinuts.farmos.ui.FarmActionConfirmationDialog.show(requireContext(),"Delete entire bay?",
+                        "Delete "+name+" in "+labelZone(zone)+" ("+bins.size()+" bins)? These codes are retired and never reused.",
+                        "Delete",()->deleteBay(zone,bay,bayCodes(bins)));
+                });
+            }catch(Exception e){if(isAdded())requireActivity().runOnUiThread(()->toast("Could not verify open tasks. Reconnect and try again."));}
+        }).start();
+    }
+    private void deleteBay(String zone,String bay,List<String> approvedCodes){
+        if(!canDeleteEntireBay())return;
+        android.content.Context app=requireContext().getApplicationContext();String who=session.getUserName();
+        String name=bayName(zone,bay);
+        new Thread(()->{
+            try{
+                Set<String> targets=remoteBayTargets(approvedCodes);
+                db.runInTransaction(()->{
+                    List<WarehouseLocationEntity> bins=bayBins(db.warehouseDao().locations(farmId),zone,bay);
+                    List<String> codes=bayCodes(bins);
+                    if(!codes.equals(approvedCodes)||codes.size()>499)throw new IllegalStateException("Bay changed. Try again.");
+                    String block=bayBlock(name,bins,targets);if(block!=null)throw new IllegalStateException(block);
+                    for(String code:codes)if(db.warehouseDao().deleteEmptyLocation(code)!=1)
+                        throw new IllegalStateException("Location changed: "+code);
+                    long now=System.currentTimeMillis();String id=UUID.randomUUID().toString();
+                    String audit=SETUP_AUDIT_PREFIX+"Delete bay · "+programmeOf(bins.get(0))+"\nCodes: "+String.join("\nCodes: ",codes)+"\n";
+                    db.warehouseDao().addMove(new WarehouseMoveEntity(id,farmId,0,null,codes.get(0),audit,who,"Setup",now,false));
+                    db.syncDao().insert(new SyncEntity("warehouse_setup",id,String.valueOf(farmId),SyncEntity.SyncAction.UPDATE));
+                });
+                com.afrinuts.farmos.data.sync.SyncManager.getInstance(app).triggerAutoSync();
+                if(isAdded())requireActivity().runOnUiThread(()->{browse(zone,null);load();toast("Bay "+name+" deleted");});
+            }catch(Exception e){if(isAdded())requireActivity().runOnUiThread(()->toast(e.getMessage()==null?"Could not verify bay. Try again.":e.getMessage()));}
+        }).start();
+    }
     private void confirmDeleteLocation(WarehouseLocationEntity location){if(location.getCurrentBatchId()!=null){toast("Occupied locations cannot be deleted. Move the batch first.");return;}com.afrinuts.farmos.ui.FarmActionConfirmationDialog.show(requireContext(),"Delete location?","Delete "+location.getCode()+"? This only works while the bin is empty.","Delete",()->deleteLocation(location));}
     private void deleteLocation(WarehouseLocationEntity location){
         if(!AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles()))return;

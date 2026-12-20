@@ -559,6 +559,32 @@ public class AutoSyncWorker extends Worker {
                     if(id.equals(m.getId())){audit=m;break;}
                 if(audit==null||audit.getReason()==null)throw new IllegalStateException("Warehouse setup audit missing");
                 final com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity saved=audit;
+                if(saved.getReason().startsWith("Warehouse setup · Delete bay")){
+                    java.util.List<String> codes=new java.util.ArrayList<>();
+                    for(String line:saved.getReason().split("\n"))if(line.startsWith("Codes: "))codes.add(line.substring(7));
+                    if(codes.isEmpty()||codes.size()>499)throw new IllegalStateException("Invalid bay deletion");
+                    java.util.Set<String> targets=com.afrinuts.farmos.data.warehouse.WarehouseBaySafety.remoteTargets(base,codes);
+                    if(!targets.isEmpty())throw new IllegalStateException("Bay has an open task or part: "+targets.iterator().next());
+                    com.google.firebase.firestore.DocumentReference auditRef=base.collection("location_moves").document(id);
+                    Tasks.await(fs.runTransaction(tx->{
+                        if(tx.get(auditRef).exists())return null;
+                        java.util.List<com.google.firebase.firestore.DocumentReference> refs=new java.util.ArrayList<>();
+                        for(String code:codes){
+                            com.google.firebase.firestore.DocumentReference ref=base.collection("warehouse_locations").document(code);
+                            com.google.firebase.firestore.DocumentSnapshot snap=tx.get(ref);
+                            if(!snap.exists()||snap.get("currentBatchId")!=null)throw new IllegalStateException("Location changed: "+code);
+                            refs.add(ref);
+                        }
+                        for(com.google.firebase.firestore.DocumentReference ref:refs)tx.delete(ref);
+                        java.util.Map<String,Object> fields=new java.util.HashMap<>();
+                        fields.put("batchId",0);fields.put("fromCode",null);fields.put("toCode",saved.getToCode());
+                        fields.put("reason",saved.getReason());fields.put("movedBy",saved.getMovedBy());
+                        fields.put("shift",saved.getShift());fields.put("movedAt",saved.getMovedAt());
+                        tx.set(auditRef,fields);return null;
+                    }));
+                    database.warehouseDao().markMoveSynced(id);
+                    break;
+                }
                 if(saved.getReason().startsWith("Warehouse setup · Delete location")){
                     String code=saved.getToCode();
                     com.google.firebase.firestore.DocumentReference ref=base.collection("warehouse_locations").document(code);

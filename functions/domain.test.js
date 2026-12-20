@@ -165,3 +165,9 @@ test('cancellation guards physical and financial history',()=>{
   assert.ok(D.cancelled({batchStatus:'CANCELLED'}));
   assert.ok(!D.cancelled({batchStatus:'ACTIVE'}));
 });
+
+test('mixed held bay accepts both programmes in separate bins',()=>{
+  const bins=[1,2].map(i=>({code:'HELD-M01-0'+i+'-1',zone:'HELD',bay:'M01',programmeRestriction:'ANY',capacityKg:1500,status:'held'}));
+  assert.equal(D.bayFits(bins[0],'ORG',bins),true);
+  assert.equal(D.bayFits(bins[1],'CONV',bins),true);
+});

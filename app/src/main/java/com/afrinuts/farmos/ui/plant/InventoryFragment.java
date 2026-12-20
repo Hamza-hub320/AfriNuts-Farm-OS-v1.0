@@ -172,7 +172,7 @@ public class InventoryFragment extends Fragment {
                 });
             };
             if (role == UserEntity.UserRole.QC_OFFICER || role == UserEntity.UserRole.OPERATOR
-                    || role == UserEntity.UserRole.FORKLIFT_OPERATOR) {
+                    || role == UserEntity.UserRole.FORKLIFT_OPERATOR || role == UserEntity.UserRole.SUPERVISOR) {
                 QueueStatuses local = new QueueStatuses();
                 local.offersKnown = true;
                 local.receiptsKnown = true;
@@ -287,7 +287,7 @@ public class InventoryFragment extends Fragment {
         }
         if (offerCheckFailed && !operator) {
             View warning = card(); warning.setBackground(round(0xFFF7ECCE, 20));
-            addText((ViewGroup) warning, "Could not check sale offers. Connect to the internet to view RCN inventory safely.", 15, 0xFF6B4D14, true);
+            addText((ViewGroup) warning, "Could not check sale offers, so RCN inventory is hidden. Reconnect and reopen Inventory.", 15, 0xFF6B4D14, true);
             content.addView(warning, margins(-1, -2, 0, 0, 0, 0));
         }
         if (!offerCheckFailed && !operator && !qc) renderFifo(raw, breachedIds);
@@ -378,7 +378,7 @@ public class InventoryFragment extends Fragment {
 
 
     private void tabletOfferWarning() {
-        TextView warning = tabletText("Could not check sale offers. Connect to the internet to view RCN inventory safely.", 13, 0xFF5C430E, true, com.afrinuts.farmos.R.font.manrope_bold);
+        TextView warning = tabletText("Could not check sale offers, so RCN inventory is hidden. Reconnect and reopen Inventory.", 13, 0xFF5C430E, true, com.afrinuts.farmos.R.font.manrope_bold);
         warning.setBackground(round(0xFFF6ECD2, 14)); warning.setPadding(dp(13), dp(11), dp(13), dp(11));
         content.addView(warning, margins(-1, -2, 0, 0, 0, dp(16)));
     }

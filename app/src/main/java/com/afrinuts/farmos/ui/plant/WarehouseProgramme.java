@@ -29,5 +29,17 @@ public final class WarehouseProgramme {
         }
         return designation==null||designation.equalsIgnoreCase(programme);
     }
+    static boolean readyHeldCompatible(WarehouseLocationEntity bin,boolean reject,String verdict,List<WarehouseLocationEntity> locations) {
+        if(reject&&!"HELD".equals(bin.getZone()))return false;
+        boolean batchHeld="FAIL".equalsIgnoreCase(verdict);
+        boolean destinationHeld="HELD".equals(bin.getZone());
+        if(batchHeld!=destinationHeld)return false;
+        for(WarehouseLocationEntity x:locations){
+            if(!Objects.equals(x.getZone(),bin.getZone())||!Objects.equals(x.getBay(),bin.getBay())||x.getCurrentBatchId()==null)continue;
+            boolean otherHeld="HELD".equals(x.getZone());
+            if(batchHeld!=otherHeld)return false;
+        }
+        return true;
+    }
     private WarehouseProgramme(){}
 }
