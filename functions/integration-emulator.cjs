@@ -49,6 +49,9 @@ async function main(){
     assert.equal(event.recipientRole,'FORKLIFT_OPERATOR');assert.equal(event.blocked,false);
     await lot.update({updatedAt:Date.now()});
     await sleep(500);assert.equal((await eventFor(id)).length,1);
+    await f.collection('location_moves').doc('kernel-confirm-'+id).set({batchId:id,fromCode:null,
+      toCode:code,reason:'Directed putaway — proposed bin accepted (no override)',movedBy:'Driver',movedAt:Date.now()});
+    await waitFor(async()=> (await event.ref.get()).data().state==='DONE','kernel putaway confirmation');
   }
   const combined=rcn.doc('110');
   await combined.set({id:110,farmId:77777,productType:'RCN',batchNumber:'LOT-ORG-110',weightKg:2000});

@@ -1,0 +1,16 @@
+package com.afrinuts.farmos.data.notifications;
+import org.junit.Test;
+import static org.junit.Assert.*;
+public class WarehouseNoticePolicyTest {
+    @Test public void openDirectedPutawayIsVisibleForEveryZoneAndUnit(){
+        assertTrue(WarehouseNoticePolicy.driverCanSee("OPEN","FORKLIFT_OPERATOR","PUTAWAY"));
+        assertTrue(WarehouseNoticePolicy.driverCanSee("OPEN","FORKLIFT_OPERATOR","PICK"));
+        assertTrue(WarehouseNoticePolicy.driverCanSee("OPEN","FORKLIFT_OPERATOR","DISPATCH"));
+        assertTrue(WarehouseNoticePolicy.driverCanSee("OPEN","FORKLIFT_OPERATOR","EXIT"));
+    }
+    @Test public void closedAndOtherRecipientsStayHidden(){
+        assertFalse(WarehouseNoticePolicy.driverCanSee("DONE","FORKLIFT_OPERATOR","PUTAWAY"));
+        assertFalse(WarehouseNoticePolicy.driverCanSee("OPEN","SUPERVISOR","PUTAWAY"));
+        assertFalse(WarehouseNoticePolicy.driverCanSee("OPEN","FORKLIFT_OPERATOR","UNKNOWN"));
+    }
+}

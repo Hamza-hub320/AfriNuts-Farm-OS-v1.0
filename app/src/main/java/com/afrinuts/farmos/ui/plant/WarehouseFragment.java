@@ -839,6 +839,7 @@ public class WarehouseFragment extends Fragment {
     }
     private void renderTasks(LinearLayout host){
         if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
+        if(driver()){renderDirectedDriverTasks(host);return;}
         LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(14),dp(16),dp(14));
         LinearLayout title=new LinearLayout(requireContext());title.setGravity(Gravity.CENTER_VERTICAL);title.addView(text("Today’s tasks",17,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));title.addView(text(taskCount()+" open",13,0xFF625D55,true));c.addView(title);
         if(!driver())c.addView(text(taskBreakdown(),13,0xFF625D55,false),margin(-1,-2,0,4,0,8));
@@ -1190,6 +1191,16 @@ public class WarehouseFragment extends Fragment {
             List<com.google.firebase.firestore.DocumentSnapshot> notices,java.util.concurrent.Executor executor,
             NoticeProjection result){
         Context app=context.getApplicationContext();
+        // Driver work is directed by the event. Local stock projections can lag QC,
+        // stage records or part synchronization and must not hide an OPEN task.
+        if(new SessionManager(app).getUserRole()==UserEntity.UserRole.FORKLIFT_OPERATOR){
+            List<com.google.firebase.firestore.DocumentSnapshot> directed=new ArrayList<>();
+            for(com.google.firebase.firestore.DocumentSnapshot doc:notices)
+                if(com.afrinuts.farmos.data.notifications.WarehouseNoticePolicy.driverCanSee(
+                        doc.getString("state"),doc.getString("recipientRole"),doc.getString("type")))directed.add(doc);
+            result.accept(directed,directed.size(),Collections.emptyMap());
+            return;
+        }
         executor.execute(()->{
             try{
                 WarehouseFragment snapshot=taskSnapshot(app,farmId,roles);
@@ -1272,6 +1283,10 @@ public class WarehouseFragment extends Fragment {
                     if (bin.getCurrentBatchId() != null) occupied++;
                 final int occupiedCount = occupied;
                 // Warehouse renders local work first, then adds approved dispatches when loaded.
+                if(snapshot.driver()){
+                    callback.onCounts(occupiedCount,com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.openCount());
+                    return;
+                }
                 callback.onCounts(occupiedCount, snapshot.taskCount());
                 snapshot.portalApiClient.listWarehouseDispatches(id,
                     new com.afrinuts.farmos.data.remote.PortalApiClient.SaleOffersCallback() {
@@ -1403,6 +1418,77 @@ public class WarehouseFragment extends Fragment {
         item.setOnClickListener(v->action.run());
         host.addView(item,new LinearLayout.LayoutParams(-1,-2));
         if(divider){View line=new View(requireContext());line.setBackgroundColor(0xFFECE2CF);host.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}
+    }
+    private static String noticePart(com.google.firebase.firestore.DocumentSnapshot d) {
+        return String.valueOf(d.get("batchId"))+":"+d.getString("type");
+    }
+    private static int noticeIndex(com.google.firebase.firestore.DocumentSnapshot d) {
+        Long n=d.getLong("partIndex");return n==null?1:n.intValue();
+    }
+    private void renderDirectedDriverTasks(LinearLayout host){
+        List<com.google.firebase.firestore.DocumentSnapshot> events=new ArrayList<>(
+                com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents());
+        events.sort(Comparator.comparing((com.google.firebase.firestore.DocumentSnapshot d)->!Boolean.TRUE.equals(d.getBoolean("blocked")))
+                .thenComparing(WarehouseFragment::noticePart).thenComparingInt(WarehouseFragment::noticeIndex));
+        LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(14),dp(16),dp(14));
+        LinearLayout heading=new LinearLayout(requireContext());heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.addView(text("Today’s tasks",17,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));
+        heading.addView(text(events.size()+" open",13,0xFF625D55,true));c.addView(heading);
+        Map<String,Integer> first=new HashMap<>();
+        for(com.google.firebase.firestore.DocumentSnapshot d:events)
+            first.merge(noticePart(d),noticeIndex(d),Math::min);
+        for(int i=0;i<events.size();i++){
+            com.google.firebase.firestore.DocumentSnapshot d=events.get(i);
+            Map<String,String> n=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.from(d,session.getUserUid(),String.valueOf(farmId));
+            int index=noticeIndex(d),earliest=first.get(noticePart(d));
+            boolean later=index>earliest,blocked=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.blocked(n);
+            int total=1;Long parts=d.getLong("totalParts");if(parts!=null)total=parts.intValue();
+            LinearLayout row=new LinearLayout(requireContext());row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(12),dp(14),dp(12),dp(14));row.setMinimumHeight(dp(92));
+            if(later)row.setAlpha(.48f);
+            if(!later)row.setBackground(bg(blocked?0xFFF8E2DC:0xFFE2F0E7,16,blocked?0xFFB3402A:0xFF0E6B3C));
+            LinearLayout title=new LinearLayout(requireContext());title.setGravity(Gravity.CENTER_VERTICAL);
+            title.addView(text(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.type(n)+" · "+n.get("lot"),15,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));
+            if(blocked||(!later&&total>1)){
+                TextView badge=text(blocked?"BLOCKED":"NEXT",10,0xFFFFFFFF,true);
+                badge.setPadding(dp(8),dp(4),dp(8),dp(4));badge.setBackground(bg(blocked?0xFFB3402A:0xFF0E6B3C,999,0));title.addView(badge);
+            }
+            title.addView(text(" ›",22,0xFF8C867C,false));row.addView(title);
+            String detail=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.part(n)+" · "+
+                    com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.quantity(n)+" · "+
+                    com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.routeFrom(n)+" → "+
+                    com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.routeTo(n);
+            if(later)detail+=" · after Part "+earliest;
+            if(blocked)detail+=" · "+com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.value(n,"reason","No eligible bin");
+            row.addView(text(detail,13,blocked?0xFFB3402A:0xFF59544C,false),margin(-1,-2,0,4,0,0));
+            row.setOnClickListener(v->{if(later)toast("Confirm Part "+earliest+" first.");
+                else if(blocked)toast(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.value(n,"reason","No eligible bin"));
+                else openDirectedDriverTask(d);});
+            c.addView(row,margin(-1,-2,0,8,0,0));
+        }
+        if(events.isEmpty())c.addView(text("No open warehouse tasks",13,0xFF8C867C,false),margin(-1,-2,0,8,0,0));
+    }
+    private void openDirectedDriverTask(com.google.firebase.firestore.DocumentSnapshot event){
+        // Reuse the existing guarded confirmation flow once the local records are ready.
+        for(WarehouseTask row:collectTasks()){
+            if(!matchesEvent(row,event)||row.blocked)continue;
+            String destination=event.getString("to");
+            if("PUTAWAY".equals(row.kind)&&!Objects.equals(destination,row.destination))continue;
+            row.action.run();return;
+        }
+        // The server may have directed a different eligible bin than the local
+        // FIFO projection. Use that bin for a single-part putaway after validation.
+        Long total=event.getLong("totalParts");
+        if("PUTAWAY".equals(event.getString("type"))&&(total==null||total==1)){
+            QualityBatchEntity batch=null;
+            try{batch=batches.get(Long.parseLong(String.valueOf(event.get("batchId"))));}catch(NumberFormatException ignored){}
+            String code=event.getString("to"),zone=event.getString("zone");
+            if(batch!=null&&Objects.equals(targetZone(batch),zone))
+                for(WarehouseLocationEntity bin:locations)if(Objects.equals(bin.getCode(),code)){
+                    proposePutaway(batch,bin);return;
+                }
+        }
+        toast("Task is syncing. Refresh Warehouse and try again.");load();
     }
     private void taskRow(LinearLayout host,String tag,String titleText,String detailText,QualityBatchEntity batch,
                          boolean blocked,boolean isNew,boolean next,boolean later,Runnable run,boolean showDivider){

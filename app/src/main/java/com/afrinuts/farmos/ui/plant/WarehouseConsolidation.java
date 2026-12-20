@@ -48,7 +48,9 @@ final class WarehouseConsolidation {
             for(WarehouseLocationEntity l:db.warehouseDao().locations(farm))
                 if(Objects.equals(l.getCurrentBatchId(),id))occupied.add(l);
             List<WarehousePartEntity> old=db.warehouseDao().batchParts(farm,id);
-            if(occupied.isEmpty())throw new IllegalStateException("No occupied source bins");
+            // Stage 2 releases staging into WIP. Packed stock may therefore be
+            // in the packing area with no occupied source bin.
+            if(occupied.isEmpty()&&(recovery||!old.isEmpty()))throw new IllegalStateException("No occupied source bins");
             occupied.sort(Comparator.comparing(WarehouseLocationEntity::getCode));
             Set<String> occupiedCodes=new HashSet<>();
             for(WarehouseLocationEntity l:occupied){
@@ -65,7 +67,7 @@ final class WarehouseConsolidation {
                     Set<String> codes=new HashSet<>();
                     for(WarehousePartEntity p:old)if(!p.confirmed||!codes.add(p.code))throw new IllegalStateException("Parts incomplete");
                     if(!codes.equals(occupiedCodes))throw new IllegalStateException("Parts and occupied bins disagree");
-                }else if(occupied.size()!=1)throw new IllegalStateException("Untracked occupied bins");
+                }else if(occupied.size()>1)throw new IllegalStateException("Untracked occupied bins");
             }else{
                 if(!destination.equals(batch.getLocationCode()))throw new IllegalStateException("Location changed");
                 for(WarehousePartEntity p:old)if(!p.confirmed)throw new IllegalStateException("Unconfirmed parts");
