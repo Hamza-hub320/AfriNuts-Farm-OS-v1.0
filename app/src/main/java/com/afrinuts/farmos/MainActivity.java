@@ -339,11 +339,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void navigateToPlant() {
-        String roles = currentBusinessRoles();
-        if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(5, sessionManager.getUserRole(), roles)) {
-            android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(5), android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
+        // Plant renders its role-locked screen without loading Plant data.
         if (currentNavItem == 5) return;
         currentNavItem = 5;
         setNavItemSelected(5);

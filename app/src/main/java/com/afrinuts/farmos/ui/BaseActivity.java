@@ -29,11 +29,18 @@ public abstract class BaseActivity extends AppCompatActivity {
 
         // Check role-specific access
         if (!checkRoleAccess()) {
+            if (showRoleLockedScreen()) {
+                roleLocked = true;
+                return;
+            }
             String message = getAccessDeniedMessage();
             Toast.makeText(this, message, Toast.LENGTH_LONG).show();
             navigateToMain();
         }
     }
+
+    protected boolean roleLocked;
+    protected boolean showRoleLockedScreen() { return false; }
 
     protected abstract boolean checkRoleAccess();
 

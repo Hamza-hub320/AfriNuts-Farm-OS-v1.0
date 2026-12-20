@@ -237,17 +237,7 @@ public abstract class BaseHubActivity extends BaseActivity {
     private void navigateTo(Class<?> targetActivity, int targetNavItem) {
         if (currentNavItem == targetNavItem) return;
         String roles = "";
-        if (targetNavItem == 5) {
-            android.os.StrictMode.ThreadPolicy previous = android.os.StrictMode.getThreadPolicy();
-            try {
-                android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder(previous).permitAll().build());
-                com.afrinuts.farmos.data.local.entity.UserEntity user = com.afrinuts.farmos.data.local.database.AppDatabase
-                        .getInstance(this).userDao().getUserByUid(sessionManager.getUserUid());
-                if (user != null) roles = user.getBusinessRoles();
-            } catch (Exception ignored) { }
-            finally { android.os.StrictMode.setThreadPolicy(previous); }
-        }
-        if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(targetNavItem, sessionManager.getUserRole(), roles)) {
+        if (targetNavItem != 5 && !com.afrinuts.farmos.utils.AccessMap.canOpenHub(targetNavItem, sessionManager.getUserRole(), roles)) {
             android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(targetNavItem), android.widget.Toast.LENGTH_LONG).show();
             return;
         }

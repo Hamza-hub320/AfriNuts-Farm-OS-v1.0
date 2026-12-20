@@ -33,15 +33,15 @@ public final class AccessMap {
             case "PlantHubActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
                         || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
-                        || role == UserRole.FORKLIFT_OPERATOR || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+                        || role == UserRole.FORKLIFT_OPERATOR || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             case "LotDetailActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
                         || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
-                        || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+                        || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             case "InventoryDetailActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
                         || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
-                        || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+                        || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             case "UsersListActivity":
             case "UserDetailActivity":
                 return role == UserRole.OWNER;
@@ -146,7 +146,7 @@ public final class AccessMap {
                     || role == UserRole.COMPLIANCE_OFFICER;
             case 5: return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
                     || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
-                    || role == UserRole.FORKLIFT_OPERATOR || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+                    || role == UserRole.FORKLIFT_OPERATOR || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             default: return false;
         }
     }
@@ -205,11 +205,12 @@ public final class AccessMap {
     }
 
     public static boolean canRecordDowntime(UserRole role,String businessRoles) {
-        return canManageMachines(role,businessRoles) || role == UserRole.SUPERVISOR || role == UserRole.OPERATOR;
+        return canManageMachines(role,businessRoles) || role == UserRole.SUPERVISOR || role == UserRole.OPERATOR
+                || (role == UserRole.MANAGER && hasNdcManager(businessRoles));
     }
 
     public static boolean canViewMachines(UserRole role,String businessRoles) {
-        return canRecordDowntime(role,businessRoles);
+        return canRecordDowntime(role,businessRoles) || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
     }
 
     public static boolean canUseFab(String action, UserRole role) {
@@ -240,14 +241,26 @@ public final class AccessMap {
             case "WAREHOUSE_CONFIRM":
                 return role == UserRole.FORKLIFT_OPERATOR || role == UserRole.OPERATOR || role == UserRole.SUPERVISOR
                         || role == UserRole.CEO || role == UserRole.OWNER
-                        || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+                        || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             case "WAREHOUSE_SETUP":
-                return role == UserRole.CEO || role == UserRole.OWNER || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+                return role == UserRole.CEO || role == UserRole.OWNER || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             case "ANALYTICS_EDIT":
                 return canEditData(role);
             default:
                 return false;
         }
+    }
+
+    public static boolean canAccessPlantAsManager(String roles) {
+        return hasCfoOrCoo(roles) || hasNdcManager(roles);
+    }
+
+    private static boolean hasNdcManager(String roles) {
+        if (roles == null) return false;
+        for (String role : roles.split(",")) {
+            if ("NDC_MANAGER".equalsIgnoreCase(role.trim())) return true;
+        }
+        return false;
     }
 
     private static boolean hasCfoOrCoo(String roles) {

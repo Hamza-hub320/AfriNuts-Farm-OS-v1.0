@@ -103,6 +103,8 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         return AccessMap.canOpenHub(5, sessionManager.getUserRole(), businessRoles);
     }
 
+    @Override protected boolean showRoleLockedScreen() { return true; }
+
     @Override protected String getAccessDeniedMessage() { return AccessMap.hubDeniedMessage(5); }
 
     private UserEntity readCurrentUser() {
@@ -116,6 +118,21 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     }
 
     @Override protected void onHubCreate(Bundle state) {
+        if (roleLocked) {
+            ViewGroup main = findViewById(R.id.plantMainContent);
+            View header = findViewById(R.id.plantHeaderRow);
+            for (int i = 0; i < main.getChildCount(); i++) {
+                View child = main.getChildAt(i);
+                if (child != header) child.setVisibility(View.GONE);
+            }
+            TextView locked = new TextView(this);
+            locked.setText("Plant isn't part of your role");
+            locked.setTextSize(18);
+            locked.setTextColor(0xff59544c);
+            locked.setPadding(0, dp(24), 0, dp(24));
+            main.addView(locked);
+            return;
+        }
         getSupportFragmentManager().setFragmentResultListener("plant_stage_saved", this, (key, result) -> { if (adapter != null) { adapter.refreshLine(); adapter.refreshInventory(); } refreshPlantSummary(); });
         getSupportFragmentManager().setFragmentResultListener(PlantBatchPickerDialog.RESULT_REQUEST, this,
                 (key, result) -> handleBatchPickerResult(result));
@@ -447,12 +464,13 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
     @Override protected void onResume() {
         super.onResume();
+        if (roleLocked) return;
         if (adapter != null) adapter.refreshLine();
         refreshPlantSummary();
     }
 
     @Override protected void onDestroy() {
-        AppDatabase.getInstance(this).getInvalidationTracker().removeObserver(stageRecordsObserver);
+        if (!roleLocked) AppDatabase.getInstance(this).getInvalidationTracker().removeObserver(stageRecordsObserver);
         if (pager != null) pager.unregisterOnPageChangeCallback(fabPageCallback);
         super.onDestroy();
     }
@@ -721,6 +739,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
     @Override protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
+        if (roleLocked) return;
         setIntent(intent);
         handleWarehouseNotification(intent);
     }

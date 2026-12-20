@@ -69,22 +69,29 @@ service cloud.firestore {
       return hasRole('FIELD_OFFICER');
     }
 
-    function canWarehouseView() {
-      return isInternal() || hasRole('SUPERVISOR') || hasRole('QC_OFFICER')
+    function plantManagerReader(farmId) {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let roles = u.get('businessRoles', []);
+      return isManager() && string(u.get('farmId', '')) == farmId
+        && ((roles is list && roles.hasAny(['CFO','COO','NDC_MANAGER']))
+          || (roles is string && roles.matches('(?i)(^|.*,)[ ]*(CFO|COO|NDC_MANAGER)[ ]*(,.*|$)')));
+    }
+    function canWarehouseView(farmId) {
+      return (isInternal() && (!isManager() || plantManagerReader(farmId))) || hasRole('SUPERVISOR') || hasRole('QC_OFFICER')
         || hasRole('OPERATOR') || hasRole('FORKLIFT_OPERATOR');
     }
 
-    function canWarehouseConfirm() {
-      return isOwner() || hasRole('CEO') || isManager() || hasRole('SUPERVISOR')
+    function canWarehouseConfirm(farmId) {
+      return isOwner() || hasRole('CEO') || plantManagerReader(farmId) || hasRole('SUPERVISOR')
         || hasRole('OPERATOR') || hasRole('FORKLIFT_OPERATOR');
     }
 
     function warehouseMember(farmId) {
-      return canWarehouseConfirm()
+      return canWarehouseConfirm(farmId)
         && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId;
     }
     function warehouseViewer(farmId) {
-      return canWarehouseView()
+      return canWarehouseView(farmId)
         && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId;
     }
     function qcMember(farmId) {
@@ -142,7 +149,7 @@ service cloud.firestore {
     }
     function canRequestProcessing(farmId) {
       return warehouseMember(farmId)
-        && (isOwner() || hasRole('CEO') || isManager() || hasRole('SUPERVISOR'));
+        && (isOwner() || hasRole('CEO') || machineManagement(farmId) || hasRole('SUPERVISOR'));
     }
     function previousProcessingPartConfirmed(farmId, pick) {
       return pick.partIndex == 1 || (
@@ -202,8 +209,10 @@ service cloud.firestore {
         && s.inputWeightKg is number && s.inputWeightKg >= 0
         && s.outputWeightKg is number && s.outputWeightKg >= 0;
     }
-    function canWarehouseSetup() {
-      return isOwner() || hasRole('CEO') || isManager();
+    function canWarehouseSetup(farmId) {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return (isOwner() || hasRole('CEO') || plantManagerReader(farmId))
+        && string(u.get('farmId', '')) == farmId;
     }
 
     function machineMember(farmId) {
@@ -230,6 +239,10 @@ service cloud.firestore {
             (stages is list ? (stages.size() == 0 || stage in stages) :
               (!(legacy is int) || legacy == stage))));
     }
+    function downtimeStageAllowed(farmId, stage) {
+      return machineStageAllowed(farmId, stage)
+        || (plantManagerReader(farmId) && stage is int && stage >= 1 && stage <= 9);
+    }
     function validMachineFields(farmId, m) {
       return m.farmId == int(farmId) && m.stage is int && m.stage >= 1 && m.stage <= 9
         && m.name is string && m.name.size() > 0 && m.type is string && m.type.size() > 0
@@ -243,7 +256,7 @@ service cloud.firestore {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
       return u.get('role', '') == 'SUPERVISOR'
         || (u.get('role', '') == 'OPERATOR' && d.createdById == request.auth.uid)
-        || machineManagement(farmId);
+        || machineManagement(farmId) || plantManagerReader(farmId);
     }
     function validDowntimeFields(d) {
       return (d.get('deletedAt', 0) == 0 ||
@@ -376,7 +389,7 @@ service cloud.firestore {
         allow read: if isInternal();
         allow create: if isInternal() && ordinaryBatchCreate();
         allow update: if (isInternal() && ordinaryBatchUpdate()) || requestBatchCancel(farmId);
-        allow update: if canWarehouseConfirm() && ordinaryBatchUpdate()
+        allow update: if canWarehouseConfirm(farmId) && ordinaryBatchUpdate()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locationCode']);
         allow delete: if false;
       }
@@ -386,18 +399,18 @@ service cloud.firestore {
         allow read: if isInternal();
         allow create: if isInternal() && ordinaryBatchCreate();
         allow update: if isInternal() && ordinaryBatchUpdate();
-        allow update: if canWarehouseConfirm() && ordinaryBatchUpdate()
+        allow update: if canWarehouseConfirm(farmId) && ordinaryBatchUpdate()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locationCode']);
         allow delete: if false;
       }
 
       match /warehouse_locations/{locationCode} {
-        allow read: if canWarehouseView();
-        allow create: if canWarehouseSetup();
-        allow update: if canWarehouseSetup() || (canWarehouseConfirm()
+        allow read: if canWarehouseView(farmId);
+        allow create: if canWarehouseSetup(farmId);
+        allow update: if canWarehouseSetup(farmId) || (canWarehouseConfirm(farmId)
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['currentBatchId', 'status', 'updatedAt']));
-        allow delete: if canWarehouseSetup();
+        allow delete: if canWarehouseSetup(farmId);
       }
 
       function warehouseNoticeReader(farmId) {
@@ -417,6 +430,7 @@ service cloud.firestore {
         allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
       }
       match /warehouse_notification_events/{eventId} {
+        allow read: if plantManagerReader(farmId) && resource.data.state == 'OPEN';
         allow read: if (warehouseNoticeReader(farmId)
           && (hasRole('FORKLIFT_OPERATOR') || resource.data.supervisorVisible == true
             || (hasRole('SUPERVISOR') && resource.data.state == 'OPEN')))
@@ -437,20 +451,21 @@ service cloud.firestore {
       }
 
       match /warehouse_parts/{partId} {
-        allow read: if canWarehouseView();
-        allow create, update: if canWarehouseConfirm()
+        allow read: if canWarehouseView(farmId);
+        allow create, update: if canWarehouseConfirm(farmId)
           && !cancelledWarehouseBatch(farmId, request.resource.data.get('batchId', 0));
-        allow delete: if canWarehouseConfirm();
+        allow delete: if canWarehouseConfirm(farmId) && (!isManager() || machineManagement(farmId));
       }
 
       match /location_moves/{moveId} {
-        allow read: if canWarehouseView();
-        allow create: if canWarehouseConfirm() && request.resource.data.reason is string
+        allow read: if canWarehouseView(farmId);
+        allow create: if canWarehouseConfirm(farmId) && request.resource.data.reason is string
           && request.resource.data.reason.size() > 0;
         allow update, delete: if false;
       }
 
       match /plant_machines/{machineId} {
+        allow read: if plantManagerReader(farmId);
         allow get: if machineMember(farmId) && (!exists(/databases/$(database)/documents/farms/$(farmId)/plant_machines/$(machineId))
           || machineStageAllowed(farmId, resource.data.stage));
         allow list: if machineStageAllowed(farmId, resource.data.stage);
@@ -464,10 +479,11 @@ service cloud.firestore {
         allow delete: if false;
       }
       match /machine_downtimes/{recordId} {
+        allow read: if plantManagerReader(farmId);
         allow get: if machineMember(farmId) && (!exists(/databases/$(database)/documents/farms/$(farmId)/machine_downtimes/$(recordId))
-          || machineStageAllowed(farmId, resource.data.stage));
-        allow list: if machineStageAllowed(farmId, resource.data.stage);
-        allow create: if machineStageAllowed(farmId, request.resource.data.stage)
+          || downtimeStageAllowed(farmId, resource.data.stage));
+        allow list: if downtimeStageAllowed(farmId, resource.data.stage);
+        allow create: if downtimeStageAllowed(farmId, request.resource.data.stage)
           && request.resource.data.id == recordId && request.resource.data.farmId == int(farmId)
           && request.resource.data.createdById == request.auth.uid
           && (request.resource.data.revision == 1 ||
@@ -475,7 +491,7 @@ service cloud.firestore {
               && request.resource.data.editedById == request.auth.uid
               && canEditDowntime(farmId, request.resource.data)))
           && validDowntimeFields(request.resource.data) && validDowntimeMachine(farmId, request.resource.data);
-        allow update: if machineStageAllowed(farmId, resource.data.stage) && (
+        allow update: if downtimeStageAllowed(farmId, resource.data.stage) && (
           request.resource.data == resource.data ||
           (canEditDowntime(farmId, resource.data)
             && resource.data.get('deletedAt', 0) == 0
@@ -493,7 +509,8 @@ service cloud.firestore {
       }
 
       match /processing_stage_records/{stageRecordId} {
-        allow read, write: if isInternal();
+        allow read: if isInternal();
+        allow write: if isInternal() && (!isManager() || machineManagement(farmId));
         allow read: if warehouseViewer(farmId);
         allow create: if (validRecordedStage(farmId, stageRecordId) && request.resource.data.operatorId == request.auth.uid)
           || completedProcessingStage(farmId, stageRecordId);

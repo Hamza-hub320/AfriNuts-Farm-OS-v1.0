@@ -8,7 +8,7 @@ const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 function auth(uid){return enc({alg:'none',typ:'JWT'})+'.'+enc({aud:project,iss:'https://securetoken.google.com/'+project,
   sub:uid,user_id:uid,iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600,
   firebase:{sign_in_provider:'custom',identities:{}}})+'.';}
-const value=x=>typeof x==='boolean'?{booleanValue:x}:typeof x==='number'?{integerValue:String(x)}:{stringValue:x};
+const value=x=>Array.isArray(x)?{arrayValue:{values:x.map(value)}}:typeof x==='boolean'?{booleanValue:x}:typeof x==='number'?{integerValue:String(x)}:{stringValue:x};
 async function put(path,fields,token){
   return fetch(base+path,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:JSON.stringify({fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,value(v)]))})});
@@ -96,6 +96,31 @@ async function main(){
   await put('users/realowner',{role:'OWNER',farmId:1,isActive:true},'owner');
   await put('users/ceo',{role:'CEO',farmId:1,isActive:true},'owner');
   await put('users/manager',{role:'MANAGER',farmId:1,isActive:true},'owner');
+  await put('users/ndc',{role:'MANAGER',farmId:1,isActive:true,businessRoles:['NDC_MANAGER']},'owner');
+  await put('users/farmdirector',{role:'MANAGER',farmId:1,isActive:true,businessRoles:['FARM_DIRECTOR']},'owner');
+  const notice='farms/1/warehouse_notification_events/fix58-open';
+  await put(notice,{state:'OPEN',type:'PUTAWAY'},'owner');
+  await put('farms/2/warehouse_notification_events/fix58-open',{state:'OPEN',type:'PUTAWAY'},'owner');
+  await put('farms/1/warehouse_notification_events/fix58-done',{state:'DONE',type:'PUTAWAY'},'owner');
+  assert.equal((await get(notice,auth('ndc'))).status,200,'NDC reads farm open task');
+  assert.equal((await get(notice,auth('farmdirector'))).status,403,'farm director cannot read task');
+  assert.equal((await get('farms/2/warehouse_notification_events/fix58-open',auth('ndc'))).status,403,'cross farm denied');
+  assert.equal((await get('farms/1/warehouse_notification_events/fix58-done',auth('ndc'))).status,403,'closed task denied');
+  assert.equal((await put(notice,{state:'DONE',type:'PUTAWAY'},auth('ndc'))).status,403,'NDC cannot modify event');
+  const bin={code:'RCN-O99-01-1',status:'Empty',capacityKg:1440};
+  assert.equal((await put('farms/1/warehouse_locations/fix58',bin,auth('ndc'))).status,200,'NDC setup own farm');
+  assert.equal((await put('farms/2/warehouse_locations/fix58',bin,auth('ndc'))).status,403,'NDC setup cross farm denied');
+  assert.equal((await put('farms/1/warehouse_locations/denied58',bin,auth('farmdirector'))).status,403,'other manager setup denied');
+  assert.equal((await put('farms/1/warehouse_parts/fix58',{batchId:1,kg:1440},auth('ndc'))).status,200,'NDC confirmation own farm');
+  assert.equal((await put('farms/2/warehouse_parts/fix58',{batchId:1,kg:1440},auth('ndc'))).status,403,'NDC confirmation cross farm denied');
+  assert.equal((await put('farms/1/warehouse_parts/denied58',{batchId:1,kg:1440},auth('farmdirector'))).status,403,'other manager confirmation denied');
+  const downtime={id:'fix58',farmId:1,stage:6,machineId:'builtin-6',machineName:'Humidifier',
+    createdById:'ndc',revision:1,cause:'Power',minutes:15,date:1,shift:'Shift A',note:'test'};
+  assert.equal((await put('farms/1/machine_downtimes/fix58',downtime,auth('ndc'))).status,200,'NDC downtime own farm');
+  assert.equal((await put('farms/2/machine_downtimes/fix58',{...downtime,farmId:2},auth('ndc'))).status,403,'NDC downtime cross farm denied');
+  assert.equal((await put('farms/1/machine_downtimes/farmdirector',{...downtime,id:'farmdirector',createdById:'farmdirector'},auth('farmdirector'))).status,403,'other manager downtime denied');
+  assert.equal((await put('farms/1/processing_stage_records/fix58',{stage:6},auth('ndc'))).status,403,'NDC cannot record stage');
+  assert.equal((await put('farms/1/plant_machines/fix58',{stage:6},auth('ndc'))).status,403,'NDC cannot manage machines');
   const cancelPath='farms/1/rcn_quality_batches/9200';
   const live={id:9200,farmId:1,productType:'RCN',weightKg:2000,locationCode:'',kernelQcDate:0,kernelOutputKg:0};
   const pending={...live,batchStatus:'CANCEL_PENDING',cancelledBy:'realowner',cancelRequestedAt:10,

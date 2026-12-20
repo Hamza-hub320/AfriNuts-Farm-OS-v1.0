@@ -75,7 +75,8 @@ public class WarehouseFragment extends Fragment {
     private boolean directedManagement(){
         UserEntity.UserRole role=session.getUserRole();
         return !scaleFixture && (role==UserEntity.UserRole.OWNER||role==UserEntity.UserRole.CEO
-                ||role==UserEntity.UserRole.SUPERVISOR);
+                ||role==UserEntity.UserRole.SUPERVISOR
+                ||(role==UserEntity.UserRole.MANAGER && AccessMap.canAccessPlantAsManager(businessRoles())));
     }
     private void listenManagementNotices(){
         if(!directedManagement())return;
@@ -866,8 +867,15 @@ public class WarehouseFragment extends Fragment {
         c.addView(text("1 putaway task · SIMULATION",13,0xFF625D55,false),margin(-1,-2,0,5,0,5));
         c.addView(text("LOT-65D030 · Needs an ORG RCN store bin",14,0xFFB3402A,true));
     }
+    private void fitTaskBadge(TextView badge) {
+        badge.setSingleLine(true);
+        badge.setHorizontallyScrolling(false);
+        badge.setEllipsize(null);
+        badge.setMinWidth((int)Math.ceil(badge.getPaint().measureText(badge.getText().toString()))
+                + badge.getPaddingLeft() + badge.getPaddingRight());
+    }
     private void renderTasks(LinearLayout host){
-        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
+        if(!directedManagement() && !AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
         if(driver()||directedManagement()){renderDirectedDriverTasks(host);return;}
         LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(14),dp(16),dp(14));
         LinearLayout title=new LinearLayout(requireContext());title.setGravity(Gravity.CENTER_VERTICAL);title.addView(text("Today’s tasks",17,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));title.addView(text(taskCount()+" open",13,0xFF625D55,true));c.addView(title);
@@ -1427,7 +1435,7 @@ public class WarehouseFragment extends Fragment {
         if(next||isNew||row.blocked){
             TextView badge=text(row.blocked?"BLOCKED":next?"NEXT":"NEW",10,row.blocked?0xFFFFFFFF:0xFFFFFFFF,true);
             badge.setPadding(dp(8),dp(4),dp(8),dp(4));badge.setBackground(bg(row.blocked?0xFFB3402A:0xFF0E6B3C,999,0));
-            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.leftMargin=dp(6);heading.addView(badge,bp);
+            fitTaskBadge(badge);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.leftMargin=dp(6);heading.addView(badge,bp);
         }
         heading.addView(new View(requireContext()),new LinearLayout.LayoutParams(0,1,1));
         heading.addView(text("›",22,0xFF8C867C,false),new LinearLayout.LayoutParams(-2,-2));
@@ -1501,7 +1509,7 @@ public class WarehouseFragment extends Fragment {
             title.addView(text(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.type(n)+" · "+n.get("lot"),15,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));
             if(blocked||(!later&&total>1)){
                 TextView badge=text(blocked?"BLOCKED":"NEXT",10,0xFFFFFFFF,true);
-                badge.setPadding(dp(8),dp(4),dp(8),dp(4));badge.setBackground(bg(blocked?0xFFB3402A:0xFF0E6B3C,999,0));title.addView(badge);
+                badge.setPadding(dp(8),dp(4),dp(8),dp(4));badge.setBackground(bg(blocked?0xFFB3402A:0xFF0E6B3C,999,0));fitTaskBadge(badge);title.addView(badge);
             }
             title.addView(text(" ›",22,0xFF8C867C,false));row.addView(title);
             String detail=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.part(n)+" · "+
@@ -1543,6 +1551,7 @@ public class WarehouseFragment extends Fragment {
         return rows;
     }
     private void openManagementNotice(com.google.firebase.firestore.DocumentSnapshot event){
+        if (!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles())) return;
         // Actions may use the existing guarded workflow only for this OPEN event.
         boolean open=false;
         for(com.google.firebase.firestore.DocumentSnapshot d:managementNotices)
@@ -1736,7 +1745,7 @@ public class WarehouseFragment extends Fragment {
             TextView badge=text(blocked?"BLOCKED":next?"NEXT":"NEW",10,0xFFFFFFFF,true);
             badge.setPadding(dp(7),dp(4),dp(7),dp(4));
             badge.setBackground(bg(blocked?0xFFB3402A:0xFF0E6B3C,999,0));
-            heading.addView(badge,margin(-2,-2,dp(6),0,0,0));
+            fitTaskBadge(badge);heading.addView(badge,margin(-2,-2,dp(6),0,0,0));
         }
         textBlock.addView(heading,new LinearLayout.LayoutParams(-1,-2));
         textBlock.addView(text(detailText,13,blocked?0xFFB3402A:0xFF625D55,false));
@@ -1827,7 +1836,7 @@ public class WarehouseFragment extends Fragment {
     private void renderDetail(LinearLayout target,WarehouseLocationEntity l){
         QualityBatchEntity b=l.getCurrentBatchId()==null?null:batches.get(l.getCurrentBatchId());
         if(!tablet){
-        LinearLayout header=(LinearLayout)android.view.LayoutInflater.from(requireContext()).inflate(com.afrinuts.farmos.R.layout.view_farm_detail_header,detailHeaderHost,false);LinearLayout.LayoutParams headerParams=(LinearLayout.LayoutParams)header.getLayoutParams();headerParams.height=dp(72);headerParams.bottomMargin=dp(20);headerParams.setMargins(0,headerParams.topMargin,0,headerParams.bottomMargin);header.setLayoutParams(headerParams);TextView title=header.findViewById(com.afrinuts.farmos.R.id.farmDetailTitle);title.setText("Location details");android.widget.ImageButton back=header.findViewById(com.afrinuts.farmos.R.id.farmDetailBack),edit=header.findViewById(com.afrinuts.farmos.R.id.farmDetailEdit),more=header.findViewById(com.afrinuts.farmos.R.id.farmDetailMore);back.setContentDescription("Back to Warehouse");back.setOnClickListener(v->{selected=null;render();});boolean canManage=AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles());boolean canDelete=AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles());edit.setVisibility(canManage?View.VISIBLE:View.GONE);edit.setContentDescription("Edit location");edit.setOnClickListener(v->showLocationEditor(l));more.setBackgroundResource(com.afrinuts.farmos.R.drawable.bg_farm_action_circle);more.setContentDescription("Location actions");more.setOnClickListener(v->{if(!canManage&&!canDelete){toast("Location actions are restricted to management");return;}showLocationActions(more,l,canManage,canDelete);});detailHeaderHost.addView(header);
+        LinearLayout header=(LinearLayout)android.view.LayoutInflater.from(requireContext()).inflate(com.afrinuts.farmos.R.layout.view_farm_detail_header,detailHeaderHost,false);LinearLayout.LayoutParams headerParams=(LinearLayout.LayoutParams)header.getLayoutParams();headerParams.height=dp(72);headerParams.bottomMargin=dp(20);headerParams.setMargins(0,headerParams.topMargin,0,headerParams.bottomMargin);header.setLayoutParams(headerParams);TextView title=header.findViewById(com.afrinuts.farmos.R.id.farmDetailTitle);title.setText("Location details");android.widget.ImageButton back=header.findViewById(com.afrinuts.farmos.R.id.farmDetailBack),edit=header.findViewById(com.afrinuts.farmos.R.id.farmDetailEdit),more=header.findViewById(com.afrinuts.farmos.R.id.farmDetailMore);back.setContentDescription("Back to Warehouse");back.setOnClickListener(v->{selected=null;render();});boolean canManage=AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles());boolean canDelete=AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles());edit.setVisibility(canManage?View.VISIBLE:View.GONE);edit.setContentDescription("Edit location");edit.setOnClickListener(v->showLocationEditor(l));more.setBackgroundResource(com.afrinuts.farmos.R.drawable.bg_farm_action_circle);more.setContentDescription("Location actions");more.setOnClickListener(v->{if(!canManage&&!canDelete){toast("Location actions are restricted to management");return;}showLocationActions(more,l,canManage,canDelete);});detailHeaderHost.addView(header);
         }
         if(tablet)renderTabletHeader(target,l,b);
         else {
@@ -1954,7 +1963,7 @@ public class WarehouseFragment extends Fragment {
         TextView code=text(l.getCode(),13,0xFF0E6B3C,true);
         top.addView(code,new LinearLayout.LayoutParams(0,-2,1));
         boolean manage=AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles());
-        boolean delete=session.getUserRole()==UserEntity.UserRole.OWNER||session.getUserRole()==UserEntity.UserRole.CEO||session.getUserRole()==UserEntity.UserRole.MANAGER;
+        boolean delete=manage;
         if(manage){
             ImageButton edit=tabletAction(com.afrinuts.farmos.R.drawable.ic_farm_edit,"Edit location");
             top.addView(edit,margin(narrowTablet()?32:40,narrowTablet()?32:40,0,0,narrowTablet()?4:8,0));edit.setOnClickListener(v->showLocationEditor(l));
@@ -3212,7 +3221,7 @@ public class WarehouseFragment extends Fragment {
     }
     private void confirmDeleteLocation(WarehouseLocationEntity location){if(location.getCurrentBatchId()!=null){toast("Occupied locations cannot be deleted. Move the batch first.");return;}com.afrinuts.farmos.ui.FarmActionConfirmationDialog.show(requireContext(),"Delete location?","Delete "+location.getCode()+"? This only works while the bin is empty.","Delete",()->deleteLocation(location));}
     private void deleteLocation(WarehouseLocationEntity location){
-        if(!AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles()))return;
+        if(!AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles()))return;
         android.content.Context app=requireContext().getApplicationContext();String who=session.getUserName();
         new Thread(()->{
             try{

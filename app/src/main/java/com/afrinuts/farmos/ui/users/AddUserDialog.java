@@ -77,7 +77,7 @@ public class AddUserDialog extends FarmDialogFragment {
     private static final String NO_EMPLOYEE_RECORD = "No employee record";
 
     private static final Set<String> KNOWN_BUSINESS_ROLES = new HashSet<>(java.util.Arrays.asList(
-            "CFO", "COO", "FARM_DIRECTOR", "COMMERCIAL_DIRECTOR", "CTO",
+            "CFO", "COO", "NDC_MANAGER", "FARM_DIRECTOR", "COMMERCIAL_DIRECTOR", "CTO",
             "COMPLIANCE_OFFICER", "OWNER", "CEO"
     ));
 

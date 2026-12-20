@@ -145,9 +145,9 @@ public abstract class FarmDialogFragment extends DialogFragment {
             header.setOrientation(android.widget.LinearLayout.VERTICAL);
             for (int i = 0; i < pinnedHeaderChildCount() && source.getChildCount() > 0; i++) {
                 View child = source.getChildAt(0);
-                ViewGroup.LayoutParams childParams = child.getLayoutParams();
                 source.removeViewAt(0);
-                header.addView(child, childParams);
+                header.addView(child, new android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             body.addView(header, new android.widget.LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -374,7 +374,7 @@ public abstract class FarmDialogFragment extends DialogFragment {
     }
 
     private void styleButtons(View view, float density) {
-        if (view instanceof Button && !(view.getParent() instanceof com.google.android.material.button.MaterialButtonToggleGroup)) {
+        if (view instanceof Button && !(view instanceof com.google.android.material.chip.Chip) && !(view instanceof android.widget.CompoundButton) && !(view.getParent() instanceof com.google.android.material.button.MaterialButtonToggleGroup)) {
             Button button = (Button) view;
             String label = button.getText() == null ? "" : button.getText().toString().trim();
             boolean destructive = label.matches("(?i).*(delete|remove|discard).*" );
@@ -387,7 +387,7 @@ public abstract class FarmDialogFragment extends DialogFragment {
             if (group instanceof android.widget.LinearLayout) {
                 java.util.ArrayList<Button> actions = new java.util.ArrayList<>();
                 for (int i = 0; i < group.getChildCount(); i++) {
-                    if (group.getChildAt(i) instanceof Button) actions.add((Button) group.getChildAt(i));
+                    if (group.getChildAt(i) instanceof Button && !(group.getChildAt(i) instanceof com.google.android.material.chip.Chip) && !(group.getChildAt(i) instanceof android.widget.CompoundButton)) actions.add((Button) group.getChildAt(i));
                 }
                 if (actions.size() == 2) {
                     android.widget.LinearLayout row = (android.widget.LinearLayout) group;
