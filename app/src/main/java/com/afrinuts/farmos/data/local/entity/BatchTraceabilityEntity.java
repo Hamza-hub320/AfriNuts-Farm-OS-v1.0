@@ -112,6 +112,14 @@ public class BatchTraceabilityEntity {
      * derived from getChildrenOfMaster(masterBatchId) at write time.
      */
     private String masterBatchId;
+    private Long duplicateOfTraceId;
+    private String status;
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    public Long getDuplicateOfTraceId() { return duplicateOfTraceId; }
+    public void setDuplicateOfTraceId(Long id) { duplicateOfTraceId = id; }
 
     // ========================================
     // Sustainability Metrics Inner Class

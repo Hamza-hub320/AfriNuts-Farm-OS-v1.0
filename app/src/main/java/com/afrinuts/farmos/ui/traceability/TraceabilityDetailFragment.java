@@ -317,6 +317,7 @@ public class TraceabilityDetailFragment extends Fragment {
     private void loadData() {
         executor.execute(() -> {
             BatchTraceabilityEntity loaded = repository.getTraceabilityByIdSync(traceabilityId);
+            if (!com.afrinuts.farmos.data.repository.TraceVisibility.isVisible(AppDatabase.getInstance(requireContext()), loaded)) loaded = null;
             QualityBatchEntity batch = null;
             boolean disposed = false;
             if (loaded != null && loaded.getQualityBatchId() != null) {
@@ -324,7 +325,8 @@ public class TraceabilityDetailFragment extends Fragment {
                 if (batch != null) {
                     for (com.afrinuts.farmos.data.local.entity.StageRecordEntity stage : AppDatabase.getInstance(requireContext()).stageRecordDao().getByBatchId(String.valueOf(batch.getId()))) {
                         if (stage.getStage() == 9) {
-                            loaded.setWeightKg(stage.getOutputWeightKg());
+                            loaded.setWeightKg(com.afrinuts.farmos.data.repository.BulkWeightResolver.resolve(
+                                    AppDatabase.getInstance(requireContext()), loaded));
                             try { com.google.gson.JsonArray events=com.google.gson.JsonParser.parseString(stage.getCorrectionsJson()).getAsJsonArray(); for(int i=0;i<events.size();i++)if(events.get(i).getAsJsonObject().has("event")&&"DISPOSED".equals(events.get(i).getAsJsonObject().get("event").getAsString()))disposed=true; } catch(Exception ignored) {}
                             break;
                         }
@@ -342,7 +344,9 @@ public class TraceabilityDetailFragment extends Fragment {
     }
 
     private void display(BatchTraceabilityEntity item, QualityBatchEntity batch, boolean disposed) {
-        if (item == null || !isAdded()) return;
+        if (!isAdded()) return;
+        if (item == null) { if (root != null) root.setVisibility(View.GONE); return; }
+        if (root != null) root.setVisibility(View.VISIBLE);
         traceability = item;
         qualityBatch = batch;
         qualityDisposed = disposed;

@@ -121,7 +121,8 @@ public class BulkQRDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragment
 
     private void loadBatchesForSelection() {
         new Thread(() -> {
-            List<BatchTraceabilityEntity> loaded = database.batchTraceabilityDao().getAll();
+            List<BatchTraceabilityEntity> loaded = com.afrinuts.farmos.data.repository.TraceVisibility.forDisplay(
+                    database, database.batchTraceabilityDao().getAll());
             java.util.Map<Long, Double> weights = new java.util.HashMap<>();
             if (loaded != null) for (BatchTraceabilityEntity batch : loaded)
                 weights.put(batch.getId(), com.afrinuts.farmos.data.repository.BulkWeightResolver.resolve(database, batch));

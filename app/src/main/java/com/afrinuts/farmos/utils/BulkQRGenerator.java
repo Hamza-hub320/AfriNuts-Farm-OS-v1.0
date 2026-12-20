@@ -149,6 +149,11 @@ public class BulkQRGenerator {
     }
 
     private File createBulkQRPDF(List<BatchTraceabilityEntity> batches, String shipmentName, BulkQRCallback callback) throws Exception {
+        List<BatchTraceabilityEntity> visible = new ArrayList<>();
+        for (BatchTraceabilityEntity batch : batches)
+            if (com.afrinuts.farmos.data.repository.TraceVisibility.isVisible(database, batch)) visible.add(batch);
+        batches = com.afrinuts.farmos.data.repository.TraceVisibility.forDisplay(database, visible);
+        if (batches.isEmpty()) throw new IllegalStateException("No live traceability records found");
         // Create a batch-specific filename for a single code; retain shipment naming for a set.
         Date generatedAt = new Date();
         String dateStr = new SimpleDateFormat("MMMM dd, yyyy", Locale.getDefault()).format(generatedAt);

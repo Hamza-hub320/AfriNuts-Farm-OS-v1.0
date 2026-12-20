@@ -106,10 +106,11 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
         // Load invoiced batches still available for a bulk shipment.
         new Thread(() -> {
             List<MasterBatchCandidate> eligible = new ArrayList<>();
-            List<BatchTraceabilityEntity> all = batchRepository.getAllTraceabilitiesSync();
+            List<BatchTraceabilityEntity> all = com.afrinuts.farmos.data.repository.TraceVisibility.forDisplay(
+                    database, batchRepository.getAllTraceabilitiesSync());
             if (all != null) {
                 for (BatchTraceabilityEntity batch : all) {
-                    if (batch == null || batch.getMasterBatchId() != null
+                    if (batch == null || batch.getDuplicateOfTraceId() != null || batch.getMasterBatchId() != null
                             || isDispatched(batch) || !isSold(batch)) continue;
 
                     QualityBatchEntity qualityBatch = batch.getQualityBatchId() == null ? null
@@ -652,7 +653,7 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
                 List<BatchTraceabilityEntity> selectedBatches = new ArrayList<>();
                 for (Long id : new java.util.LinkedHashSet<>(selectedIds)) {
                     BatchTraceabilityEntity batch = batchRepository.getTraceabilityByIdSync(id);
-                    if (batch == null) {
+                    if (!com.afrinuts.farmos.data.repository.TraceVisibility.isVisible(database, batch)) {
                         rejectCreation("A selected batch is no longer available");
                         return;
                     }

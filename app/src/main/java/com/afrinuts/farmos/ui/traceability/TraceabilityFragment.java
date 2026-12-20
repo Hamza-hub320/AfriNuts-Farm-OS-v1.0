@@ -309,8 +309,12 @@ public class TraceabilityFragment extends Fragment {
     }
 
     private void loadTraceabilities() {
+        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        boolean canRepair = session.isOwner() || session.isCEO() || session.isManager() || session.isComplianceOfficer();
         executor.execute(() -> {
-            List<BatchTraceabilityEntity> traceabilities = repository.getAllTraceabilitiesSync();
+            if (canRepair) repository.repairDuplicateTracesSync(farmId);
+            List<BatchTraceabilityEntity> traceabilities = com.afrinuts.farmos.data.repository.TraceVisibility.forDisplay(
+                    database, database.batchTraceabilityDao().getByFarmId(farmId));
             Map<String, String> productTypes = new HashMap<>();
             Map<String, String> states = new HashMap<>();
             Map<String, Boolean> hasStages = new HashMap<>();
@@ -337,10 +341,6 @@ public class TraceabilityFragment extends Fragment {
                     else if (hasDisposed(batchByIdForTraceability(id)) ) state="DISPOSED";
                     else if ("FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict())) state="HELD";
                     else state = hasPacking.containsKey(id) ? "PACKED" : hasStages.containsKey(id) ? "PROCESSING" : "IN_STORE";
-                    if (hasPacking.containsKey(id)) {
-                        for (com.afrinuts.farmos.data.local.entity.StageRecordEntity record : database.stageRecordDao().getByBatchId(id))
-                            if (record.getStage()==9) { traceability.setWeightKg(record.getOutputWeightKg()); break; }
-                    }
                     states.put(traceability.getBatchNumber(), state);
                     states.put(id, state);
                 }

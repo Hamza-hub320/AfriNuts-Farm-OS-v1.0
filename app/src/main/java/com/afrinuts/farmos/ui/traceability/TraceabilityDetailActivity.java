@@ -473,7 +473,8 @@ public class TraceabilityDetailActivity extends BaseActivity {
                 traceability = repository.getByBatchNumber(batchNumber);
             }
 
-            if (traceability == null) {
+            if (!com.afrinuts.farmos.data.repository.TraceVisibility.isVisible(database, traceability)) {
+                traceability = null;
                 runOnUiThread(() -> {
                     Toast.makeText(this, "Traceability record not found", Toast.LENGTH_SHORT).show();
                     finish();
@@ -492,7 +493,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
                 if (qualityBatch != null) {
                     for (com.afrinuts.farmos.data.local.entity.StageRecordEntity record : database.stageRecordDao().getByBatchId(String.valueOf(qualityBatch.getId()))) {
                         if (record.getStage() != 9) continue;
-                        traceability.setWeightKg(record.getOutputWeightKg());
+                        traceability.setWeightKg(com.afrinuts.farmos.data.repository.BulkWeightResolver.resolve(database, traceability));
                         try {
                             com.google.gson.JsonArray events = com.google.gson.JsonParser.parseString(record.getCorrectionsJson()).getAsJsonArray();
                             for (int i = events.size() - 1; i >= 0; i--) {

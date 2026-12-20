@@ -1685,6 +1685,8 @@ public class EntityMapper {
         map.put("documents", traceability.getDocuments());
         map.put("traceabilityUrl", traceability.getTraceabilityUrl());
         map.put("masterBatchId", traceability.getMasterBatchId());
+        map.put("duplicateOfTraceId", traceability.getDuplicateOfTraceId());
+        if (traceability.getStatus() != null) map.put("status", traceability.getStatus());
         map.put("createdAt", traceability.getCreatedAt());
         map.put("updatedAt", traceability.getUpdatedAt());
         map.put("isSynced", traceability.isSynced());
@@ -1783,6 +1785,8 @@ public class EntityMapper {
             traceability.setGradingMethod(gradingMethod);
             traceability.setDocuments(documents);
             traceability.setMasterBatchId(doc.getString("masterBatchId"));
+            traceability.setStatus(doc.getString("status"));
+            if (doc.get("duplicateOfTraceId") != null) traceability.setDuplicateOfTraceId(getLongSafe(doc, "duplicateOfTraceId"));
             traceability.setTraceabilityUrl(traceabilityUrl != null ? traceabilityUrl :
                     traceability.generateTraceabilityUrl(batchNumber));
             traceability.setCreatedAt(createdAt);

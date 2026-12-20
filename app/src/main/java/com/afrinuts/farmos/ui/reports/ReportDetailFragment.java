@@ -183,7 +183,7 @@ public class ReportDetailFragment extends Fragment {
                 SupplierEntity supplier = database.supplierDao().getSupplierById(batch.getSupplierId());
                 if (supplier != null) batch.setSupplierName(supplier.getName());
             }
-            List<BatchTraceabilityEntity> loadedTraces = database.batchTraceabilityDao().getByFarmId(loadedFarm.getId());
+            List<BatchTraceabilityEntity> loadedTraces = com.afrinuts.farmos.data.repository.TraceVisibility.forDisplay(database, database.batchTraceabilityDao().getByFarmId(loadedFarm.getId()));
             List<MasterBatchTraceabilityEntity> loadedMasters = new ArrayList<>();
             for (MasterBatchTraceabilityEntity master : database.masterTraceabilityDao().getAll()) if (master.getFarmId() == loadedFarm.getId()) loadedMasters.add(master);
             if (!isAdded()) return;

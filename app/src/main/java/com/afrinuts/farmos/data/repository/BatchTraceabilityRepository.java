@@ -277,6 +277,32 @@ public class BatchTraceabilityRepository extends BaseRepository {
         return database.batchTraceabilityDao().getAll();
     }
 
+    /** Mark redundant, unlinked trace documents. Keep originals for audit and sync the marker. */
+    public int repairDuplicateTracesSync(long farmId) {
+        List<BatchTraceabilityEntity> traces = database.batchTraceabilityDao().getByFarmId(farmId);
+        TraceVisibility.Selection selection = TraceVisibility.select(traces,
+                database.qualityBatchDao().getBatchesByFarmId(farmId));
+        int repaired = 0;
+        for (java.util.Map.Entry<Long, Long> duplicate : selection.duplicates.entrySet()) {
+            BatchTraceabilityEntity row = database.batchTraceabilityDao().getById(duplicate.getKey());
+            BatchTraceabilityEntity canonical = database.batchTraceabilityDao().getById(duplicate.getValue());
+            if (row == null || canonical == null || row.getDuplicateOfTraceId() != null
+                    || row.getMasterBatchId() != null || canonical.getDuplicateOfTraceId() != null
+                    || TraceVisibility.cancelledStatus(row.getStatus())) continue;
+            if (row.getQualityBatchId() != null && canonical.getQualityBatchId() != null
+                    && !row.getQualityBatchId().equals(canonical.getQualityBatchId())) continue;
+            row.setDuplicateOfTraceId(canonical.getId());
+            row.setUpdatedAt(System.currentTimeMillis());
+            row.setSynced(false);
+            database.batchTraceabilityDao().update(row);
+            if (!firestoreSyncManager.isRemoteUpdate())
+                syncManager.queueForSync("batch_traceability", row.getId(), SyncEntity.SyncAction.UPDATE);
+            repaired++;
+        }
+        if (repaired > 0 && !firestoreSyncManager.isRemoteUpdate()) syncManager.triggerAutoSync();
+        return repaired;
+    }
+
     public LiveData<List<BatchTraceabilityEntity>> getBySupplierId(long supplierId) {
         return database.batchTraceabilityDao().getBySupplierIdLiveData(supplierId);
     }
