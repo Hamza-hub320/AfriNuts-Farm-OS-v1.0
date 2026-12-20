@@ -106,6 +106,32 @@ final class WarehouseLabelPrints {
         return new android.print.PrintAttributes.Builder().setMediaSize(
             new android.print.PrintAttributes.MediaSize("THERMAL_100_150","100 × 150 mm",3937,5906)).build();
     }
+    static void chooseLabelFormat(Activity a,String title,List<String> documents,Runnable printed){
+        new android.app.AlertDialog.Builder(a)
+            .setTitle("Print format")
+            .setItems(new String[]{"A4 · 4 labels per page","Thermal · 100 × 150 mm"},(dialog,choice)->{
+                boolean thermal=choice==1;
+                String layout=LabelPrintLayout.build(documents,thermal);
+                printDocument(a,title,layout,thermal?thermalAttributes():
+                    new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build(),printed);
+            }).setNegativeButton("Cancel",null).show();
+    }
+    static void printDocument(Activity a,String title,String html,android.print.PrintAttributes attributes,Runnable printed){
+        PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);
+        if(pm==null)return;
+        WebView output=new WebView(a);
+        output.getSettings().setBlockNetworkLoads(true);
+        output.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
+            PrintJob job=pm.print(title,view.createPrintDocumentAdapter(title),attributes);
+            android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper());
+            h.post(new Runnable(){int tries;public void run(){
+                if(job.isCompleted()){printed.run();output.destroy();}
+                else if(job.isCancelled()||job.isFailed()||++tries>600)output.destroy();
+                else h.postDelayed(this,1000);
+            }});
+        }});
+        output.loadDataWithBaseURL(null,html,"text/html","UTF-8",null);
+    }
     static void preview(Activity a,String title,String subtitle,String html,String cancel,String action,Runnable printed){
         LinearLayout body=new LinearLayout(a);body.setOrientation(1);
         boolean cartonPreview=title.toLowerCase(Locale.ROOT).contains("carton");
@@ -128,6 +154,10 @@ final class WarehouseLabelPrints {
         }
         web.loadDataWithBaseURL(null,html,"text/html","UTF-8",null);
         WarehouseSheet.showScrollableActions(a,title,subtitle,body,cancel,action,d->{
+            if(cartonPreview){
+                chooseLabelFormat(a,title,Collections.singletonList(html),printed);
+                return true;
+            }
             PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);if(pm==null)return false;
             WebView output=new WebView(a);output.getSettings().setBlockNetworkLoads(true);
             output.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
