@@ -279,7 +279,7 @@ exports.intake = onDocumentWritten({document:'farms/{farmId}/rcn_quality_batches
   if(a && ['PASS','FAIL'].includes(a.kernelQcVerdict)
     && (!old || a.kernelQcDate!==old.kernelQcDate||a.kernelQcVerdict!==old.kernelQcVerdict))
     await qc(farm(e.params.farmId),a,'KERNEL');
-  if(a && D.inspected(a)
+  else if(a && D.inspected(a)
     && (!old || !D.inspected(old)||a.inspectionDate!==old.inspectionDate||a.regradeDate!==old.regradeDate))
     await qc(farm(e.params.farmId),a,'RCN');
 });
@@ -424,6 +424,11 @@ exports.deliver = onDocumentWritten({document:'farms/{farmId}/warehouse_notifica
 exports.remind = onSchedule('* * * * *',async()=>{
   const {randomUUID}=require('node:crypto');
   const stats={eventsScanned:0,remindersSent:0,tokensSent:0,errors:0};
+  // Repair previously recorded Plant verdicts without requiring QC re-entry.
+  try {
+    const repair=await require('./kernel-repair').repairKernelQc(db,qc);
+    console.log('Kernel QC repair',JSON.stringify(repair));
+  }catch(err){stats.errors++;console.error('Kernel QC repair scan failed',err.message);}
   try {
     // Farm documents need not exist for their subcollections to exist.
     // Discover open events directly, including orphaned parent paths.

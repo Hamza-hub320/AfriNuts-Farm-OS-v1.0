@@ -50,6 +50,14 @@ async function main(){
     await lot.update({updatedAt:Date.now()});
     await sleep(500);assert.equal((await eventFor(id)).length,1);
   }
+  const combined=rcn.doc('110');
+  await combined.set({id:110,farmId:77777,productType:'RCN',batchNumber:'LOT-ORG-110',weightKg:2000});
+  await f.collection('processing_stage_records').doc('pack-110').set({batchId:'110',stage:9,outputWeightKg:530});
+  await combined.update({inspectionDate:123,korGPerKg:400,qualityGrade:'STANDARD',kernelQcDate:456,kernelQcVerdict:'PASS'});
+  await waitFor(async()=> (await eventFor(110))[0],'combined QC');
+  await sleep(700);
+  const combinedEvents=await eventFor(110);
+  assert.equal(combinedEvents.length,1);assert.ok(combinedEvents[0].trigger.startsWith('kernel:'));
   const kernel=f.collection('kernel_quality_batches');
   await f.collection('processing_stage_records').doc('pack').set({batchId:'102',stage:9,outputWeightKg:1590,stageDataJson:'{"Carton count":72}'});
   await kernel.doc('102').set({...b,productType:'KERNEL',id:102,batchNumber:'LOT-102',kernelQcVerdict:'PASS',kernelQcDate:456,kernelOutputKg:1590});
