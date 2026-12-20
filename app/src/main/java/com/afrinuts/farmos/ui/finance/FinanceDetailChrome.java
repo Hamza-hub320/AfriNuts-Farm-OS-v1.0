@@ -101,7 +101,7 @@ public final class FinanceDetailChrome {
         name.setTextSize(21);
         name.setLineSpacing(0, 1f);
         name.setTypeface(font(activity, R.font.manrope_extrabold));
-        name.setMaxLines(2);
+        com.afrinuts.farmos.utils.LotTextViews.wrap(name);
         body.addView(name);
 
         TextView subtitle = new TextView(activity);
@@ -109,8 +109,7 @@ public final class FinanceDetailChrome {
         subtitle.setTextColor(0xFF59544C);
         subtitle.setTextSize(13.5f);
         subtitle.setTypeface(font(activity, R.font.manrope_semibold));
-        subtitle.setMaxLines(1);
-        subtitle.setEllipsize(TextUtils.TruncateAt.END);
+        com.afrinuts.farmos.utils.LotTextViews.wrap(subtitle);
         LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-1, -2);
         subParams.topMargin = dp(activity, 3);
         body.addView(subtitle, subParams);
@@ -424,7 +423,8 @@ public final class FinanceDetailChrome {
         String title = text(nameSource);
         String sub = text(subtitleSource);
         String gradeText = text(gradeSource);
-        name.setText(title.isEmpty() ? "—" : title);
+        // Preserve the smaller full-ID span from the source headline.
+        name.setText(title.isEmpty() || nameSource == null ? "—" : nameSource.getText());
         subtitle.setText(sub);
         subtitle.setVisibility(sub.isEmpty() ? View.GONE : View.VISIBLE);
         if (gradeText.isEmpty()) {
