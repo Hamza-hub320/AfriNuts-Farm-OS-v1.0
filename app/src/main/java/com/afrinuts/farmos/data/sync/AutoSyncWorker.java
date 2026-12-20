@@ -85,6 +85,7 @@ public class AutoSyncWorker extends Worker {
         }
 
         try {
+            recoverStagePermissionFailuresOnce();
             // Get all pending sync items
             List<SyncEntity> pendingItems = database.syncDao().getPendingSyncItems();
             Log.d(TAG, "Found " + pendingItems.size() + " pending items");
@@ -163,6 +164,30 @@ public class AutoSyncWorker extends Worker {
     // A shared local queue can contain work created by a different signed-in role.
     // Keep those records pending for an authorized session instead of attempting a
     // forbidden write during a Supervisor's warehouse confirmation.
+    // Retry previously denied stage writes once after installing the stage-rule fix.
+    private void recoverStagePermissionFailuresOnce() {
+        com.afrinuts.farmos.utils.SessionManager session =
+                new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
+        UserEntity.UserRole role = session.getUserRole();
+        if (role != UserEntity.UserRole.OPERATOR && role != UserEntity.UserRole.SUPERVISOR) return;
+        if (session.getUserUid() == null) return;
+        android.content.SharedPreferences prefs = getApplicationContext()
+                .getSharedPreferences("stage_permission_recovery", Context.MODE_PRIVATE);
+        String key = "fix48_" + farmId + "_" + session.getUserUid();
+        for (SyncEntity item : database.syncDao().getPendingSyncItems()) {
+            if (!farmId.equals(item.getFarmId()) || item.getStatus() != SyncEntity.SyncStatus.FAILED
+                    || !("stage_record".equals(item.getEntityType()) || "processing_stage_records".equals(item.getEntityType()))
+                    || !SyncPermissionPolicy.isPermissionMessage(item.getErrorMessage())
+                    || item.getAction() == SyncEntity.SyncAction.DELETE
+                    || prefs.getBoolean(key + "_" + item.getId(), false)) continue;
+            item.setStatus(SyncEntity.SyncStatus.PENDING);
+            item.setErrorMessage(null);
+            item.setAttemptCount(0);
+            database.syncDao().update(item);
+            prefs.edit().putBoolean(key + "_" + item.getId(), true).apply();
+        }
+    }
+
     private boolean deferForCurrentRole(SyncEntity item) {
         com.afrinuts.farmos.utils.SessionManager session =
                 new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());

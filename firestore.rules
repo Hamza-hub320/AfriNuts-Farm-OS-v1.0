@@ -175,6 +175,20 @@ service cloud.firestore {
         && s.id == stageRecordId && s.operatorId == p.requestedById
         && s.inputWeightKg == batch.weightKg && s.outputWeightKg == batch.weightKg && s.lossKg == 0;
     }
+    function stageRecorder(farmId) {
+      return isActiveUser()
+        && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
+        && (hasRole('OPERATOR') || hasRole('SUPERVISOR'));
+    }
+    function validRecordedStage(farmId, stageRecordId) {
+      let s = request.resource.data;
+      return stageRecorder(farmId) && s.id == stageRecordId
+        && s.batchId is string
+        && exists(/databases/$(database)/documents/farms/$(farmId)/rcn_quality_batches/$(s.batchId))
+        && s.stage is int && s.stage >= 1 && s.stage <= 9
+        && s.inputWeightKg is number && s.inputWeightKg >= 0
+        && s.outputWeightKg is number && s.outputWeightKg >= 0;
+    }
     function canWarehouseSetup() {
       return isOwner() || hasRole('CEO') || isManager();
     }
@@ -462,9 +476,15 @@ service cloud.firestore {
       match /processing_stage_records/{stageRecordId} {
         allow read, write: if isInternal();
         allow read: if warehouseViewer(farmId);
-        allow create: if completedProcessingStage(farmId, stageRecordId);
-        allow update: if warehouseMember(farmId) && resource.data.get('processingPickId', null) != null
-          && request.resource.data == resource.data;
+        allow create: if (validRecordedStage(farmId, stageRecordId) && request.resource.data.operatorId == request.auth.uid)
+          || completedProcessingStage(farmId, stageRecordId);
+        allow update: if (warehouseMember(farmId) && resource.data.get('processingPickId', null) != null
+          && request.resource.data == resource.data)
+          || (validRecordedStage(farmId, stageRecordId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'inputWeightKg','outputWeightKg','lossKg','moisturePct','shift','machine','date',
+              'lotAgeDays','updatedAt','stageDataJson','correctionsJson','fifoOverrideJson'
+            ]));
       }
 
       match /batch_traceability/{traceabilityId} {
