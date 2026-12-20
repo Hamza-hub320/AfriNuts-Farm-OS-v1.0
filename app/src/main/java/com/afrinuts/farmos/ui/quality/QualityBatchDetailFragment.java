@@ -204,8 +204,8 @@ public class QualityBatchDetailFragment extends Fragment {
         SimpleDateFormat dateFormat = new SimpleDateFormat("MMM dd, yyyy", Locale.getDefault());
         long date = batch.getRelevantDate();
         String dateText = date > 0 ? dateFormat.format(date) : "—";
-        tvBatchNumber.setText((batch.getBatchNumber() == null ? "—" : batch.getBatchNumber())
-                + (batch.isCancelled()?" · "+batch.getBatchStatus():""));
+        com.afrinuts.farmos.utils.LotTextViews.headline(tvBatchNumber,batch.getBatchNumber(),
+                com.afrinuts.farmos.ui.plant.WarehouseProgramme.of(batch));
         if (batch.isCancelled()) tvBatchNumber.append("\n" + CancellationPresentation.audit(requireContext(), batch));
         String supplierLabel = supplier == null || supplier.getName() == null ? "" : supplier.getName();
         String coop = supplier != null && supplier.getCooperativeName() != null && !supplier.getCooperativeName().trim().isEmpty()
@@ -246,7 +246,9 @@ public class QualityBatchDetailFragment extends Fragment {
         tvSupplierLocation.setText(location);
         tvSupplierCount.setText(String.valueOf(supplierBatchCount));
         tvReceivedAt.setText(location);
-        root.<TextView>findViewById(R.id.tvDeliveryBatch).setText(bn.isEmpty() ? "—" : bn);
+        TextView deliveryBatch=root.findViewById(R.id.tvDeliveryBatch);
+        com.afrinuts.farmos.utils.LotTextViews.wrap(deliveryBatch);
+        deliveryBatch.setText(bn.isEmpty() ? "—" : bn);
         root.<TextView>findViewById(R.id.tvDeliveryDate).setText(dateText);
         tvHarvestDate.setText(batch.getHarvestDate() > 0
                 ? new SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(batch.getHarvestDate()) : "—");
@@ -410,15 +412,17 @@ public class QualityBatchDetailFragment extends Fragment {
         heroContent.removeView(badgeRow);
 
         LinearLayout meta = new LinearLayout(requireContext());
-        meta.setOrientation(LinearLayout.HORIZONTAL);
+        meta.setOrientation(LinearLayout.VERTICAL);
         meta.setGravity(android.view.Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams metaParams = new LinearLayout.LayoutParams(-1, -2);
         metaParams.topMargin = dp(4);
-        tvBatchDate.setMaxLines(1);
-        tvBatchDate.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        tvBatchDate.setMaxWidth(dp(420));
-        LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(-2, -2);
-        meta.addView(tvBatchDate, dateParams);
+        com.afrinuts.farmos.utils.LotTextViews.wrap(tvBatchDate);
+        meta.addView(tvBatchDate,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout badges=new LinearLayout(requireContext());
+        badges.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams badgesParams=new LinearLayout.LayoutParams(-1,-2);
+        badgesParams.topMargin=dp(8);
+        meta.addView(badges,badgesParams);
         if (tvGrade instanceof Chip) {
             Chip gradeChip = (Chip) tvGrade;
             gradeChip.setEnsureMinTouchTargetSize(false);
@@ -427,10 +431,10 @@ public class QualityBatchDetailFragment extends Fragment {
         }
         LinearLayout.LayoutParams gradeParams = new LinearLayout.LayoutParams(-2, -2);
         gradeParams.leftMargin = dp(8);
-        meta.addView(tvGrade, gradeParams);
+        badges.addView(tvGrade, gradeParams);
         LinearLayout.LayoutParams typeParams = new LinearLayout.LayoutParams(-2, -2);
         typeParams.leftMargin = dp(8);
-        meta.addView(tvBatchType, typeParams);
+        badges.addView(tvBatchType, typeParams);
         heroContent.addView(meta, metaParams);
         heroContent.setPadding(dp(20), dp(14), dp(20), dp(14));
         ViewGroup.LayoutParams heroParams = ((View) heroContent.getParent()).getLayoutParams();

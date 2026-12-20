@@ -116,7 +116,7 @@ public class RevenueAdapter extends RecyclerView.Adapter<RevenueAdapter.RevenueV
         void bind(RevenueEntity revenue) {
             // Batch Number (show "Processing Center" if no batch)
             if (revenue.getBatchNumber() != null && !revenue.getBatchNumber().isEmpty()) {
-                tvBatchNumber.setText(revenue.getBatchNumber());
+                tvBatchNumber.setText(com.afrinuts.farmos.utils.LotDisplay.shortId(revenue.getBatchNumber()));
             } else {
                 tvBatchNumber.setText("Processing Center Sale");
             }
@@ -139,6 +139,7 @@ public class RevenueAdapter extends RecyclerView.Adapter<RevenueAdapter.RevenueV
             tvPrice.setVisibility(View.GONE);
 
             // Quality Badge
+            qualityBadge.setVisibility(revenue.getQuality()==null ? View.GONE : View.VISIBLE);
             if (revenue.getQuality() != null) {
                 tvQualityBadge.setText(revenue.getQuality().getDisplayName());
 

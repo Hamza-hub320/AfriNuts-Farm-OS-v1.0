@@ -284,7 +284,9 @@ public class QualityBatchDetailActivity extends BaseActivity {
 
     private void displayBatchData(boolean hasTraceability) {
         // Header
-        tvBatchNumber.setText(batch.getBatchNumber() == null ? "—" : batch.getBatchNumber());
+        com.afrinuts.farmos.utils.LotTextViews.headline(tvBatchNumber,batch.getBatchNumber(),
+                com.afrinuts.farmos.ui.plant.WarehouseProgramme.of(batch));
+        com.afrinuts.farmos.utils.LotTextViews.wrap(tvBatchDate);
         long displayDate = batch.getRelevantDate();
         String dateText = displayDate > 0 ? dateFormat.format(displayDate) : "—";
         String supplierLabel = supplier == null ? "" : supplier.getName();

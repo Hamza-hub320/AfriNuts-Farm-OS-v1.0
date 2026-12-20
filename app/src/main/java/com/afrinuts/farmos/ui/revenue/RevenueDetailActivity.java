@@ -600,7 +600,7 @@ public class RevenueDetailActivity extends BaseActivity {
             layoutProcurementInfo.setVisibility(View.VISIBLE);
 
             if (revenue.getBatchNumber() != null && !revenue.getBatchNumber().isEmpty()) {
-                tvBatchNumber.setText("#" + revenue.getBatchNumber());
+                com.afrinuts.farmos.utils.LotTextViews.headline(tvBatchNumber,revenue.getBatchNumber(),null);
                 tvBatchNumber.setVisibility(View.VISIBLE);
                 btnViewBatch.setVisibility(View.VISIBLE);
                 etBatch.setText(revenue.getBatchNumber(), false);
@@ -625,7 +625,7 @@ public class RevenueDetailActivity extends BaseActivity {
         }
 
         if (revenue.getBatchNumber() != null && !revenue.getBatchNumber().trim().isEmpty()) {
-            tvBatchNumber.setText(revenue.getBatchNumber());
+            com.afrinuts.farmos.utils.LotTextViews.headline(tvBatchNumber,revenue.getBatchNumber(),null);
         } else {
             tvBatchNumber.setText("Processing center sale");
         }

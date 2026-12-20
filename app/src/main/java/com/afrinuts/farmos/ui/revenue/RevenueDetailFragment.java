@@ -83,14 +83,18 @@ public class RevenueDetailFragment extends Fragment {
         revenue = item;
         set(R.id.tvQualityGrade, item.getQuality() == null ? "Revenue" : item.getQuality().getDisplayName() + (tabletLayout ? "" : " Grade"));
         set(R.id.tvSource, join(item.getBuyer(), item.getSupplierName(), date(item.getCreatedAt())));
-        set(R.id.tvBatchNumber, blank(item.getBatchNumber()) ? "Processing Center Sale" : item.getBatchNumber());
+        set(R.id.tvBatchNumber, blank(item.getBatchNumber()) ? "Processing Center Sale" : com.afrinuts.farmos.utils.LotDisplay.shortId(item.getBatchNumber()));
         set(R.id.tvQuantity, String.format(Locale.getDefault(), tabletLayout ? "%.0f kg" : "%.1f kg", item.getQuantityKg()));
         set(R.id.tvPricePerKg, String.format(Locale.getDefault(), tabletLayout ? "%,.0f XOF" : "%,.0f XOF/kg", item.getPricePerKg()));
         set(R.id.tvTotalAmount, String.format(Locale.getDefault(), "%,.0f XOF", item.getTotalAmount()));
         set(R.id.tvHarvestDate, date(item.getCreatedAt()));
         set(R.id.tvBuyer, blank(item.getBuyer()) ? "Buyer not recorded" : item.getBuyer());
         set(R.id.tvNotes, blank(item.getNotes()) ? "No notes recorded." : item.getNotes());
-        set(R.id.tvBatchNumber, blank(item.getBatchNumber()) ? "Processing Center Sale" : item.getBatchNumber());
+        TextView batchTitle=root.findViewById(R.id.tvBatchNumber);
+        if(batchTitle!=null){
+            if(blank(item.getBatchNumber()))batchTitle.setText("Processing Center Sale");
+            else com.afrinuts.farmos.utils.LotTextViews.headline(batchTitle,item.getBatchNumber(),null);
+        }
         TextView supplier = root.findViewById(R.id.tvSupplierName);
         if (supplier != null) supplier.setText(blank(item.getSupplierName()) ? "Supplier not recorded" : item.getSupplierName());
         if (tabletLayout) {
@@ -117,7 +121,7 @@ public class RevenueDetailFragment extends Fragment {
             setRow(R.id.rowRevenueHarvestDate, "Harvest date", date(item.getCreatedAt()));
             setRow(R.id.rowRevenueBuyer, "Buyer", blank(item.getBuyer()) ? "Not recorded" : item.getBuyer());
             setRow(R.id.rowRevenueInvoice, "Invoice", blank(item.getInvoiceNumber()) ? "Not recorded" : item.getInvoiceNumber());
-            setRow(R.id.rowRevenueBatch, "Batch", blank(item.getBatchNumber()) ? "Not linked" : item.getBatchNumber());
+            setRow(R.id.rowRevenueBatch, "Batch", blank(item.getBatchNumber()) ? "Not linked" : com.afrinuts.farmos.utils.LotDisplay.shortId(item.getBatchNumber()));
             setRow(R.id.rowRevenueSupplier, "Supplier", blank(supplierDisplayName) ? "Not recorded" : supplierDisplayName);
             setRow(R.id.rowRevenueKor, "KOR", linkedBatch == null || linkedBatch.getKorGPerKg() <= 0
                     ? "Not recorded" : String.format(Locale.getDefault(), "%.0f g/kg", linkedBatch.getKorGPerKg()));
