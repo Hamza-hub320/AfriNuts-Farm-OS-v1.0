@@ -33,6 +33,10 @@ public class QRCodeGenerator {
     private static final String CHARACTER_SET = "UTF-8";
 
     public static Bitmap generateQRCode(String data) {
+        return generateQRCode(data, 2);
+    }
+
+    public static Bitmap generateQRCode(String data, int margin) {
         if (data == null || data.isEmpty()) {
             return null;
         }
@@ -40,7 +44,7 @@ public class QRCodeGenerator {
         try {
             Map<EncodeHintType, Object> hints = new HashMap<>();
             hints.put(EncodeHintType.CHARACTER_SET, CHARACTER_SET);
-            hints.put(EncodeHintType.MARGIN, 2);
+            hints.put(EncodeHintType.MARGIN, margin);
 
             MultiFormatWriter writer = new MultiFormatWriter();
             BitMatrix bitMatrix = writer.encode(data, BarcodeFormat.QR_CODE, QR_CODE_SIZE, QR_CODE_SIZE, hints);

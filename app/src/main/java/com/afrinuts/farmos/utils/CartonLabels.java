@@ -3,10 +3,11 @@ package com.afrinuts.farmos.utils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Allocates recorded grade weights into whole cartons without losing packed weight. */
+/** Allocates packed weight to physical cartons. Grade weights do not identify cartons. */
 public final class CartonLabels {
     private CartonLabels() {}
     public static final class Carton {
@@ -18,47 +19,37 @@ public final class CartonLabels {
         }
     }
 
-    public static List<Carton> allocate(double packedKg, int count, Map<String, Double> grades) {
+    public static List<Carton> allocate(double packedKg, int count, Map<String, Double> gradeWeights) {
+        // A kilogram breakdown alone cannot identify the grade of an individual carton.
+        return allocateByGrade(packedKg,count,null);
+    }
+
+    public static List<Carton> allocateByGrade(double packedKg, int count, Map<String, Integer> cartonCounts) {
         if (!Double.isFinite(packedKg) || packedKg <= 0 || count <= 0 || count > 100000)
             throw new IllegalArgumentException("Recorded packed weight and carton count are required.");
-        BigDecimal total=BigDecimal.valueOf(packedKg);
-        List<String> names=new ArrayList<>();
-        List<BigDecimal> weights=new ArrayList<>();
-        BigDecimal sum=BigDecimal.ZERO;
-        for (Map.Entry<String, Double> entry:grades.entrySet()) {
-            Double value=entry.getValue();
-            if(value==null || !Double.isFinite(value) || value<0)
-                throw new IllegalArgumentException("Invalid recorded grade weight.");
-            if(value>0) {
-                BigDecimal weight=BigDecimal.valueOf(value);
-                names.add(entry.getKey()); weights.add(weight); sum=sum.add(weight);
-            }
+        Map<String,Integer> grades=new LinkedHashMap<>();
+        long sum=0;
+        if(cartonCounts!=null) for(Map.Entry<String,Integer> e:cartonCounts.entrySet()) {
+            Integer n=e.getValue();
+            if(n==null || n<0 || e.getKey()==null || e.getKey().trim().isEmpty())
+                throw new IllegalArgumentException("Invalid carton grade count.");
+            if(n>0){grades.put(e.getKey(),n);sum+=n;}
         }
-        if(names.isEmpty() || sum.subtract(total).abs().compareTo(new BigDecimal("0.000001"))>0 || names.size()>count)
-            throw new IllegalArgumentException("Grade weights must equal packed weight and fit the carton count.");
-        // Assign at least one carton per recorded grade, then distribute the remainder
-        // by greatest proportional deficit.
-        int[] cartons=new int[names.size()];
-        java.util.Arrays.fill(cartons,1);
-        for(int n=names.size();n<count;n++) {
-            int best=0;
-            for(int i=1;i<cartons.length;i++)
-                if(weights.get(i).doubleValue()/ (cartons[i]+1) >
-                        weights.get(best).doubleValue()/ (cartons[best]+1)) best=i;
-            cartons[best]++;
+        if(grades.isEmpty()) grades.put("Mixed grade",count);
+        else if(sum!=count) throw new IllegalArgumentException("Grade carton counts must equal the packed carton count.");
+        BigDecimal total=BigDecimal.valueOf(packedKg).stripTrailingZeros();
+        int scale=Math.max(1,total.scale());
+        BigDecimal average=total.divide(BigDecimal.valueOf(count),scale,RoundingMode.HALF_UP);
+        BigDecimal last=total.subtract(average.multiply(BigDecimal.valueOf(count-1)));
+        if(average.signum()<=0 || last.signum()<=0){
+            scale=Math.max(scale,8);
+            average=total.divide(BigDecimal.valueOf(count),scale,RoundingMode.DOWN);
+            last=total.subtract(average.multiply(BigDecimal.valueOf(count-1)));
         }
-        List<Carton> result=new ArrayList<>();
-        for(int i=0;i<cartons.length;i++) {
-            BigDecimal weight=weights.get(i);
-            int n=cartons[i];
-            BigDecimal average=weight.divide(BigDecimal.valueOf(n),1,RoundingMode.HALF_UP);
-            BigDecimal last=weight.subtract(average.multiply(BigDecimal.valueOf(n-1)));
-            if(last.signum()<=0 || average.signum()<=0) {
-                average=weight.divide(BigDecimal.valueOf(n),Math.max(1,weight.scale()+1),RoundingMode.DOWN);
-                last=weight.subtract(average.multiply(BigDecimal.valueOf(n-1)));
-            }
-            for(int j=0;j<n;j++)
-                result.add(new Carton(result.size()+1,names.get(i),j==n-1?last:average));
+        List<Carton> result=new ArrayList<>(count);
+        for(Map.Entry<String,Integer> e:grades.entrySet()) for(int i=0;i<e.getValue();i++){
+            int number=result.size()+1;
+            result.add(new Carton(number,e.getKey(),number==count?last:average));
         }
         return result;
     }

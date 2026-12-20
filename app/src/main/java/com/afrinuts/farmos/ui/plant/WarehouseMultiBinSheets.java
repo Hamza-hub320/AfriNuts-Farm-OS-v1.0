@@ -177,7 +177,7 @@ final class WarehouseMultiBinSheets {
                 +".foot{width:100%;border-collapse:collapse;margin-top:14px}.foot td{vertical-align:bottom}"
                 +".qr{text-align:center;width:110px;font-size:12px;font-weight:700;color:#59544c}"
                 +"img{width:86px;height:86px;image-rendering:pixelated}"
-                +"@page{size:100mm 150mm;margin:5mm}@media print{section{border-radius:0;break-inside:avoid}.rack{display:none}.label{break-after:page;border:0;padding:5mm;min-height:130mm}body{margin:0}}";
+                +"@media print{section{border-radius:0;break-inside:avoid}.rack{display:none}.label{border:0;margin:0}body{margin:0}}";
         return "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>"+style+"</style></head><body>"
 
                 +"<section class='label' style='"+(held?"border-color:#b3402a":"")+"'><small>BATCH LABEL · TEMPORARY · ON THE PALLET</small>"
@@ -237,17 +237,26 @@ final class WarehouseMultiBinSheets {
             PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);if(pm==null)return false;
             // A separate document contains every part, regardless of the active preview tab.
             StringBuilder document=new StringBuilder("<html><body>");
-            for(int i=0;i<html.length;i++){if((focus!=null&&i!=selected[0])||!parts.get(i).confirmed)continue;String h=html[i];int start=h.indexOf("<body>")+6,end=h.indexOf("</body>");document.append(h,start,end).append("<div style='page-break-after:always'></div>");}
+            for(int i=0;i<html.length;i++){if((focus!=null&&i!=selected[0])||!parts.get(i).confirmed)continue;String h=html[i];int start=h.indexOf("<body>")+6,end=h.indexOf("</body>");document.append("<div class='batch-page'>").append(h,start,end).append("</div>");}
             WebView doc=new WebView(a);doc.getSettings().setBlockNetworkLoads(true);
             doc.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
-                PrintJob job=pm.print("Warehouse batch labels",view.createPrintDocumentAdapter("Warehouse batch labels"),WarehouseLabelPrints.thermalAttributes());
+                PrintJob job=pm.print("Warehouse batch labels",view.createPrintDocumentAdapter("Warehouse batch labels"),new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build());
                 android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
                 handler.post(new Runnable(){int tries;public void run(){if(job.isCompleted()){for(int i=0;i<parts.size();i++)if(parts.get(i).confirmed&&(focus==null||i==selected[0]))printed.accept(parts.get(i),html[i],identicalReprint[i]);doc.destroy();}
                     else if(job.isCancelled()||job.isFailed()||++tries>600){doc.destroy();}else handler.postDelayed(this,1000);}});
             }});
             // Preserve the preview styles in the printed document.
             String style=html[0].substring(html[0].indexOf("<style>"),html[0].indexOf("</style>")+8);
-            doc.loadDataWithBaseURL(null,document.toString().replace("<html><body>","<html><head>"+style+"</head><body>")+"</body></html>","text/html","UTF-8",null);
+            String printStyle="<style>@page{size:auto;margin:5mm}@media print{"
+                    +".batch-page{width:100%;break-inside:avoid}.batch-page+.batch-page{break-before:page;page-break-before:always}"
+                    +".batch-page .label{box-sizing:border-box;width:100%;min-height:240mm;padding:12mm;border:0;margin:0;break-after:auto;page-break-after:auto}"
+                    +".batch-page h2{font-size:36pt}.batch-page small{font-size:14pt}.batch-page .rows td{font-size:20pt;padding:4mm 0}"
+                    +".batch-page .foot img{width:40mm;height:40mm}.batch-page .qr{width:45mm;font-size:12pt}"
+                    +"body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}"
+                    +"@media print and (max-width:120mm){.batch-page .label{min-height:125mm;padding:5mm}"
+                    +".batch-page h2{font-size:20pt}.batch-page small{font-size:10pt}.batch-page .rows td{font-size:12pt;padding:2mm 0}"
+                    +".batch-page .foot img{width:22mm;height:22mm}.batch-page .qr{width:25mm;font-size:8pt}}</style>";
+            doc.loadDataWithBaseURL(null,document.toString().replace("<html><body>","<html><head>"+style+printStyle+"</head><body>")+"</body></html>","text/html","UTF-8",null);
             return true;
         });
     }

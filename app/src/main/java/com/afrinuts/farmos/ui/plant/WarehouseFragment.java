@@ -2072,12 +2072,25 @@ public class WarehouseFragment extends Fragment {
         if(AccessMap.canPrintWarehouseLabels(role,businessRoles())){
             Button print=button("Reprint rack plate",false);c.addView(print,margin(-1,52,0,10,0,0));
             print.setOnClickListener(v->openRackPlate(bin));
+            Button sign=button("Print bay sign",false);sign.setOnClickListener(v->openBaySign(bin));
+            c.addView(sign,margin(-1,52,0,8,0,0));
         }
     }
     private void openRackPlate(WarehouseLocationEntity bin){
         new WarehouseMultiBinSheets(requireActivity()).rackPlate(bin,programmeDesignation(bin),()->{
             long now=System.currentTimeMillis();WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),farmId,0,bin.getCode(),bin.getCode(),"Rack plate printed",session.getUserName(),currentShift(null),now,false);
             new Thread(()->{db.warehouseDao().addMove(move);uploadMove(move);if(isAdded())requireActivity().runOnUiThread(this::load);}).start();
+        });
+    }
+    private void openBaySign(WarehouseLocationEntity bin){
+        if(!AccessMap.canPrintWarehouseLabels(session.getUserRole(),businessRoles()))return;
+        String who=session.getUserName(), shift=currentShift(null);
+        WarehouseLabelPrints.singleSign(requireActivity(),bin,programmeDesignation(bin),()->{
+            long now=System.currentTimeMillis();
+            WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),farmId,0,
+                    bin.getCode(),bin.getCode(),"Bay sign printed",who,shift,now,false);
+            new Thread(()->{db.warehouseDao().addMove(move);uploadMove(move);
+                if(isAdded())requireActivity().runOnUiThread(this::load);}).start();
         });
     }
     private void addPrintedLabels(LinearLayout target,WarehouseLocationEntity l,QualityBatchEntity b,WarehousePartEntity part){
@@ -2110,6 +2123,8 @@ public class WarehouseFragment extends Fragment {
         card.addView(row,margin(-1,-2,0,10,0,0));
         Button rack=button("Print rack plate",true);rack.setOnClickListener(v->openRackPlate(l));
         card.addView(rack,margin(-1,52,0,8,0,0));
+        Button sign=button("Print bay sign",false);sign.setOnClickListener(v->openBaySign(l));
+        card.addView(sign,margin(-1,52,0,8,0,0));
     }
     private void openHeldLabel(WarehouseLocationEntity bin,QualityBatchEntity b,WarehousePartEntity part){
         if(session.getUserRole()!=UserEntity.UserRole.QC_OFFICER||!"HELD".equals(bin.getZone()))return;

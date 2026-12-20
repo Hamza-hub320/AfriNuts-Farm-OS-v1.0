@@ -23,21 +23,32 @@ public class LotLabelsTest {
         BigDecimal sum=BigDecimal.ZERO;
         for(int i=0;i<cartons.size();i++){
             CartonLabels.Carton c=cartons.get(i);
-            assertEquals(i+1,c.number);assertEquals("W320",c.grade);
+            assertEquals(i+1,c.number);assertEquals("Mixed grade",c.grade);
             assertEquals(i==23?new BigDecimal("21.7"):new BigDecimal("22.1"),c.kg);
             sum=sum.add(c.kg);
         }
         assertEquals(0,sum.compareTo(new BigDecimal("530")));
     }
-    @Test public void mixedGradesRemainSeparateAndReconcile() {
-        Map<String,Double> grades=new LinkedHashMap<>();grades.put("W320",300d);grades.put("W450",230d);
+    @Test public void gradeWeightsDoNotDetermineCartonGrades() {
+        Map<String,Double> grades=new LinkedHashMap<>();grades.put("W320",300d);grades.put("W450",232d);
         List<CartonLabels.Carton> cartons=CartonLabels.allocate(530,24,grades);
-        Map<String,BigDecimal> sums=new HashMap<>();
-        for(CartonLabels.Carton c:cartons){assertTrue(c.kg.signum()>0);sums.merge(c.grade,c.kg,BigDecimal::add);}
-        assertEquals(0,sums.get("W320").compareTo(new BigDecimal("300")));
-        assertEquals(0,sums.get("W450").compareTo(new BigDecimal("230")));
+        BigDecimal total=BigDecimal.ZERO;
+        for(CartonLabels.Carton c:cartons){assertEquals("Mixed grade",c.grade);total=total.add(c.kg);}
+        assertEquals(0,total.compareTo(new BigDecimal("530")));
     }
-    @Test(expected=IllegalArgumentException.class) public void rejectsUnreconciledGrades(){
-        CartonLabels.allocate(530,24,Collections.singletonMap("W320",2000d));
+    @Test public void explicitCartonCountsIdentifyGrades() {
+        Map<String,Integer> counts=new LinkedHashMap<>();counts.put("W320",20);counts.put("W450",4);
+        List<CartonLabels.Carton> cartons=CartonLabels.allocateByGrade(530,24,counts);
+        assertEquals("W320",cartons.get(19).grade);
+        assertEquals("W450",cartons.get(20).grade);
+        BigDecimal total=BigDecimal.ZERO;
+        for(CartonLabels.Carton c:cartons)total=total.add(c.kg);
+        assertEquals(0,total.compareTo(new BigDecimal("530")));
+    }
+    @Test(expected=IllegalArgumentException.class) public void rejectsInconsistentCartonCounts(){
+        CartonLabels.allocateByGrade(530,24,Collections.singletonMap("W320",23));
+    }
+    @Test(expected=IllegalArgumentException.class) public void rejectsInvalidPackedWeight(){
+        CartonLabels.allocate(0,24,Collections.emptyMap());
     }
 }
