@@ -78,6 +78,26 @@ public class QRScannerActivity extends AppCompatActivity {
     }
 
     private void handleScanResult(String scanResult) {
+        if(scanResult!=null&&scanResult.matches("farmos://warehouse/bin/[A-Z0-9-]+")){
+            String code=scanResult.substring(scanResult.lastIndexOf('/')+1);
+            com.afrinuts.farmos.utils.SessionManager session=new com.afrinuts.farmos.utils.SessionManager(this);
+            new Thread(()->{
+                com.afrinuts.farmos.data.local.database.AppDatabase db=com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(getApplicationContext());
+                com.afrinuts.farmos.data.local.entity.UserEntity user=db.userDao().getUserByUid(session.getUserUid());
+                com.afrinuts.farmos.data.local.entity.WarehouseLocationEntity bin=db.warehouseDao().location(code);
+                com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role=session.getUserRole();
+                boolean allowed=session.isLoggedIn()&&user!=null&&bin!=null&&bin.getFarmId()==user.getFarmId()
+                    &&role!=com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR
+                    &&role!=com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR
+                    &&role!=com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FIELD_OFFICER
+                    &&com.afrinuts.farmos.utils.AccessMap.canOpenHub(5,role,user.getBusinessRoles());
+                runOnUiThread(()->{
+                    if(allowed){startActivity(new Intent(this,com.afrinuts.farmos.ui.plant.PlantHubActivity.class)
+                            .putExtra("warehouse_bin_code",code));finish();}
+                    else{Toast.makeText(this,"Internal bin unavailable for this account.",Toast.LENGTH_LONG).show();barcodeView.resume();}
+                });
+            }).start();return;
+        }
         if(scanResult!=null&&scanResult.matches("farmos://warehouse/batch/[0-9]+")){
             long id;
             try{id=Long.parseLong(scanResult.substring(scanResult.lastIndexOf('/')+1));}

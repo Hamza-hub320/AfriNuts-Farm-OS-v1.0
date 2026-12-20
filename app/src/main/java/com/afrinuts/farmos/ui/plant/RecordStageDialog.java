@@ -233,7 +233,7 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
         }
         if(!operator && batch!=null&&!batch.isCancelled()&&!lotOptions.contains(batch))lotOptions.add(0,batch);
         if(operator) stageSpinner.setEnabled(false);
-        List<String> labels=new ArrayList<>();int selected=0;for(int i=0;i<lotOptions.size();i++){QualityBatchEntity b=lotOptions.get(i);labels.add(b.getBatchNumber()==null?"Lot "+b.getId():b.getBatchNumber());if(String.valueOf(b.getId()).equals(batchId))selected=i;}
+        List<String> labels=new ArrayList<>();int selected=0;for(int i=0;i<lotOptions.size();i++){QualityBatchEntity b=lotOptions.get(i);labels.add(com.afrinuts.farmos.utils.LotDisplay.shortId(b.getBatchNumber()));if(String.valueOf(b.getId()).equals(batchId))selected=i;}
         configuringLots=true;lotSpinner.setAdapter(new ArrayAdapter<>(requireContext(),android.R.layout.simple_spinner_dropdown_item,labels));lotSpinner.setSelection(selected,false);configuringLots=false;
         if(!edit&&batch!=null){int next=nextStageByBatch.containsKey(batchId)?nextStageByBatch.get(batchId):initialStage;stageSpinner.setSelection(Math.max(0,Math.min(8,next-1)));}
         refreshMachineOptions(stageSpinner.getSelectedItemPosition()+1);
@@ -290,8 +290,14 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
         if(stage==8){JsonObject mix=new JsonObject();for(String grade:new String[]{"W180","W240","W320","W450","Broken","Splits"}){EditText e=detailFields.get(grade+" (kg)");mix.addProperty(grade,e==null?0:number(e));}details.addProperty("Grade mix JSON (colour → shape → size)",mix.toString());}item.setStageDataJson(details.toString());if(targetExisting!=null){JsonArray audit;try{audit=new Gson().fromJson(targetExisting.getCorrectionsJson(),JsonArray.class);}catch(Exception e){audit=new JsonArray();}JsonObject oldValue=new JsonObject();oldValue.addProperty("inputWeightKg",targetExisting.getInputWeightKg());oldValue.addProperty("outputWeightKg",targetExisting.getOutputWeightKg());oldValue.addProperty("moisturePct",targetExisting.getMoisturePct());oldValue.addProperty("machine",targetExisting.getMachine());oldValue.addProperty("shift",targetExisting.getShift());oldValue.addProperty("date",targetExisting.getDate());oldValue.addProperty("stageDataJson",targetExisting.getStageDataJson());JsonObject newValue=new JsonObject();newValue.addProperty("inputWeightKg",item.getInputWeightKg());newValue.addProperty("outputWeightKg",item.getOutputWeightKg());newValue.addProperty("moisturePct",item.getMoisturePct());newValue.addProperty("machine",item.getMachine());newValue.addProperty("shift",item.getShift());newValue.addProperty("date",item.getDate());newValue.addProperty("stageDataJson",item.getStageDataJson());JsonObject correction=new JsonObject();correction.add("oldValue",oldValue);correction.add("newValue",newValue);correction.addProperty("who",session.getUserName());correction.addProperty("whoId",session.getUserUid());correction.addProperty("when",now);audit.add(correction);item.setCorrectionsJson(audit.toString());}
         StageRecordEntity recordToSave=targetExisting;
         android.content.Context app=requireContext().getApplicationContext();
-        new Thread(()->{long farmId=1;try{UserEntity u=AppDatabase.getInstance(app).userDao().getUserByUid(session.getUserUid());if(u!=null&&u.getFarmId()>0)farmId=u.getFarmId();}catch(Exception ignored){}
-        StageRecordRepository repo=new StageRecordRepository(app,farmId);StageRecordRepository.Callback callback=new StageRecordRepository.Callback(){public void onSuccess(){if(!isAdded())return;getParentFragmentManager().setFragmentResult("plant_stage_saved",new Bundle());Toast.makeText(requireContext(),"Stage recorded",Toast.LENGTH_SHORT).show();dismiss();}public void onError(String e){if(isAdded())Toast.makeText(requireContext(),"Could not save stage: "+e,Toast.LENGTH_LONG).show();}};if(recordToSave==null)repo.insertStageRecord(item,callback);else repo.updateStageRecord(item,callback);
+        new Thread(()->{long farmId=1;String roles="";try{UserEntity u=AppDatabase.getInstance(app).userDao().getUserByUid(session.getUserUid());if(u!=null){if(u.getFarmId()>0)farmId=u.getFarmId();roles=u.getBusinessRoles();}}catch(Exception ignored){}
+        final String printRoles=roles;
+        StageRecordRepository repo=new StageRecordRepository(app,farmId);StageRecordRepository.Callback callback=new StageRecordRepository.Callback(){public void onSuccess(){if(!isAdded())return;getParentFragmentManager().setFragmentResult("plant_stage_saved",new Bundle());Toast.makeText(requireContext(),"Stage recorded",Toast.LENGTH_SHORT).show();
+            android.app.Activity host=requireActivity();QualityBatchEntity packedBatch=batch;dismiss();
+            if(stage==9&&!edit&&packedBatch!=null&&com.afrinuts.farmos.utils.AccessMap.canPrintWarehouseLabels(session.getUserRole(),printRoles))
+                host.getWindow().getDecorView().post(()->WarehouseSheet.show(host,"Packing complete","Carton labels",new TextView(host){{setText("Print the recorded carton labels now, or from Finished lot detail later.");}},"Later","Preview carton labels",d->{
+                    WarehouseLabelPrints.cartons(host,packedBatch,item,printRoles,()->{});return true;
+                }));}public void onError(String e){if(isAdded())Toast.makeText(requireContext(),"Could not save stage: "+e,Toast.LENGTH_LONG).show();}};if(recordToSave==null)repo.insertStageRecord(item,callback);else repo.updateStageRecord(item,callback);
         }).start();
     }
     private double number(EditText e){if(e==null)return 0;try{return Double.parseDouble(e.getText().toString().replace(",","").trim());}catch(Exception ex){return 0;}}
@@ -302,6 +308,26 @@ public class RecordStageDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFra
             if(value<0||(name.contains("%")&&value>100)){Toast.makeText(requireContext(),entry.getKey()+" is outside its valid range",Toast.LENGTH_LONG).show();return false;}
         }
         if(stage==8||stage==9){double sum=0;for(String grade:new String[]{"W180","W240","W320","W450","Broken","Splits"}){EditText e=detailFields.get(grade+" (kg)");if(e!=null&&!e.getText().toString().trim().isEmpty())sum+=number(e);}double expected=stage==8?outputKg:sum;if(stage==8&&Math.abs(sum-expected)>0.01){Toast.makeText(requireContext(),"Grade weights must sum to the stage output",Toast.LENGTH_LONG).show();return false;}if(stage==9){StageRecordEntity grading=recordsByBatchStage.get(batchId+":8");if(grading==null&&!(edit&&existing!=null&&existing.getStage()==9)){Toast.makeText(requireContext(),"Record stage 8 grade mix before dispatch quantities.",Toast.LENGTH_LONG).show();return false;}if(grading!=null)try{JsonObject d=new Gson().fromJson(grading.getStageDataJson(),JsonObject.class);JsonObject mix=JsonParser.parseString(d.get("Grade mix JSON (colour → shape → size)").getAsString()).getAsJsonObject();double expectedMix=0;for(String grade:new String[]{"W180","W240","W320","W450","Broken","Splits"})expectedMix+=mix.has(grade)?mix.get(grade).getAsDouble():0;if(Math.abs(sum-expectedMix)>0.01){Toast.makeText(requireContext(),"Dispatch quantities must sum to the stage 8 grade mix",Toast.LENGTH_LONG).show();return false;}}catch(Exception ignored){}}}
+        if(stage==9){
+            StageRecordEntity grading=recordsByBatchStage.get(batchId+":8");
+            if(grading!=null)try{
+                JsonObject data=JsonParser.parseString(grading.getStageDataJson()).getAsJsonObject();
+                JsonObject mix=JsonParser.parseString(data.get("Grade mix JSON (colour → shape → size)").getAsString()).getAsJsonObject();
+                double sum=0;
+                for(String grade:new String[]{"W180","W240","W320","W450","Broken","Splits"}){
+                    double expected=mix.has(grade)?mix.get(grade).getAsDouble():0;
+                    double actual=number(detailFields.get(grade+" (kg)"));sum+=actual;
+                    if(Math.abs(actual-expected)>0.01){
+                        Toast.makeText(requireContext(),grade+" must match the Stage 8 grade quantity",Toast.LENGTH_LONG).show();return false;
+                    }
+                }
+                if(Math.abs(sum-outputKg)>0.01){
+                    Toast.makeText(requireContext(),"Carton grade weights must sum to packed output",Toast.LENGTH_LONG).show();return false;
+                }
+            }catch(Exception e){
+                Toast.makeText(requireContext(),"Verify the Stage 8 grade mix before packing",Toast.LENGTH_LONG).show();return false;
+            }
+        }
         return true;
     }
     private EditText field(LinearLayout host,String label,String hint){fieldLabel(host,label);EditText e=new EditText(requireContext());inputStyle(e,hint);String normalized=label.toLowerCase(Locale.ROOT);if(normalized.contains("weight")||normalized.contains("moisture")||normalized.contains("kor")||normalized.contains("count")||normalized.contains("cost")||normalized.contains("price")||normalized.contains("temperature")||normalized.contains("pressure")||normalized.contains("time")||normalized.contains("efficiency")||normalized.contains("breakage")||normalized.contains("uncut")||normalized.contains("reject")||normalized.contains("carton")||normalized.contains("recovery")||normalized.contains("output")||normalized.contains("shell weight")||normalized.contains("defect"))e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL|InputType.TYPE_NUMBER_FLAG_SIGNED);else e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);host.addView(inputFrame(e));return e;}

@@ -156,6 +156,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         canRecordStage = AccessMap.canUseFab("RECORD_STAGE", sessionManager.getUserRole(), businessRoles);
         setupTabs();
         handleWarehouseNotification(getIntent());
+        handleBinQr(getIntent());
         insertLineStatusUnderTabs();
         insertMachinesChrome();
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600 && pager != null)
@@ -601,7 +602,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private void batchLabels(List<String> ids, java.util.function.Consumer<List<String>> callback) {
         new Thread(() -> {
             List<String> labels = new ArrayList<>();
-            for (String id : ids) try { QualityBatchEntity b = AppDatabase.getInstance(getApplicationContext()).qualityBatchDao().getBatchById(Long.parseLong(id)); labels.add(b == null ? id : b.getBatchNumber()); } catch (Exception e) { labels.add(id); }
+            for (String id : ids) try { QualityBatchEntity b = AppDatabase.getInstance(getApplicationContext()).qualityBatchDao().getBatchById(Long.parseLong(id)); labels.add(b == null ? id : com.afrinuts.farmos.utils.LotDisplay.shortId(b.getBatchNumber(),WarehouseProgramme.of(b))); } catch (Exception e) { labels.add(id); }
             runOnUiThread(() -> callback.accept(labels));
         }).start();
     }
@@ -650,7 +651,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         ArrayList<String> labels = new ArrayList<>();
         ArrayList<String> keys = new ArrayList<>();
         for (QualityBatchEntity batch : batches) {
-            labels.add(batch.getBatchNumber() + " · " + BatchGradeDisplay.quality(batch) + " · "
+            labels.add(com.afrinuts.farmos.utils.LotDisplay.shortId(batch.getBatchNumber(),WarehouseProgramme.of(batch)) + " · " + BatchGradeDisplay.quality(batch) + " · "
                     + String.format(Locale.getDefault(), "%.0f kg", batch.getWeightKg()));
             keys.add(String.valueOf(batch.getId()));
         }
@@ -742,6 +743,16 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         if (roleLocked) return;
         setIntent(intent);
         handleWarehouseNotification(intent);
+        handleBinQr(intent);
+    }
+    private void handleBinQr(android.content.Intent intent){
+        if(intent==null||adapter==null||pager==null)return;
+        String code=intent.getStringExtra("warehouse_bin_code");if(code==null)return;
+        intent.removeExtra("warehouse_bin_code");
+        UserEntity.UserRole role=sessionManager.getUserRole();
+        if(role==UserEntity.UserRole.FORKLIFT_OPERATOR||role==UserEntity.UserRole.OPERATOR||role==UserEntity.UserRole.FIELD_OFFICER)return;
+        int index=adapter.keys.indexOf("WAREHOUSE");if(index<0)return;
+        pager.setCurrentItem(index,false);pager.post(()->{if(adapter!=null)adapter.warehouse.openBinCode(code);});
     }
     private void handleWarehouseNotification(android.content.Intent intent) {
         // FCM's system-rendered notification supplies its data as plain extras.

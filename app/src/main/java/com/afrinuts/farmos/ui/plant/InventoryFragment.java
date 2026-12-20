@@ -257,12 +257,6 @@ public class InventoryFragment extends Fragment {
         return new RcnQueue(queue,breached);
     }
 
-    static String shortLotLabel(String batchNumber) {
-        if (batchNumber == null || batchNumber.isEmpty()) return "—";
-        BatchNumberGenerator.BatchParts parts=BatchNumberGenerator.parseBatchNumber(batchNumber);
-        return parts == null ? batchNumber : "LOT-"+parts.type+"-"+parts.hash;
-    }
-
     private void render(List<QualityBatchEntity> raw, List<QualityBatchEntity> wip, List<QualityBatchEntity> packed, List<QualityBatchEntity> held,
                         Map<String, List<StageRecordEntity>> stages, Map<Long, SupplierEntity> suppliers, Set<Long> breachedIds) {
         content.removeAllViews();
@@ -314,7 +308,7 @@ public class InventoryFragment extends Fragment {
         LinearLayout.LayoutParams summaryParams = new LinearLayout.LayoutParams(-1, -2); summaryParams.topMargin = dp(5); box.addView(summary, summaryParams);
         if (!breached.isEmpty()) {
             QualityBatchEntity first = breached.get(0);
-            TextView detail = text("Breach: " + first.getBatchNumber() + " is still in store while newer lots reached the line.", 14, 0xFF3D3A35, false);
+            TextView detail = text("Breach: " + com.afrinuts.farmos.utils.LotDisplay.shortId(first.getBatchNumber(),WarehouseProgramme.of(first)) + " is still in store while newer lots reached the line.", 14, 0xFF3D3A35, false);
             detail.setIncludeFontPadding(false);
             LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2); detailParams.topMargin = dp(3); box.addView(detail, detailParams);
         }
@@ -347,7 +341,7 @@ public class InventoryFragment extends Fragment {
                 TextView pos = text(String.valueOf(i + 1), 13, 0xFF7A5F22, true); pos.setGravity(Gravity.CENTER);
                 pos.setBackground(round(0xFFF3EAD8, 999)); head.addView(pos, new LinearLayout.LayoutParams(dp(24), dp(24)));
             }
-            TextView lot = text(shortLotLabel(batch.getBatchNumber()), 16, 0xFF1C1B1A, true); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(8); head.addView(lot, lp);
+            TextView lot = text(com.afrinuts.farmos.utils.LotDisplay.shortId(batch.getBatchNumber(),WarehouseProgramme.of(batch)), 16, 0xFF1C1B1A, true); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.leftMargin = dp(8); head.addView(lot, lp);
             boolean breached = !qualityOnly && "RCN".equals(kind) && breachedIds.contains(batch.getId());
             boolean fifoOverride = "WIP".equals(kind) && hasFifoOverride(records);
             String badge = breached ? "FIFO BREACH" : fifoOverride ? "FIFO OVERRIDE" : "RCN".equals(kind) ? (offered(batch)?"SALE OFFERED":BatchGradeDisplay.quality(batch).toUpperCase(Locale.ROOT))
@@ -425,8 +419,8 @@ public class InventoryFragment extends Fragment {
                 else if(qualityOnly) { String verdict=batch.getKernelQcVerdict(); side="Kernel QC "+(verdict==null||verdict.trim().isEmpty()?"Not yet tested":verdict); }
             }
             String title;
-            if(qualityOnly||compliance||"WIP".equals(kind)) title=shortLotLabel(batch.getBatchNumber());
-            else title=(i+1)+" · "+shortLotLabel(batch.getBatchNumber());
+            if(qualityOnly||compliance||"WIP".equals(kind)) title=com.afrinuts.farmos.utils.LotDisplay.shortId(batch.getBatchNumber(),WarehouseProgramme.of(batch));
+            else title=(i+1)+" · "+com.afrinuts.farmos.utils.LotDisplay.shortId(batch.getBatchNumber(),WarehouseProgramme.of(batch));
             if(qualityOnly&&"WIP".equals(kind)) meta=(latest==null||latest.getMachine()==null||latest.getMachine().trim().isEmpty()?stageName(latest==null?0:latest.getStage()):latest.getMachine())+" · Stage "+(latest==null?0:latest.getStage())+" of 9";
             if(qualityOnly&&"RCN".equals(kind)||qualityOnly&&"PACKED".equals(kind)) meta=supplierRegion;
             int tagBg=breach||"HELD".equals(kind)?0xFFF8E4DD:("PACKED".equals(kind)||tag.startsWith("FIFO OVERRIDE")||"RCN".equals(kind)&&"STANDARD".equals(tag)?0xFFF3EAD8:0xFFE3F0E7);

@@ -165,8 +165,8 @@ public class QualityBatchAdapter extends RecyclerView.Adapter<QualityBatchAdapte
 
             // --- Batch number (unchanged) ---
             String batchNumber = batch.getBatchNumber();
-            tvBatchNumber.setText(batchNumber != null && !batchNumber.isEmpty()
-                    ? (tablet ? batchNumber : "#" + batchNumber) : (tablet ? "—" : "#—"));
+            tvBatchNumber.setText(com.afrinuts.farmos.utils.LotDisplay.shortId(batchNumber,
+                    com.afrinuts.farmos.ui.plant.WarehouseProgramme.of(batch)));
 
             // --- Grade (unchanged — repository computes it) ---
             tvGrade.setText(batch.getQualityGrade().getDisplayName().toUpperCase(Locale.ROOT));

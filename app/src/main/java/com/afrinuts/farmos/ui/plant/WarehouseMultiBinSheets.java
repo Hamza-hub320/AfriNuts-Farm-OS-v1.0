@@ -149,46 +149,11 @@ final class WarehouseMultiBinSheets {
         },b->{finalButton[0]=b;b.setEnabled(false);b.setAlpha(.45f);});
     }
 
-    /** Print the permanent rack plates for a newly created module in one print job. */
-    void rackPlates(java.util.List<WarehouseLocationEntity> bins,String programme,Runnable printed){
-        if(bins.isEmpty())return;
-        LinearLayout body=column();
-        add(body,text(bins.size()+" rack plates · "+bins.get(0).getCode()+" … "+bins.get(bins.size()-1).getCode(),16,MUTED,false),0);
-        add(body,text("Print the generated codes and fix each plate to its rack.",14,MUTED,false),10);
-        WarehouseSheet.show(a,"Print rack plates","Warehouse setup · "+programme,body,"Later","Print plates",dialog->{
-            PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);if(pm==null)return false;
-            WebView doc=new WebView(a);doc.getSettings().setBlockNetworkLoads(true);
-            doc.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
-                PrintJob job=pm.print("Warehouse rack plates",view.createPrintDocumentAdapter("Warehouse rack plates"),null);
-                android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
-                handler.post(new Runnable(){int tries;public void run(){if(job.isCompleted()){printed.run();doc.destroy();}
-                    else if(job.isCancelled()||job.isFailed()||++tries>600)doc.destroy();else handler.postDelayed(this,1000);}});
-            }});
-            StringBuilder html=new StringBuilder("<html><body style='font-family:sans-serif'>");
-            for(WarehouseLocationEntity bin:bins)html.append("<section style='page-break-after:always'><h3>RACK PLATE · PERMANENT</h3><h1>")
-                    .append(escape(bin.getCode())).append("</h1><p>").append(escape(path(bin)+" · "+programme)).append("</p></section>");
-            html.append("</body></html>");doc.loadDataWithBaseURL(null,html.toString(),"text/html","UTF-8",null);return true;
-        });
+    void rackPlates(java.util.List<WarehouseLocationEntity> bins,String programme,boolean bay,Runnable printed){
+        WarehouseLabelPrints.rackPreview(a,bins,programme,bay,printed);
     }
     void rackPlate(WarehouseLocationEntity bin,String programme,Runnable printed){
-        LinearLayout body=column();
-        LinearLayout plate=column();plate.setPadding(dp(18),dp(18),dp(18),dp(18));plate.setBackground(round(0xff0a5530,18));
-        add(plate,text("RACK PLATE · PERMANENT",13,0xffdceee2,true),0);
-        add(plate,text(bin.getCode(),26,0xffffffff,true),5);
-        add(plate,text(path(bin)+" · "+programme,15,0xffffffff,false),5);add(body,plate,0);
-        add(body,text("Fix the plate to the rack. Reprint only when the plate is damaged or lost.",14,MUTED,false),12);
-        WarehouseSheet.show(a,"Print rack plate","Location setup · "+bin.getCode(),body,"Cancel","Print rack plate",d->{
-            PrintManager pm=(PrintManager)a.getSystemService(Context.PRINT_SERVICE);if(pm==null)return false;
-            WebView doc=new WebView(a);doc.getSettings().setBlockNetworkLoads(true);
-            doc.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
-                PrintJob job=pm.print("Warehouse rack plate",view.createPrintDocumentAdapter("Warehouse rack plate"),null);
-                android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
-                handler.post(new Runnable(){int tries;public void run(){if(job.isCompleted()){printed.run();doc.destroy();}
-                    else if(job.isCancelled()||job.isFailed()||++tries>600)doc.destroy();else handler.postDelayed(this,1000);}});
-            }});
-            String html="<html><body style='font-family:sans-serif'><h3>RACK PLATE · PERMANENT</h3><h1>"+escape(bin.getCode())+"</h1><p>"+escape(path(bin)+" · "+programme)+"</p></body></html>";
-            doc.loadDataWithBaseURL(null,html,"text/html","UTF-8",null);return true;
-        });
+        WarehouseLabelPrints.singleRack(a,bin,programme,printed);
     }
     private static String escape(String s){return s==null?"—":android.text.TextUtils.htmlEncode(s);}
     private static String amount(double n){return String.format(Locale.US,n==Math.rint(n)?"%,.0f":"%,.2f",n);}
@@ -212,11 +177,11 @@ final class WarehouseMultiBinSheets {
                 +".foot{width:100%;border-collapse:collapse;margin-top:14px}.foot td{vertical-align:bottom}"
                 +".qr{text-align:center;width:110px;font-size:12px;font-weight:700;color:#59544c}"
                 +"img{width:86px;height:86px;image-rendering:pixelated}"
-                +"@media print{section{border-radius:0;break-inside:avoid}.rack{display:none}.label{break-after:page;border:0;padding:5mm;min-height:130mm}body{margin:0}}";
+                +"@page{size:100mm 150mm;margin:5mm}@media print{section{border-radius:0;break-inside:avoid}.rack{display:none}.label{break-after:page;border:0;padding:5mm;min-height:130mm}body{margin:0}}";
         return "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>"+style+"</style></head><body>"
-                +"<section class='rack'><small>RACK PLATE · PERMANENT · FIXED TO THE RACK</small><h1>"+escape(p.code)+"</h1><p>"+escape(path(bin)+" · "+prog)+"</p></section>"
+
                 +"<section class='label' style='"+(held?"border-color:#b3402a":"")+"'><small>BATCH LABEL · TEMPORARY · ON THE PALLET</small>"
-                +"<h2>"+escape(shortId(b.getBatchNumber()))+"</h2><small>"+escape(b.getBatchNumber())+"</small><hr>"
+                +"<h2>"+escape(com.afrinuts.farmos.utils.LotDisplay.shortId(b.getBatchNumber(),programme))+"</h2><small>"+escape(b.getBatchNumber())+"</small><hr>"
                 +"<table class='rows'>"
                 +row("Supplier",supplier)+row("Programme · grade",held?"HELD — FAIL":prog+" · "+grade)
                 +row("In this bin",p.bags+" "+unit+" · "+amount(p.kg)+" kg")
@@ -227,8 +192,12 @@ final class WarehouseMultiBinSheets {
                 +"<table class='foot'><tr><td>Belongs in bin<br><h2>"+escape(p.code)+"</h2></td>"
                 +"<td class='qr'><img src='data:image/png;base64,"+encoded+"'><br>Internal record<br>login required</td></tr></table></section></body></html>";
     }
+    String heldLabel(QualityBatchEntity b,WarehousePartEntity part,List<WarehousePartEntity> parts,
+                     WarehouseLocationEntity bin,String programme,String supplier,String failure,boolean packed){
+        String date=new java.text.SimpleDateFormat("d MMM yyyy",Locale.getDefault()).format(new Date(part.confirmedAt));
+        return labelHtml(b,part,parts,bin,programme,"",supplier,failure,date,packed);
+    }
     private static String row(String label,String value){return "<tr><td>"+escape(label)+"</td><td>"+escape(value)+"</td></tr>";}
-    private static String shortId(String id){if(id==null)return "—";return id.length()>24?"LOT-"+id.substring(id.length()-6):id;}
     void labels(String subtitle,QualityBatchEntity batch,List<WarehousePartEntity> parts,Map<String,WarehouseLocationEntity> bins,
                 String programme,String grade,String supplier,String failure,boolean packed,boolean reprint,String focus,LabelPrinted printed){
         if(parts.isEmpty())return;
@@ -271,7 +240,7 @@ final class WarehouseMultiBinSheets {
             for(int i=0;i<html.length;i++){if((focus!=null&&i!=selected[0])||!parts.get(i).confirmed)continue;String h=html[i];int start=h.indexOf("<body>")+6,end=h.indexOf("</body>");document.append(h,start,end).append("<div style='page-break-after:always'></div>");}
             WebView doc=new WebView(a);doc.getSettings().setBlockNetworkLoads(true);
             doc.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView view,String url){
-                PrintJob job=pm.print("Warehouse batch labels",view.createPrintDocumentAdapter("Warehouse batch labels"),null);
+                PrintJob job=pm.print("Warehouse batch labels",view.createPrintDocumentAdapter("Warehouse batch labels"),WarehouseLabelPrints.thermalAttributes());
                 android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
                 handler.post(new Runnable(){int tries;public void run(){if(job.isCompleted()){for(int i=0;i<parts.size();i++)if(parts.get(i).confirmed&&(focus==null||i==selected[0]))printed.accept(parts.get(i),html[i],identicalReprint[i]);doc.destroy();}
                     else if(job.isCancelled()||job.isFailed()||++tries>600){doc.destroy();}else handler.postDelayed(this,1000);}});

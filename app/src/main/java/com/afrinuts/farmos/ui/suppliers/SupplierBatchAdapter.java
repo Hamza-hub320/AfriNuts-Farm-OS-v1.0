@@ -115,7 +115,7 @@ public class SupplierBatchAdapter extends RecyclerView.Adapter<SupplierBatchAdap
                   OnBatchDisputeClickListener disputeClick,
                   boolean isLast) {
             String full=batch.getBatchNumber()==null?"—":batch.getBatchNumber();
-            String shortId=full.length()>18?"…-"+full.substring(full.lastIndexOf('-')+1):full;
+            String shortId=com.afrinuts.farmos.utils.LotDisplay.shortId(full,com.afrinuts.farmos.ui.plant.WarehouseProgramme.of(batch));
             tvBatchNumber.setText(shortId);
             tvBatchNumber.setContentDescription("Batch "+full);
             tvBatchNumber.setSingleLine(false);

@@ -459,8 +459,16 @@ service cloud.firestore {
 
       match /location_moves/{moveId} {
         allow read: if canWarehouseView(farmId);
-        allow create: if canWarehouseConfirm(farmId) && request.resource.data.reason is string
-          && request.resource.data.reason.size() > 0;
+        allow create: if (canWarehouseConfirm(farmId) && request.resource.data.reason is string
+          && request.resource.data.reason.size() > 0) || (
+            qcMember(farmId) && request.resource.data.reason is string
+            && request.resource.data.reason.matches('HELD_LABEL .+')
+            && request.resource.data.batchId is int
+            && request.resource.data.fromCode is string
+            && request.resource.data.fromCode == request.resource.data.toCode
+            && get(/databases/$(database)/documents/farms/$(farmId)/warehouse_locations/$(request.resource.data.toCode)).data.zone == 'HELD'
+            && get(/databases/$(database)/documents/farms/$(farmId)/warehouse_locations/$(request.resource.data.toCode)).data.currentBatchId == request.resource.data.batchId
+          );
         allow update, delete: if false;
       }
 
