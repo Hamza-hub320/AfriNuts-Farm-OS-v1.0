@@ -67,7 +67,7 @@ public class SupplierDeliveryAdapter extends RecyclerView.Adapter<SupplierDelive
         }
 
         void bind(SupplierEntity.Delivery delivery) {
-            tvDeliveryBatch.setText("#" + delivery.getBatchNumber());
+            tvDeliveryBatch.setText(com.afrinuts.farmos.utils.LotDisplay.shortId(delivery.getBatchNumber()));
             tvDeliveryGrade.setText(delivery.getGrade());
             tvDeliveryDate.setText(delivery.getFormattedDate());
             tvDeliveryQuantity.setText(delivery.getFormattedQuantity());

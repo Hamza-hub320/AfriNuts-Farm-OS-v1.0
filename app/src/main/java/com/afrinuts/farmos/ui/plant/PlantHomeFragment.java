@@ -91,7 +91,7 @@ public class PlantHomeFragment extends Fragment {
         return batch == null ? Long.MAX_VALUE : batch.getProcessingDate();
     }
     private void addLotCard(String id,QualityBatchEntity batch,List<StageRecordEntity> records){
-        String number=batch==null?id:batch.getBatchNumber(); StageRecordEntity last=records.get(records.size()-1);
+        String number=batch==null?id:com.afrinuts.farmos.utils.LotDisplay.shortId(batch.getBatchNumber()); StageRecordEntity last=records.get(records.size()-1);
         if(getResources().getConfiguration().smallestScreenWidthDp>=600){addTabletLotRow(id,batch,number,last);return;}
         LinearLayout card=new LinearLayout(requireContext());card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(16),dp(14),dp(16),dp(14));card.setBackgroundResource(R.drawable.bg_farm_summary_white);card.setClickable(true);card.setFocusable(true);
         LinearLayout heading=new LinearLayout(requireContext());heading.setOrientation(LinearLayout.HORIZONTAL);heading.setGravity(Gravity.CENTER_VERTICAL);

@@ -91,7 +91,7 @@ public final class AccessMap {
     }
     public static boolean canPrintWarehouseLabels(UserRole role, String businessRoles) {
         return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.SUPERVISOR
-                || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
+                || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
     }
     public static boolean canManageWarehouseLocation(UserRole role, String businessRoles) {
         return role == UserRole.OWNER || role == UserRole.CEO

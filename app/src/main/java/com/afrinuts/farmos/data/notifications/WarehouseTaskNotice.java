@@ -12,14 +12,6 @@ public final class WarehouseTaskNotice {
     public static String value(Map<String,String> m,String key,String fallback) {
         String v=m.get(key);return v==null||v.isEmpty()?fallback:v;
     }
-    public static String shortLot(String lot,String programme) {
-        if(lot==null||lot.isEmpty())return "Lot";
-        if(programme==null||programme.isEmpty()){
-            if(lot.matches("(?i)LOT-(ORG|CONV)-[A-Z0-9]+"))return lot;
-            programme="CONV";
-        }
-        return "LOT-"+programme+"-"+lot.substring(lot.lastIndexOf('-')+1);
-    }
     public static Map<String,String> from(DocumentSnapshot d,String uid,String farm) {
         Map<String,String> m=new HashMap<>();
         m.put("uid",uid);m.put("farmId",farm);m.put("eventId",d.getId());
@@ -28,7 +20,7 @@ public final class WarehouseTaskNotice {
             {"programme","programme"},{"grade","grade"},{"from","from"},{"to","to"},
             {"zone","zone"},{"reason","reason"},{"createdAt","createdAt"}};
         for(String[] f:fields)if(d.get(f[0])!=null)m.put(f[1],String.valueOf(d.get(f[0])));
-        m.put("lot",shortLot(d.getString("lot"),d.getString("programme")));
+        m.put("lot",com.afrinuts.farmos.utils.LotDisplay.shortId(d.getString("lot"),d.getString("programme")));
         Long rev=d.getLong("revision"),seq=d.getLong("deliverySequence"),seen=d.getLong("seenAt");
         m.put("delivery",(rev==null?0:rev)+"-"+(seq==null?0:seq));
         Long count=d.getLong("reminderCount");
