@@ -22,12 +22,13 @@ public class MachinesFragment extends Fragment {
     private String roles="",selected;
     private LinearLayout list;
     private int generation;
+    private ScrollView scroll;
     private com.afrinuts.farmos.data.sync.MachineSync sync;
     static MachinesFragment newInstance(long farm){MachinesFragment f=new MachinesFragment();Bundle b=new Bundle();b.putLong("farm",farm);f.setArguments(b);return f;}
     @Override public void onCreate(@Nullable Bundle b){super.onCreate(b);farm=requireArguments().getLong("farm");
         if(b!=null)selected=b.getString("selected");}
     @Nullable @Override public View onCreateView(@NonNull LayoutInflater inflater,@Nullable ViewGroup parent,@Nullable Bundle state){
-        Context c=requireContext();ScrollView scroll=new ScrollView(c);scroll.setFillViewport(true);scroll.setClipToPadding(false);
+        Context c=requireContext();scroll=new ScrollView(c);scroll.setFillViewport(true);scroll.setClipToPadding(false);
         scroll.setPadding(dp(c,8),dp(c,8),dp(c,8),dp(c,72));list=column(c);scroll.addView(list);return scroll;
     }
     @Override public void onViewCreated(@NonNull View v,@Nullable Bundle b){
@@ -65,7 +66,18 @@ public class MachinesFragment extends Fragment {
     private boolean isStarted(){return getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED);}
     private void render(List<MachineStore.Entry> data){
         Context c=requireContext();list.removeAllViews();
-        if(!allowed){add(list,text(c,"Machines are unavailable for your role.",15,MUTED,true),-1,-2,12);return;}
+        if(tablet()&&allowed){
+            String remembered=((PlantHubActivity)requireActivity()).selectedMachineId();
+            if(remembered!=null)selected=remembered;
+            boolean found=false;
+            for(MachineStore.Entry e:data)if(e.machine.id.equals(selected))found=true;
+            if(!found){
+                selected=null;
+                for(MachineStore.Entry e:data)if(e.machine.stage==4){selected=e.machine.id;break;}
+                if(selected==null&&!data.isEmpty())selected=data.get(0).machine.id;
+            }
+        }
+        if(!allowed){if(tablet())((PlantHubActivity)requireActivity()).showNoMachineDetail();add(list,text(c,"Machines are unavailable for your role.",15,MUTED,true),-1,-2,12);return;}
         if(operator)add(list,text(c,"Showing machines for your assignment",14,MUTED,true),-1,-2,8);
         else if(!tablet()) {
             int[] totals=new int[4];for(MachineStore.Entry e:data)for(int i=0;i<4;i++)totals[i]+=e.minutes[i];
@@ -91,16 +103,10 @@ public class MachinesFragment extends Fragment {
             }add(card,r,-1,-2,8);}
             card.setOnClickListener(v->open(e.machine.id));add(list,card,-1,-2,12);
         }
-        if(tablet()&&!operator&&!data.isEmpty()){
-            int[] totals=new int[4];for(MachineStore.Entry e:data)for(int i=0;i<4;i++)totals[i]+=e.minutes[i];
-            LinearLayout summary=card(c),head=row(c);weight(head,text(c,"Downtime today — by cause",17,INK,true));
-            gap(head,6);head.addView(pill(c,duration(total(totals)).toUpperCase(Locale.ROOT)+" TOTAL",SAND,MUTED));add(summary,head,-1,-2,0);
-            add(summary,text(c,"Across all "+data.size()+" machines on the line.",13,MUTED,false),-1,-2,6);
-            causeRows(summary,totals,true);add(list,summary,-1,-2,12);
-        }
-        if(tablet()&&!data.isEmpty()){
-            boolean found=false;for(MachineStore.Entry e:data)if(e.machine.id.equals(selected))found=true;
-            if(!found){selected=data.get(0).machine.id;((PlantHubActivity)requireActivity()).showMachineDetail(farm,selected);}
+        if(tablet()){
+            PlantHubActivity host=(PlantHubActivity)requireActivity();
+            if(selected!=null&&!data.isEmpty())host.showMachineDetail(farm,selected);
+            else host.showNoMachineDetail();
         }
     }
     private LinearLayout metric(Context c,String label,String value){
@@ -110,22 +116,29 @@ public class MachinesFragment extends Fragment {
         return l;
     }
     private void compact(Context c,MachineStore.Entry e){
-        LinearLayout item=column(c);pad(item,12);
         boolean active=e.machine.id.equals(selected);
+        LinearLayout item=column(c);pad(item,12);
         item.setBackground(bg(c,active?PALE:WHITE,16,0));
-        LinearLayout top=row(c);weight(top,text(c,e.machine.name,16,INK,true));gap(top,8);
+        LinearLayout top=row(c);weight(top,text(c,e.machine.name,16,INK,true));gap(top,6);
         top.addView(statusPill(c,e.status()));add(item,top,-1,-2,0);
-        add(item,text(c,MachineStore.stageLabel(e.machine.stage),13,MUTED,false),-1,-2,4);
-        add(item,text(c,e.throughput()+" · Down "+e.total()+" min",12,MUTED,true),-1,-2,4);
+        LinearLayout bottom=row(c);
+        weight(bottom,text(c,MachineStore.stageLabel(e.machine.stage),13,MUTED,false));
+        gap(bottom,6);
+        TextView metrics=text(c,e.throughput()+" · Down "+e.total()+" min",12,MUTED,true);
+        metrics.setGravity(Gravity.END);
+        bottom.addView(metrics);add(item,bottom,-1,-2,4);
+        item.setSelected(active);
         item.setOnClickListener(v->open(e.machine.id));add(list,item,-1,-2,4);
+        if(!active){View divider=new View(c);divider.setBackgroundColor(LINE);add(list,divider,-1,1,2);}
     }
     static String topCause(int[] mins){int max=0,index=-1;for(int i=0;i<mins.length;i++)if(mins[i]>max){max=mins[i];index=i;}return index<0?"None":MachineStore.CAUSES[index];}
     private boolean tablet(){return getResources().getConfiguration().smallestScreenWidthDp>=600;}
-    private void open(String id){selected=id;renderSelection();if(tablet())((PlantHubActivity)requireActivity()).showMachineDetail(farm,id);
-        else {android.content.Intent intent=new android.content.Intent(requireContext(),MachineDetailActivity.class);intent.putExtra("machine",id);intent.putExtra("farm",farm);startActivity(intent);}}
+    private void open(String id){selected=id;if(tablet())((PlantHubActivity)requireActivity()).showMachineDetail(farm,id);renderSelection();if(tablet())return;
+        {android.content.Intent intent=new android.content.Intent(requireContext(),MachineDetailActivity.class);intent.putExtra("machine",id);intent.putExtra("farm",farm);startActivity(intent);}}
     private void renderSelection(){refresh();}
+    void focusList(){if(scroll!=null){scroll.smoothScrollTo(0,0);scroll.requestFocus();}}
     void record(){if(!allowed)return;
-        String fixed=operator&&stage!=null?selected:"";
+        String fixed=tablet()&&selected!=null?selected:"";
         MachineDialog.open("DOWN",farm,fixed,"","").show(getParentFragmentManager(),"machine_down");}
     void addMachine(){if(AccessMap.canManageMachines(new SessionManager(requireContext()).getUserRole(),roles))
         MachineDialog.open("ADD",farm,"","","").show(getParentFragmentManager(),"machine_add");}

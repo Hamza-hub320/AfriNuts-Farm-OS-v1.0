@@ -38,6 +38,8 @@ public final class MachineStore {
         public StageRecordEntity latestStage;
         public String lot="";
         public double outputKg, durationMinutes;
+        public boolean stageRecordedToday;
+        public boolean hasTodayData(){return stageRecordedToday || total()>0;}
         public String status(){return latestStage==null?"IDLE":"RUNNING";}
         public String throughput(){
             if(durationMinutes<=0 || outputKg<=0)return "No data yet";
@@ -81,9 +83,10 @@ public final class MachineStore {
             }
             if(e==null){e=new Entry();PlantMachineEntity m=new PlantMachineEntity();m.id=id;m.farmId=farm;m.stage=s.getStage();m.name=s.getMachine().trim();e.machine=m;e.sourceStageRecordId=s.getId();entries.put(id,e);}
             if(e.sourceStageRecordId.isEmpty() && e.machine.name.equalsIgnoreCase(s.getMachine().trim()))e.sourceStageRecordId=s.getId();
+            if(sameDay(s.getDate(),System.currentTimeMillis()))e.stageRecordedToday=true;
             if(sameDay(s.getDate(),System.currentTimeMillis())&&s.getOutputWeightKg()>0){
                 // Only an explicitly recorded duration can support a measured rate.
-                double minutes=recordedMinutes(s.getStageDataJson());
+                double minutes=recordedMinutes(s.getStageDataJson(),s.getStage());
                 if(minutes>0){e.outputKg+=s.getOutputWeightKg();e.durationMinutes+=minutes;}
             }
             if(latest.get(s.getBatchId())==s && s.getStage()<9 && (e.latestStage==null||s.getDate()>e.latestStage.getDate())){
@@ -104,11 +107,15 @@ public final class MachineStore {
         if(sameDay(record.date,today))
             for(int i=0;i<CAUSES.length;i++)if(CAUSES[i].equals(record.cause))entry.minutes[i]+=record.minutes;
     }
-    public static double recordedMinutes(String json){
+    /** Stage forms 3, 5 and 6 record Time in hours. Explicit minute fields stay in minutes. */
+    public static double recordedMinutes(String json,int stage){
         try{
             JsonObject obj=JsonParser.parseString(json).getAsJsonObject();
-            for(String key:new String[]{"Duration (minutes)","Time (minutes)","Time"}){
+            for(String key:new String[]{"Duration (minutes)","Time (minutes)"}){
                 if(obj.has(key)){double n=obj.get(key).getAsDouble();if(Double.isFinite(n)&&n>0)return n;}
+            }
+            if((stage==3||stage==5||stage==6)&&obj.has("Time")){
+                double n=obj.get("Time").getAsDouble();if(Double.isFinite(n)&&n>0)return n*60;
             }
         }catch(Exception ignored){}
         return 0;

@@ -17,7 +17,7 @@ import static com.afrinuts.farmos.ui.plant.MachineUi.*;
 
 public class MachineDetailFragment extends Fragment {
     static MachineDetailFragment create(long farm,String id){MachineDetailFragment f=new MachineDetailFragment();Bundle b=new Bundle();b.putLong("farm",farm);b.putString("id",id);f.setArguments(b);return f;}
-    private LinearLayout content, fixedHeader;private long farm;private String id;private int generation;private boolean management,editable;private UserEntity signedIn;
+    private LinearLayout content, fixedHeader;private long farm;private String id;private int generation;private boolean management,editable,canRecord;private UserEntity signedIn;
     @Nullable @Override public View onCreateView(@NonNull LayoutInflater i,@Nullable ViewGroup p,@Nullable Bundle state){
         farm=requireArguments().getLong("farm");id=requireArguments().getString("id");
         Context c=requireContext();LinearLayout root=column(c);pad(root,16);
@@ -29,9 +29,17 @@ public class MachineDetailFragment extends Fragment {
     }
     @Override public void onViewCreated(@NonNull View v,@Nullable Bundle b){
         AppDatabase db=AppDatabase.getInstance(requireContext());
+        db.getInvalidationTracker().addObserver(stageObserver);
         db.plantMachineDao().observeMachines(farm).observe(getViewLifecycleOwner(),x->refresh());
         db.plantMachineDao().observeDowntimes(farm).observe(getViewLifecycleOwner(),x->refresh());
         refresh();
+    }
+    private final androidx.room.InvalidationTracker.Observer stageObserver=new androidx.room.InvalidationTracker.Observer("processing_stage_records"){
+        @Override public void onInvalidated(Set<String> tables){if(getActivity()!=null)getActivity().runOnUiThread(()->refresh());}
+    };
+    @Override public void onDestroyView(){
+        AppDatabase.getInstance(requireContext()).getInvalidationTracker().removeObserver(stageObserver);
+        content=null;super.onDestroyView();
     }
     @Override public void onResume(){super.onResume();refresh();}
     private void refresh(){
@@ -43,23 +51,32 @@ public class MachineDetailFragment extends Fragment {
             if(ok) for(MachineStore.Entry e:MachineStore.catalogue(app,farm,null))
                 if(e.machine.id.equals(id) && (u.getRole()!=UserEntity.UserRole.OPERATOR ||
                     com.afrinuts.farmos.utils.PlantAssignment.allows(u,e.machine.stage))) found=e;
+            if(found!=null)for(MachineDowntimeEntity d:found.records){
+                AppDatabase db=AppDatabase.getInstance(app);
+                if(d.createdBy!=null && (d.createdBy.equals(d.createdById)||d.createdBy.matches("[A-Za-z0-9]{24,}")))
+                    d.createdBy=com.afrinuts.farmos.utils.AuditActorNames.resolveUid(db,d.createdBy);
+                if(d.editedBy!=null && (d.editedBy.equals(d.editedById)||d.editedBy.matches("[A-Za-z0-9]{24,}")))
+                    d.editedBy=com.afrinuts.farmos.utils.AuditActorNames.resolveUid(db,d.editedBy);
+            }
             MachineStore.Entry result=found;
             if(getActivity()!=null)getActivity().runOnUiThread(()->{
                 if(!isAdded()||content==null||g!=generation)return;
                 content.removeAllViews();if(result==null){add(content,text(requireContext(),"Machine unavailable for this role.",16,MUTED,true),-1,-2,12);return;}
                 management=AccessMap.canManageMachines(u.getRole(),u.getBusinessRoles());
-                editable=management;signedIn=u;render(result);
+                editable=management;canRecord=AccessMap.canRecordDowntime(u.getRole(),u.getBusinessRoles());signedIn=u;render(result);
             });
         }).start();
     }
     private void dialog(String mode,String record){MachineDialog.open(mode,farm,id,"",record).show(getParentFragmentManager(),"machine_dialog");}
-    private void back(){if(getActivity() instanceof PlantHubActivity)((PlantHubActivity)getActivity()).clearMachineDetail();else requireActivity().finish();}
-    private LinearLayout section(Context c){
-        LinearLayout l=card(c);l.setPadding(dp(c,20),dp(c,18),dp(c,20),dp(c,18));return l;
+    private void back(){
+        if(getResources().getConfiguration().smallestScreenWidthDp>=600 && getActivity() instanceof PlantHubActivity)
+            ((PlantHubActivity)getActivity()).focusMachines();
+        else requireActivity().finish();
     }
-    private void factLast(LinearLayout card,String label,String value){
-        Context c=card.getContext();LinearLayout r=row(c);weight(r,text(c,label,14,MUTED,false));
-        TextView v=text(c,value,14,INK,true);v.setGravity(Gravity.END);weight(r,v);add(card,r,-1,-2,12);
+    private LinearLayout section(Context c){
+        LinearLayout l=card(c);
+        if(getResources().getConfiguration().smallestScreenWidthDp>=600)l.setBackground(bg(c,SAND,24,0));
+        l.setPadding(dp(c,20),dp(c,18),dp(c,20),dp(c,18));return l;
     }
     private void render(MachineStore.Entry e){
         Context c=requireContext();PlantMachineEntity m=e.machine;
@@ -82,29 +99,39 @@ public class MachineDetailFragment extends Fragment {
         fixedHeader.addView(header);
         }
         LinearLayout hero=card(c),h=row(c);hero.setBackground(bg(c,WHITE,28,LINE));
+        String current=e.latestStage!=null?com.afrinuts.farmos.utils.LotDisplay.shortId(e.lot):"None";
         if(tablet){
-            add(hero,text(c,MachineStore.stageLabel(m.stage).toUpperCase(Locale.ROOT),13,GREEN,true),-1,-2,0);
-            add(hero,text(c,m.name,25,INK,true),-1,-2,5);
-            add(hero,text(c,(m.type==null||m.type.isEmpty()?"Type not recorded":m.type),15,MUTED,false),-1,-2,4);
-        }
-ImageView icon=new ImageView(c);icon.setImageResource(machineIcon(m.stage));
-        icon.setColorFilter(GREEN);icon.setScaleType(ImageView.ScaleType.CENTER);icon.setBackground(bg(c,PALE,99,0));
-        h.addView(icon,new LinearLayout.LayoutParams(dp(c,54),dp(c,54)));gap(h,12);
-        LinearLayout labels=column(c);add(labels,text(c,m.name,21,INK,true),-1,-2,0);add(labels,text(c,MachineStore.stageLabel(m.stage),14,MUTED,false),-1,-2,4);weight(h,labels);if(!tablet)add(hero,h,-1,-2,0);
-        LinearLayout pills=row(c);pills.addView(pill(c,"●  "+(e.latestStage==null?"Idle":"Running"),e.latestStage==null?SAND:PALE,e.latestStage==null?MUTED:GREEN));gap(pills,8);pills.addView(pill(c,"Stage "+m.stage+" of 9",SAND,MUTED));add(hero,pills,-1,-2,12);line(hero);
-        LinearLayout facts=row(c);LinearLayout type=column(c);add(type,text(c,"TYPE",12,MUTED,true),-1,-2,0);add(type,text(c,m.type==null||m.type.isEmpty()?"Not recorded":m.type,15,INK,true),-1,-2,5);weight(facts,type);
-        gap(facts,10);LinearLayout lot=column(c);add(lot,text(c,"CURRENT LOT",12,MUTED,true),-1,-2,0);
-        String current=e.latestStage!=null?e.lot:"None";
-        add(lot,text(c,current,15,INK,true),-1,-2,5);weight(facts,lot);if(!tablet)add(hero,facts,-1,-2,12);
-        else {
-
+            hero=column(c);
+            add(hero,text(c,MachineStore.stageLabel(m.stage).toUpperCase(Locale.ROOT),14,GREEN,true),-1,-2,0);
+            add(hero,text(c,m.name,26,INK,true),-1,-2,4);
+            LinearLayout description=row(c);
+            String type=m.type==null||m.type.trim().isEmpty()?"Type not recorded":m.type;
+            if(e.latestStage!=null)type+=" · on "+current+" since "+time(e.latestStage.getDate());
+            else type+=" · no current lot";
+            description.addView(text(c,type,15,MUTED,false),new LinearLayout.LayoutParams(-2,-2));gap(description,8);
+            description.addView(statusPill(c,e.status()));add(hero,description,-1,-2,5);
+        } else {
+            ImageView icon=new ImageView(c);icon.setImageResource(machineIcon(m.stage));
+            icon.setColorFilter(GREEN);icon.setScaleType(ImageView.ScaleType.CENTER);icon.setBackground(bg(c,PALE,99,0));
+            h.addView(icon,new LinearLayout.LayoutParams(dp(c,54),dp(c,54)));gap(h,12);
+            LinearLayout labels=column(c);add(labels,text(c,m.name,21,INK,true),-1,-2,0);
+            add(labels,text(c,MachineStore.stageLabel(m.stage),14,MUTED,false),-1,-2,4);weight(h,labels);add(hero,h,-1,-2,0);
+            LinearLayout pills=row(c);pills.addView(statusPill(c,e.status()));gap(pills,8);
+            pills.addView(pill(c,"Stage "+m.stage+" of 9",SAND,MUTED));add(hero,pills,-1,-2,12);line(hero);
+            LinearLayout facts=row(c);LinearLayout type=column(c);
+            add(type,text(c,"TYPE",12,MUTED,true),-1,-2,0);
+            add(type,text(c,m.type==null||m.type.isEmpty()?"Not recorded":m.type,15,INK,true),-1,-2,5);weight(facts,type);
+            gap(facts,10);LinearLayout lot=column(c);add(lot,text(c,"CURRENT LOT",12,MUTED,true),-1,-2,0);
+            add(lot,text(c,current,15,INK,true),-1,-2,5);weight(facts,lot);add(hero,facts,-1,-2,12);
         }
         add(content,hero,-1,-2,tablet?0:12);
-        int total=e.total();String uptime=String.format(Locale.US,"%.1f%%",100.0*Math.max(0,480-total)/480);
+        int total=e.total();
+        String uptime=tablet && !e.hasTodayData()?"No data yet":String.format(Locale.US,"%.1f%%",100.0*Math.max(0,480-total)/480);
         LinearLayout stats=row(c);weight(stats,stat(c,"Throughput today",e.throughput(),true));gap(stats,10);
-        weight(stats,stat(c,"Downtime today",total+" min",false));gap(stats,10);weight(stats,stat(c,"Uptime",uptime,false));for(int i=0;i<stats.getChildCount();i++){
+        weight(stats,stat(c,"Downtime today",tablet&&!e.hasTodayData()?"No data yet":total+" min",false));gap(stats,10);weight(stats,stat(c,"Uptime",uptime,false));for(int i=0;i<stats.getChildCount();i++){
             View child=stats.getChildAt(i);if(child instanceof LinearLayout){
-                ViewGroup.LayoutParams lp=child.getLayoutParams();lp.height=dp(c,104);child.setLayoutParams(lp);
+                ViewGroup.LayoutParams lp=child.getLayoutParams();lp.height=dp(c,tablet?86:104);child.setLayoutParams(lp);
+                if(tablet && i>0)child.setBackground(bg(c,SAND,20,0));
             }
         }
         add(content,stats,-1,-2,12);
@@ -112,7 +139,10 @@ ImageView icon=new ImageView(c);icon.setImageResource(machineIcon(m.stage));
         weight(causeHead,text(c,"Downtime today — by cause",17,INK,true));
         causeHead.addView(text(c,total+" min",14,MUTED,true));add(causes,causeHead,-1,-2,0);
         causeRows(causes,e.minutes,false);add(causes,text(c,"Uptime is the share of 480 scheduled minutes not down today.",13,MUTED,false),-1,-2,12);add(content,causes,-1,-2,12);
-        LinearLayout currentCard=section(c);add(currentCard,text(c,"Current lot",17,INK,true),-1,-2,0);
+        LinearLayout currentCard=section(c);
+        LinearLayout currentHead=row(c);weight(currentHead,text(c,"Current lot",17,INK,true));
+        currentHead.addView(text(c,e.status().equals("RUNNING")?"Running":"Idle",14,MUTED,true));
+        add(currentCard,currentHead,-1,-2,0);
         if("None".equals(current))add(currentCard,text(c,"No lot is currently being processed on this machine.",14,MUTED,false),-1,-2,10);
         else {fact(currentCard,"Lot",current);fact(currentCard,"Stage",MachineStore.stageLabel(m.stage));fact(currentCard,"On this machine since",time(e.latestStage.getDate())+" · "+e.latestStage.getShift());}
         add(content,currentCard,-1,-2,12);
@@ -137,8 +167,22 @@ ImageView icon=new ImageView(c);icon.setImageResource(machineIcon(m.stage));
         LinearLayout maintenance=section(c);LinearLayout maintenanceHead=row(c);
         weight(maintenanceHead,text(c,"Maintenance",17,INK,true));maintenanceHead.addView(text(c,"Machine record",14,MUTED,true));
         add(maintenance,maintenanceHead,-1,-2,0);
-        fact(maintenance,"Installed",date(m.installedDate));fact(maintenance,"Last maintenance",m.lastMaintenance>0?date(m.lastMaintenance):"No data yet");factLast(maintenance,"Next maintenance",m.nextMaintenance>0?date(m.nextMaintenance):"No data yet");add(content,maintenance,-1,-2,12);
-        LinearLayout actions=row(c);Button backButton=button(c,"Back to Machines",false),record=button(c,"Record downtime",true);
-        weight(actions,backButton);gap(actions,10);weight(actions,record);backButton.setOnClickListener(v->back());record.setOnClickListener(v->dialog("DOWN",""));add(content,actions,-1,52,16);
+        fact(maintenance,"Installed",date(m.installedDate));fact(maintenance,"Last maintenance",m.lastMaintenance>0?date(m.lastMaintenance):"No data yet");fact(maintenance,"Next maintenance",m.nextMaintenance>0?date(m.nextMaintenance):"No data yet");add(content,maintenance,-1,-2,12);
+        LinearLayout actions=row(c);
+        if(tablet){
+            if(editable){
+                Button editButton=button(c,"Edit machine",false);weight(actions,editButton);
+                editButton.setOnClickListener(v->dialog("EDIT_MACHINE",""));
+            }
+        } else {
+            Button backButton=button(c,"Back to Machines",false);weight(actions,backButton);
+            backButton.setOnClickListener(v->back());
+        }
+        if(canRecord){
+            if(actions.getChildCount()>0)gap(actions,10);
+            Button record=button(c,"Record downtime",true);weight(actions,record);
+            record.setOnClickListener(v->dialog("DOWN",""));
+        }
+        if(actions.getChildCount()>0)add(content,actions,-1,52,16);
     }
 }

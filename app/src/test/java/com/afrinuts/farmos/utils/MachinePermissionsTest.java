@@ -26,10 +26,13 @@ public class MachinePermissionsTest {
         }
     }
     @Test public void throughputRequiresRecordedDuration() {
-        assertEquals(30,MachineStore.recordedMinutes("{\"Time\":\"30\"}"),0);
-        assertEquals(15,MachineStore.recordedMinutes("{\"Duration (minutes)\":15}"),0);
-        assertEquals(0,MachineStore.recordedMinutes("{\"Rest time\":20}"),0);
-        assertEquals(0,MachineStore.recordedMinutes("invalid"),0);
+        for(int stage:new int[]{3,5,6})
+            assertEquals(1800,MachineStore.recordedMinutes("{\"Time\":\"30\"}",stage),0);
+        assertEquals(0,MachineStore.recordedMinutes("{\"Time\":30}",4),0);
+        assertEquals(15,MachineStore.recordedMinutes("{\"Duration (minutes)\":15}",4),0);
+        assertEquals(20,MachineStore.recordedMinutes("{\"Time (minutes)\":20}",7),0);
+        assertEquals(0,MachineStore.recordedMinutes("{\"Rest time\":20}",6),0);
+        assertEquals(0,MachineStore.recordedMinutes("invalid",3),0);
     }
     @Test public void stageAndCauseOrderIsStable() {
         assertEquals(9, MachineStore.STAGES.length);

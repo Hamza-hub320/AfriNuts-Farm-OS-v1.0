@@ -80,6 +80,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private ViewGroup plantMainContent;
     private boolean warehouseDetailVisible;
     private boolean machineDetailVisible;
+    private String selectedMachine;
     private String selectedLotId;
     private final ViewPager2.OnPageChangeCallback fabPageCallback = new ViewPager2.OnPageChangeCallback() {
         @Override public void onPageSelected(int position) {
@@ -118,6 +119,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     }
 
     @Override protected void onHubCreate(Bundle state) {
+        if(state!=null)selectedMachine=state.getString("selectedMachine");
         if (roleLocked) {
             ViewGroup main = findViewById(R.id.plantMainContent);
             View header = findViewById(R.id.plantHeaderRow);
@@ -256,8 +258,9 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             ViewGroup.LayoutParams params = pane.getLayoutParams();
             if (params instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams row = (LinearLayout.LayoutParams) params;
-                int width = warehouse ? 0 : dp(380);
-                float weight = warehouse ? 1f : 0f;
+                boolean machines=isMachinesSelected();
+                int width = warehouse || machines ? 0 : dp(380);
+                float weight = warehouse ? 1f : machines ? .47f : 0f;
                 if (row.width != width || row.weight != weight) {
                     row.width = width; row.weight = weight; pane.setLayoutParams(row);
                     pane.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
@@ -295,9 +298,20 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         updateFabForTab(position);
     }
 
+    @Override protected void onSaveInstanceState(@NonNull Bundle out){
+        super.onSaveInstanceState(out);out.putString("selectedMachine",selectedMachine);
+    }
     private boolean isMachinesSelected(){return adapter!=null&&pager!=null&&pager.getCurrentItem()<adapter.keys.size()&&"MACHINES".equals(adapter.keys.get(pager.getCurrentItem()));}
+    String selectedMachineId(){return selectedMachine;}
+    void focusMachines(){if(adapter!=null)adapter.machines.focusList();}
+    void showNoMachineDetail(){
+        if(!isMachinesSelected())return;
+        clearMachineDetail();
+        if(detailEmptyState!=null)detailEmptyState.setText("No machine available");
+    }
     void showMachineDetail(long farm,String id){
         if(!isMachinesSelected()||detailHost==null||getResources().getConfiguration().smallestScreenWidthDp<600)return;
+        selectedMachine=id;
         Fragment old=getSupportFragmentManager().findFragmentById(R.id.detailContentContainer);
         if(old instanceof MachineDetailFragment && id.equals(old.getArguments().getString("id")))return;
         if(detailEmptyState!=null)detailEmptyState.setVisibility(View.GONE);
@@ -314,6 +328,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
     private String title(String key) { return "LINE".equals(key) ? "Line" : "INVENTORY".equals(key) ? "Inventory" : "MACHINES".equals(key)?"Machines":"Warehouse"; }
 
     private void insertMachinesChrome(){
+        if(getResources().getConfiguration().smallestScreenWidthDp>=600)return;
         View tab=findViewById(R.id.tabLayout);
         if(!(tab.getParent() instanceof LinearLayout))return;
         LinearLayout host=(LinearLayout)tab.getParent();
