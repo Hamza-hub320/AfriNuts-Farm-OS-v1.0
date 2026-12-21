@@ -397,7 +397,11 @@ exports.available = onDocumentWritten({document:'farms/{farmId}/warehouse_locati
 exports.move = onDocumentCreated({document:'farms/{farmId}/location_moves/{id}',retry:true},async e=>{
   const m=e.data.data(),f=farm(e.params.farmId);
   // Match the actual physical source/destination, never a generic MOVE or a label audit.
-  const open=await events(f).where('batchId','==',m.batchId).where('state','==','OPEN').get();
+  // Historical events may store the batch ID as a string or a number.
+  const ids=[String(m.batchId)];
+  if(Number.isSafeInteger(Number(m.batchId)))ids.push(Number(m.batchId));
+  const snapshots=await Promise.all(ids.map(id=>events(f).where('batchId','==',id).where('state','==','OPEN').get()));
+  const open={docs:[...new Map(snapshots.flatMap(s=>s.docs).map(d=>[d.id,d])).values()]};
   const target=m.toCode?data(await f.collection('warehouse_locations').doc(m.toCode).get()):null;
   for(const doc of open.docs) {
     const v=doc.data(), reason=String(m.reason||'').toLowerCase();
@@ -412,10 +416,18 @@ exports.move = onDocumentCreated({document:'farms/{farmId}/location_moves/{id}',
   }
 });
 exports.plan = onDocumentWritten({document:'farms/{farmId}/warehouse_parts/{id}',retry:true},async e=>{
-  const p=data(e.data.after);if(!p || p.confirmed || !p.proposal || !p.code)return;
+  const p=data(e.data.after);if(!p || !p.code)return;
   const f=farm(e.params.farmId),b=await batch(f,p.batchId);if(!b || D.cancelled(b))return;
   const trigger=b.kernelQcVerdict ? 'kernel:'+b.kernelQcDate+':'+b.kernelQcVerdict
     : 'intake:'+b.inspectionDate+':'+(b.regradeDate||0);
+  // Part confirmation can sync before the movement or without its audit write.
+  // Close only this part's directed event, including the unblocked replacement.
+  if(p.confirmed){
+    for(const t of [trigger,trigger+':ready'])
+      await close(f,D.key(t,String(b.id),p.partIndex),p.confirmedBy,p.confirmedAt);
+    return;
+  }
+  if(!p.proposal)return;
   // Only a QC-triggered batch may acquire split task events.
   if(!(await events(f).doc(D.key(trigger,String(b.id),1)).get()).exists)return;
   const count=b.kernelQcVerdict?0:await recordedBags(f,b);

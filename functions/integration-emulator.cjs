@@ -77,6 +77,15 @@ async function main(){
   const split=await waitFor(async()=>{const e=await eventFor(107);return e.length===2?e:null;},'split proposals');
   assert.equal(split.reduce((n,e)=>n+e.kg,0),2800);
   assert.ok(split.every(e=>e.to && e.totalParts===2 && !e.blocked));
+  // A confirmed part closes only its own event even if the move has not synced.
+  const splitParts=f.collection('warehouse_parts');
+  for(const part of split.sort((a,b)=>a.partIndex-b.partIndex)){
+    await splitParts.doc('confirm-107-'+part.partIndex).set({batchId:107,partIndex:part.partIndex,
+      totalParts:2,code:part.to,confirmed:true,confirmedBy:'Driver',confirmedAt:Date.now()});
+    await waitFor(async()=> (await part.ref.get()).data().state==='DONE','confirmed split part');
+    if(part.partIndex===1)assert.equal((await split[1].ref.get()).data().state,'OPEN');
+  }
+
   await kernel.doc('104').set({...b,productType:'KERNEL',id:104,batchNumber:'LOT-104',kernelQcVerdict:'FAIL',kernelQcDate:789,kernelOutputKg:500});
   const fail=await waitFor(async()=> (await eventFor(104))[0],'failed kernel QC');
   assert.equal(fail.zone,'HELD');assert.equal(fail.blocked,true);

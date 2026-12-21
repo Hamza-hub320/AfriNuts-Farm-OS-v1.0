@@ -43,6 +43,7 @@ public final class WarehousePushTokens {
                     || Boolean.FALSE.equals(user.getBoolean("isActive")) || !role.equals(user.getString("role"))) return;
             Object farm=user.get("farmId"); if(farm==null)return;
             String farmId=String.valueOf(farm);
+            cacheFarm(app,uid,farmId);
             SharedPreferences p=prefs(app);
             String install=p.getString("installation",null);
             if(install==null){install=UUID.randomUUID().toString();p.edit().putString("installation",install).apply();}
@@ -51,8 +52,9 @@ public final class WarehousePushTokens {
             values.put("uid",uid);values.put("farmId",farmId);values.put("role",role);
             values.put("installationId",install);values.put("token",token);values.put("updatedAt",System.currentTimeMillis());
             p.edit().putString("path",path).putString("uid",uid).putString("farm",farmId).apply();
-            db.document(path).set(values);
-        });
+            db.document(path).set(values).addOnFailureListener(e->
+                    android.util.Log.w("WarehousePush", "Token registration failed", e));
+        }).addOnFailureListener(e->android.util.Log.w("WarehousePush", "Warehouse account lookup failed", e));
     }
     public static void cacheFarm(Context c,String uid,String farm) {
         prefs(c).edit().putString("farm",farm).putString("farmUid",uid).apply();

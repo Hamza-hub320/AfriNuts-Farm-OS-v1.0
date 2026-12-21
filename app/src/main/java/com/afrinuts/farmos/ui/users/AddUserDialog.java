@@ -315,6 +315,7 @@ public class AddUserDialog extends FarmDialogFragment {
             updateAssignmentButton();
 
             if (selectedRole == UserEntity.UserRole.WORKER) {
+                toggleAuthMethod.findViewById(R.id.btnPin).setVisibility(View.VISIBLE);
                 toggleAuthMethod.check(R.id.btnPin);
                 layoutPin.setVisibility(View.VISIBLE);
                 layoutPassword.setVisibility(View.GONE);
@@ -322,6 +323,8 @@ public class AddUserDialog extends FarmDialogFragment {
                 layoutEmployee.setVisibility(View.GONE);
                 selectedAuthMethod = UserEntity.AuthMethod.PIN;
             } else {
+                toggleAuthMethod.findViewById(R.id.btnPin).setVisibility(
+                        requiresFirebaseWarehouseAccount(selectedRole) ? View.GONE : View.VISIBLE);
                 toggleAuthMethod.check(R.id.btnPassword);
                 layoutPassword.setVisibility(View.VISIBLE);
                 layoutPin.setVisibility(View.GONE);
@@ -406,6 +409,10 @@ public class AddUserDialog extends FarmDialogFragment {
         });
     }
 
+    private static boolean requiresFirebaseWarehouseAccount(UserEntity.UserRole role) {
+        return role == UserEntity.UserRole.FORKLIFT_OPERATOR || role == UserEntity.UserRole.SUPERVISOR;
+    }
+
     private void setupAuthMethodToggle() {
         toggleAuthMethod.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
             if (isChecked) {
@@ -446,6 +453,10 @@ public class AddUserDialog extends FarmDialogFragment {
         String company = etCompany.getText().toString().trim();
         String title = etTitle.getText().toString().trim();
 
+        if (selectedAuthMethod == UserEntity.AuthMethod.PIN && requiresFirebaseWarehouseAccount(selectedRole)) {
+            Toast.makeText(getContext(), "Warehouse notifications require an email and password account.", Toast.LENGTH_LONG).show();
+            return;
+        }
         if (selectedAuthMethod == UserEntity.AuthMethod.PIN) {
             // Validate PIN
             String pin = etPin.getText().toString().trim();
