@@ -359,15 +359,15 @@ public class WarehouseFragment extends Fragment {
         mapScroll=new ScrollView(c);if(android.os.Build.VERSION.SDK_INT>=26)mapScroll.setDefaultFocusHighlightEnabled(false);mapScroll.setClipToPadding(false);mapScroll.setPadding(0,0,0,dp(160));mapColumn=new LinearLayout(c);mapColumn.setOrientation(LinearLayout.VERTICAL);mapScroll.addView(mapColumn);
         if(tablet){
             LinearLayout mapPane=new LinearLayout(c);mapPane.setOrientation(LinearLayout.VERTICAL);
-            mapPane.setBackground(bg(0xFFF6F1E7,26,0));mapPane.setClipToOutline(true);
-            root.addView(mapPane,new LinearLayout.LayoutParams(0,-1,0.58f));
+            mapPane.setBackground(bg(0xFFFFFFFF,26,0));mapPane.setClipToOutline(true);
+            root.addView(mapPane,new LinearLayout.LayoutParams(0,-1,0.38f));
             mapPane.addView(mapScroll,new LinearLayout.LayoutParams(-1,0,1));
             mapScroll.setPadding(dp(8),dp(8),dp(8),dp(8));
             // Let the map scroll behind the floating action button. The bottom
             // inset keeps the final card reachable when the map is scrolled down.
             if(AccessMap.canUseFab("WAREHOUSE_SETUP",session.getUserRole(),businessRoles()))
                 mapScroll.setPadding(dp(8),dp(8),dp(8),dp(76));
-            View gap=new View(c);root.addView(gap,new LinearLayout.LayoutParams(dp(16),1));LinearLayout detailPane=new LinearLayout(c);detailPane.setOrientation(LinearLayout.VERTICAL);detailPane.setBackground(bg(0xFFFFFFFF,26,0));detailPane.setClipToOutline(true);root.addView(detailPane,new LinearLayout.LayoutParams(0,-1,0.42f));detailHeaderHost=new LinearLayout(c);detailHeaderHost.setOrientation(LinearLayout.VERTICAL);detailHeaderHost.setVisibility(View.GONE);detailPane.addView(detailHeaderHost,new LinearLayout.LayoutParams(-1,-2));detailScroll=new ScrollView(c);detailScroll.setFillViewport(true);detailScroll.setClipToPadding(false);detailColumn=new LinearLayout(c);detailColumn.setOrientation(LinearLayout.VERTICAL);detailScroll.addView(detailColumn);detailPane.addView(detailScroll,new LinearLayout.LayoutParams(-1,0,1));}
+            View gap=new View(c);root.addView(gap,new LinearLayout.LayoutParams(dp(16),1));LinearLayout detailPane=new LinearLayout(c);detailPane.setOrientation(LinearLayout.VERTICAL);detailPane.setBackground(bg(0xFFFFFFFF,26,0));detailPane.setClipToOutline(true);root.addView(detailPane,new LinearLayout.LayoutParams(0,-1,0.62f));detailHeaderHost=new LinearLayout(c);detailHeaderHost.setOrientation(LinearLayout.VERTICAL);detailHeaderHost.setVisibility(View.GONE);detailPane.addView(detailHeaderHost,new LinearLayout.LayoutParams(-1,-2));detailScroll=new ScrollView(c);detailScroll.setFillViewport(true);detailScroll.setClipToPadding(false);detailColumn=new LinearLayout(c);detailColumn.setOrientation(LinearLayout.VERTICAL);detailScroll.addView(detailColumn);detailPane.addView(detailScroll,new LinearLayout.LayoutParams(-1,0,1));}
         else{detailColumn=null;detailScroll=null;detailHeaderHost=new LinearLayout(c);detailHeaderHost.setOrientation(LinearLayout.VERTICAL);detailHeaderHost.setVisibility(View.GONE);root.addView(detailHeaderHost,new LinearLayout.LayoutParams(-1,-2));root.addView(mapScroll,new LinearLayout.LayoutParams(-1,0,1));}
         load(); return root;
     }
@@ -413,6 +413,12 @@ public class WarehouseFragment extends Fragment {
         if(detailHeaderHost!=null){detailHeaderHost.removeAllViews();detailHeaderHost.setVisibility(selected==null||tablet?View.GONE:View.VISIBLE);}
         if(mapScroll!=null&&detailColumn==null)mapScroll.setPadding(mapScroll.getPaddingLeft(),mapScroll.getPaddingTop(),mapScroll.getPaddingRight(),dp(selected==null?160:0));
         mapColumn.removeAllViews();if(detailColumn!=null)detailColumn.removeAllViews();
+        if(tablet&&session.getUserRole()!=UserEntity.UserRole.OPERATOR
+                &&session.getUserRole()!=UserEntity.UserRole.COMPLIANCE_OFFICER){
+            renderTabletWarehouse();
+            restoreMapScroll(mapScrollY,generation,true);
+            return;
+        }
         if(selected!=null&&detailColumn!=null){
             detailColumn.setGravity(Gravity.TOP);
             LinearLayout surface=new LinearLayout(requireContext());surface.setOrientation(LinearLayout.VERTICAL);
@@ -447,6 +453,192 @@ public class WarehouseFragment extends Fragment {
             },150);
         }
     }
+    /** Tablet keeps the map and the selected zone visible at the same time. */
+    private void renderTabletWarehouse(){
+        if(browseZone==null){browseZone="RCN";browseBay=firstBay(browseZone);}
+        if(browseBay==null&&!tabletBayCollapsed)browseBay=firstBay(browseZone);
+        browserTasks=scaleFixture?Collections.emptyList():directedManagement()?managementTasks():collectTasks();
+        mapColumn.setPadding(dp(8),dp(10),dp(8),dp(12));
+        mapScroll.setBackground(bg(0xFFFFFFFF,26,0));
+        mapColumn.addView(text("Warehouse Map",21,0xFF1C1B1A,true),margin(-1,-2,4,0,4,10));
+        LinearLayout results=new LinearLayout(requireContext());results.setOrientation(LinearLayout.VERTICAL);
+        browserSearch(mapColumn,()->{results.removeAllViews();if(!searchText.isEmpty()||filterMode)renderBrowserResults(results);renderTabletRight();});
+        mapColumn.addView(results);
+        if(!searchText.isEmpty()||filterMode)renderBrowserResults(results);
+        renderWarehouseHero(mapColumn);
+        if(scaleFixture)renderFixtureTasks(mapColumn);else renderTasks(mapColumn);
+        for(String zone:ZONES)renderTabletZoneCard(zone);
+        renderTabletRight();
+    }
+    private String firstBay(String zone){
+        TreeSet<String> bays=new TreeSet<>();
+        for(WarehouseLocationEntity l:locations)if(zone.equals(l.getZone()))bays.add(l.getBay());
+        return bays.isEmpty()?null:bays.first();
+    }
+    private void renderTabletZoneCard(String zone){
+        List<WarehouseLocationEntity> bins=zoneBins(zone);double kg=stored(bins),cap=capacity(bins);
+        Set<String> bays=new HashSet<>();for(WarehouseLocationEntity l:bins)bays.add(l.getBay());
+        int percent=cap>0?(int)Math.round(100*kg/cap):0;
+        boolean active=zone.equals(browseZone);
+        LinearLayout c=card(mapColumn,active?0xFFE2F0E7:0xFFF2EDE4,20,()->{});
+        c.setBackground(bg(active?0xFFE2F0E7:0xFFF2EDE4,20,active?0xFF0E6B3C:0));
+        c.setPadding(dp(14),dp(16),dp(14),dp(16));
+        LinearLayout h=new LinearLayout(requireContext());h.addView(text(labelZone(zone),17,0xFF0E6B3C,true),new LinearLayout.LayoutParams(0,-2,1));
+        h.addView(text(percent+"%",17,0xFF1C1B1A,true));c.addView(h);
+        c.addView(text(used(bins)+" of "+bins.size()+" bins · "+fmt(kg)+" kg of "+fmt(cap)+" kg · "+bays.size()+" bays built · "+zoneDesign(Arrays.asList(ZONES).indexOf(zone))+" at design",14,0xFF59544C,false),margin(-1,-2,0,6,0,10));
+        int color="HELD".equals(zone)?0xFFB3402A:"STAGING".equals(zone)||"DISPATCH".equals(zone)?0xFFB88A2C:0xFF0E6B3C;
+        c.addView(new CapacityBar(requireContext(),Math.max(0,Math.min(1,percent/100.0)),color),margin(-1,9,0,0,0,0));
+        c.setSelected(active);c.setOnClickListener(v->browse(zone,firstBay(zone)));
+    }
+    private void selectTabletBin(WarehouseLocationEntity l){
+        browseZone=l.getZone();browseBay=l.getBay();expandedBay=browseBay;selected=l;highlightBin=l.getCode();tabletBayCollapsed=false;
+        List<String> bayKeys=new ArrayList<>();for(WarehouseLocationEntity x:zoneBins(browseZone))if(!bayKeys.contains(x.getBay()))bayKeys.add(x.getBay());
+        Collections.sort(bayKeys);bayPage=Math.max(0,bayKeys.indexOf(browseBay))/3;
+        tabletGridPage=tabletPageFor(l);tabletScrollToDetail=true;
+        android.view.inputmethod.InputMethodManager ime=(android.view.inputmethod.InputMethodManager)requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if(mapColumn!=null){View focus=mapColumn.findFocus();if(focus!=null){ime.hideSoftInputFromWindow(focus.getWindowToken(),0);focus.clearFocus();}}
+        render();
+    }
+    private boolean tabletScrollToDetail;
+    private int tabletColumns(){
+        int width=detailScroll!=null&&detailScroll.getWidth()>0?Math.round(detailScroll.getWidth()/getResources().getDisplayMetrics().density):(int)(getResources().getConfiguration().screenWidthDp*0.62);
+        return Math.max(1,(width-48)/96);
+    }
+    private List<Integer> tabletLevels(List<WarehouseLocationEntity> bins){
+        TreeSet<Integer> levels=new TreeSet<>(Collections.reverseOrder());
+        for(WarehouseLocationEntity l:bins)levels.add(l.getLevel());return new ArrayList<>(levels);
+    }
+    private List<String> tabletRacks(List<WarehouseLocationEntity> bins){
+        TreeSet<String> racks=new TreeSet<>(Comparator.comparingInt(this::numeric).thenComparing(x->x));
+        for(WarehouseLocationEntity l:bins)racks.add(l.getRack());return new ArrayList<>(racks);
+    }
+    private int tabletPageFor(WarehouseLocationEntity l){
+        List<WarehouseLocationEntity> bins=new ArrayList<>();
+        for(WarehouseLocationEntity x:locations)if(x.getZone().equals(l.getZone())&&x.getBay().equals(l.getBay()))bins.add(x);
+        List<String> racks=tabletRacks(bins);List<Integer> levels=tabletLevels(bins);int cols=tabletColumns();
+        return Math.max(0,levels.indexOf(l.getLevel()))*((racks.size()+cols-1)/cols)+Math.max(0,racks.indexOf(l.getRack()))/cols;
+    }
+    private void renderTabletRight(){
+        if(detailColumn==null)return;
+        detailColumn.removeAllViews();detailColumn.setGravity(Gravity.TOP);
+        detailColumn.setPadding(dp(16),dp(18),dp(16),dp(16));
+        String zone=browseZone==null?"RCN":browseZone;
+        List<WarehouseLocationEntity> bins=zoneBins(zone);
+        double kg=stored(bins),cap=capacity(bins);int percent=cap>0?(int)Math.round(100*kg/cap):0;
+        TreeMap<String,List<WarehouseLocationEntity>> bays=new TreeMap<>();
+        for(WarehouseLocationEntity l:bins)bays.computeIfAbsent(l.getBay(),k->new ArrayList<>()).add(l);
+        detailColumn.addView(text("SELECTED ZONE",12,0xFF8C867C,true));
+        LinearLayout title=new LinearLayout(requireContext());title.addView(text(labelZone(zone),22,0xFF0E6B3C,true),new LinearLayout.LayoutParams(0,-2,1));title.addView(text(percent+"%",18,0xFF1C1B1A,true));detailColumn.addView(title);
+        detailColumn.addView(text(used(bins)+" of "+bins.size()+" bins · "+fmt(kg)+" kg of "+fmt(cap)+" kg · "+bays.size()+" bays built · "+zoneDesign(Arrays.asList(ZONES).indexOf(zone))+" at design",14,0xFF59544C,false),margin(-1,-2,0,6,0,12));
+        detailColumn.addView(new CapacityBar(requireContext(),Math.max(0,Math.min(1,percent/100.0)),"HELD".equals(zone)?0xFFB3402A:0xFF0E6B3C),margin(-1,9,0,0,0,14));
+        detailColumn.addView(text("BAYS · "+bays.size()+" BUILT",12,0xFF8C867C,true),margin(-1,-2,0,0,0,10));
+        if(bays.isEmpty())detailColumn.addView(text("No bays built · "+syncLabel(),14,0xFF625D55,false));
+        int start=Math.min(bayPage*3,Math.max(0,bays.size()-1)),i=0;
+        for(Map.Entry<String,List<WarehouseLocationEntity>> entry:bays.entrySet()){
+            if(i++<start)continue;if(i>start+3)break;
+            String bay=entry.getKey();List<WarehouseLocationEntity> items=entry.getValue();boolean open=bay.equals(browseBay);
+            LinearLayout c=card(detailColumn,0xFFF2EDE4,20,()->{});c.setPadding(dp(16),dp(14),dp(16),dp(14));
+            LinearLayout row=new LinearLayout(requireContext());row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(text("Bay "+bayName(zone,bay),17,0xFF1C1B1A,true));
+            row.addView(browserPill(designation(items),0xFFE2F0E7,0xFF0E6B3C),margin(-2,-2,8,0,0,0));
+            row.addView(new View(requireContext()),new LinearLayout.LayoutParams(0,1,1));
+            row.addView(text(open?"⌄":"›",20,0xFF8C867C,true),new LinearLayout.LayoutParams(-2,-2));
+            c.addView(row);
+            long oldest=Long.MAX_VALUE;for(WarehouseLocationEntity l:items)oldest=Math.min(oldest,received(l));
+            c.addView(text(used(items)+" of "+items.size()+" bins · "+fmt(stored(items))+" kg · "+(items.size()-used(items))+" free"+(oldest==Long.MAX_VALUE?"":" · oldest "+age(oldest)),14,0xFF59544C,false),margin(-1,-2,0,5,0,0));
+            for(WarehouseTask task:browserTasks)if(task.blocked&&"PUTAWAY".equals(task.kind)&&zone.equals(targetZone(task.batch))
+                    &&(designation(items).equals(programme(task.batch))||"Mixed".equals(designation(items)))){
+                TextView warning=text("Blocked · "+task.detail,13,0xFFB3402A,true);c.addView(warning);warning.setOnClickListener(v->showBlockedTask(task));
+            }
+            if(open){
+                TreeMap<String,Integer> mix=new TreeMap<>();
+                for(WarehouseLocationEntity l:items){QualityBatchEntity b=batches.get(l.getCurrentBatchId());String grade=b==null?"empty":locationGradeLabel(l,b);mix.put(grade,mix.getOrDefault(grade,0)+1);}
+                List<String> labels=new ArrayList<>();for(Map.Entry<String,Integer> m:mix.entrySet())labels.add(m.getValue()+" "+m.getKey());
+                c.addView(text(String.join(" · ",labels)+" — open below.",14,0xFF403C36,false),margin(-1,-2,0,10,0,0));
+            }
+            c.setOnClickListener(v->{browseBay=open?null:bay;tabletBayCollapsed=open;expandedBay=browseBay;selected=null;tabletGridPage=0;highlightBin=null;renderTabletRight();});
+        }
+        if(bays.size()>3)browserPages(detailColumn,bayPage,bays.size(),3,p->{bayPage=p;renderTabletRight();});
+        if(browseBay!=null&&bays.containsKey(browseBay))renderTabletGrid(zone,browseBay,bays.get(browseBay));
+        if(selected!=null){
+            WarehouseLocationEntity fresh=null;for(WarehouseLocationEntity l:locations)if(l.getCode().equals(selected.getCode())){fresh=l;break;}
+            if(fresh!=null){selected=fresh;renderTabletBinDetail(fresh);}
+        }
+        if(tabletScrollToDetail&&selected!=null&&detailScroll!=null){
+            tabletScrollToDetail=false;View target=detailColumn.findViewWithTag("tablet-bin-detail");
+            if(target!=null)detailScroll.post(()->{if(target.getParent()!=null){android.graphics.Rect r=new android.graphics.Rect(0,0,target.getWidth(),target.getHeight());detailScroll.offsetDescendantRectToMyCoords(target,r);detailScroll.smoothScrollTo(0,r.top);}});
+        }
+    }
+    private void renderTabletGrid(String zone,String bay,List<WarehouseLocationEntity> bins){
+        List<String> racks=tabletRacks(bins);List<Integer> levels=tabletLevels(bins);
+        int cols=tabletColumns(),chunks=Math.max(1,(racks.size()+cols-1)/cols),pages=Math.max(1,chunks*levels.size());
+        tabletGridPage=Math.min(tabletGridPage,pages-1);
+        int level=levels.get(tabletGridPage/chunks),start=(tabletGridPage%chunks)*cols,end=Math.min(racks.size(),start+cols);
+        LinearLayout grid=card(detailColumn,0xFFF2EDE4,20,()->{});grid.setPadding(dp(12),dp(14),dp(12),dp(14));
+        LinearLayout h=new LinearLayout(requireContext());h.addView(text("Bay "+bayName(zone,bay)+" · "+designation(bins),16,0xFF0E6B3C,true),new LinearLayout.LayoutParams(0,-2,1));
+        h.addView(text("Racks "+racks.get(start)+"–"+racks.get(end-1)+" · Level "+level,13,0xFF1C1B1A,true));grid.addView(h);
+        LinearLayout row=new LinearLayout(requireContext());row.setBaselineAligned(false);
+        grid.addView(row,margin(-1,-2,0,10,0,0));
+        for(int i=start;i<end;i++){
+            WarehouseLocationEntity found=null;for(WarehouseLocationEntity l:bins)if(l.getLevel()==level&&racks.get(i).equals(l.getRack())){found=l;break;}
+            View cell=found==null?new View(requireContext()):tabletBinCell(found);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),0,dp(2),0);row.addView(cell,lp);
+        }
+        for(int i=end-start;i<cols;i++)row.addView(new View(requireContext()),new LinearLayout.LayoutParams(0,1,1));
+        browserPages(grid,tabletGridPage,pages,1,p->{tabletGridPage=p;renderTabletRight();});
+    }
+    private View tabletBinCell(WarehouseLocationEntity l){
+        QualityBatchEntity b=batches.get(l.getCurrentBatchId());boolean held="HELD".equals(l.getZone()),empty=b==null;
+        LinearLayout cell=new LinearLayout(requireContext());cell.setOrientation(LinearLayout.VERTICAL);cell.setPadding(dp(8),dp(10),dp(8),dp(10));cell.setMinimumHeight(dp(112));
+        int fill=empty?0xFFF7F3E9:held?0xFFF9E3DE:"ORG".equals(programme(b))?0xFFE2F0E7:0xFFF3EAD8;
+        GradientDrawable background=empty?indicator(fill,0xFFD8CBB5,true):bg(fill,14,held?0xFFB3402A:0xFFB7D6C4);
+        if(selected!=null&&l.getCode().equals(selected.getCode())||l.getCode().equals(highlightBin))background.setStroke(dp(2),0xFF1C1B1A);
+        cell.setBackground(background);
+        int fg=held?0xFFB3402A:empty?0xFF8C867C:0xFF0E6B3C;
+        cell.addView(text(shortCode(l.getCode()),13,fg,true));
+        cell.addView(text(empty?"Empty":locationGradeLabel(l,b),14,fg,true));
+        cell.addView(text(empty?"—":com.afrinuts.farmos.utils.LotDisplay.shortId(b.getBatchNumber(),programme(b)),12,fg,true));
+        WarehousePartEntity part=partsByCode.get(l.getCode());
+        String qty=part==null?"":(part.totalParts>1?part.partIndex+" of "+part.totalParts+" · ":part.bags+(b!=null&&isPacked(b)?" cartons · ":" bags · "));
+        cell.addView(text(empty?fmt(practical(l))+" kg free":qty+fmt(binWeight(l,b))+" kg",12,0xFF59544C,false));
+        if(!empty)cell.addView(new CapacityBar(requireContext(),Math.max(0,Math.min(1,binWeight(l,b)/Math.max(1,practical(l)))),fg),margin(-1,6,0,5,0,0));
+        cell.setOnClickListener(v->selectTabletBin(l));return cell;
+    }
+    private void renderTabletBinDetail(WarehouseLocationEntity l){
+        QualityBatchEntity b=batches.get(l.getCurrentBatchId());
+        LinearLayout detail=new LinearLayout(requireContext());detail.setOrientation(LinearLayout.VERTICAL);detail.setTag("tablet-bin-detail");
+        detailColumn.addView(detail);
+        View divider=new View(requireContext());divider.setBackgroundColor(0xFFE8DDC9);detail.addView(divider,margin(-1,1,0,0,0,14));
+        detail.addView(text("BIN DETAIL",12,0xFF8C867C,true));
+        detail.addView(text(l.getCode(),24,0xFF1C1B1A,true),margin(-1,-2,0,4,0,4));
+        detail.addView(text(labelZone(l.getZone())+" · Bay "+l.getBay()+" · "+programmeDesignation(l)+" · Rack "+l.getRack()+" · Level "+l.getLevel(),14,0xFF59544C,false),margin(-1,-2,0,0,0,12));
+        LinearLayout stats=new LinearLayout(requireContext());
+        addStat(stats,"Lot",b==null?"Empty":com.afrinuts.farmos.utils.LotDisplay.shortId(b.getBatchNumber(),programme(b)),true);
+        addStat(stats,"Grade",b==null?"—":locationGradeLabel(l,b),false);
+        addStat(stats,"Stored",fmt(b==null?0:binWeight(l,b))+" kg",false);
+        detail.addView(stats,margin(-1,-2,0,0,0,14));
+        if(b!=null&&(AccessMap.canPrintWarehouseLabels(session.getUserRole(),businessRoles())
+                ||session.getUserRole()==UserEntity.UserRole.QC_OFFICER&&"HELD".equals(l.getZone())))
+            addPrintedLabels(detail,l,b,partsByCode.get(l.getCode()));
+        else if(b==null&&AccessMap.canPrintWarehouseLabels(session.getUserRole(),businessRoles()))addEmptyRackPlate(detail,l);
+        LinearLayout history=card(detail,0xFFF2EDE4,20,()->{});history.setPadding(dp(14),dp(14),dp(14),dp(14));
+        history.addView(text("Movement history",17,0xFF1C1B1A,true));
+        List<WarehouseMoveEntity> moves=historyFor(l);
+        if(moves.isEmpty())history.addView(text("No movement history yet",14,0xFF625D55,false),margin(-1,-2,0,8,0,0));
+        for(WarehouseMoveEntity m:moves){
+            history.addView(text(movementKind(m),15,0xFF1C1B1A,true),margin(-1,-2,0,10,0,0));
+            history.addView(text(date(m.getMovedAt())+" · "+m.getShift()+" · "+m.getMovedBy()+(m.getReason()==null?"":" · "+m.getReason()),13,0xFF625D55,false));
+        }
+        LinearLayout actions=new LinearLayout(requireContext());
+        boolean confirm=AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles());
+        if(b!=null&&confirm&&!"HELD".equals(l.getZone())&&!"DISPATCH".equals(l.getZone())){
+            Button move=button("Move batch",true);actions.addView(move,new LinearLayout.LayoutParams(0,dp(52),1));move.setOnClickListener(v->showMove(b,l));
+        }
+        if(b!=null&&AccessMap.canPrintWarehouseLabels(session.getUserRole(),businessRoles())){
+            Button print=button("Reprint label",false);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(52),1);p.leftMargin=dp(8);actions.addView(print,p);print.setOnClickListener(v->openBinLabels(l,b,true));
+        }
+        if(actions.getChildCount()>0)detail.addView(actions,margin(-1,-2,0,10,0,10));
+    }
     private void restoreMapScroll(int y,int generation,boolean map){
         ScrollView scroll=mapScroll;
         restoringMap=map;
@@ -475,6 +667,8 @@ public class WarehouseFragment extends Fragment {
     }
     private void markMapLocation(String code,boolean proposed){if(proposed)proposedLocationCode=code;else pickedLocationCode=code;int y=mapScroll==null?0:mapScroll.getScrollY();render();if(mapScroll!=null)mapScroll.post(()->mapScroll.scrollTo(0,y));}
     private void clearMapMarks(){proposedLocationCode=null;pickedLocationCode=null;if(!isAdded()||mapColumn==null)return;int y=mapScroll==null?0:mapScroll.getScrollY();render();if(mapScroll!=null)mapScroll.post(()->mapScroll.scrollTo(0,y));}
+    private int tabletGridPage;
+    private boolean tabletBayCollapsed;
     private String highlightBin;
     private String browseZone, browseBay, expandedBay, searchText="", filterZone="", filterBay="", filterProgramme="", filterGrade="", filterState="", filterAge="";
     private boolean filterMode;
@@ -485,7 +679,13 @@ public class WarehouseFragment extends Fragment {
     private static final int BAYS_PER_PAGE=10, RESULTS_PER_PAGE=10;
     private long warehouseSyncedAt(){return requireContext().getSharedPreferences("warehouse_read",0).getLong("locations_"+farmId,0);}
     private String syncLabel(){if(scaleFixture)return "SIMULATION · in-memory scale fixture";long at=warehouseSyncedAt();return at==0?"Not synced yet":"Last synced · "+date(at)+" "+new java.text.SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date(at));}
-    private void browse(String zone,String bay){bayProgrammeFilter="";bayFreeOnly=false;browseZone=zone;browseBay=bay;expandedBay=null;rackPage=0;bayPage=0;searchText="";filterMode=false;resultPage=0;selected=null;mapScrollY=0;restoringMap=true;render();}
+    private void browse(String zone,String bay){
+        if(tablet){
+            browseZone=zone==null?"RCN":zone;browseBay=bay;expandedBay=bay;bayPage=0;
+            tabletGridPage=0;tabletBayCollapsed=false;selected=null;highlightBin=null;
+            if(detailScroll!=null)detailScroll.scrollTo(0,0);render();return;
+        }
+        bayProgrammeFilter="";bayFreeOnly=false;browseZone=zone;browseBay=bay;expandedBay=null;rackPage=0;bayPage=0;searchText="";filterMode=false;resultPage=0;selected=null;mapScrollY=0;restoringMap=true;render();}
     private double practical(WarehouseLocationEntity l){return WarehouseSplitPlanner.practicalCapacity(l);}
     private double stored(List<WarehouseLocationEntity> ls){double n=0;for(WarehouseLocationEntity l:ls){QualityBatchEntity b=batches.get(l.getCurrentBatchId());if(b!=null)n+=binWeight(l,b);}return n;}
     private int used(List<WarehouseLocationEntity> ls){int n=0;for(WarehouseLocationEntity l:ls)if(l.getCurrentBatchId()!=null)n++;return n;}
@@ -498,7 +698,7 @@ public class WarehouseFragment extends Fragment {
     private TextView browserPill(String label,int color,int fg){TextView t=text(label,12,fg,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(10),dp(5),dp(10),dp(5));t.setBackground(bg(color,999,0));return t;}
     private void browserSearch(LinearLayout host,Runnable refreshResults){
         LinearLayout search=new LinearLayout(requireContext());search.setGravity(Gravity.CENTER_VERTICAL);
-        search.setPadding(dp(14),0,dp(12),0);search.setBackground(bg(0xFFFFFFFF,28,0xFFE8DDC9));
+        search.setPadding(dp(14),0,dp(12),0);search.setBackground(bg(tablet?0xFFF2EDE4:0xFFFFFFFF,28,0xFFE8DDC9));
         search.addView(text("⌕",23,0xFF0E6B3C,true),margin(-2,-2,0,0,10,0));
         EditText input=new EditText(requireContext());input.setSingleLine(true);input.setTextSize(16);
         input.setTextColor(0xFF1C1B1A);input.setHintTextColor(0xFF59544C);
@@ -521,7 +721,7 @@ public class WarehouseFragment extends Fragment {
                     .hideSoftInputFromWindow(input.getWindowToken(),0);
             input.clearFocus();input.removeCallbacks(refresh);refresh.run();return true;
         });
-        if(browseBay!=null||filterMode||!searchText.isEmpty()){
+        if(!tablet&&(browseBay!=null||filterMode||!searchText.isEmpty())){
             HorizontalScrollView scroll=new HorizontalScrollView(requireContext());scroll.setHorizontalScrollBarEnabled(false);
             LinearLayout chips=new LinearLayout(requireContext());scroll.addView(chips);
             Button filters=button("Filters",false);chips.addView(filters,new LinearLayout.LayoutParams(-2,dp(44)));filters.setOnClickListener(v->openBrowserFilters());
@@ -558,7 +758,7 @@ public class WarehouseFragment extends Fragment {
             filterGrade=grade.getSelectedItemPosition()==0?"":String.valueOf(grade.getSelectedItem());
             filterState=state.getSelectedItemPosition()==0?"":String.valueOf(state.getSelectedItem());
             filterAge=age.getSelectedItemPosition()==0?"":String.valueOf(age.getSelectedItem());
-            filterMode=true;searchText="";resultPage=0;selected=null;mapScrollY=0;restoringMap=true;render();return true;
+            filterMode=true;searchText="";resultPage=0;if(!tablet)selected=null;mapScrollY=0;restoringMap=true;render();return true;
         });
     }
     private void clearBrowserSearch(){searchText="";filterMode=false;filterZone=filterBay=filterProgramme=filterGrade=filterState=filterAge="";resultPage=0;mapScrollY=0;restoringMap=true;render();}
@@ -636,6 +836,7 @@ public class WarehouseFragment extends Fragment {
         pills.addView(browserPill("●  "+heldCount()+" Held bins",0xFFF3EAD8,0xFF806323));
         long oldest=Long.MAX_VALUE;for(WarehouseLocationEntity l:locations)if("RCN".equals(l.getZone())&&l.getCurrentBatchId()!=null)oldest=Math.min(oldest,received(l));
         if(oldest!=Long.MAX_VALUE){LinearLayout.LayoutParams p=margin(-2,-2,6,0,0,0);pills.addView(browserPill("●  FIFO head · "+age(oldest),0xFFE2F0E7,0xFF0E6B3C),p);}
+        if(tablet){host.addView(text(syncLabel(),12,0xFF625D55,false),margin(-1,-2,0,0,0,10));return;}
         host.addView(pills,margin(-1,-2,0,0,0,10));
         host.addView(text(syncLabel(),12,0xFF625D55,false),margin(-1,-2,0,0,0,10));
     }
@@ -734,11 +935,11 @@ public class WarehouseFragment extends Fragment {
         browserPages(c,rackPage,racks.size(),per,p->{rackPage=p;render();});
     }
     private void renderBrowserResults(LinearLayout host){
-        if(!filterMode&&!searchText.isEmpty()){
+        if(!tablet&&!filterMode&&!searchText.isEmpty()){
             Button filters=button("Filters",false);host.addView(filters,margin(-2,44,0,0,0,8));
             filters.setOnClickListener(v->openBrowserFilters());
         }
-        TextView clear=text("Clear search and filters",14,0xFF0E6B3C,true);host.addView(clear,margin(-1,40,0,0,0,8));clear.setOnClickListener(v->clearBrowserSearch());
+        TextView clear=text(tablet?"Clear search":"Clear search and filters",14,0xFF0E6B3C,true);host.addView(clear,margin(-1,40,0,0,0,8));clear.setOnClickListener(v->clearBrowserSearch());
         String q=searchText.toUpperCase(Locale.ROOT).trim();List<WarehouseLocationEntity> matches=new ArrayList<>();
         boolean supplierAllowed=AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles())||session.getUserRole()==UserEntity.UserRole.SUPERVISOR;
         if(!q.isEmpty())for(WarehouseTask task:browserTasks)if(task.blocked){
@@ -819,7 +1020,9 @@ public class WarehouseFragment extends Fragment {
         row.addView(text(detail,14,0xFF625D55,false),margin(-1,-2,0,4,0,0));
         View divider=new View(requireContext());divider.setBackgroundColor(0xFFE8DDC9);
         host.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
-        row.setOnClickListener(v->{browseZone=l.getZone();browseBay=l.getBay();expandedBay=null;searchText="";filterMode=false;
+        row.setOnClickListener(v->{
+            if(tablet){selectTabletBin(l);return;}
+            browseZone=l.getZone();browseBay=l.getBay();expandedBay=null;searchText="";filterMode=false;
             selected=tablet?l:null;highlightBin=l.getCode();rackPage=0;
             TreeSet<String> racks=new TreeSet<>(Comparator.comparingInt(this::numeric));
             for(WarehouseLocationEntity x:locations)if(x.getZone().equals(l.getZone())&&x.getBay().equals(l.getBay()))racks.add(x.getRack());
@@ -870,7 +1073,7 @@ public class WarehouseFragment extends Fragment {
     }
     /** Layout-only task example for the debug scale preview. */
     private void renderFixtureTasks(LinearLayout host){
-        LinearLayout c=card(host,0xFFFFFFFF,20,()->{});
+        LinearLayout c=card(host,tablet?0xFFF2EDE4:0xFFFFFFFF,20,()->{});
         c.setPadding(dp(16),dp(14),dp(16),dp(14));
         LinearLayout title=new LinearLayout(requireContext());
         title.addView(text("Today’s tasks",17,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));
@@ -888,7 +1091,7 @@ public class WarehouseFragment extends Fragment {
     private void renderTasks(LinearLayout host){
         if(!directedManagement() && !AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
         if(driver()||directedManagement()){renderDirectedDriverTasks(host);return;}
-        LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(14),dp(16),dp(14));
+        LinearLayout c=card(host,tablet?0xFFF2EDE4:0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(14),dp(16),dp(14));
         LinearLayout title=new LinearLayout(requireContext());title.setGravity(Gravity.CENTER_VERTICAL);title.addView(text("Today’s tasks",17,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));title.addView(text(taskCount()+" open",13,0xFF625D55,true));c.addView(title);
         if(!driver())c.addView(text(taskBreakdown(),13,0xFF625D55,false),margin(-1,-2,0,4,0,8));
         if(saleLookupError!=null)c.addView(text("Sale lookup unavailable — "+saleLookupError,13,0xFFB3402A,false),margin(-1,-2,0,0,0,8));
@@ -1497,9 +1700,10 @@ public class WarehouseFragment extends Fragment {
     private void renderDirectedDriverTasks(LinearLayout host){
         List<com.google.firebase.firestore.DocumentSnapshot> events=new ArrayList<>(directedManagement()
                 ?managementNotices:com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents());
+        if(tablet&&directedManagement())events.removeIf(d->!"PUTAWAY".equals(d.getString("type"))&&!"PICK".equals(d.getString("type")));
         events.sort(Comparator.comparing((com.google.firebase.firestore.DocumentSnapshot d)->!Boolean.TRUE.equals(d.getBoolean("blocked")))
                 .thenComparing(WarehouseFragment::noticePart).thenComparingInt(WarehouseFragment::noticeIndex));
-        LinearLayout c=card(host,0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(14),dp(16),dp(14));
+        LinearLayout c=card(host,tablet?0xFFF2EDE4:0xFFFFFFFF,20,()->{});c.setPadding(dp(16),dp(14),dp(16),dp(14));
         LinearLayout heading=new LinearLayout(requireContext());heading.setGravity(Gravity.CENTER_VERTICAL);
         heading.addView(text("Today’s tasks",17,0xFF1C1B1A,true),new LinearLayout.LayoutParams(0,-2,1));
         heading.addView(text(directedManagement()&&!managementNoticesReady?"Syncing…":events.size()+" open",13,0xFF625D55,true));c.addView(heading);

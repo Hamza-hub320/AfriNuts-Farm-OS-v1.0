@@ -163,7 +163,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         insertMachinesChrome();
         if (getResources().getConfiguration().smallestScreenWidthDp >= 600 && pager != null)
             pager.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
-                if (isWarehouseSelected() && fab != null) fab.setTranslationX(-0.42f * Math.max(0,r-l-dp(16))-dp(12));
+                if (isWarehouseSelected() && fab != null) fab.setTranslationX(-0.62f * Math.max(0,r-l-dp(16))-dp(12));
             });
         AppDatabase.getInstance(this).getInvalidationTracker().addObserver(stageRecordsObserver);
         if (fab != null) {
@@ -215,17 +215,10 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         new TabLayoutMediator(tabs, pager, (tab, position) -> tab.setText(title(keys.get(position)))).attach();
         pager.registerOnPageChangeCallback(fabPageCallback);
         updateFabForTab(pager.getCurrentItem());
-        if (getResources().getConfiguration().smallestScreenWidthDp >= 600) tabs.post(() -> {
-            if (tabs.getChildCount() == 0 || tabs.getTabCount() == 0) return;
-            ViewGroup indicator = (ViewGroup) tabs.getChildAt(0);
-            int tabWidth = tabs.getWidth() / tabs.getTabCount();
-            for (int i = 0; i < indicator.getChildCount(); i++) {
-                View child = indicator.getChildAt(i);
-                android.view.ViewGroup.LayoutParams params = child.getLayoutParams();
-                params.width = tabWidth;
-                child.setLayoutParams(params);
-            }
-        });
+        if (getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+            tabs.setTabMode(TabLayout.MODE_FIXED);
+            tabs.setTabGravity(TabLayout.GRAVITY_FILL);
+        }
     }
 
     private void updateFabForTab(int position) {
@@ -281,7 +274,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             View outerDetail = findViewById(R.id.detailContainer);
             if (outerDetail != null) outerDetail.setVisibility(warehouse ? View.GONE : View.VISIBLE);
             pane.setBackgroundResource(warehouse ? 0 : R.drawable.bg_plant_tablet_pane);
-            if (fab != null) fab.setTranslationX(warehouse ? -0.42f * Math.max(0, pager.getWidth()-dp(16))-dp(12) : 0);
+            if (fab != null) fab.setTranslationX(warehouse ? -0.62f * Math.max(0, pager.getWidth()-dp(16))-dp(12) : 0);
         }
         if (plantHeaderRow != null) plantHeaderRow.setVisibility(detail ? View.GONE : View.VISIBLE);
         if (tabs != null) tabs.setVisibility(detail || warehouse

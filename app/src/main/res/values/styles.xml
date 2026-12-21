@@ -229,6 +229,10 @@
         <item name="colorSecondary">@color/accent</item>
     </style>
 
+    <style name="TextAppearance.PlantTabletTab" parent="TextAppearance.TabCompact">
+        <item name="android:fontFamily">@font/manrope_extrabold</item>
+    </style>
+
     <style name="TextAppearance.TabCompact" parent="TextAppearance.MaterialComponents.Button">
         <item name="android:textSize">15sp</item>
         <item name="android:textStyle">bold</item>
