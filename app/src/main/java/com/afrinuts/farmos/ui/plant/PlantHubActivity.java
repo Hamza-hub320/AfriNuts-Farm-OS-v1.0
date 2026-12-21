@@ -564,7 +564,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         row.setOnClickListener(v -> { popup.dismiss(); action.run(); });
     }
     private boolean hasCfoOrCoo(String roles) { if (roles == null) return false; for (String role : roles.split(",")) if ("CFO".equalsIgnoreCase(role.trim()) || "COO".equalsIgnoreCase(role.trim())) return true; return false; }
-    private boolean canStartProcessing() { UserEntity.UserRole r = sessionManager.getUserRole(); return r == UserEntity.UserRole.OWNER || r == UserEntity.UserRole.CEO || r == UserEntity.UserRole.SUPERVISOR || (r == UserEntity.UserRole.MANAGER && hasCfoOrCoo(businessRoles)); }
+    private boolean canStartProcessing() { return AccessMap.canSendToProcessing(sessionManager.getUserRole(), businessRoles); }
     public String getBusinessRoles() { return businessRoles; }
 
     private void openRecordDialog() {
@@ -786,7 +786,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             intent.getStringExtra("wh_taskType"),intent.getStringExtra("wh_partIndex"));
     }
 
-    @Override public void onSendLotToProcessing() { openSendToProcessing(); }
+    @Override public void onSendLotToProcessing() { if (canStartProcessing()) openSendToProcessing(); }
     @Override public void onPutawayBatchSelected(String batchId) {
         if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",sessionManager.getUserRole()))return;
         if(adapter==null||pager==null)return;int index=adapter.keys.indexOf("WAREHOUSE");if(index<0){Toast.makeText(this,"Warehouse access is not available for this role.",Toast.LENGTH_SHORT).show();return;}

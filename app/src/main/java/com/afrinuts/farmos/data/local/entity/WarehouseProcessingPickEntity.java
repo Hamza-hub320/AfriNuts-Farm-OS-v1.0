@@ -12,6 +12,7 @@ public class WarehouseProcessingPickEntity {
     @NonNull public String requestId = "";
     public long farmId, batchId;
     public int partIndex, totalParts, bags;
+    @androidx.room.ColumnInfo(defaultValue="1") public int plantLine = 1;
     public double kg;
     public String sourceBin, stagingBin, status, reason, oldestBatch, requestedBy, requestedById, shift;
     public String confirmedBy, confirmedById, confirmedShift;

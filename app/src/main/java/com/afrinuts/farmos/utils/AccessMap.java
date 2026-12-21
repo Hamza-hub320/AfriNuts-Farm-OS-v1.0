@@ -199,6 +199,11 @@ public final class AccessMap {
         }
     }
 
+    public static boolean canSendToProcessing(UserRole role, String businessRoles) {
+        return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.SUPERVISOR
+                || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
+    }
+
     public static boolean canManageMachines(UserRole role,String businessRoles) {
         return role == UserRole.OWNER || role == UserRole.CEO
                 || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
@@ -236,7 +241,7 @@ public final class AccessMap {
             case "ADD_EXPENSE":
                 return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
             case "RECORD_STAGE":
-                return role == UserRole.OPERATOR || role == UserRole.SUPERVISOR || role == UserRole.OWNER || role == UserRole.CEO
+                return role == UserRole.OPERATOR || role == UserRole.OWNER || role == UserRole.CEO
                         || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
             case "WAREHOUSE_CONFIRM":
                 return role == UserRole.FORKLIFT_OPERATOR || role == UserRole.OPERATOR || role == UserRole.SUPERVISOR

@@ -71,6 +71,14 @@ public class PlantHomeFragment extends Fragment {
                 if (!isAdded() || list == null || getActivity() != activity) return;
                 list.removeAllViews();
                 if (role == UserEntity.UserRole.OPERATOR && user == null) { showEmpty("Operator assignment unavailable."); return; }
+                if (com.afrinuts.farmos.utils.AccessMap.canSendToProcessing(role,businessRoles)
+                        && getActivity() instanceof Listener) {
+                    TextView send=text("Send a lot to processing",15,0xFF0E6B3C,true);
+                    send.setGravity(Gravity.CENTER);
+                    send.setPadding(dp(16),dp(12),dp(16),dp(12));
+                    send.setOnClickListener(v->((Listener)getActivity()).onSendLotToProcessing());
+                    list.addView(send);
+                }
                 List<Map.Entry<String,List<StageRecordEntity>>> entries = new ArrayList<>(grouped.entrySet());
                 entries.sort(Comparator.comparingLong(entry -> intakeDate(entry.getKey(), batches)));
                 for (Map.Entry<String,List<StageRecordEntity>> entry : entries) {
@@ -81,7 +89,12 @@ public class PlantHomeFragment extends Fragment {
                     if (role == UserEntity.UserRole.OPERATOR && !com.afrinuts.farmos.utils.PlantAssignment.allows(user, currentStage + 1)) continue;
                     addLotCard(entry.getKey(), batches.get(entry.getKey()), records);
                 }
-                if (list.getChildCount() == 0) showEmpty("No lots in process yet.");
+                if (entries.isEmpty()) {
+                    TextView empty=text("No lots in process yet.",16,0xFF59544C,true);
+                    empty.setGravity(Gravity.CENTER);
+                    empty.setPadding(dp(24),dp(44),dp(24),dp(32));
+                    list.addView(empty);
+                }
             });
         }).start();
     }
@@ -133,7 +146,7 @@ public class PlantHomeFragment extends Fragment {
     private LinearLayout metric(String label,String value){LinearLayout box=new LinearLayout(requireContext());box.setOrientation(LinearLayout.VERTICAL);box.addView(text(label,12,0xFF59544C,true));TextView amount=text(value,15,0xFF1C1B1A,true);LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.topMargin=dp(3);box.addView(amount,params);return box;}
     private String stageShortName(int stage){switch(stage){case 1:return "INTAKE";case 2:return "CALIBRATION";case 3:return "STEAMING";case 4:return "SHELLING";case 5:return "BORMA DRYING";case 6:return "HUMIDIFICATION";case 7:return "PEELING";case 8:return "GRADING";case 9:return "PACKING";default:return "PROCESSING";}}
     private String stageName(int s){String[] names={"","Intake / storage","Calibration","Steaming / roasting","Shelling / cutting","Borma drying","Humidification","Peeling","Grading / colour sorting","Packing / metal detection"};return s>0&&s<names.length?names[s]:"Processing";}
-    private void showEmpty(String message){if(list==null)return;list.removeAllViews();TextView t=text(message,16,0xFF59544C,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(24),dp(44),dp(24),dp(32));list.addView(t);if(!emptyOnly&&getActivity() instanceof Listener){UserEntity.UserRole role=new SessionManager(requireContext()).getUserRole();if(role==UserEntity.UserRole.SUPERVISOR||role==UserEntity.UserRole.OWNER||role==UserEntity.UserRole.CEO||(role==UserEntity.UserRole.MANAGER&&(businessRoles.contains("CFO")||businessRoles.contains("COO")))){TextView action=text("Send a lot to processing",15,0xFF0E6B3C,true);action.setGravity(Gravity.CENTER);action.setPadding(dp(16),dp(10),dp(16),dp(10));action.setOnClickListener(v->((Listener)getActivity()).onSendLotToProcessing());list.addView(action);}}}
+    private void showEmpty(String message){if(list==null)return;list.removeAllViews();TextView t=text(message,16,0xFF59544C,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(24),dp(44),dp(24),dp(32));list.addView(t);if(!emptyOnly&&getActivity() instanceof Listener){UserEntity.UserRole role=new SessionManager(requireContext()).getUserRole();if(com.afrinuts.farmos.utils.AccessMap.canSendToProcessing(role,businessRoles)){TextView action=text("Send a lot to processing",15,0xFF0E6B3C,true);action.setGravity(Gravity.CENTER);action.setPadding(dp(16),dp(10),dp(16),dp(10));action.setOnClickListener(v->((Listener)getActivity()).onSendLotToProcessing());list.addView(action);}}}
     private TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(requireContext());t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
 }
