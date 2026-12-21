@@ -339,7 +339,8 @@ public class FarmHubActivity extends BaseHubActivity implements
             TabItem tabItem = visibleTabs.get(position);
             tab.setText(tabItem.title);
             TextView label = new TextView(this);
-            label.setTextAppearance(R.style.TextAppearance_FinanceTab);
+            label.setTextAppearance(getResources().getConfiguration().smallestScreenWidthDp >= 600
+                    ? R.style.TextAppearance_PlantTabletTab : R.style.TextAppearance_FinanceTab);
             label.setText(tabItem.title);
             label.setGravity(Gravity.CENTER);
             label.setIncludeFontPadding(false);
