@@ -86,13 +86,14 @@ public class AutoSyncWorker extends Worker {
 
         try {
             recoverStagePermissionFailuresOnce();
+            recoverIntegrityPermissionFailuresOnce();
             // Get all pending sync items
             List<SyncEntity> pendingItems = database.syncDao().getPendingSyncItems();
             Log.d(TAG, "Found " + pendingItems.size() + " pending items");
 
             if (pendingItems.isEmpty()) {
                 Log.d(TAG, "No pending items to sync");
-                return Result.success();
+                return Result.success(new Data.Builder().putInt("failed_count", 0).build());
             }
 
             int successCount = 0;
@@ -114,6 +115,13 @@ public class AutoSyncWorker extends Worker {
                 }
                 if (deferForCurrentRole(syncItem)) {
                     deferredCount++;
+                    if (syncItem.getStatus() == SyncEntity.SyncStatus.PENDING) {
+                        String reason = deferredReason(syncItem);
+                        if (!reason.equals(syncItem.getErrorMessage())) {
+                            syncItem.setErrorMessage(reason);
+                            database.syncDao().update(syncItem);
+                        }
+                    }
                     Log.d(TAG, "Retaining sync item for an authorized session: " + syncItem.getEntityType());
                     continue;
                 }
@@ -137,15 +145,21 @@ public class AutoSyncWorker extends Worker {
 
             Log.d(TAG, "========== AUTO SYNC WORKER FINISHED ==========");
 
-            if (failCount > 0) {
-                String reason = pendingItems.stream()
+            List<SyncEntity> outstanding = database.syncDao().getPendingSyncItems();
+            int outstandingFailed = 0;
+            for (SyncEntity item : outstanding)
+                if ((item.getFarmId() == null || farmId.equals(item.getFarmId()))
+                        && item.getStatus() == SyncEntity.SyncStatus.FAILED) outstandingFailed++;
+            if (outstandingFailed > 0) {
+                String reason = outstanding.stream()
+                        .filter(item -> item.getFarmId() == null || farmId.equals(item.getFarmId()))
                         .filter(item -> item.getStatus() == SyncEntity.SyncStatus.FAILED)
                         .map(SyncEntity::getErrorMessage)
                         .filter(message -> message != null && !message.trim().isEmpty())
                         .findFirst().orElse("One or more records could not be synced");
                 return Result.success(new Data.Builder()
                         .putInt("synced_count", successCount)
-                        .putInt("failed_count", failCount)
+                        .putInt("failed_count", outstandingFailed)
                         .putString("failure_reason", reason)
                         .build());
             }
@@ -158,6 +172,42 @@ public class AutoSyncWorker extends Worker {
         } catch (Exception e) {
             Log.e(TAG, "Sync failed with exception", e);
             return Result.retry();
+        }
+    }
+
+    private String deferredReason(SyncEntity item) {
+        if ("batch_traceability".equals(item.getEntityType())) {
+            BatchTraceabilityEntity trace = database.batchTraceabilityDao().getById(item.getEntityId());
+            if (trace != null && trace.getQualityBatchId() != null)
+                for (SyncEntity parent : database.syncDao().getByEntity("quality_batch", trace.getQualityBatchId()))
+                    if (parent.getStatus() != SyncEntity.SyncStatus.COMPLETED)
+                        return "Waiting for linked quality batch " + trace.getQualityBatchId() + " to sync.";
+        }
+        return "Waiting for an authorized account for " + item.getEntityType() + ".";
+    }
+
+    private void recoverIntegrityPermissionFailuresOnce() {
+        com.afrinuts.farmos.utils.SessionManager session =
+                new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
+        UserEntity.UserRole role = session.getUserRole();
+        if (!session.isLoggedIn() || session.getUserUid() == null
+                || (role != UserEntity.UserRole.OWNER && role != UserEntity.UserRole.CEO)) return;
+        com.google.firebase.auth.FirebaseUser user = com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null || !session.getUserUid().equals(user.getUid())) return;
+        android.content.SharedPreferences prefs = getApplicationContext()
+                .getSharedPreferences("integrity_permission_recovery", Context.MODE_PRIVATE);
+        String key = "fix63_" + farmId + "_" + user.getUid() + "_";
+        for (SyncEntity item : database.syncDao().getPendingSyncItems()) {
+            if (!farmId.equals(item.getFarmId()) || !"integrity_finding".equals(item.getEntityType())
+                    || item.getStatus() != SyncEntity.SyncStatus.FAILED
+                    || item.getAction() == SyncEntity.SyncAction.DELETE
+                    || !SyncPermissionPolicy.isPermissionMessage(item.getErrorMessage())
+                    || prefs.getBoolean(key + item.getId(), false)) continue;
+            item.setStatus(SyncEntity.SyncStatus.PENDING);
+            item.setErrorMessage(null);
+            item.setAttemptCount(0);
+            database.syncDao().update(item);
+            prefs.edit().putBoolean(key + item.getId(), true).apply();
         }
     }
 
@@ -352,6 +402,7 @@ public class AutoSyncWorker extends Worker {
                 // Document identifiers only. Never log document contents or user details.
                 Log.w(TAG, "PERMISSION_DENIED collection=" + syncCollection(syncItem)
                         + " document=" + syncDocumentId(syncItem) + " queue=" + syncItem.getId());
+                if ("integrity_finding".equals(syncItem.getEntityType())) logIntegrityAuthDiagnosis();
             } else {
                 Log.e(TAG, "Failed to sync " + syncItem.getEntityType() + " queue item: " + syncItem.getId(), e);
             }
@@ -364,6 +415,26 @@ public class AutoSyncWorker extends Worker {
                     : (reason == null || reason.trim().isEmpty() ? e.getClass().getSimpleName() : reason.trim()));
             database.syncDao().update(syncItem);
             return false;
+        }
+    }
+
+    private void logIntegrityAuthDiagnosis() {
+        com.google.firebase.auth.FirebaseUser user = com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
+        com.afrinuts.farmos.utils.SessionManager session =
+                new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
+        if (user == null) {
+            Log.w(TAG, "Integrity denial: no Firebase authenticated user");
+            return;
+        }
+        try {
+            com.google.firebase.firestore.DocumentSnapshot profile = Tasks.await(
+                    FirebaseFirestore.getInstance().collection("users").document(user.getUid())
+                            .get(com.google.firebase.firestore.Source.SERVER), 10, TimeUnit.SECONDS);
+            Log.w(TAG, "Integrity denial: sessionMatchesAuth=" + user.getUid().equals(session.getUserUid())
+                    + " profileExists=" + profile.exists() + " serverRole=" + profile.get("role")
+                    + " active=" + profile.get("isActive"));
+        } catch (Exception e) {
+            Log.w(TAG, "Integrity denial: server profile unavailable (" + e.getClass().getSimpleName() + ")");
         }
     }
 
@@ -383,6 +454,8 @@ public class AutoSyncWorker extends Worker {
             return batch != null && batch.isKernel() ? "kernel_quality_batches" : "rcn_quality_batches";
         }
         switch (item.getEntityType()) {
+            case "integrity_finding":
+                return SyncCollectionNames.integrity();
             case "suppliers":
             case "batch_traceability":
             case "master_traceability":
@@ -1289,10 +1362,17 @@ public class AutoSyncWorker extends Worker {
                 if (finding == null) {
                     throw new IllegalStateException("Integrity finding not found in local DB");
                 }
+                com.afrinuts.farmos.utils.SessionManager session =
+                        new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
+                java.util.Map<String,Object> payload = EntityMapper.integrityFindingToMap(finding);
+                Log.d(TAG, "Integrity write collection=integrity_findings document=" + finding.getId()
+                        + " action=" + syncItem.getAction() + " role=" + session.getUserRole()
+                        + " payloadOwnerId=" + payload.containsKey("ownerId")
+                        + " assigned=" + (finding.getOwnerId() != null && !finding.getOwnerId().isEmpty()));
                 Tasks.await(FirebaseFirestore.getInstance()
                         .collection(COLLECTION_FARMS).document(farmId)
                         .collection("integrity_findings").document(String.valueOf(finding.getId()))
-                        .set(EntityMapper.integrityFindingToMap(finding), SetOptions.merge()),
+                        .set(payload, SetOptions.merge()),
                         60, TimeUnit.SECONDS);
                 database.integrityFindingDao().markSynced(finding.getId());
                 break;
