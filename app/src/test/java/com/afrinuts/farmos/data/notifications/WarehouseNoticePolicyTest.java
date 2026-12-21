@@ -23,6 +23,7 @@ public class WarehouseNoticePolicyTest {
     @Test public void stagingIsSupervisorOnly() {
         assertTrue(WarehouseNoticePolicy.managementCanSee("OPEN","STAGING_READY"));
         assertFalse(WarehouseNoticePolicy.driverCanSee("OPEN","FORKLIFT_OPERATOR","STAGING_READY"));
+        assertFalse(WarehouseNoticePolicy.managementCanSee("DONE","STAGING_READY"));
         assertFalse(WarehouseNoticePolicy.managementCanSee("ACKNOWLEDGED","STAGING_READY"));
     }
 }
