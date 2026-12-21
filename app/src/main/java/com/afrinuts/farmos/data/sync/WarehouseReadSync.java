@@ -73,10 +73,15 @@ final class WarehouseReadSync {
         Map<String,Object> m = doc.getData();
         if (change.getType() == DocumentChange.Type.REMOVED) {
             if ("warehouse_locations".equals(collection)) database.warehouseDao().deleteEmptyLocation(id);
-            if ("warehouse_parts".equals(collection)) database.warehouseDao().deletePart(id);
+            if ("warehouse_parts".equals(collection) && !pendingPart(id)) database.warehouseDao().deletePart(id);
             return;
         }
         applyDocument(collection, doc, farm);
+    }
+
+    private boolean pendingPart(String id) {
+        SyncEntity queue=database.syncDao().getSyncItemByStringId("warehouse_parts",id);
+        return queue!=null && queue.getStatus()!=SyncEntity.SyncStatus.COMPLETED;
     }
 
     private void applyDocument(String collection, DocumentSnapshot doc, long farm) {
@@ -86,6 +91,9 @@ final class WarehouseReadSync {
         if ("warehouse_locations".equals(collection)) {
             WarehouseLocationMerge.apply(database, doc, farm);
         } else if ("warehouse_parts".equals(collection)) {
+            // An older server snapshot must not undo a locally confirmed part
+            // while its write is waiting in the sync queue.
+            if (pendingPart(id)) return;
             WarehousePartEntity part = gson.fromJson(gson.toJson(m), WarehousePartEntity.class);
             if (part != null && part.id != null && part.code != null) database.warehouseDao().putPart(part);
         } else {

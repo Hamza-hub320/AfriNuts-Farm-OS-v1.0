@@ -70,17 +70,14 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
                         boolean found=false;for(DocumentSnapshot d:matches)if(d.getId().equals(activeBanner.get("eventId")))found=true;
                         if(!found){activeBanner=null;removeBanner();}
                     }
-                    // One banner represents the newest actionable event. Older tasks remain in the list.
-                    DocumentSnapshot newest=null;
-                    for(DocumentSnapshot d:matches){
-                        long at=noticeTime(d),prev=newest==null?0:noticeTime(newest);
-                        Map<String,String> override=noticeOverrides.get(d.getId());
-                        Map<String,String> previous=newest==null?null:noticeOverrides.get(newest.getId());
-                        boolean blocked=override!=null?"true".equals(override.get("blocked")):Boolean.TRUE.equals(d.getBoolean("blocked"));
-                        boolean wasBlocked=previous!=null?"true".equals(previous.get("blocked")):newest!=null&&Boolean.TRUE.equals(newest.getBoolean("blocked"));
-                        if(newest==null||(blocked&&!wasBlocked)||(blocked==wasBlocked&&(at>prev||(at==prev&&d.getId().compareTo(newest.getId())>0))))newest=d;
-                    }
-                    if(newest!=null)showBanner(a,WarehouseTaskNotice.from(newest,uid,farm));
+                    // A later part must never replace the first remaining part in the banner.
+                    DocumentSnapshot next=WarehouseNoticeOrder.head(matches,
+                        d->String.valueOf(d.get("batchId"))+":"+d.getString("type"),
+                        d->d.getLong("partIndex")==null?1:d.getLong("partIndex").intValue(),
+                        d->{Map<String,String> override=noticeOverrides.get(d.getId());
+                            return override!=null?"true".equals(override.get("blocked")):Boolean.TRUE.equals(d.getBoolean("blocked"));},
+                        WarehouseNotificationRuntime::noticeTime,DocumentSnapshot::getId);
+                    if(next!=null)showBanner(a,WarehouseTaskNotice.from(next,uid,farm));
                     tasksChanged();
                     TextView badge=a.findViewById(R.id.warehouseNotificationBadge);
                     if(badge!=null)NotificationBell.refresh(a,badge);

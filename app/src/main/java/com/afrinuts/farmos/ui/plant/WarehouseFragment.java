@@ -1794,6 +1794,7 @@ public class WarehouseFragment extends Fragment {
         toast("Task is syncing. Refresh Warehouse and try again.");
     }
     private void openDirectedDriverTask(com.google.firebase.firestore.DocumentSnapshot event){
+        if("PUTAWAY".equals(event.getString("type"))){openDirectedPutaway(event);return;}
         if("DISPATCH".equals(event.getString("type"))){showDirectedDispatch(event);return;}
         // Reuse the existing guarded confirmation flow once the local records are ready.
         for(WarehouseTask row:collectTasks()){
@@ -1815,6 +1816,167 @@ public class WarehouseFragment extends Fragment {
                 }
         }
         toast("Task is syncing. Refresh Warehouse and try again.");load();
+    }
+    private static long directedBatchId(com.google.firebase.firestore.DocumentSnapshot event){
+        try{return Long.parseLong(String.valueOf(event.get("batchId")));}catch(Exception e){return -1;}
+    }
+    private static boolean samePutaway(com.google.firebase.firestore.DocumentSnapshot a,
+                                       com.google.firebase.firestore.DocumentSnapshot b){
+        return directedBatchId(a)==directedBatchId(b) && "PUTAWAY".equals(b.getString("type"))
+                && Objects.equals(a.getString("trigger"),b.getString("trigger"));
+    }
+    private boolean directedPutawayOpen(com.google.firebase.firestore.DocumentSnapshot event){
+        if(!driver() || !AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return false;
+        for(com.google.firebase.firestore.DocumentSnapshot d:
+                com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents()){
+            if(d.getId().equals(event.getId()))return !Boolean.TRUE.equals(d.getBoolean("blocked"));
+        }
+        return false;
+    }
+    /** Open the server-directed part directly. Local allocation may differ from the server plan. */
+    private void openDirectedPutaway(com.google.firebase.firestore.DocumentSnapshot event){
+        if(!directedPutawayOpen(event))return;
+        long id=directedBatchId(event);
+        QualityBatchEntity batch=batches.get(id);
+        String code=event.getString("to");
+        WarehouseLocationEntity bin=null;
+        for(WarehouseLocationEntity l:locations)if(Objects.equals(code,l.getCode())){bin=l;break;}
+        if(batch==null||bin==null){
+            refreshDirectedPutaway(event);return;
+        }
+        showDirectedPutaway(event,batch,bin);
+    }
+    private void refreshDirectedPutaway(com.google.firebase.firestore.DocumentSnapshot event){
+        Activity host=getActivity();if(host==null)return;
+        final long farm=farmId,id=directedBatchId(event);
+        final String code=event.getString("to");final AppDatabase local=db;
+        // Fetch missing records without overwriting queued local changes.
+        new Thread(()->{
+            try{
+                com.google.firebase.firestore.CollectionReference root=FirebaseFirestore.getInstance()
+                    .collection("farms").document(String.valueOf(farm)).collection("rcn_quality_batches");
+                com.google.firebase.firestore.DocumentSnapshot doc=com.google.android.gms.tasks.Tasks.await(
+                    root.document(String.valueOf(id)).get(com.google.firebase.firestore.Source.SERVER));
+                if(!doc.exists())doc=com.google.android.gms.tasks.Tasks.await(FirebaseFirestore.getInstance()
+                    .collection("farms").document(String.valueOf(farm)).collection("kernel_quality_batches")
+                    .document(String.valueOf(id)).get(com.google.firebase.firestore.Source.SERVER));
+                if(doc.exists()){
+                    QualityBatchEntity remote=com.afrinuts.farmos.data.remote.EntityMapper.mapToQualityBatch(doc);
+                    if(remote!=null&&remote.getFarmId()==farm)
+                        local.runInTransaction(()->{if(local.qualityBatchDao().getBatchById(id)==null)
+                            local.qualityBatchDao().insertOrUpdate(remote);});
+                }
+                if(code!=null&&!code.isEmpty()){
+                    com.google.firebase.firestore.DocumentSnapshot bin=com.google.android.gms.tasks.Tasks.await(
+                        FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farm))
+                        .collection("warehouse_locations").document(code).get(com.google.firebase.firestore.Source.SERVER));
+                    if(bin.exists())com.afrinuts.farmos.data.sync.WarehouseLocationMerge.apply(local,bin,farm);
+                }
+                QualityBatchEntity ready=local.qualityBatchDao().getBatchById(id);
+                WarehouseLocationEntity destination=code==null?null:local.warehouseDao().location(code);
+                host.runOnUiThread(()->{
+                    if(!isAdded()||!directedPutawayOpen(event))return;
+                    load();
+                    if(ready!=null&&destination!=null)showDirectedPutaway(event,ready,destination);
+                    else toast("The directed lot or bin is unavailable. Check the connection and retry.");
+                });
+            }catch(Exception e){host.runOnUiThread(()->{if(isAdded())toast("Could not load the directed lot or bin. Check the connection and retry.");});}
+        }).start();
+    }
+    private void showDirectedPutaway(com.google.firebase.firestore.DocumentSnapshot event,QualityBatchEntity batch,
+                                     WarehouseLocationEntity bin){
+        int index=noticeIndex(event),total=event.getLong("totalParts")==null?1:event.getLong("totalParts").intValue();
+        int units=event.getLong("units")==null?0:event.getLong("units").intValue();
+        Object weight=event.get("kg");double kg=weight instanceof Number?((Number)weight).doubleValue():0;
+        if(index<1||index>total||kg<=0||units<0||batch.isCancelled()||disposed(batch)
+                ||awaitingKernelQc(batch)||!Objects.equals(targetZone(batch),bin.getZone())
+                ||!Objects.equals(event.getString("zone"),bin.getZone())
+                ||bin.getCurrentBatchId()!=null||"blocked".equalsIgnoreCase(bin.getStatus())
+                ||!restrictionFits(bin,programme(batch))||!WarehouseSplitPlanner.fitsPart(bin,units,kg)){
+            toast("The directed bin or lot changed. Refresh and retry.");return;
+        }
+        for(com.google.firebase.firestore.DocumentSnapshot d:
+                com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents())
+            if(samePutaway(event,d)&&noticeIndex(d)<index){toast("Confirm Part "+noticeIndex(d)+" first.");return;}
+        WarehousePartEntity display=new WarehousePartEntity("notice-"+event.getId(),farmId,batch.getId(),bin.getCode(),
+            index,total,units,kg,false,0,null,currentShift(batch),null,"Directed putaway",0,null,null);
+        List<com.google.firebase.firestore.DocumentSnapshot> plan=new ArrayList<>();
+        for(com.google.firebase.firestore.DocumentSnapshot d:
+                com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents())
+            if(samePutaway(event,d))plan.add(d);
+        new WarehouseMultiBinSheets(requireActivity()).confirmPart(operatorSubtitle(batch),
+            (isPacked(batch)?"Packing area":"Intake")+" → "+bin.getCode()+" · "+
+            com.afrinuts.farmos.utils.LotDisplay.shortId(batch.getBatchNumber(),programme(batch))+" · "+
+            programme(batch)+" · "+units+(isPacked(batch)?" cartons · ":" bags · ")+fmt(kg)+" kg",
+            display,bin,isPacked(batch),reason->{
+                if(!directedPutawayOpen(event))return;
+                new Thread(()->prepareDirectedPutaway(batch,display,plan,reason)).start();
+            });
+    }
+    private void prepareDirectedPutaway(QualityBatchEntity batch,WarehousePartEntity selectedPart,
+            List<com.google.firebase.firestore.DocumentSnapshot> plan,String reason){
+        if(!WarehouseSupervisorOverride.valid(session,reason)
+                ||!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
+        List<WarehousePartEntity> removed=new ArrayList<>(),saved=new ArrayList<>();
+        try{
+            db.runInTransaction(()->{
+                QualityBatchEntity current=db.qualityBatchDao().getBatchById(batch.getId());
+                if(current==null||current.isCancelled()||DisposalExits.isDisposed(db,batch.getId()))
+                    throw new IllegalStateException();
+                List<WarehousePartEntity> old=db.warehouseDao().batchParts(farmId,batch.getId());
+                Map<Integer,WarehousePartEntity> existing=new HashMap<>();
+                Set<Integer> covered=new HashSet<>();
+                for(WarehousePartEntity p:old){
+                    if(existing.put(p.partIndex,p)!=null)throw new IllegalStateException();
+                    if(p.confirmed){
+                        if(p.partIndex<1||p.partIndex>selectedPart.totalParts)throw new IllegalStateException();
+                        covered.add(p.partIndex);
+                    }
+                }
+                if(!covered.containsAll(java.util.stream.IntStream.range(1,selectedPart.partIndex)
+                        .boxed().collect(java.util.stream.Collectors.toSet())))throw new IllegalStateException();
+                for(com.google.firebase.firestore.DocumentSnapshot d:plan){
+                    int i=noticeIndex(d);
+                    if(i<1||i>selectedPart.totalParts)throw new IllegalStateException();
+                    if(covered.contains(i)){
+                        WarehousePartEntity prior=existing.get(i);
+                        if(prior!=null&&prior.confirmed)continue;
+                        throw new IllegalStateException();
+                    }
+                    covered.add(i);
+                    boolean blocked=Boolean.TRUE.equals(d.getBoolean("blocked"));
+                    String code=blocked?"PENDING-"+batch.getId()+"-"+i:d.getString("to");Object weight=d.get("kg");
+                    int units=d.getLong("units")==null?0:d.getLong("units").intValue();
+                    double kg=weight instanceof Number?((Number)weight).doubleValue():0;
+                    WarehouseLocationEntity bin=code==null?null:db.warehouseDao().location(code);
+                    if(code==null||kg<=0||units<0||(!blocked && (bin==null
+                            ||!Objects.equals(targetZone(current),bin.getZone())||!restrictionFits(bin,programme(current))
+                            ||!WarehouseSplitPlanner.fitsPart(bin,units,kg))))
+                        throw new IllegalStateException();
+                    WarehousePartEntity prior=existing.get(i);
+                    String id=prior==null?"notice-"+d.getId():prior.id;
+                    saved.add(new WarehousePartEntity(id,farmId,batch.getId(),code,i,selectedPart.totalParts,
+                            units,kg,false,0,null,selectedPart.shift,null,"Directed putaway",0,null,null));
+                }
+                if(covered.size()!=selectedPart.totalParts)throw new IllegalStateException();
+                for(WarehousePartEntity p:old)if(!p.confirmed){db.warehouseDao().deletePart(p.id);removed.add(p);}
+                for(WarehousePartEntity p:saved)db.warehouseDao().insertPart(p);
+            });
+            Set<String> retained=new HashSet<>();
+            WarehousePartEntity chosen=null;
+            for(WarehousePartEntity p:saved){
+                retained.add(p.id);uploadPart(farmId,p);
+                if(p.partIndex==selectedPart.partIndex)chosen=p;
+            }
+            for(WarehousePartEntity p:removed)if(!retained.contains(p.id))
+                FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farmId))
+                    .collection("warehouse_parts").document(p.id).delete();
+            if(chosen!=null)storePart(batch,chosen,reason);
+        }catch(RuntimeException e){
+            Activity host=getActivity();
+            if(host!=null)host.runOnUiThread(()->{if(isAdded()){
+                toast("The directed plan changed or is still syncing. Refresh and retry.");load();}});
+        }
     }
     // The OPEN event supplies the approved sale and directed route. Local sale
     // projections may lag; physical bin and part checks still apply.
