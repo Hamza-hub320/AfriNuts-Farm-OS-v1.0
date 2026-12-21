@@ -261,23 +261,158 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         TextView sub=bannerText(a,subtitle,12,0xFFE1EEE5,false);
         sub.setPadding(0,dp(a,2),0,0);col.addView(sub);return col;
     }
+    private static TextView stagingText(Activity a,String label,float size,int color,boolean bold) {
+        TextView t=new TextView(a);t.setText(label);t.setTextSize(size);t.setTextColor(color);t.setIncludeFontPadding(false);
+        t.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(a,
+                bold?R.font.manrope_extrabold:R.font.manrope_medium));
+        return t;
+    }
+    private static TextView stagingChip(Activity a,String label,int fill,int color) {
+        TextView t=stagingText(a,label,12,color,true);t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(a,11),dp(a,5),dp(a,11),dp(a,5));t.setBackground(round(fill,dp(a,30)));
+        return t;
+    }
+    /** Measures each child against the available width and wraps at the banner edge. */
+    private static final class StagingFlow extends ViewGroup {
+        private final int gap;
+        private final java.util.ArrayList<android.graphics.Rect> positions=new java.util.ArrayList<>();
+        StagingFlow(Activity a) { super(a);gap=dp(a,8); }
+        @Override protected void onMeasure(int widthSpec,int heightSpec) {
+            int width=MeasureSpec.getSize(widthSpec),x=0,y=0,line=0;
+            positions.clear();
+            for(int i=0;i<getChildCount();i++) {
+                View child=getChildAt(i);
+                child.measure(MeasureSpec.makeMeasureSpec(width,MeasureSpec.AT_MOST),
+                        MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+                int w=child.getMeasuredWidth(),h=child.getMeasuredHeight();
+                if(x>0&&x+w>width){x=0;y+=line+gap;line=0;}
+                if("staging-kicker".equals(getTag()) && i==1) x=Math.max(x,width-w);
+                positions.add(new android.graphics.Rect(x,y,x+w,y+h));
+                x+=w+gap;line=Math.max(line,h);
+            }
+            setMeasuredDimension(resolveSize(width,widthSpec),resolveSize(y+line,heightSpec));
+        }
+        @Override protected void onLayout(boolean changed,int l,int t,int r,int b) {
+            for(int i=0;i<getChildCount();i++){
+                android.graphics.Rect p=positions.get(i);getChildAt(i).layout(p.left,p.top,p.right,p.bottom);
+            }
+        }
+    }
+    private static TextView stagingMetaChip(Activity a,String label,int fill,int color) {
+        TextView chip=stagingChip(a,label,fill,color);
+        chip.setPadding(dp(a,11),dp(a,5),dp(a,11),dp(a,5));
+        return chip;
+    }
+    private static void stagingMargin(LinearLayout parent,View child,int top) {
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=Math.round(top*parent.getResources().getDisplayMetrics().density);
+        parent.addView(child,p);
+    }
+    private static View stagingBinRow(Activity a,StagingNotice.Bin bin) {
+        LinearLayout row=new LinearLayout(a);row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(a,12),dp(a,11),dp(a,12),dp(a,11));
+        GradientDrawable bg=round(0x33FFFFFF,dp(a,16));
+        bg.setStroke(dp(a,1),0x33FFFFFF);row.setBackground(bg);
+        ImageView icon=new ImageView(a);icon.setImageResource(R.drawable.ic_warehouse);
+        icon.setColorFilter(0xFFE1EEE5);icon.setPadding(dp(a,7),dp(a,7),dp(a,7),dp(a,7));
+        icon.setBackground(round(0x33FFFFFF,dp(a,12)));
+        TextView code=stagingText(a,bin.code,15.5f,0xFFFFFFFF,true);
+        String[] segments=bin.code.split("-");
+        String bay=segments.length>=3?" · Bay "+segments[1]:"";
+        TextView subtitle=stagingText(a,"Processing staging"+bay,11.5f,0xFFE1EEE5,false);
+        LinearLayout labels=new LinearLayout(a);labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(code);labels.addView(subtitle);
+        LinearLayout identity=new LinearLayout(a);identity.setGravity(Gravity.TOP);
+        identity.addView(icon,new LinearLayout.LayoutParams(dp(a,34),dp(a,34)));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(a,8);
+        identity.addView(labels,lp);
+        TextView part=stagingChip(a,bin.part(),0xFFFFFFFF,0xFF0A5530);
+        LinearLayout top=new LinearLayout(a) {
+            @Override protected void onMeasure(int w,int h) {
+                int available=MeasureSpec.getSize(w);
+                int needed=dp(a,34+8+8)+Math.round(code.getPaint().measureText(bin.code))
+                        +Math.round(part.getPaint().measureText(bin.part()))+dp(a,22);
+                boolean stack=needed>available;
+                int orientation=stack?VERTICAL:HORIZONTAL;
+                if(getOrientation()!=orientation) {
+                    setOrientation(orientation);
+                    identity.setLayoutParams(new LinearLayout.LayoutParams(stack?-1:0,-2,stack?0:1));
+                    LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-2,-2);
+                    if(stack){pp.leftMargin=dp(a,42);pp.topMargin=dp(a,4);}else pp.leftMargin=dp(a,8);
+                    part.setLayoutParams(pp);
+                }
+                super.onMeasure(w,h);
+            }
+        };
+        top.setGravity(Gravity.CENTER_VERTICAL);top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams initialPart=new LinearLayout.LayoutParams(-2,-2);initialPart.leftMargin=dp(a,8);
+        top.addView(part,initialPart);row.addView(top,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout qty=new LinearLayout(a);qty.setOrientation(LinearLayout.VERTICAL);qty.setGravity(Gravity.END);
+        qty.addView(stagingText(a,bin.weight(),14.5f,0xFFFFFFFF,true));
+        qty.addView(stagingText(a,bin.quantity(),11.5f,0xFFE1EEE5,false));
+        LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-2,-2);qp.gravity=Gravity.END;qp.topMargin=dp(a,8);
+        row.addView(qty,qp);
+        row.setContentDescription(bin.description());row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        top.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        qty.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        return row;
+    }
     public static LinearLayout buildStagingBanner(Activity a,Map<String,String> d) {
         LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(a,16),dp(a,16),dp(a,16),dp(a,16));
-        box.setBackground(round(0xFF0A5530,dp(a,20)));
-        box.addView(bannerText(a,"IN STAGING · READY FOR CREW",12,0xFFE1EEE5,true));
-        box.addView(bannerText(a,"Lot in staging — "+WarehouseTaskNotice.value(d,"lot","Lot"),18,0xFFFFFFFF,true));
-        TextView details=bannerText(a,StagingNotice.details(d),14,0xFFE1EEE5,false);
-        details.setPadding(0,dp(a,6),0,dp(a,10));box.addView(details);
-        LinearLayout actions=new LinearLayout(a);
-        TextView view=bannerPill(a,"View staging",0x33FFFFFF,0xFFFFFFFF);
+        box.setPadding(dp(a,18),dp(a,18),dp(a,18),dp(a,18));
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF0E6B3C,0xFF0A5530});
+        bg.setCornerRadius(dp(a,24));box.setBackground(bg);box.setElevation(dp(a,8));
+        LinearLayout kicker=new LinearLayout(a);kicker.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView bell=new ImageView(a);bell.setImageResource(R.drawable.ic_notification);bell.setColorFilter(0xFFE1EEE5);
+        kicker.addView(bell,new LinearLayout.LayoutParams(dp(a,18),dp(a,18)));
+        TextView kickerText=stagingText(a,"IN STAGING",12,0xFFE1EEE5,true);
+        kickerText.setLetterSpacing(.08f);
+        LinearLayout.LayoutParams kp=new LinearLayout.LayoutParams(-2,-2);kp.leftMargin=dp(a,7);kicker.addView(kickerText,kp);
+        StagingFlow kickerRow=new StagingFlow(a);kickerRow.addView(kicker);
+        TextView ready=stagingChip(a,"READY FOR CREW",0xFFFFFFFF,0xFF0A5530);
+        ready.setLetterSpacing(.05f);ready.setPadding(dp(a,11),dp(a,4),dp(a,11),dp(a,4));kickerRow.addView(ready);
+        kickerRow.setTag("staging-kicker");
+        box.addView(kickerRow);
+        stagingMargin(box,stagingText(a,"Lot in staging — "+WarehouseTaskNotice.value(d,"lot","Lot"),20,0xFFFFFFFF,true),10);
+        java.util.List<StagingNotice.Bin> bins=StagingNotice.bins(d);
+        StagingFlow meta=new StagingFlow(a);
+        String programme=d.get("programme"),grade=d.get("grade"),line=d.get("plantLine");
+        if(programme!=null&&!programme.trim().isEmpty())meta.addView(stagingMetaChip(a,programme,0xFFFFFFFF,0xFF0A5530));
+        if(grade!=null&&!grade.trim().isEmpty()) {
+            String displayGrade="PREMIUM".equalsIgnoreCase(grade)?"Premium":grade;
+            TextView gradePill=stagingMetaChip(a,displayGrade,0xFFF0E3CD,0xFF71551D);
+            meta.addView(gradePill);
+        }
+        if(line!=null&&!line.trim().isEmpty())meta.addView(stagingMetaChip(a,"Line "+line,0x33FFFFFF,0xFFFFFFFF));
+        if(!bins.isEmpty())meta.addView(stagingMetaChip(a,StagingNotice.total(bins),0x33FFFFFF,0xFFFFFFFF));
+        stagingMargin(box,meta,10);
+        if(bins.isEmpty()){
+            stagingMargin(box,stagingText(a,StagingNotice.details(d),14,0xFFE1EEE5,false),8);
+        }else{
+            boolean first=true;
+            for(StagingNotice.Bin bin:bins){stagingMargin(box,stagingBinRow(a,bin),first?12:8);first=false;}
+            LinearLayout route=new LinearLayout(a);route.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout from=new LinearLayout(a);from.setOrientation(LinearLayout.VERTICAL);
+            from.addView(stagingText(a,"Staging bins",14,0xFFE1EEE5,true));
+            from.addView(stagingText(a,"Send the pallet-jack crew here",11.5f,0xFFE1EEE5,false));
+            route.addView(from,new LinearLayout.LayoutParams(0,-2,1));
+            route.addView(stagingText(a,"  →  ",16,0xFFBFE3CC,true));
+            LinearLayout to=new LinearLayout(a);to.setOrientation(LinearLayout.VERTICAL);
+            to.addView(stagingText(a,"Calibration",14,0xFFE1EEE5,true));
+            to.addView(stagingText(a,"Release bin by bin",11.5f,0xFFE1EEE5,false));
+            route.addView(to,new LinearLayout.LayoutParams(-2,-2));
+            stagingMargin(box,route,12);
+        }
+        StagingFlow actions=new StagingFlow(a);
+        TextView view=bannerPill(a,"View staging  →",0xFFFFFFFF,0xFF0A5530);
+        view.setMinHeight(dp(a,48));view.setContentDescription("View staging");
         view.setOnClickListener(v->StagingNotice.open(a,d));actions.addView(view);
         TextView dismiss=bannerPill(a,"Dismiss",0x33FFFFFF,0xFFFFFFFF);
-        LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-2,-2);dp.leftMargin=dp(a,8);actions.addView(dismiss,dp);
+        dismiss.setMinHeight(dp(a,48));actions.addView(dismiss);
         dismiss.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));
             prefs().edit().putBoolean("dismiss:"+deliveryKey(d),true).apply();
             activeBanner=null;removeBanner();tasksChanged();});
-        box.addView(actions);return box;
+        stagingMargin(box,actions,12);return box;
     }
     static LinearLayout buildBanner(Activity a,Map<String,String> d){
         if(StagingNotice.isStaging(d))return buildStagingBanner(a,d);
