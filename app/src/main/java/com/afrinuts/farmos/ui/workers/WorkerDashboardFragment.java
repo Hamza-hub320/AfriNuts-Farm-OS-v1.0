@@ -50,7 +50,7 @@ public class WorkerDashboardFragment extends Fragment {
     private TaskRepository taskRepository;
     private long farmId = 1;
     private FarmEntity currentFarm;  // ADD THIS FIELD
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private ExecutorService executor = Executors.newSingleThreadExecutor();
 
     // UI Elements
     private SwipeRefreshLayout swipeRefreshLayout;
@@ -85,9 +85,12 @@ public class WorkerDashboardFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
+        // ViewPager may recreate this fragment after onDestroy.
+        if (executor.isShutdown()) executor = Executors.newSingleThreadExecutor();
         View view = inflater.inflate(R.layout.fragment_worker_dashboard, container, false);
         tablet = requireActivity().findViewById(R.id.detailContainer) != null;
         if (tablet) {
+            com.afrinuts.farmos.utils.TabletSearch.style(view, R.id.layoutWorkerSearch);
             view.setBackgroundColor(ContextCompat.getColor(requireContext(), R.color.background));
             view.setPadding(view.getPaddingLeft(), 0, view.getPaddingRight(), view.getPaddingBottom());
         }

@@ -292,6 +292,9 @@ public class ComplianceHubActivity extends BaseHubActivity
             TabItem tabItem = tabs.get(position);
             tab.setText(tabItem.title);
         }).attach();
+        if (getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+            com.afrinuts.farmos.utils.TabletTabs.fill(tabLayout);
+        }
 
         viewPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
             @Override

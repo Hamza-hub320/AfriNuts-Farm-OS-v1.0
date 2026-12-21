@@ -62,7 +62,7 @@ public class TasksFragment extends Fragment {
     private List<TaskWithBlockName> allTasks = new ArrayList<>();
     private List<TaskWithBlockName> filteredTasks = new ArrayList<>();
     private Map<Long, String> blockNameMap = new HashMap<>();
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private ExecutorService executor = Executors.newSingleThreadExecutor();
 
     private String currentFilter = "ALL"; // ALL, PENDING, IN_PROGRESS, COMPLETED, OVERDUE
     private boolean tablet;
@@ -75,11 +75,14 @@ public class TasksFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
+        // ViewPager may recreate this fragment after onDestroy.
+        if (executor.isShutdown()) executor = Executors.newSingleThreadExecutor();
         View view = inflater.inflate(R.layout.fragment_tasks, container, false);
 
         database = AppDatabase.getInstance(requireContext());
         tablet = requireActivity().findViewById(R.id.detailContainer) != null;
         if (tablet) {
+            com.afrinuts.farmos.utils.TabletSearch.style(view, R.id.layoutTaskSearch);
             view.setPadding(view.getPaddingLeft(), 0, view.getPaddingRight(), view.getPaddingBottom());
             view.setBackgroundColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.background));
         }

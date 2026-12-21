@@ -631,11 +631,27 @@ public class WarehouseFragment extends Fragment {
         }
         LinearLayout actions=new LinearLayout(requireContext());
         boolean confirm=AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles());
-        if(b!=null&&confirm&&!"HELD".equals(l.getZone())&&!"DISPATCH".equals(l.getZone())){
-            Button move=button("Move batch",true);actions.addView(move,new LinearLayout.LayoutParams(0,dp(52),1));move.setOnClickListener(v->showMove(b,l));
+        if(b!=null&&canOpenFullDetail(b)){
+            Button full=button("Full details",false);
+            actions.addView(full,new LinearLayout.LayoutParams(0,dp(52),1));
+            full.setOnClickListener(v->openFullDetail(b));
+        }
+        if(b!=null&&"DISPATCH".equals(l.getZone())&&confirm&&!disposed(b)&&!rejectInReady(l,b)){
+            if(approvedOfferFor(b)!=null){
+                Button dispatch=button("Confirm dispatch",true);
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(52),1);
+                if(actions.getChildCount()>0)p.leftMargin=dp(8);
+                actions.addView(dispatch,p);dispatch.setOnClickListener(v->confirmDispatch(b,l));
+            }else{
+                detail.addView(text("Sale record not found — do not dispatch",14,0xFFB3402A,true),
+                        margin(-1,-2,0,8,0,0));
+            }
+        }
+        if(b!=null&&confirm&&!disposed(b)&&!rejectInReady(l,b)&&!"HELD".equals(l.getZone())&&!"DISPATCH".equals(l.getZone())){
+            Button move=button("Move batch",true);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(52),1);if(actions.getChildCount()>0)p.leftMargin=dp(8);actions.addView(move,p);move.setOnClickListener(v->showMove(b,l));
         }
         if(b!=null&&AccessMap.canPrintWarehouseLabels(session.getUserRole(),businessRoles())){
-            Button print=button("Reprint label",false);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(52),1);p.leftMargin=dp(8);actions.addView(print,p);print.setOnClickListener(v->openBinLabels(l,b,true));
+            Button print=button("Reprint label",false);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(52),1);if(actions.getChildCount()>0)p.leftMargin=dp(8);actions.addView(print,p);print.setOnClickListener(v->openBinLabels(l,b,true));
         }
         if(actions.getChildCount()>0)detail.addView(actions,margin(-1,-2,0,10,0,10));
     }

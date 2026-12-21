@@ -349,6 +349,9 @@ public class FarmHubActivity extends BaseHubActivity implements
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             tab.setCustomView(label);
         }).attach();
+        if (getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+            com.afrinuts.farmos.utils.TabletTabs.fill(tabLayout);
+        }
         tabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override public void onTabSelected(TabLayout.Tab tab) { setFarmTabLabelColor(tab, true); }
             @Override public void onTabUnselected(TabLayout.Tab tab) { setFarmTabLabelColor(tab, false); }

@@ -158,6 +158,9 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
                 case "REPORTS": tab.setText("Reports"); break;
             }
         }).attach();
+        if (getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+            com.afrinuts.farmos.utils.TabletTabs.fill(tabLayout);
+        }
 
         viewPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
             @Override

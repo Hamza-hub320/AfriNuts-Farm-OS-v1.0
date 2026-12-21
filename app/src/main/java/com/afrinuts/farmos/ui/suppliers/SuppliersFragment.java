@@ -60,7 +60,7 @@ public class SuppliersFragment extends Fragment {
     // 3.3: search state
     private TextInputEditText etSearch;
     private String searchQuery = "";
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private ExecutorService executor = Executors.newSingleThreadExecutor();
 
     // Three stages: Room → chip filter → search filter
     private final List<SupplierEntity> allSuppliers = new ArrayList<>();
@@ -82,6 +82,8 @@ public class SuppliersFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
+        // ViewPager may recreate this fragment after onDestroy.
+        if (executor.isShutdown()) executor = Executors.newSingleThreadExecutor();
         return inflater.inflate(R.layout.fragment_suppliers, container, false);
     }
 
@@ -96,6 +98,7 @@ public class SuppliersFragment extends Fragment {
         database = AppDatabase.getInstance(requireContext());
         tablet = requireActivity().findViewById(R.id.detailContainer) != null;
         if (tablet) {
+            com.afrinuts.farmos.utils.TabletSearch.style(view, R.id.layoutSearch);
             view.setPadding(view.getPaddingLeft(), 0, view.getPaddingRight(), view.getPaddingBottom());
             view.setBackgroundColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.background));
         }

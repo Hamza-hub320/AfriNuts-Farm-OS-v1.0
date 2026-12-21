@@ -130,6 +130,9 @@ public class FinanceHubActivity extends BaseHubActivity implements RevenueFragme
                 tab.setText("Expenses");
             }
         }).attach();
+        if (getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+            com.afrinuts.farmos.utils.TabletTabs.fill(tabLayout);
+        }
         tabLayout.post(this::centerFinanceTabLabels);
 
         viewPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {

@@ -36,6 +36,7 @@ public class WorkforceFragment extends Fragment {
     @Nullable @Override public View onCreateView(@NonNull LayoutInflater i,@Nullable ViewGroup c,@Nullable Bundle s){ root=i.inflate(R.layout.fragment_workforce,c,false); db=AppDatabase.getInstance(requireContext()); setup(); load(); return root; }
     private void setup(){
         tablet=requireActivity().findViewById(R.id.detailContainer)!=null;
+        if(tablet)com.afrinuts.farmos.utils.TabletSearch.style(root,R.id.workforceSearchLayout);
         RecyclerView list=root.findViewById(R.id.workforceList); list.setLayoutManager(new LinearLayoutManager(requireContext()));
         adapter=new WorkforceListAdapter(e->{ selectedEmployeeId=e.getEmployeeId(); if(getActivity() instanceof EmployeeSelectionListener)((EmployeeSelectionListener)getActivity()).onEmployeeSelected(e); },tablet); list.setAdapter(adapter);
         TextInputEditText search=root.findViewById(R.id.workforceSearch); search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){} public void onTextChanged(CharSequence s,int st,int before,int count){query=s.toString().trim().toLowerCase(Locale.ROOT);render();} public void afterTextChanged(Editable e){}});

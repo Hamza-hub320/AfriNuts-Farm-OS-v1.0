@@ -59,16 +59,21 @@ public class BlocksFragment extends Fragment {
     private long selectedBlockId = -1;
     private long requestedBlockId = -1;
     private BlockSelectionListener selectionListener;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private ExecutorService executor = Executors.newSingleThreadExecutor();
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
+        // ViewPager may recreate this fragment after onDestroy.
+        if (executor.isShutdown()) executor = Executors.newSingleThreadExecutor();
+        // ViewPager can reuse a fragment after its previous instance was destroyed.
+        if (executor.isShutdown()) executor = Executors.newSingleThreadExecutor();
         View view = inflater.inflate(R.layout.fragment_blocks, container, false);
 
         database = AppDatabase.getInstance(requireContext());
         boolean tablet = requireActivity().findViewById(R.id.detailContainer) != null;
         if (tablet) {
+            com.afrinuts.farmos.utils.TabletSearch.style(view, R.id.layoutBlockSearch);
             view.setPadding(view.getPaddingLeft(), 0, view.getPaddingRight(), view.getPaddingBottom());
             view.setBackgroundColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.background));
         }
@@ -138,8 +143,6 @@ public class BlocksFragment extends Fragment {
 
             if (currentFarm != null) {
                 long farmId = currentFarm.getId();
-                blockRepository = new BlockRepository(requireContext(), farmId);
-
                 blockRepository = new BlockRepository(requireContext(), farmId);
 
                 requireActivity().runOnUiThread(() -> {
