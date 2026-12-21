@@ -189,7 +189,19 @@ public class NotificationsActivity extends BaseActivity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);card.setLayoutParams(lp);
         java.util.Map<String,String> notice=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.from(doc,sessionManager.getUserUid(),warehouseFarm);
         if(com.afrinuts.farmos.data.notifications.StagingNotice.isStaging(notice)){
-            return com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.buildStagingBanner(this,notice);
+            card.addView(text("In staging · "+notice.get("lot"),16,INK,true));
+            card.addView(text(com.afrinuts.farmos.data.notifications.StagingNotice.details(notice),14,MUTED,false));
+            LinearLayout pills=new LinearLayout(this);
+            for(String key:new String[]{"programme","grade"}){
+                String label=notice.get(key);if(label==null||label.isEmpty())continue;
+                TextView pill=text(label,12,0xFF0E6B3C,true);pill.setBackground(shape(0xFFD5E9DB));
+                pill.setPadding(dp(10),dp(4),dp(10),dp(4));LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-2,-2);
+                pp.rightMargin=dp(6);pp.topMargin=dp(8);pills.addView(pill,pp);
+            }
+            card.addView(pills);
+            TextView action=text("View staging ›",14,0xFF0E6B3C,true);action.setPadding(0,dp(8),0,0);card.addView(action);
+            card.setOnClickListener(v->com.afrinuts.farmos.data.notifications.StagingNotice.open(this,notice));
+            return card;
         }
         card.addView(text(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.type(notice)+" · "+notice.get("lot"),16,INK,true));
         card.addView(text(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.part(notice)+" · "+

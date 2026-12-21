@@ -1,19 +1,24 @@
-// Project a processing request into one Supervisor notice, in physical part order.
-function stagingProgress(picks, moves=[]) {
-  if(!picks.length)return null;
-  const total=Number(picks[0].totalParts);
-  if(!Number.isInteger(total)||total<1)return null;
-  const byIndex=new Map();
-  for(const p of picks)if(p.status==='CONFIRMED' && p.partIndex>=1 && p.partIndex<=total
-      && p.totalParts===total && p.stagingBin)byIndex.set(p.partIndex,p);
-  const parts=[...byIndex.values()].sort((a,b)=>a.partIndex-b.partIndex).map(p=>({
-    index:p.partIndex,bin:p.stagingBin,bags:Number(p.bags)||0,kg:Number(p.kg)||0,
-    driver:p.confirmedBy||'',confirmedAt:Number(p.confirmedAt)||0
-  }));
-  const ready=parts.length===total;
-  const releasedBins=parts.filter(p=>moves.some(m=>m.fromCode===p.bin
-    && String(m.reason||'').toLowerCase().startsWith('released to calibration')
-    && Number(m.movedAt)>=p.confirmedAt)).map(p=>p.bin);
-  return {parts,totalParts:total,confirmedParts:parts.length,ready,releasedBins};
+// A request is ready only when every distinct physical part has been confirmed.
+function allConfirmed(rows) {
+  if(!rows.length)return false;
+  const total=Number(rows[0].totalParts);
+  return Number.isInteger(total)&&total>0&&rows.length===total&&
+    new Set(rows.map(p=>p.partIndex)).size===total&&rows.every(p=>
+      p.totalParts===total&&p.partIndex>=1&&p.partIndex<=total&&p.status==='CONFIRMED'&&!!p.stagingBin);
 }
-module.exports={stagingProgress};
+function stagingFields(rows) {
+  if(!allConfirmed(rows))return null;
+  const stagingBins=[...rows].sort((a,b)=>a.partIndex-b.partIndex).map(r=>({
+    partIndex:r.partIndex,totalParts:r.totalParts,code:r.stagingBin,
+    bags:Number(r.bags)||0,kg:Number(r.kg)||0,confirmedBy:r.confirmedBy||'',confirmedAt:Number(r.confirmedAt)||0
+  }));
+  return {stagingBins,units:stagingBins.reduce((n,r)=>n+r.bags,0),unit:'bags',
+    kg:stagingBins.reduce((n,r)=>n+r.kg,0),zone:'STAGING'};
+}
+function allReleased(stagingBins,locations,moves,batchId) {
+  return !!stagingBins?.length && stagingBins.every((b,i)=>
+    moves.some(m=>m.fromCode===b.code && String(m.reason||'').toLowerCase().startsWith('released to calibration')
+      && Number(m.movedAt)>=b.confirmedAt) &&
+    (!locations[i]||String(locations[i].currentBatchId)!==String(batchId)));
+}
+module.exports={allConfirmed,stagingFields,allReleased};
