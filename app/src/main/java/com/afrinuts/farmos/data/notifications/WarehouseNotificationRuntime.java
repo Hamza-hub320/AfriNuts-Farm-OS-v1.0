@@ -109,7 +109,19 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
     public static Context context(){return app;}
     public static int openCount(){return openCount;}
     public static java.util.List<DocumentSnapshot> activeEvents(){return activeEvents;}
-    public static void install(Application a){app=a.getApplicationContext();channel();a.registerActivityLifecycleCallbacks(new WarehouseNotificationRuntime());}
+    public static void install(Application a){
+        app=a.getApplicationContext();channel();
+        WarehouseNotificationRuntime runtime=new WarehouseNotificationRuntime();
+        a.registerActivityLifecycleCallbacks(runtime);
+        // Firebase can restore its authenticated user after the Activity resumes.
+        com.google.firebase.auth.FirebaseAuth.getInstance().addAuthStateListener(auth->{
+            Activity current=foreground.get();
+            if(current!=null && !current.isFinishing()){
+                if(!WarehousePushTokens.eligible(current) || noticeFarm==null)
+                    runtime.onActivityResumed(current);
+            }
+        });
+    }
     private static SharedPreferences prefs(){return app.getSharedPreferences("warehouse_delivery",Context.MODE_PRIVATE);}
     private static String deliveryKey(Map<String,String> d){return d.get("uid")+":"+d.get("eventId")+":"+d.get("delivery");}
     private static boolean permitted(Map<String,String> d){

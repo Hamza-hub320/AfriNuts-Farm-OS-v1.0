@@ -463,6 +463,19 @@ public class LoginActivity extends AppCompatActivity {
     // ========================================
 
     private void authenticateWithPin(String pin) {
+        if ((selectedUser.getRole() == UserEntity.UserRole.FORKLIFT_OPERATOR
+                || selectedUser.getRole() == UserEntity.UserRole.SUPERVISOR)
+                && (selectedUser.getUid() == null || selectedUser.getUid().isEmpty())) {
+            loginFailed("This local PIN account cannot receive warehouse tasks. Ask the owner to create an email/password account for this role.");
+            return;
+        }
+        if ((selectedUser.getRole() == UserEntity.UserRole.FORKLIFT_OPERATOR
+                || selectedUser.getRole() == UserEntity.UserRole.SUPERVISOR)
+                && (FirebaseAuth.getInstance().getCurrentUser() == null
+                || !selectedUser.getUid().equals(FirebaseAuth.getInstance().getCurrentUser().getUid()))) {
+            loginFailed("Sign in with the warehouse account email and password to receive tasks.");
+            return;
+        }
         String hashedPin = AuthUtils.hash(pin);
         boolean authenticated = hashedPin != null && hashedPin.equals(selectedUser.getPinHash());
 
