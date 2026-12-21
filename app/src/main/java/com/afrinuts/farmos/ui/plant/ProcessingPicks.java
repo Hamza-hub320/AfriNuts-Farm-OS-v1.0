@@ -57,10 +57,12 @@ final class ProcessingPicks {
     static void request(Activity host,QualityBatchEntity batch,String reason,String shift,String oldest){
         SessionManager session=new SessionManager(host);
         UserEntity.UserRole role=session.getUserRole();
-        if(role!=UserEntity.UserRole.OWNER&&role!=UserEntity.UserRole.CEO&&role!=UserEntity.UserRole.MANAGER&&role!=UserEntity.UserRole.SUPERVISOR)return;
         AppDatabase db=AppDatabase.getInstance(host.getApplicationContext());
         new Thread(()->{
             try{
+                UserEntity user=db.userDao().getUserByUid(session.getUserUid());
+                if(user==null || !com.afrinuts.farmos.utils.AccessMap.canSendToProcessing(role,user.getBusinessRoles()))
+                    throw new IllegalStateException("This role cannot send lots to processing.");
                 QualityBatchEntity fresh=db.qualityBatchDao().getBatchById(batch.getId());
                 if(fresh==null||DisposalExits.isDisposed(db,batch.getId())||!fresh.isInspected()||WarehouseFragment.isRejectRcn(fresh))
                     throw new IllegalStateException("An eligible inspected RCN lot is required.");
@@ -75,9 +77,15 @@ final class ProcessingPicks {
                     StringBuilder text=new StringBuilder(fresh.getBatchNumber()).append("\n");
                     for(int i=0;i<parts.size();i++)text.append(i+1).append(" of ").append(parts.size()).append(" · ")
                         .append(parts.get(i).code).append(" → ").append(targets.isEmpty()?"Needs "+programme(fresh)+" Processing staging":targets.get(i).getCode()).append("\n");
+                    TextView lineLabel=new TextView(host);lineLabel.setText("Processing line");
+                    form.addView(lineLabel);
+                    android.widget.Spinner lineSelector=new android.widget.Spinner(host);
+                    lineSelector.setAdapter(new android.widget.ArrayAdapter<>(host,android.R.layout.simple_spinner_dropdown_item,java.util.Collections.singletonList("Line 1")));
+                    form.addView(lineSelector);
                     text.append("Stock stays in RCN until each pallet is picked.");
                     info.setText(text);form.addView(info);
                     WarehouseSheet.show(host,"Send to Processing",session.getUserName()+" · "+shift,form,"Cancel","Create pick tasks",d->{
+                        final int selectedLine=lineSelector.getSelectedItemPosition()+1;
                         new Thread(()->{
                             try{
                                 db.runInTransaction(()->{
@@ -99,7 +107,7 @@ final class ProcessingPicks {
                                         p.partIndex=i+1;p.totalParts=current.size();p.bags=part.bags;p.kg=part.kg;p.sourceBin=part.code;
                                         p.stagingBin=dest.isEmpty()?null:dest.get(i).getCode();p.status=dest.isEmpty()?"BLOCKED":"PENDING";
                                         p.reason=reason;p.oldestBatch=oldest;p.requestedBy=session.getUserName();p.requestedById=session.getUserUid();
-                                        p.shift=shift;p.createdAt=now;p.updatedAt=now;save(db,p);
+                                        p.plantLine=selectedLine;p.shift=shift;p.createdAt=now;p.updatedAt=now;save(db,p);
                                     }
                                 });
                                 kick(host);message(host,"Processing pick tasks created");
@@ -210,6 +218,8 @@ final class ProcessingPicks {
                 stage.setBatchId(String.valueOf(p.batchId));stage.setProcessingPickId(p.id);stage.setStage(1);stage.setInputWeightKg(b.getWeightKg());
                 stage.setOutputWeightKg(b.getWeightKg());stage.setLossKg(0);stage.setOperatorId(p.requestedById);
                 stage.setOperatorName(p.requestedBy);stage.setShift(p.shift);stage.setMachine("Intake / storage");
+                com.google.gson.JsonObject lineData=new com.google.gson.JsonObject();
+                lineData.addProperty("plantLine",p.plantLine>0?p.plantLine:1);stage.setStageDataJson(lineData.toString());
                 stage.setDate(now);stage.setCreatedAt(now);stage.setUpdatedAt(now);
                 stage.setLotAgeDays((int)Math.max(0,(now-b.getProcessingDate())/86400000L));
                 if(p.reason!=null&&p.reason.startsWith("FIFO override:")){

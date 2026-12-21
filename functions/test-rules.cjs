@@ -8,7 +8,7 @@ const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 function auth(uid){return enc({alg:'none',typ:'JWT'})+'.'+enc({aud:project,iss:'https://securetoken.google.com/'+project,
   sub:uid,user_id:uid,iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600,
   firebase:{sign_in_provider:'custom',identities:{}}})+'.';}
-const value=x=>Array.isArray(x)?{arrayValue:{values:x.map(value)}}:typeof x==='boolean'?{booleanValue:x}:typeof x==='number'?{integerValue:String(x)}:{stringValue:x};
+const value=x=>x===null?{nullValue:null}:Array.isArray(x)?{arrayValue:{values:x.map(value)}}:typeof x==='boolean'?{booleanValue:x}:typeof x==='number'?{integerValue:String(x)}:{stringValue:x};
 async function put(path,fields,token){
   return fetch(base+path,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:JSON.stringify({fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,value(v)]))})});
@@ -121,6 +121,20 @@ async function main(){
   assert.equal((await put('farms/1/machine_downtimes/farmdirector',{...downtime,id:'farmdirector',createdById:'farmdirector'},auth('farmdirector'))).status,403,'other manager downtime denied');
   assert.equal((await put('farms/1/processing_stage_records/fix58',{stage:6},auth('ndc'))).status,403,'NDC cannot record stage');
   assert.equal((await put('farms/1/plant_machines/fix58',{stage:6},auth('ndc'))).status,403,'NDC cannot manage machines');
+  const requestId='12345678-1234-1234-1234-123456789abc';
+  const pickId=requestId+'-1';
+  const pick={id:pickId,requestId,farmId:1,batchId:9100,partIndex:1,totalParts:2,bags:10,kg:500,
+    sourceBin:'RCN-A',stagingBin:'STAGING-A',status:'PENDING',plantLine:1,confirmedAt:0,confirmedById:null};
+  const pickPath='farms/1/warehouse_processing_picks/'+pickId;
+  for(const uid of ['supervisor','ndc']){
+    assert.equal((await put(pickPath,{...pick,requestedById:uid},auth(uid))).status,200,'send as '+uid);
+    assert.equal((await fetch(base+pickPath,{method:'DELETE',headers:{Authorization:'Bearer '+auth(uid)}})).status,403);
+    await fetch(base+pickPath,{method:'DELETE',headers:{Authorization:'Bearer owner'}});
+  }
+  assert.equal((await put(pickPath,{...pick,requestedById:'operator'},auth('operator'))).status,403,'operator cannot send');
+  assert.equal((await put(pickPath,{...pick,requestedById:'supervisor',plantLine:2},auth('supervisor'))).status,403,'unsupported line denied');
+  assert.equal((await put('farms/1/processing_stage_records/supervisor-stage',
+    {id:'supervisor-stage',batchId:'9100',stage:2,operatorId:'supervisor',inputWeightKg:500,outputWeightKg:500},auth('supervisor'))).status,403,'supervisor cannot record stages');
   const cancelPath='farms/1/rcn_quality_batches/9200';
   const live={id:9200,farmId:1,productType:'RCN',weightKg:2000,locationCode:'',kernelQcDate:0,kernelOutputKg:0};
   const pending={...live,batchStatus:'CANCEL_PENDING',cancelledBy:'realowner',cancelRequestedAt:10,
