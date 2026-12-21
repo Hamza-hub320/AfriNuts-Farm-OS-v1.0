@@ -21,6 +21,12 @@ public final class WarehouseTaskNotice {
             {"zone","zone"},{"reason","reason"},{"createdAt","createdAt"}};
         for(String[] f:fields)if(d.get(f[0])!=null)m.put(f[1],String.valueOf(d.get(f[0])));
         m.put("lot",com.afrinuts.farmos.utils.LotDisplay.shortId(d.getString("lot"),d.getString("programme")));
+        if ("STAGING_READY".equals(d.getString("type"))) {
+            com.google.gson.Gson gson=new com.google.gson.Gson();
+            for(String key:new String[]{"parts","releasedBins"})m.put(key,gson.toJson(d.get(key)));
+            m.put("ready",String.valueOf(Boolean.TRUE.equals(d.getBoolean("ready"))));
+            m.put("plantLine",String.valueOf(d.get("plantLine")));
+        }
         Long rev=d.getLong("revision"),seq=d.getLong("deliverySequence"),seen=d.getLong("seenAt");
         m.put("delivery",(rev==null?0:rev)+"-"+(seq==null?0:seq));
         Long count=d.getLong("reminderCount");
@@ -34,12 +40,14 @@ public final class WarehouseTaskNotice {
     }
     public static String type(Map<String,String> m) {
         switch(value(m,"taskType","")) {
+            case "STAGING_READY":return "true".equals(m.get("ready"))?"Staging ready":"Staging progress";
             case "PUTAWAY":return "Putaway";case "PICK":return "Pick";
             case "DISPATCH":return "Dispatch pick";case "EXIT":return "Exit pick";
             default:return "Warehouse task";
         }
     }
     public static String title(Map<String,String> m) {
+        if("STAGING_READY".equals(m.get("taskType")))return type(m);
         if(blocked(m))return "Warehouse task blocked";
         if(sequence(m)>0)return "Warehouse reminder";
         switch(value(m,"taskType","")) {

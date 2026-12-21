@@ -188,6 +188,9 @@ public class NotificationsActivity extends BaseActivity {
         card.setPadding(dp(16),dp(14),dp(16),dp(14));card.setBackground(cardShape(0xFFE3F0E7));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);card.setLayoutParams(lp);
         java.util.Map<String,String> notice=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.from(doc,sessionManager.getUserUid(),warehouseFarm);
+        if(com.afrinuts.farmos.data.notifications.StagingNotice.isStaging(notice)){
+            return com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.buildStagingBanner(this,notice);
+        }
         card.addView(text(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.type(notice)+" · "+notice.get("lot"),16,INK,true));
         card.addView(text(com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.part(notice)+" · "+
           com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.quantity(notice),14,MUTED,false));

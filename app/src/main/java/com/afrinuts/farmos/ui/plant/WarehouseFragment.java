@@ -68,16 +68,24 @@ public class WarehouseFragment extends Fragment {
     private int mapScrollY, renderGeneration;
     private com.google.firebase.firestore.ListenerRegistration locationListener,moveListener,bagCountListener;
     private String pendingPutawayId, pendingBinCode;
+    private boolean pendingStagingRelease;
+    public void openStagingBin(String code,boolean release){
+        pendingStagingRelease=release;openBinCode(code);
+    }
     public void openBinCode(String code){
         pendingBinCode=code;
         if(!locations.isEmpty())openPendingBin();
     }
     private void openPendingBin(){
         String code=pendingBinCode;pendingBinCode=null;
+        boolean release=pendingStagingRelease;pendingStagingRelease=false;
         if(code==null||driver()||session.getUserRole()==UserEntity.UserRole.OPERATOR
                 ||session.getUserRole()==UserEntity.UserRole.FIELD_OFFICER)return;
         for(WarehouseLocationEntity bin:locations)if(code.equals(bin.getCode())){
-            selected=bin;render();return;
+            if(tablet)selectTabletBin(bin);else {selected=bin;render();}
+            QualityBatchEntity batch=bin.getCurrentBatchId()==null?null:batches.get(bin.getCurrentBatchId());
+            if(release&&batch!=null&&"STAGING".equals(bin.getZone()))showStagingRelease(batch,bin);
+            return;
         }
         toast("Bin not found in this farm.");
     }
@@ -1748,6 +1756,8 @@ public class WarehouseFragment extends Fragment {
                     com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.routeFrom(n)+" → "+
                     com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.routeTo(n);
             if(later)detail+=" · after Part "+earliest;
+            if(com.afrinuts.farmos.data.notifications.StagingNotice.isStaging(n))
+                detail=com.afrinuts.farmos.data.notifications.StagingNotice.details(n);
             if(blocked)detail+=" · "+com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.value(n,"reason","No eligible bin");
             row.addView(text(detail,13,blocked?0xFFB3402A:0xFF59544C,false),margin(-1,-2,0,4,0,0));
             row.setOnClickListener(v->{if(later)toast("Confirm Part "+earliest+" first.");
@@ -1788,6 +1798,12 @@ public class WarehouseFragment extends Fragment {
         for(com.google.firebase.firestore.DocumentSnapshot d:managementNotices)
             if(d.getId().equals(event.getId()))open=true;
         if(!open)return;
+        if("STAGING_READY".equals(event.getString("type"))){
+            Map<String,String> notice=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.from(event,session.getUserUid(),String.valueOf(farmId));
+            String bin=com.afrinuts.farmos.data.notifications.StagingNotice.nextBin(notice);
+            if(bin!=null)openStagingBin(bin,false);
+            return;
+        }
         for(WarehouseTask row:collectTasks()){
             if(matchesEvent(row,event)&&!row.blocked){row.action.run();return;}
         }
@@ -2304,7 +2320,7 @@ public class WarehouseFragment extends Fragment {
         }
         if(!movesFor.isEmpty())history.removeViewAt(history.getChildCount()-1);
         LinearLayout actions=new LinearLayout(requireContext());actions.setOrientation(LinearLayout.HORIZONTAL);
-        if(!tablet){
+        if(!tablet||"STAGING".equals(l.getZone())){
             Button backAction=dispatchActionButton("Back to Warehouse",false);actions.addView(backAction,new LinearLayout.LayoutParams(0,dp(52),1));
             backAction.setOnClickListener(v->{selected=null;render();});
         }
@@ -2336,7 +2352,26 @@ public class WarehouseFragment extends Fragment {
             Button primary=dispatchActionButton(action,true);LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,dp(52),1);ap.leftMargin=dp(tablet?0:8);actions.addView(primary,ap);
             primary.setOnClickListener(v->{if("Release to calibration".equals(action))showStagingRelease(b,l);else if("Clear staging — lot packed".equals(action)){WarehouseLocationEntity dest=strandedPackedDestination(b);if(dest!=null)offerPackedRecovery(b,dest);else toast("Packed lot is awaiting putaway");}else if("Move batch".equals(action))showMove(b,l);else if("Pick for dispatch".equals(action))showDispatchPick(b,l);else if("Confirm dispatch".equals(action))confirmDispatch(b,l);else if("Re-record Kernel QC".equals(action)){com.afrinuts.farmos.ui.quality.KernelQcDialog dialog=com.afrinuts.farmos.ui.quality.KernelQcDialog.newInstance(b.getFarmId(),b.getId());dialog.show(getParentFragmentManager(),"KernelQcDialog");}});
         }
-        if(actions.getChildCount()>0)target.addView(actions,margin(-1,-2,0,12,0,16));
+        if(actions.getChildCount()>0){
+            // Keep the primary action full width and secondary actions in a separate row.
+            LinearLayout secondary=new LinearLayout(requireContext());
+            secondary.setOrientation(LinearLayout.HORIZONTAL);
+            View primaryView=null;
+            while(actions.getChildCount()>0){
+                View child=actions.getChildAt(0);actions.removeViewAt(0);
+                if(child instanceof Button && ((Button)child).getTextColors().getDefaultColor()==0xFFFFFFFF && primaryView==null)
+                    primaryView=child;
+                else secondary.addView(child,new LinearLayout.LayoutParams(0,dp(52),1));
+            }
+            actions.setOrientation(LinearLayout.VERTICAL);
+            if(primaryView!=null)actions.addView(primaryView,new LinearLayout.LayoutParams(-1,dp(52)));
+            if(secondary.getChildCount()>0){
+                LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);
+                if(primaryView!=null)sp.topMargin=dp(8);
+                actions.addView(secondary,sp);
+            }
+            target.addView(actions,margin(-1,-2,0,12,0,16));
+        }
     }
     private String detailKind(QualityBatchEntity b){return isPacked(b)?"FINISHED":inProcess(b)?"WIP":"RCN";}
     private boolean canOpenFullDetail(QualityBatchEntity b){
