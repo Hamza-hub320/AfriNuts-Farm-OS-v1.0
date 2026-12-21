@@ -49,6 +49,7 @@ public class InventoryFragment extends Fragment {
         Map<String, Boolean> received = new HashMap<>();
         boolean offersKnown, receiptsKnown;
         long loadedAt;
+        String error;
         boolean isKnown() { return offersKnown && receiptsKnown; }
     }
     private static volatile QueueStatuses lastSuccessfulQueueStatuses;
@@ -183,15 +184,18 @@ public class InventoryFragment extends Fragment {
 
     static void loadQueueStatuses(QueueStatusCallback callback) {
         QueueStatuses result = new QueueStatuses();
-        new PortalApiClient().listSaleOffers(new PortalApiClient.SaleOffersCallback() {
-            @Override public void onSuccess(List<PortalApiClient.SaleOfferBatch> offers) {
-                if (offers != null) for (PortalApiClient.SaleOfferBatch offer : offers) {
-                    if (offer != null && isActiveOffer(offer.status) && offer.batchId != null) result.activeOffers.add(offer.batchId);
-                }
+        new PortalApiClient().processingQueueStatus(new PortalApiClient.ProcessingQueueCallback() {
+            @Override public void onSuccess(Set<String> active, Map<String, Boolean> received) {
+                result.activeOffers.addAll(active);
+                result.received.putAll(received);
                 result.offersKnown = true;
-                loadReceiptStatuses(result, callback);
+                result.receiptsKnown = true;
+                callback.onLoaded(result);
             }
-            @Override public void onError(String message) { result.offersKnown = false; loadReceiptStatuses(result, callback); }
+            @Override public void onError(String message) {
+                result.error = message;
+                callback.onLoaded(result);
+            }
         });
     }
 

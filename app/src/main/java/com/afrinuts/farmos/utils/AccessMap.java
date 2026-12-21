@@ -201,7 +201,7 @@ public final class AccessMap {
 
     public static boolean canSendToProcessing(UserRole role, String businessRoles) {
         return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.SUPERVISOR
-                || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
+                || (role == UserRole.MANAGER && canOpenHub(5, role, businessRoles));
     }
 
     public static boolean canManageMachines(UserRole role,String businessRoles) {

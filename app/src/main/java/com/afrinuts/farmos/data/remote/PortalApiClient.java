@@ -234,6 +234,35 @@ public class PortalApiClient {
         });
     }
 
+    public interface ProcessingQueueCallback {
+        void onSuccess(java.util.Set<String> activeOffers, Map<String, Boolean> received);
+        void onError(String message);
+    }
+
+    public void processingQueueStatus(ProcessingQueueCallback callback) {
+        post(FUNCTION_URL, "processing_queue_status", new JsonObject(), new ResponseCallback() {
+            @Override public void onSuccess(JsonObject response) {
+                if (!response.has("activeOfferBatchIds") || !response.get("activeOfferBatchIds").isJsonArray()
+                        || !response.has("receivedByBatchNumber") || !response.get("receivedByBatchNumber").isJsonObject()) {
+                    callback.onError("Invalid portal queue response. Please retry.");
+                    return;
+                }
+                try {
+                    java.util.Set<String> active = new java.util.HashSet<>();
+                    for (com.google.gson.JsonElement id : response.getAsJsonArray("activeOfferBatchIds"))
+                        if (!id.isJsonNull()) active.add(id.getAsString().trim());
+                    Map<String, Boolean> received = new HashMap<>();
+                    for (Map.Entry<String, com.google.gson.JsonElement> e : response.getAsJsonObject("receivedByBatchNumber").entrySet())
+                        received.put(e.getKey(), e.getValue().getAsBoolean());
+                    callback.onSuccess(active, received);
+                } catch (RuntimeException e) {
+                    callback.onError("Invalid portal queue response. Please retry.");
+                }
+            }
+            @Override public void onError(String message) { callback.onError(message); }
+        });
+    }
+
     public void listSaleOffers(SaleOffersCallback callback) {
         post(FUNCTION_URL, "admin_listSaleOffers", new JsonObject(), new ResponseCallback() {
             @Override
