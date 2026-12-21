@@ -641,16 +641,16 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 return exportedMasterBatchNumbers.contains(b.getBatchNumber());
             });
             available.sort((a,b) -> Long.compare(a.getProcessingDate(), b.getProcessingDate()));
-            new PortalApiClient().listSaleOffers(new PortalApiClient.SaleOffersCallback() {
-                @Override public void onSuccess(List<PortalApiClient.SaleOfferBatch> offers) {
-                    java.util.Set<String> assigned = new java.util.HashSet<>();
-                    if (offers != null) for (PortalApiClient.SaleOfferBatch offer : offers) if (offer.batchId != null && isActiveSaleOffer(offer.status)) assigned.add(offer.batchId.trim());
-                    available.removeIf(batch -> assigned.contains(String.valueOf(batch.getId())) || assigned.contains(batch.getBatchNumber()));
-                    runOnUiThread(() -> chooseProcessingBatch(available));
+            InventoryFragment.loadQueueStatuses(statuses -> {
+                if (!statuses.isKnown()) {
+                    runOnUiThread(() -> Toast.makeText(PlantHubActivity.this,
+                            "Queue check failed: " + (statuses.error == null ? "Please retry." : statuses.error), Toast.LENGTH_LONG).show());
+                    return;
                 }
-                @Override public void onError(String message) {
-                    runOnUiThread(() -> Toast.makeText(PlantHubActivity.this, "Could not check existing sale offers. Connect to the internet and try again.", Toast.LENGTH_LONG).show());
-                }
+                available.removeIf(batch -> statuses.activeOffers.contains(String.valueOf(batch.getId()))
+                        || statuses.activeOffers.contains(batch.getBatchNumber())
+                        || Boolean.TRUE.equals(statuses.received.get(batch.getBatchNumber())));
+                runOnUiThread(() -> chooseProcessingBatch(available));
             });
         }).start();
     }
@@ -732,7 +732,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             Set<Long> revenueIds=new java.util.HashSet<>(),traceIds=new java.util.HashSet<>(),exportedIds=new java.util.HashSet<>();
             for(QualityBatchEntity candidate:allBatches){if(!db.revenueDao().getRevenuesByBatchId(candidate.getId()).isEmpty())revenueIds.add(candidate.getId());com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity trace=db.batchTraceabilityDao().getByQualityBatchId(candidate.getId());if(trace!=null){traceIds.add(candidate.getId());if(trace.isExported())exportedIds.add(candidate.getId());}}
             InventoryFragment.loadQueueStatuses(statuses->{
-                if(!statuses.isKnown()){host.runOnUiThread(()->Toast.makeText(host,"Could not check existing sale offers. Connect to the internet and try again.",Toast.LENGTH_LONG).show());return;}
+                if(!statuses.isKnown()){host.runOnUiThread(()->Toast.makeText(host,"Queue check failed: " + (statuses.error == null ? "Please retry." : statuses.error),Toast.LENGTH_LONG).show());return;}
                 InventoryFragment.RcnQueue queue=InventoryFragment.buildRcnQueue(allBatches,stageMap,revenueIds,traceIds,exportedIds,statuses.activeOffers,statuses.received);
                 int index=-1;for(int n=0;n<queue.lots.size();n++)if(String.valueOf(queue.lots.get(n).getId()).equals(batchId)){index=n;break;}
                 if(index<0){host.runOnUiThread(()->Toast.makeText(host,"This lot is no longer available in RCN inventory.",Toast.LENGTH_SHORT).show());return;}
