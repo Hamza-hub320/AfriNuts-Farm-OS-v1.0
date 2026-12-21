@@ -471,6 +471,43 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
     void refreshLineStatus() { refreshPlantSummary(); }
 
+    private LinearLayout stagingBannerHost;
+    private final Runnable stagingBannerRefresh=()->refreshStagingBanner();
+    private void refreshStagingBanner(){
+        if(stagingBannerHost==null)return;
+        stagingBannerHost.removeAllViews();
+        if(sessionManager.getUserRole()!=UserEntity.UserRole.SUPERVISOR){stagingBannerHost.setVisibility(View.GONE);return;}
+        String uid=sessionManager.getUserUid();
+        for(com.google.firebase.firestore.DocumentSnapshot doc:com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents()){
+            if(!"STAGING_READY".equals(doc.getString("type"))||!"OPEN".equals(doc.getString("state")))continue;
+            String farm=doc.getReference().getParent().getParent().getId();
+            java.util.Map<String,String> data=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.from(doc,uid,farm);
+            stagingBannerHost.addView(com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.buildStagingBanner(this,data));
+        }
+        stagingBannerHost.setVisibility(stagingBannerHost.getChildCount()==0?View.GONE:View.VISIBLE);
+    }
+    @Override protected void onStart(){
+        super.onStart();
+        if(stagingBannerHost==null){
+            View tab=findViewById(R.id.tabLayout);
+            if(tab!=null&&tab.getParent() instanceof LinearLayout){
+                View anchor=tab;
+                LinearLayout parent=(LinearLayout)tab.getParent();
+                if(parent.getOrientation()==LinearLayout.HORIZONTAL && parent.getParent() instanceof LinearLayout){
+                    anchor=parent;parent=(LinearLayout)parent.getParent();
+                }
+                stagingBannerHost=new LinearLayout(this);stagingBannerHost.setOrientation(LinearLayout.VERTICAL);
+                stagingBannerHost.setVisibility(View.GONE);
+                parent.addView(stagingBannerHost,parent.indexOfChild(anchor)+1,new LinearLayout.LayoutParams(-1,-2));
+            }
+        }
+        com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.observeTasks(stagingBannerRefresh);
+        refreshStagingBanner();
+    }
+    @Override protected void onStop(){
+        com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.stopObservingTasks(stagingBannerRefresh);
+        super.onStop();
+    }
     @Override protected void onResume() {
         super.onResume();
         if (roleLocked) return;
@@ -778,6 +815,22 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.markSeen(
             intent.getStringExtra("wh_farmId"),intent.getStringExtra("wh_eventId"));
         pager.setCurrentItem(index,false);
+        if("STAGING_READY".equals(intent.getStringExtra("wh_taskType"))){
+            String bin=intent.getStringExtra("wh_stagingBin");
+            boolean release="release".equals(intent.getStringExtra("wh_stagingAction"));
+            if(bin!=null){adapter.warehouse.openStagingBin(bin,release);return;}
+            String farm=intent.getStringExtra("wh_farmId"),event=intent.getStringExtra("wh_eventId");
+            if(farm!=null&&event!=null)com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                .collection("farms").document(farm).collection("warehouse_notification_events").document(event).get()
+                .addOnSuccessListener(doc->{
+                    if(!doc.exists()||!"OPEN".equals(doc.getString("state")))return;
+                    java.util.Map<String,String> data=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.from(
+                            doc,sessionManager.getUserUid(),farm);
+                    String next=com.afrinuts.farmos.data.notifications.StagingNotice.nextBin(data);
+                    if(next!=null&&adapter!=null)adapter.warehouse.openStagingBin(next,false);
+                });
+            return;
+        }
         if("true".equals(intent.getStringExtra("wh_blocked")) &&
                 sessionManager.getUserRole()!=UserEntity.UserRole.FORKLIFT_OPERATOR){
             adapter.warehouse.openWarehouseMap(intent.getStringExtra("wh_zone"));return;

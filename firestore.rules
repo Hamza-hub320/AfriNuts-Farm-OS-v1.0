@@ -445,6 +445,13 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenAt','seenBy'])
           && request.resource.data.seenBy == request.auth.uid
           && request.resource.data.seenAt is int;
+        allow update: if hasRole('SUPERVISOR')
+          && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
+          && resource.data.type == 'STAGING_READY' && resource.data.state == 'OPEN' && resource.data.ready == true
+          && request.resource.data.state == 'ACKNOWLEDGED'
+          && request.resource.data.acknowledgedBy == request.auth.uid
+          && request.resource.data.acknowledgedAt is int
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','acknowledgedBy','acknowledgedAt']);
         allow create, delete: if false;
       }
 

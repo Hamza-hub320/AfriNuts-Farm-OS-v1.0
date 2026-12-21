@@ -4,10 +4,10 @@ package com.afrinuts.farmos.data.notifications;
 public final class WarehouseNoticePolicy {
     private WarehouseNoticePolicy() {}
     public static boolean driverCanSee(String state, String recipient, String type) {
-        return "FORKLIFT_OPERATOR".equals(recipient) && managementCanSee(state, type);
+        return "FORKLIFT_OPERATOR".equals(recipient) && !"STAGING_READY".equals(type) && managementCanSee(state, type);
     }
     public static boolean managementCanSee(String state, String type) {
         return "OPEN".equals(state) && ("PUTAWAY".equals(type) || "PICK".equals(type)
-                || "DISPATCH".equals(type) || "EXIT".equals(type));
+                || "DISPATCH".equals(type) || "EXIT".equals(type) || "STAGING_READY".equals(type));
     }
 }
