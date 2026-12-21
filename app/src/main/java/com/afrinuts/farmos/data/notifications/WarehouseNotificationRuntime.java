@@ -71,11 +71,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
                         if(!found){activeBanner=null;removeBanner();}
                     }
                     // A later part must never replace the first remaining part in the banner.
-                    DocumentSnapshot sticky=null;
-                    for(DocumentSnapshot d:matches)if("STAGING_READY".equals(d.getString("type"))
-                            && Boolean.TRUE.equals(d.getBoolean("ready"))
-                            && (sticky==null||noticeTime(d)<noticeTime(sticky)))sticky=d;
-                    DocumentSnapshot next=sticky!=null?sticky:WarehouseNoticeOrder.head(matches,
+                    DocumentSnapshot next=WarehouseNoticeOrder.head(matches,
                         d->String.valueOf(d.get("batchId"))+":"+d.getString("type"),
                         d->d.getLong("partIndex")==null?1:d.getLong("partIndex").intValue(),
                         d->{Map<String,String> override=noticeOverrides.get(d.getId());
@@ -152,6 +148,16 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
                 .setAction("warehouse:"+d.get("eventId"));
         for(Map.Entry<String,String> e:d.entrySet())intent.putExtra("wh_"+e.getKey(),e.getValue());
         PendingIntent pi=PendingIntent.getActivity(app,0,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        if(StagingNotice.isStaging(d)){
+            String body=WarehouseTaskNotice.value(d,"lot","Lot")+"\n"+StagingNotice.details(d);
+            NotificationCompat.Builder staging=new NotificationCompat.Builder(app,CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification).setContentTitle(WarehouseTaskNotice.title(d))
+                .setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true).setContentIntent(pi);
+            app.getSystemService(NotificationManager.class).notify(d.get("eventId").hashCode(),staging.build());
+            return;
+        }
         NotificationCompat.Builder n=new NotificationCompat.Builder(app,CHANNEL).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(WarehouseTaskNotice.title(d)).setContentText(WarehouseTaskNotice.value(d,"lot","")+" · "+WarehouseTaskNotice.part(d)+" — "+WarehouseTaskNotice.quantity(d))
             .setStyle(new NotificationCompat.BigTextStyle().bigText(
@@ -217,8 +223,6 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         // Warehouse tasks remain available in Plant and Notifications.
         if(!(a instanceof MainActivity))return;
         if(foreground.get()!=a||!permitted(d)||prefs().getBoolean("dismiss:"+deliveryKey(d),false))return;
-        if(banner!=null && activeBanner!=null && StagingNotice.isStaging(activeBanner)
-                && StagingNotice.ready(activeBanner) && !java.util.Objects.equals(activeBanner.get("eventId"),d.get("eventId")))return;
         if(banner!=null && activeBanner!=null && !deliveryKey(activeBanner).equals(deliveryKey(d))){
             removeBanner();activeBanner=null;
         }
@@ -261,20 +265,18 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
         LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(a,16),dp(a,16),dp(a,16),dp(a,16));
         box.setBackground(round(0xFF0A5530,dp(a,20)));
-        box.addView(bannerText(a,StagingNotice.ready(d)?"Staging ready":"Staging progress",18,0xFFFFFFFF,true));
+        box.addView(bannerText(a,"IN STAGING · READY FOR CREW",12,0xFFE1EEE5,true));
+        box.addView(bannerText(a,"Lot in staging — "+WarehouseTaskNotice.value(d,"lot","Lot"),18,0xFFFFFFFF,true));
         TextView details=bannerText(a,StagingNotice.details(d),14,0xFFE1EEE5,false);
         details.setPadding(0,dp(a,6),0,dp(a,10));box.addView(details);
-        LinearLayout actions=new LinearLayout(a);actions.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout actions=new LinearLayout(a);
         TextView view=bannerPill(a,"View staging",0x33FFFFFF,0xFFFFFFFF);
-        view.setOnClickListener(v->StagingNotice.open(a,d,false));actions.addView(view);
-        if(StagingNotice.ready(d)){
-            TextView release=bannerPill(a,"Release to calibration",0xFFFFFFFF,0xFF0A5530);
-            release.setOnClickListener(v->StagingNotice.open(a,d,true));
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(a,6);actions.addView(release,p);
-            TextView ack=bannerPill(a,"Acknowledge",0x33FFFFFF,0xFFFFFFFF);
-            ack.setOnClickListener(v->StagingNotice.acknowledge(a,d));
-            LinearLayout.LayoutParams q=new LinearLayout.LayoutParams(-1,-2);q.topMargin=dp(a,6);actions.addView(ack,q);
-        }
+        view.setOnClickListener(v->StagingNotice.open(a,d));actions.addView(view);
+        TextView dismiss=bannerPill(a,"Dismiss",0x33FFFFFF,0xFFFFFFFF);
+        LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-2,-2);dp.leftMargin=dp(a,8);actions.addView(dismiss,dp);
+        dismiss.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));
+            prefs().edit().putBoolean("dismiss:"+deliveryKey(d),true).apply();
+            activeBanner=null;removeBanner();tasksChanged();});
         box.addView(actions);return box;
     }
     static LinearLayout buildBanner(Activity a,Map<String,String> d){

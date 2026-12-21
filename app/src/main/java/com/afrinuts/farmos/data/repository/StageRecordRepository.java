@@ -38,21 +38,6 @@ public class StageRecordRepository {
             if (item.getCreatedAt() == 0) item.setCreatedAt(now);
             item.setUpdatedAt(now);
             db.runInTransaction(()->{
-                if(action==SyncEntity.SyncAction.CREATE && item.getStage()==1){
-                    java.util.List<com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity> picks=
-                            db.processingPickDao().all(farmId);
-                    com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity latest=null;
-                    long batch=Long.parseLong(item.getBatchId());
-                    for(com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity p:picks)
-                        if(p.batchId==batch&&(latest==null||p.createdAt>latest.createdAt))latest=p;
-                    if(latest!=null){
-                        java.util.Set<Integer> confirmed=new java.util.HashSet<>();
-                        for(com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity p:picks)
-                            if(latest.requestId.equals(p.requestId)&&"CONFIRMED".equals(p.status))confirmed.add(p.partIndex);
-                        if(confirmed.size()!=latest.totalParts)
-                            throw new IllegalStateException("Confirm all staging parts before recording Stage 1.");
-                    }
-                }
                 if(action==SyncEntity.SyncAction.CREATE && item.getStage()==2
                         && !com.afrinuts.farmos.ui.plant.StagingReleases.occupied(db,farmId,Long.parseLong(item.getBatchId())).isEmpty()){
                     boolean reason=false;

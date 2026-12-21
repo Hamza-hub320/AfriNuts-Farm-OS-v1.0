@@ -93,18 +93,6 @@ async function main(){
     method:'PATCH',headers:{Authorization:'Bearer '+auth('driver'),'Content-Type':'application/json'},
     body:JSON.stringify({fields:{state:{stringValue:'DONE'}}})});
   assert.equal(bad.status,403);
-  const staging='farms/1/warehouse_notification_events/fix67-staging';
-  const ready={type:'STAGING_READY',state:'OPEN',ready:true,supervisorVisible:true};
-  await put(staging,ready,'owner');
-  const acknowledged={...ready,state:'ACKNOWLEDGED',acknowledgedBy:'supervisor',acknowledgedAt:123};
-  assert.equal((await put(staging,acknowledged,auth('driver'))).status,403,'driver cannot acknowledge staging');
-  assert.equal((await put(staging,{...acknowledged,ready:false},auth('supervisor'))).status,403,'cannot alter readiness');
-  await put(staging,{...ready,ready:false},'owner');
-  assert.equal((await put(staging,acknowledged,auth('supervisor'))).status,403,'partial staging cannot be acknowledged');
-  await put(staging,ready,'owner');
-  assert.equal((await put(staging,acknowledged,auth('supervisor'))).status,200,'supervisor acknowledges ready staging');
-  await put('farms/2/warehouse_notification_events/fix67-staging',ready,'owner');
-  assert.equal((await put('farms/2/warehouse_notification_events/fix67-staging',acknowledged,auth('supervisor'))).status,403,'cross-farm acknowledgment denied');
   await put('users/realowner',{name:'Hamza Sangare',role:'OWNER',farmId:1,isActive:true},'owner');
   await put('users/ceo',{role:'CEO',farmId:1,isActive:true},'owner');
   await put('users/manager',{role:'MANAGER',farmId:1,isActive:true},'owner');

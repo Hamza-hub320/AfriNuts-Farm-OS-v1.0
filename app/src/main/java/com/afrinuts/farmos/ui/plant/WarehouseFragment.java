@@ -68,24 +68,16 @@ public class WarehouseFragment extends Fragment {
     private int mapScrollY, renderGeneration;
     private com.google.firebase.firestore.ListenerRegistration locationListener,moveListener,bagCountListener;
     private String pendingPutawayId, pendingBinCode;
-    private boolean pendingStagingRelease;
-    public void openStagingBin(String code,boolean release){
-        pendingStagingRelease=release;openBinCode(code);
-    }
     public void openBinCode(String code){
         pendingBinCode=code;
         if(!locations.isEmpty())openPendingBin();
     }
     private void openPendingBin(){
         String code=pendingBinCode;pendingBinCode=null;
-        boolean release=pendingStagingRelease;pendingStagingRelease=false;
         if(code==null||driver()||session.getUserRole()==UserEntity.UserRole.OPERATOR
                 ||session.getUserRole()==UserEntity.UserRole.FIELD_OFFICER)return;
         for(WarehouseLocationEntity bin:locations)if(code.equals(bin.getCode())){
-            if(tablet)selectTabletBin(bin);else {selected=bin;render();}
-            QualityBatchEntity batch=bin.getCurrentBatchId()==null?null:batches.get(bin.getCurrentBatchId());
-            if(release&&batch!=null&&"STAGING".equals(bin.getZone()))showStagingRelease(batch,bin);
-            return;
+            selected=bin;render();return;
         }
         toast("Bin not found in this farm.");
     }
@@ -174,7 +166,7 @@ public class WarehouseFragment extends Fragment {
     }
     private String pendingMapZone;
     public void openWarehouseMap(String zone) {
-        pendingMapZone=null;
+        pendingMapZone=null;selected=null;filterMode=false;searchText="";
         browseZone=zone==null||zone.isEmpty()?"RCN":zone;browseBay=null;expandedBay=null;bayPage=0;
         highlightedBatch=null;scrollToHighlighted=false;
         if(isAdded() && mapColumn!=null)render();
@@ -1798,12 +1790,7 @@ public class WarehouseFragment extends Fragment {
         for(com.google.firebase.firestore.DocumentSnapshot d:managementNotices)
             if(d.getId().equals(event.getId()))open=true;
         if(!open)return;
-        if("STAGING_READY".equals(event.getString("type"))){
-            Map<String,String> notice=com.afrinuts.farmos.data.notifications.WarehouseTaskNotice.from(event,session.getUserUid(),String.valueOf(farmId));
-            String bin=com.afrinuts.farmos.data.notifications.StagingNotice.nextBin(notice);
-            if(bin!=null)openStagingBin(bin,false);
-            return;
-        }
+        if("STAGING_READY".equals(event.getString("type"))){openWarehouseMap("STAGING");return;}
         for(WarehouseTask row:collectTasks()){
             if(matchesEvent(row,event)&&!row.blocked){row.action.run();return;}
         }
@@ -2320,7 +2307,7 @@ public class WarehouseFragment extends Fragment {
         }
         if(!movesFor.isEmpty())history.removeViewAt(history.getChildCount()-1);
         LinearLayout actions=new LinearLayout(requireContext());actions.setOrientation(LinearLayout.HORIZONTAL);
-        if(!tablet||"STAGING".equals(l.getZone())){
+        if(!tablet){
             Button backAction=dispatchActionButton("Back to Warehouse",false);actions.addView(backAction,new LinearLayout.LayoutParams(0,dp(52),1));
             backAction.setOnClickListener(v->{selected=null;render();});
         }
