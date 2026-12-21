@@ -2645,6 +2645,8 @@ public class EntityMapper {
         map.put("status", f.getStatus()); map.put("detectedAt", f.getDetectedAt()); map.put("resolvedAt", f.getResolvedAt());
         map.put("resolvedBy", f.getResolvedBy()); map.put("resolutionNotes", f.getResolutionNotes());
         map.put("isSynced", true); map.put("updatedAt", f.getUpdatedAt()); map.put("historyJson", f.getHistoryJson());
+        map.put("ownerId", f.getOwnerId()); map.put("ownerName", f.getOwnerName());
+        map.put("assignedBy", f.getAssignedBy()); map.put("assignedAt", f.getAssignedAt());
         return map;
     }
 
@@ -2669,9 +2671,9 @@ public class EntityMapper {
             f.setResolutionNotes(getStringSafe(doc, "resolutionNotes")); f.setSynced(true);
             Long updated = getLongSafe(doc, "updatedAt"); f.setUpdatedAt(updated == null ? f.getDetectedAt() : updated);
             f.setHistoryJson(getStringSafe(doc, "historyJson"));
-            f.setOwnerId(getStringSafe(doc, "ownerId"));
-            f.setOwnerName(getStringSafe(doc, "ownerName"));
-            f.setAssignedBy(getStringSafe(doc, "assignedBy"));
+            f.setOwnerId(doc.getString("ownerId"));
+            f.setOwnerName(doc.getString("ownerName"));
+            f.setAssignedBy(doc.getString("assignedBy"));
             f.setAssignedAt(getNullableLong(doc, "assignedAt"));
             return f;
         } catch (Exception e) {

@@ -158,12 +158,14 @@ public class SyncManager {
         }
 
         new Thread(() -> {
+            synchronized ("integrity_finding".equals(entityType) ? database.syncDao() : new Object()) {
             SyncEntity existing = database.syncDao().getSyncItem(entityType, entityId);
 
             if (existing != null) {
                 existing.setAction(action);
                 existing.setStatus(SyncEntity.SyncStatus.PENDING);
                 existing.setAttemptCount(0);
+                if ("integrity_finding".equals(entityType)) existing.setErrorMessage(null);
                 database.syncDao().update(existing);
                 Log.d(TAG, "Updated sync item for entityType: " + entityType + ", entityId: " + entityId);
             } else {
@@ -175,6 +177,7 @@ public class SyncManager {
                 );
                 database.syncDao().insert(syncItem);
                 Log.d(TAG, "Created new sync item for entityType: " + entityType + ", entityId: " + entityId);
+            }
             }
 
             if (NetworkUtils.isConnected(context)) {

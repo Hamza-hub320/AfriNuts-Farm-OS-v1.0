@@ -83,14 +83,13 @@ public class SyncCenterActivity extends BaseActivity {
         ((ImageButton) findViewById(R.id.toolbarBack)).setOnClickListener(v -> finish());
         findViewById(R.id.btnSyncNow).setOnClickListener(v -> startSync());
         new NetworkUtils(this).observe(this, connected -> setConnection(Boolean.TRUE.equals(connected)));
-        database.syncDao().getPendingSyncItemsLiveData().observe(this, items -> renderPending(items));
-        database.syncDao().getPendingCountLiveData().observe(this, count -> updateCounts(count == null ? 0 : count));
         database.syncDao().getRecentCompletedLiveData().observe(this, this::renderRecent);
         io.execute(() -> {
             FarmEntity farm = database.farmDao().getFirstFarm();
             if (farm == null) return;
             farmId = farm.getId();
             runOnUiThread(() -> {
+                database.syncDao().getPendingSyncItemsLiveData().observe(this, this::renderPending);
                 syncManager = SyncManager.getInstance(getApplicationContext());
                 centerListener = new SyncManager.SyncListener() {
                     @Override public void onSyncStarted() { setSyncButtonState(true); }
@@ -150,35 +149,25 @@ public class SyncCenterActivity extends BaseActivity {
         }
     }
 
-    private void updateCounts(int combined) {
-        List<SyncEntity> current = database.syncDao().getPendingSyncItemsLiveData().getValue();
-        int failed = 0;
-        if (current != null) for (SyncEntity item : current) if (item.getStatus() == SyncEntity.SyncStatus.FAILED) failed++;
-        failedCount.setText(String.valueOf(failed));
-        pendingCount.setText(String.valueOf(Math.max(0, combined - failed)));
-    }
-
     private void renderPending(List<SyncEntity> items) {
         if (items == null) return;
-        List<SyncEntity> visible = new ArrayList<>(items);
+        List<SyncEntity> farmItems = new ArrayList<>(items);
+        farmItems.removeIf(item -> !String.valueOf(farmId).equals(item.getFarmId()));
+        com.afrinuts.farmos.data.sync.SyncQueueCounts counts =
+                new com.afrinuts.farmos.data.sync.SyncQueueCounts(farmItems, String.valueOf(farmId));
+        List<SyncEntity> visible = new ArrayList<>(farmItems);
         if (filterQueueId > 0) {
             visible.removeIf(item -> item.getId() != filterQueueId);
         }
-        int failed = 0;
-        for (SyncEntity item : visible) if (item.getStatus() == SyncEntity.SyncStatus.FAILED) failed++;
-        final int failedItems = failed;
-        failedCount.setText(String.valueOf(failed));
         io.execute(() -> {
             List<String> labels = new ArrayList<>();
             for (SyncEntity item : visible) labels.add(resolveLabel(item));
             runOnUiThread(() -> {
+                failedCount.setText(String.valueOf(counts.failed));
+                pendingCount.setText(String.valueOf(counts.waiting));
                 pendingRows.removeAllViews();
                 for (int i = 0; i < visible.size(); i++) pendingRows.addView(makeQueueCard(visible.get(i), labels.get(i)));
                 if (visible.isEmpty()) pendingRows.addView(emptyText("No pending uploads"));
-                io.execute(() -> {
-                    int combined = database.syncDao().getPendingCount();
-                    runOnUiThread(() -> pendingCount.setText(String.valueOf(Math.max(0, combined - failedItems))));
-                });
             });
         });
     }
@@ -204,7 +193,7 @@ public class SyncCenterActivity extends BaseActivity {
             TextView attention = text("Needs attention", 12.5f, RED, true); LinearLayout.LayoutParams attentionTextParams = new LinearLayout.LayoutParams(-2, -2); attentionTextParams.leftMargin = dp(5); attentionRow.addView(attention, attentionTextParams);
             LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, -2); ap.topMargin = dp(4); textCol.addView(attentionRow, ap);
         }
-        if (item.getStatus() == SyncEntity.SyncStatus.FAILED && !TextUtils.isEmpty(item.getErrorMessage())) {
+        if (!TextUtils.isEmpty(item.getErrorMessage())) {
             TextView reason = text(item.getErrorMessage(), 11.5f, MUTED, false);
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.topMargin = dp(3); textCol.addView(reason, rp);
         }

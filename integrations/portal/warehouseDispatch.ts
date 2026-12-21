@@ -3,6 +3,7 @@ import type { Handler } from '@netlify/functions';
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { approvedReferences } from './lib/dispatchEligibility.ts';
 
 if (!getApps().length) initializeApp({ credential: cert({
     projectId: process.env.FIREBASE_PROJECT_ID,
@@ -39,16 +40,7 @@ export const handler: Handler = async event => {
             if (!buyers.has(offer.buyerId))
                 buyers.set(offer.buyerId, (await farm.collection('buyers').doc(offer.buyerId).get()).data());
             const buyer = buyers.get(offer.buyerId);
-            if (!buyer?.companyName || !Array.isArray(buyer.allowedBatchIds) || !Array.isArray(buyer.auditTrail)) continue;
-            const allowed = new Set(buyer.allowedBatchIds.map(String));
-            const approved = new Set<string>();
-            for (const entry of buyer.auditTrail) {
-                const p = entry?.payload;
-                if (entry?.action === 'pending_assign_approved' && p?.kind === 'batch'
-                    && p.mode !== 'remove' && Array.isArray(p.items))
-                    for (const id of p.items.map(String)) if (allowed.has(id)) approved.add(id);
-            }
-            for (const id of offer.batchIds.map(String)) if (approved.has(id)) dispatches.push({
+            for (const id of approvedReferences(offer, buyer)) dispatches.push({
                 batchId: id, buyerId: offer.buyerId, buyerName: buyer.companyName,
                 offerReference: offer.offerNumber || offer.offerId || doc.id,
             });
