@@ -1125,8 +1125,6 @@ public class TraceabilityDetailActivity extends BaseActivity {
                         updateTraceabilityWithDocument(documentType, downloadUrl);
 
                         runOnUiThread(() -> {
-                            Toast.makeText(TraceabilityDetailActivity.this,
-                                    documentType + " generated and uploaded to cloud!", Toast.LENGTH_LONG).show();
                             showDocumentPreviewDialog(documentType, downloadUrl);
                             loadData();
                         });

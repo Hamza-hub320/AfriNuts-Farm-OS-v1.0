@@ -56,7 +56,6 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     private TextInputEditText etProcessingLocation;
     private TextInputEditText etProcessingFacility;
     private TextInputEditText etProcessingMethod;
-    private TextView lotSummary;
     private TextInputEditText etShellingMethod;
     private TextInputEditText etGradingMethod;
     private boolean acceptedOfferLookupStarted;
@@ -165,8 +164,6 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         etProcessingMethod = view.findViewById(R.id.etProcessingMethod);
         etShellingMethod = view.findViewById(R.id.etShellingMethod);
         etGradingMethod = view.findViewById(R.id.etGradingMethod);
-        lotSummary = view.findViewById(R.id.lotSummary);
-        updateLotSummary();
         if (traceability != null) populateFields();
     }
 
@@ -237,21 +234,7 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         }
     }
 
-    private void updateLotSummary() {
-        if(lotSummary==null||traceability==null)return;
-        String grade=qualityBatch==null?"—":String.valueOf(qualityBatch.getQualityGrade());
-        String verdict=qualityBatch==null||"RCN".equals(qualityBatch.getProductType())?"—":qualityBatch.getKernelQcVerdict();
-        double kernel=traceability.getKernelWeightKg(), yield=traceability.getYieldPercentage();
-        lotSummary.setText("Lot summary\n"+traceability.getBatchNumber()+" · "+grade+
-            String.format(Locale.getDefault(),"\nWeight: %,.0f kg · Raw: %,.0f kg",traceability.getWeightKg(),traceability.getRawWeightKg())+
-            "\nKernel: "+(kernel>0?String.format(Locale.getDefault(),"%,.0f kg",kernel):"—")+
-            " · Yield: "+(yield>0?String.format(Locale.getDefault(),"%.1f%%",yield):"—")+
-            "\nKernel QC: "+(verdict==null?"—":verdict)+
-            (traceability.getPricePerKg()>0?"\nPrice: "+traceability.getFormattedPrice()+" · "+traceability.getFormattedTotal():""));
-    }
-
     private void populateFields() {
-        updateLotSummary();
         if (traceability == null || etBuyer == null) return;
 
         // Shipping fields

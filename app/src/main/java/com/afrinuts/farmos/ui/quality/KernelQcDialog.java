@@ -49,8 +49,8 @@ public class KernelQcDialog extends FarmDialogFragment {
     private View dialogView;
     private TextView preview;
     private Button saveButton;
-    private TextInputEditText moisture, broken, nutCount, defective, aflatoxin, b1, cadmium, pesticide, substance, lead;
-    private TextInputLayout moistureLayout, brokenLayout, nutLayout, defectiveLayout, aflatoxinLayout, b1Layout, cadmiumLayout, pesticideLayout, leadLayout;
+    private TextInputEditText moisture, broken, aflatoxin, b1, cadmium, pesticide;
+    private TextInputLayout moistureLayout, brokenLayout, aflatoxinLayout, b1Layout, cadmiumLayout, pesticideLayout;
     private OnKernelQcRecorded listener;
     private int failedCorrectionCount;
     private boolean correctiveActionRecorded;
@@ -78,7 +78,7 @@ public class KernelQcDialog extends FarmDialogFragment {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { updatePreview(); }
             @Override public void afterTextChanged(Editable s) { }
         };
-        for (TextInputEditText field : new TextInputEditText[]{moisture, broken, nutCount, defective, aflatoxin, b1, cadmium, pesticide, lead}) field.addTextChangedListener(watcher);
+        for (TextInputEditText field : new TextInputEditText[]{moisture, broken, aflatoxin, b1, cadmium, pesticide}) field.addTextChangedListener(watcher);
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(requireContext()).setView(dialogView);
         AlertDialog dialog = builder.create();
         loadBatch();
@@ -86,12 +86,12 @@ public class KernelQcDialog extends FarmDialogFragment {
     }
 
     private void bindFields() {
-        moisture = input(R.id.etKernelMoisture); broken = input(R.id.etBroken); nutCount = input(R.id.etNutCount);
-        defective = input(R.id.etDefective); aflatoxin = input(R.id.etAflatoxin); b1 = input(R.id.etAflatoxinB1);
-        cadmium = input(R.id.etCadmium); pesticide = input(R.id.etPesticide); substance = input(R.id.etSubstance); lead = input(R.id.etLead);
-        moistureLayout = layout(R.id.tilKernelMoisture); brokenLayout = layout(R.id.tilBroken); nutLayout = layout(R.id.tilNutCount);
-        defectiveLayout = layout(R.id.tilDefective); aflatoxinLayout = layout(R.id.tilAflatoxin); b1Layout = layout(R.id.tilAflatoxinB1);
-        cadmiumLayout = layout(R.id.tilCadmium); pesticideLayout = layout(R.id.tilPesticide); leadLayout = layout(R.id.tilLead);
+        moisture = input(R.id.etKernelMoisture); broken = input(R.id.etBroken);
+        aflatoxin = input(R.id.etAflatoxin); b1 = input(R.id.etAflatoxinB1);
+        cadmium = input(R.id.etCadmium); pesticide = input(R.id.etPesticide);
+        moistureLayout = layout(R.id.tilKernelMoisture); brokenLayout = layout(R.id.tilBroken);
+        aflatoxinLayout = layout(R.id.tilAflatoxin); b1Layout = layout(R.id.tilAflatoxinB1);
+        cadmiumLayout = layout(R.id.tilCadmium); pesticideLayout = layout(R.id.tilPesticide);
         preview = dialogView.findViewById(R.id.tvDerivedPreview);
     }
     private TextInputEditText input(int id) { return dialogView.findViewById(id); }
@@ -155,15 +155,10 @@ public class KernelQcDialog extends FarmDialogFragment {
         boolean panel = batch.getKernelQcDate() > 0 && batch.getKernelMoistureContent() > 0;
         set(moisture, batch.getKernelMoistureContent(), panel);
         set(broken, batch.getBrokenKernels(), panel);
-        set(nutCount, batch.getKernelNutCountPerKg(), panel);
-        set(defective, batch.getKernelDefectiveRate(), panel);
         set(aflatoxin, batch.getAflatoxinPpb(), panel);
         set(b1, batch.getAflatoxinB1Ppb(), panel);
         set(cadmium, batch.getHeavyMetalsPpb(), panel);
         set(pesticide, batch.getPesticideResiduePpb(), panel);
-        QualityBatchEntity.TestResults results = QualityBatchEntity.TestResults.fromJson(batch.getTestResults());
-        set(substance, results.getPesticideSubstance());
-        set(lead, results.getLead(), panel);
     }
     private void set(TextInputEditText view, double value, boolean panel) { if (panel || value != 0) view.setText(Double.toString(value)); }
     private void set(TextInputEditText view, int value, boolean panel) { if (panel || value != 0) view.setText(Integer.toString(value)); }
@@ -219,12 +214,6 @@ public class KernelQcDialog extends FarmDialogFragment {
                 | !validateRequired(b1, b1Layout, "Required measurement", 0, Double.MAX_VALUE, false)
                 | !validateRequired(cadmium, cadmiumLayout, "Required measurement", 0, Double.MAX_VALUE, false)
                 | !validateRequired(pesticide, pesticideLayout, "Required measurement", 0, Double.MAX_VALUE, false)) return;
-        if (!optionalRange(defective, defectiveLayout, 0, 100)) return;
-        if (!optionalRange(cadmium, cadmiumLayout, 0, Double.MAX_VALUE) || !optionalRange(lead, leadLayout, 0, Double.MAX_VALUE)) return;
-        if (!value(nutCount).isEmpty()) {
-            try { if (Integer.parseInt(value(nutCount)) <= 0) throw new NumberFormatException(); }
-            catch (Exception e) { nutLayout.setError("Enter a positive whole number"); return; }
-        }
         QualityBatchEntity updated = new Gson().fromJson(new Gson().toJson(batch), QualityBatchEntity.class);
         applyFields(updated);
         updated.setKernelQualityScore(QualityGradeCalculator.kernelScore(updated));
@@ -258,25 +247,19 @@ public class KernelQcDialog extends FarmDialogFragment {
     private void applyFields(QualityBatchEntity entity) {
         entity.setKernelMoistureContent(Double.parseDouble(value(moisture)));
         entity.setBrokenKernels(Double.parseDouble(value(broken)));
-        entity.setKernelNutCountPerKg(value(nutCount).isEmpty() ? 0 : Integer.parseInt(value(nutCount)));
-        entity.setKernelDefectiveRate(value(defective).isEmpty() ? 0 : Double.parseDouble(value(defective)));
         entity.setAflatoxinPpb(Double.parseDouble(value(aflatoxin))); entity.setAflatoxinB1Ppb(Double.parseDouble(value(b1)));
         entity.setHeavyMetalsPpb(Double.parseDouble(value(cadmium))); entity.setPesticideResiduePpb(Double.parseDouble(value(pesticide)));
-        QualityBatchEntity.TestResults results = new QualityBatchEntity.TestResults();
+        QualityBatchEntity.TestResults results = QualityBatchEntity.TestResults.fromJson(entity.getTestResults());
         results.setAflatoxin(entity.getAflatoxinPpb()); results.setAflatoxinB1(entity.getAflatoxinB1Ppb());
         results.setPesticideResidue(entity.getPesticideResiduePpb()); results.setHeavyMetals(entity.getHeavyMetalsPpb());
-        results.setLead(value(lead).isEmpty() ? 0 : Double.parseDouble(value(lead))); results.setPesticideSubstance(value(substance));
         entity.setTestResults(results.toJson());
     }
 
-    private void clearErrors() { for (TextInputLayout l : new TextInputLayout[]{moistureLayout,brokenLayout,nutLayout,defectiveLayout,aflatoxinLayout,b1Layout,cadmiumLayout,pesticideLayout,leadLayout}) l.setError(null); }
+    private void clearErrors() { for (TextInputLayout l : new TextInputLayout[]{moistureLayout,brokenLayout,aflatoxinLayout,b1Layout,cadmiumLayout,pesticideLayout}) l.setError(null); }
     private boolean validateRequired(TextInputEditText field, TextInputLayout layout, String missing, double min, double max, boolean exclusiveMin) {
         String s = value(field); if (s.isEmpty()) { layout.setError(missing); return false; }
         try { double n = Double.parseDouble(s); if (n < min || (exclusiveMin ? n <= min : false) || n > max) throw new NumberFormatException(); }
         catch (Exception e) { layout.setError(exclusiveMin ? "Must be greater than 0 and at most 100" : "Enter a valid non-negative value"); return false; }
         return true;
-    }
-    private boolean optionalRange(TextInputEditText field, TextInputLayout layout, double min, double max) {
-        String s=value(field); if(s.isEmpty())return true; try{double n=Double.parseDouble(s);if(n<min||n>max)throw new NumberFormatException();return true;}catch(Exception e){layout.setError("Enter a valid value in range");return false;}
     }
 }
