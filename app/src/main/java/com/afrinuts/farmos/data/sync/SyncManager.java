@@ -111,6 +111,9 @@ public class SyncManager {
         com.afrinuts.farmos.utils.SessionManager session=new com.afrinuts.farmos.utils.SessionManager(context);
         if(!session.isLoggedIn()||!SyncRoles.traceCreator(session.getUserRole()))return;
         currentFarmId=farmId;
+        // Each authorized sign-in or Sync Center opening permits a fresh recovery.
+        context.getSharedPreferences("journey_permission_recovery",Context.MODE_PRIVATE)
+                .edit().putString("session_generation",java.util.UUID.randomUUID().toString()).commit();
         triggerAutoSync();
     }
 

@@ -22,6 +22,26 @@ public final class GeneratedDocumentDialog extends FarmDialogFragment {
         Bundle args=new Bundle();args.putString("name",name);args.putString("url",url);
         dialog.setArguments(args);return dialog;
     }
+    @Override public void onStart() {
+        super.onStart();
+        // Apply this dialog's hierarchy after the shared sheet restyles its buttons.
+        Dialog dialog=getDialog();if(dialog==null)return;
+        Button open=dialog.findViewById(com.afrinuts.farmos.R.id.generatedOpen);
+        Button copy=dialog.findViewById(com.afrinuts.farmos.R.id.generatedCopy);
+        Button close=dialog.findViewById(com.afrinuts.farmos.R.id.generatedClose);
+        FarmDialogStyle.styleAction(requireContext(),open,true,false);
+        FarmDialogStyle.styleAction(requireContext(),copy,false,false);
+        FarmDialogStyle.styleAction(requireContext(),close,false,false);
+        if(close!=null) {
+            if(close instanceof com.google.android.material.button.MaterialButton) {
+                ((com.google.android.material.button.MaterialButton)close).setBackgroundTintList(
+                    android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT));
+            } else {
+                close.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            }
+            close.setMinHeight(Math.round(48*requireContext().getResources().getDisplayMetrics().density));
+        }
+    }
     private int dp(int n){return Math.round(n*requireContext().getResources().getDisplayMetrics().density);}
     @NonNull @Override public Dialog onCreateDialog(Bundle state) {
         String name=requireArguments().getString("name","Document");

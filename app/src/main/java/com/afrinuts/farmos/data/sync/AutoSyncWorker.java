@@ -87,7 +87,7 @@ public class AutoSyncWorker extends Worker {
         try {
             recoverStagePermissionFailuresOnce();
             recoverIntegrityPermissionFailuresOnce();
-            recoverJourneyPermissionFailuresOnce();
+            java.util.Set<Long> recovered = recoverJourneyPermissionFailures();
             // Get all pending sync items
             List<SyncEntity> pendingItems = database.syncDao().getPendingSyncItems();
             Log.d(TAG, "Found " + pendingItems.size() + " pending items");
@@ -98,24 +98,24 @@ public class AutoSyncWorker extends Worker {
             }
 
             int successCount = 0;
-            int failCount = 0;
-            int deferredCount = 0;
+            SyncRunResults results = new SyncRunResults();
+
 
             // Process each item
             for (SyncEntity syncItem : pendingItems) {
                 if (syncItem.getFarmId() != null && !syncItem.getFarmId().equals(farmId)) {
-                    deferredCount++;
+                    results.deferred();
                     continue;
                 }
                 // A permission denial needs an authorized session or an explicit retry.
                 // Keep the failed row visible in Sync Center while continuing the queue.
                 if (syncItem.getStatus() == SyncEntity.SyncStatus.FAILED
                         && SyncPermissionPolicy.isPermissionMessage(syncItem.getErrorMessage())) {
-                    deferredCount++;
+                    results.deferred();
                     continue;
                 }
                 if (deferForCurrentRole(syncItem)) {
-                    deferredCount++;
+                    results.deferred();
                     if (syncItem.getStatus() == SyncEntity.SyncStatus.PENDING) {
                         String reason = deferredReason(syncItem);
                         if (!reason.equals(syncItem.getErrorMessage())) {
@@ -130,14 +130,12 @@ public class AutoSyncWorker extends Worker {
                         ":" + syncItem.getEntityId() + " action: " + syncItem.getAction());
 
                 boolean success = processSyncItem(syncItem);
-                if (success) {
-                    successCount++;
-                } else {
-                    failCount++;
-                }
+                if (success) successCount++;
+                results.attempted(success,syncItem.getErrorMessage());
+                if(recovered.contains(syncItem.getId())) logJourneyRecovery(syncItem, success);
             }
 
-            Log.d(TAG, "Sync completed - Success: " + successCount + ", Failed: " + failCount + ", Deferred: " + deferredCount);
+            Log.d(TAG, "Sync completed - Success: " + successCount + ", Failed: " + results.failedCount() + ", Deferred: " + results.deferredCount());
 
             // Clean up old completed items (older than 7 days)
             long weekAgo = System.currentTimeMillis() - (7 * 24 * 60 * 60 * 1000);
@@ -146,29 +144,19 @@ public class AutoSyncWorker extends Worker {
 
             Log.d(TAG, "========== AUTO SYNC WORKER FINISHED ==========");
 
-            List<SyncEntity> outstanding = database.syncDao().getPendingSyncItems();
-            int outstandingFailed = 0;
-            for (SyncEntity item : outstanding)
-                if ((item.getFarmId() == null || farmId.equals(item.getFarmId()))
-                        && item.getStatus() == SyncEntity.SyncStatus.FAILED) outstandingFailed++;
-            if (outstandingFailed > 0) {
-                String reason = outstanding.stream()
-                        .filter(item -> item.getFarmId() == null || farmId.equals(item.getFarmId()))
-                        .filter(item -> item.getStatus() == SyncEntity.SyncStatus.FAILED)
-                        .map(SyncEntity::getErrorMessage)
-                        .filter(message -> message != null && !message.trim().isEmpty())
-                        .findFirst().orElse("One or more records could not be synced");
+            if (results.failedCount() > 0) {
                 return Result.success(new Data.Builder()
                         .putInt("synced_count", successCount)
-                        .putInt("failed_count", outstandingFailed)
-                        .putString("failure_reason", reason)
+                        .putInt("failed_count", results.failedCount())
+                        .putInt("deferred_count", results.deferredCount())
+                        .putString("failure_reason", results.failureReason())
                         .build());
             }
             if (successCount > 0) {
                 getApplicationContext().getSharedPreferences("sync_center", Context.MODE_PRIVATE)
                         .edit().putLong("last_sync_success_" + farmId, System.currentTimeMillis()).apply();
             }
-            return Result.success(new Data.Builder().putInt("synced_count", successCount).putInt("failed_count", 0).putInt("deferred_count", deferredCount).build());
+            return Result.success(new Data.Builder().putInt("synced_count", successCount).putInt("failed_count", 0).putInt("deferred_count", results.deferredCount()).build());
 
         } catch (Exception e) {
             Log.e(TAG, "Sync failed with exception", e);
@@ -239,25 +227,45 @@ public class AutoSyncWorker extends Worker {
         }
     }
 
-    private void recoverJourneyPermissionFailuresOnce() {
+    private java.util.Set<Long> recoverJourneyPermissionFailures() {
+        java.util.Set<Long> recovered=new java.util.HashSet<>();
         com.afrinuts.farmos.utils.SessionManager session =
                 new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
-        if(!session.isLoggedIn()||!SyncRoles.traceCreator(session.getUserRole()))return;
+        if(!session.isLoggedIn()||!SyncRoles.traceCreator(session.getUserRole()))return recovered;
         com.google.firebase.auth.FirebaseUser user=com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
-        if(user==null||!user.getUid().equals(session.getUserUid()))return;
+        if(user==null||!user.getUid().equals(session.getUserUid()))return recovered;
         android.content.SharedPreferences prefs=getApplicationContext()
             .getSharedPreferences("journey_permission_recovery",Context.MODE_PRIVATE);
-        String key="fix69_"+farmId+"_"+user.getUid()+"_";
+        String generation=prefs.getString("session_generation",null);
+        if(generation==null)return recovered;
+        String key="fix70_"+farmId+"_"+user.getUid()+"_";
         for(SyncEntity item:database.syncDao().getPendingSyncItems()){
             String type=item.getEntityType();
             if(!farmId.equals(item.getFarmId())||!("suppliers".equals(type)||"batch_traceability".equals(type))
                 ||item.getStatus()!=SyncEntity.SyncStatus.FAILED||item.getAction()==SyncEntity.SyncAction.DELETE
-                ||!SyncPermissionPolicy.isPermissionMessage(item.getErrorMessage())
-                ||prefs.getBoolean(key+item.getId(),false)||deferForCurrentRole(item))continue;
+                ||!SyncPermissionPolicy.isPermissionMessage(item.getErrorMessage())||deferForCurrentRole(item))continue;
+            synchronized(JourneyRecoveryPolicy.class) {
+                if(!JourneyRecoveryPolicy.canClaim(generation,prefs.getString(key+item.getId(),null)))continue;
+                if(!prefs.edit().putString(key+item.getId(),generation).commit())continue;
+            }
+            Log.i(TAG,"Journey recovery attempt type="+type+" action="+item.getAction()
+                    +" entityId="+item.getEntityId()+" attemptCount="+item.getAttemptCount());
             item.setStatus(SyncEntity.SyncStatus.PENDING);item.setErrorMessage(null);item.setAttemptCount(0);
-            database.syncDao().update(item);
-            prefs.edit().putBoolean(key+item.getId(),true).apply();
+            database.syncDao().update(item);recovered.add(item.getId());
         }
+        return recovered;
+    }
+
+    private void logJourneyRecovery(SyncEntity item,boolean uploaded) {
+        com.afrinuts.farmos.utils.SessionManager session=new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
+        com.google.firebase.auth.FirebaseUser user=com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
+        boolean matches=user!=null&&user.getUid().equals(session.getUserUid());
+        String code=uploaded?"UPLOADED":SyncPermissionPolicy.isPermissionMessage(item.getErrorMessage())
+                ?"PERMISSION_DENIED":"UPLOAD_FAILED";
+        Log.i(TAG,"Journey recovery type="+item.getEntityType()+" action="+item.getAction()
+            +" entityId="+item.getEntityId()+" attemptCount="+Math.max(1,item.getAttemptCount())
+            +" outcome="+code+" collection="+syncCollection(item)+" document="+syncDocumentId(item)
+            +" queue="+item.getId()+" role="+session.getUserRole()+" authMatchesSession="+matches);
     }
 
     private boolean deferForCurrentRole(SyncEntity item) {
