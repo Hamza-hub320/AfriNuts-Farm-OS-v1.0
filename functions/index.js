@@ -739,3 +739,23 @@ exports.cleanupTokens = onDocumentWritten({document:'users/{uid}',retry:true},as
   const q=await farm(old.farmId).collection('warehouse_push_tokens').where('uid','==',e.params.uid).get();
   await Promise.all(q.docs.map(d=>d.ref.delete()));
 });
+
+// Dispatch confirmation writes an outbound location move after the warehouse
+// transaction. The portal validates that move and the approved sale before mail.
+exports.dispatchEmail = onDocumentCreated({
+  document: 'farms/{farmId}/location_moves/{id}', retry: true,
+  serviceAccount: '579490867111-compute@developer.gserviceaccount.com',
+}, async e => {
+  const m = e.data?.data();
+  if (!m || typeof m.fromCode !== 'string' || !m.fromCode.startsWith('DSP-')
+      || m.toCode || typeof m.reason !== 'string' || !m.reason.startsWith('Dispatch → out · ')) return;
+  const {GoogleAuth} = require('google-auth-library');
+  const url = 'https://www.afrinutsexport.com/.netlify/functions/dispatchEmail';
+  const client = await new GoogleAuth().getIdTokenClient(url);
+  const headers = await client.getRequestHeaders();
+  const response = await fetch(url, {
+    method: 'POST', headers: {...Object.fromEntries(headers), 'Content-Type': 'application/json'},
+    body: JSON.stringify({farmId: e.params.farmId, moveId: e.params.id}),
+  });
+  if (!response.ok) throw new Error('Dispatch email endpoint returned ' + response.status);
+});

@@ -219,6 +219,7 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
             tvWeight.setText(traceability.getFormattedWeight());
 
             String productType = productTypes.get(traceability.getBatchNumber());
+            if (traceability.getKernelWeightKg() > 0) productType = "KERNEL";
             String idKey = traceability.getQualityBatchId() == null ? "" : String.valueOf(traceability.getQualityBatchId());
             PortalApiClient.SaleOfferBatch offer = TraceabilityFragment.offerFor(saleOffers, traceability.getBatchNumber(), idKey);
             if ((productType == null || productType.trim().isEmpty())
