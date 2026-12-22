@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:padding="20dp">
+    <TextView android:id="@+id/generatedTitle" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:textSize="22sp" android:textStyle="bold"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:layout_marginBottom="16dp" android:text="Saved to cloud storage" android:textSize="16sp"/>
+    <Button android:id="@+id/generatedOpen" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Open"/>
+    <Button android:id="@+id/generatedCopy" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Copy link"/>
+    <Button android:id="@+id/generatedClose" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Close"/>
+</LinearLayout>

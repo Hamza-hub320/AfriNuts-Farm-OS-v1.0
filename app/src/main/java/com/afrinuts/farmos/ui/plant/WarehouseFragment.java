@@ -1783,6 +1783,25 @@ public class WarehouseFragment extends Fragment {
         }
         return rows;
     }
+    public void openDispatchNotice(String batchId) {
+        if(batchId==null||!isAdded())return;
+        try {
+            long id=Long.parseLong(batchId);
+            Context app=requireContext().getApplicationContext();
+            new Thread(()->{
+                AppDatabase local=AppDatabase.getInstance(app);
+                QualityBatchEntity batch=local.qualityBatchDao().getBatchById(id);
+                WarehouseLocationEntity source=null;
+                if(batch!=null)for(WarehouseLocationEntity l:local.warehouseDao().locations(batch.getFarmId()))
+                    if(Objects.equals(l.getCurrentBatchId(),id)&&"DISPATCH".equals(l.getZone())){source=l;break;}
+                WarehouseLocationEntity bin=source;
+                if(isAdded())requireActivity().runOnUiThread(()->{
+                    if(batch==null||bin==null){toast("Dispatch location changed. Refresh Warehouse.");return;}
+                    confirmDispatch(batch,bin);
+                });
+            }).start();
+        } catch(NumberFormatException e){toast("Invalid dispatch lot");}
+    }
     private void openManagementNotice(com.google.firebase.firestore.DocumentSnapshot event){
         if (!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles())) return;
         // Actions may use the existing guarded workflow only for this OPEN event.
@@ -1790,6 +1809,7 @@ public class WarehouseFragment extends Fragment {
         for(com.google.firebase.firestore.DocumentSnapshot d:managementNotices)
             if(d.getId().equals(event.getId()))open=true;
         if(!open)return;
+        if("DISPATCH_READY".equals(event.getString("type"))){openDispatchNotice(String.valueOf(event.get("batchId")));return;}
         if("STAGING_READY".equals(event.getString("type"))){openWarehouseMap("STAGING");return;}
         for(WarehouseTask row:collectTasks()){
             if(matchesEvent(row,event)&&!row.blocked){row.action.run();return;}
@@ -2910,7 +2930,27 @@ public class WarehouseFragment extends Fragment {
     /** The same batch identity follows every part. A failed claim rolls the entire pick back. */
     private static boolean commitParts(AppDatabase db,QualityBatchEntity batch,List<WarehousePartEntity> sources,
                                        List<WarehouseLocationEntity> destinations,String zone,String who,String shift,String reason,boolean dispatchOut,SessionManager session){
-        if(!WarehouseSupervisorOverride.valid(session,reason))return false;
+        return commitParts(db,batch,sources,destinations,zone,who,shift,reason,dispatchOut,session,false,null);
+    }
+    private static boolean normalDispatchPick(AppDatabase db,QualityBatchEntity batch,String code) {
+        return normalDispatchPick(db.warehouseDao().moves(batch.getFarmId()),batch,code,null);
+    }
+    private static boolean normalDispatchPick(List<WarehouseMoveEntity> history,QualityBatchEntity batch,String code,String offer) {
+        if(code==null)return false;
+        WarehouseMoveEntity latest=null;
+        for(WarehouseMoveEntity m:history)
+            if(m.getBatchId()==batch.getId()&&code.equals(m.getToCode())
+                    &&(latest==null||m.getMovedAt()>latest.getMovedAt()))latest=m;
+        if(latest==null||latest.getReason()==null)return false;
+        return offer==null?latest.getReason().toLowerCase(Locale.ROOT).startsWith("dispatch pick")
+                &&!latest.getReason().toLowerCase(Locale.ROOT).contains("fifo override")
+                &&!latest.getReason().toLowerCase(Locale.ROOT).contains("manual")
+                &&!latest.getReason().toLowerCase(Locale.ROOT).contains("blocked")
+                :WarehouseDispatchPolicy.normalPick(latest.getReason(),offer);
+    }
+    private static boolean commitParts(AppDatabase db,QualityBatchEntity batch,List<WarehousePartEntity> sources,
+                                       List<WarehouseLocationEntity> destinations,String zone,String who,String shift,String reason,boolean dispatchOut,SessionManager session,boolean normalDispatch,String[] failure){
+        if(!normalDispatch && !WarehouseSupervisorOverride.valid(session,reason))return false;
         long farm=batch.getFarmId(),now=System.currentTimeMillis();
         List<WarehouseMoveEntity> moves=new ArrayList<>();List<WarehousePartEntity> changed=new ArrayList<>();
         List<String> touched=new ArrayList<>();
@@ -2918,15 +2958,17 @@ public class WarehouseFragment extends Fragment {
             db.runInTransaction(()->{
                 if(DisposalExits.isDisposed(db,batch.getId()))throw new IllegalStateException("Lot disposed");
                 List<WarehousePartEntity> fresh=db.warehouseDao().batchParts(farm,batch.getId());
-                if(fresh.size()!=sources.size()||(!dispatchOut&&destinations.size()!=fresh.size()))throw new IllegalStateException();
+                if(fresh.size()!=sources.size()||(!dispatchOut&&destinations.size()!=fresh.size()))throw new IllegalStateException("Parts are syncing. Refresh and retry.");
                 long occupiedCount=db.warehouseDao().locations(farm).stream().filter(l->Objects.equals(l.getCurrentBatchId(),batch.getId())).count();
                 if(occupiedCount!=fresh.size())throw new IllegalStateException("Occupied bins and parts disagree");
                 Set<String> seen=new HashSet<>();
                 for(int i=0;i<fresh.size();i++){
                     WarehousePartEntity p=fresh.get(i);
                     WarehouseLocationEntity from=db.warehouseDao().location(p.code);
-                    if(!p.confirmed||!p.id.equals(sources.get(i).id)||from==null||!Objects.equals(from.getCurrentBatchId(),batch.getId()))throw new IllegalStateException();
-                    if(dispatchOut){if(!"DISPATCH".equals(from.getZone()))throw new IllegalStateException();}
+                    if(!p.confirmed||!p.id.equals(sources.get(i).id))throw new IllegalStateException("Parts disagree. Refresh and retry.");
+                    if(from==null||!Objects.equals(from.getCurrentBatchId(),batch.getId()))throw new IllegalStateException("Bin changed. Refresh and retry.");
+                    if(dispatchOut){if(!"DISPATCH".equals(from.getZone()))throw new IllegalStateException("A part is not in Dispatch.");
+                        if(normalDispatch&&!normalDispatchPick(db,batch,p.code))throw new IllegalStateException("Dispatch pick changed. Refresh and review.");}
                     else{
                         WarehouseLocationEntity dest=db.warehouseDao().location(destinations.get(i).getCode());
                         String prog=WarehouseProgramme.of(batch);
@@ -2963,7 +3005,7 @@ public class WarehouseFragment extends Fragment {
             for(WarehousePartEntity p:changed)uploadPart(farm,p);
             if(dispatchOut)for(WarehousePartEntity p:sources)FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farm)).collection("warehouse_parts").document(p.id).delete();
             return true;
-        }catch(Exception e){return false;}
+        }catch(Exception e){if(failure!=null)failure[0]=e.getMessage()==null?"Bins changed. Refresh and retry.":e.getMessage();return false;}
     }
     private Map<String,WarehouseLocationEntity> binsByCode(){Map<String,WarehouseLocationEntity> m=new HashMap<>();for(WarehouseLocationEntity l:locations)m.put(l.getCode(),l);return m;}
     private List<WarehousePartEntity> completeParts(QualityBatchEntity b){
@@ -3025,9 +3067,11 @@ public class WarehouseFragment extends Fragment {
         sheet.setOnDismissListener(d->clearMapMarks());
     }
     private void confirmDispatch(QualityBatchEntity batch,WarehouseLocationEntity source){
-        if(dispatchRecheckPending||!"DISPATCH".equals(source.getZone())
-                ||!Objects.equals(source.getCurrentBatchId(),batch.getId())
-                ||!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
+        if(dispatchRecheckPending){toast("Checking sale approval. Please wait.");return;}
+        if(source==null||!"DISPATCH".equals(source.getZone())||!Objects.equals(source.getCurrentBatchId(),batch.getId())){
+            toast("Dispatch bin changed. Refresh Warehouse.");return;
+        }
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles())){toast("No access to confirm dispatch.");return;}
         com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch prior=approvedOfferFor(batch);
         if(prior==null){toast(saleStateText(batch));return;}
         dispatchRecheckPending=true;
@@ -3055,29 +3099,49 @@ public class WarehouseFragment extends Fragment {
     private void openConfirmDispatch(QualityBatchEntity batch,WarehouseLocationEntity source){
         com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer=approvedOfferFor(batch);
         if(offer==null){toast("Sale record not found — do not dispatch");return;}
-        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles())){toast("No access to confirm dispatch.");return;}
         List<WarehousePartEntity> parts=completeParts(batch);
-        if(!parts.isEmpty()){pickAll(batch,parts,Collections.emptyList(),"OUT","Buyer "+offer.buyerName+" · "+offer.offerReference,"Dispatch → out · "+offer.buyerName+" · "+offer.offerReference);return;}
+        // Both single-bin and split lots use the same approval and confirmation sheet.
         Context c=requireContext();LinearLayout form=new LinearLayout(c);form.setOrientation(LinearLayout.VERTICAL);
         form.addView(field(c,"Batch to dispatch",readOnly(c,com.afrinuts.farmos.utils.LotDisplay.shortId(batch.getBatchNumber(),programme(batch))+" · "+fmt(batchWeight(batch))+" kg")));
-        form.addView(field(c,"From bin",readOnly(c,source.getCode())));
+        form.addView(field(c,"From bin",readOnly(c,parts.isEmpty()?source.getCode():
+                parts.stream().map(p->p.code).collect(java.util.stream.Collectors.joining(" + ")))));
         form.addView(field(c,"Buyer / Sale Offer",readOnly(c,offer.buyerName+" · "+offer.offerReference)));
         WarehouseSheet.show(requireActivity(),"Confirm dispatch",session.getUserName()+" · "+currentShift(batch),form,"Cancel","Confirm dispatch",dialog->{
-            if(approvedOfferFor(batch)==null){toast("Sale record not found — do not dispatch");return false;}
-            WarehouseSupervisorOverride.authorize(requireActivity(),session,"Dispatch → out · "+offer.buyerName+" · "+offer.offerReference,
-                    reason->dispatchOut(batch,source,offer,reason));return true;
+            com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch current=approvedOfferFor(batch);
+            if(current==null||!Objects.equals(current.offerReference,offer.offerReference)||!Objects.equals(current.buyerId,offer.buyerId)){
+                toast("Sale record changed. Refresh and review before dispatch.");return false;
+            }
+            List<WarehousePartEntity> tracked=partsByBatch.get(batch.getId());
+            if(tracked!=null&&!tracked.isEmpty()&&tracked.stream().anyMatch(p->!p.confirmed)){
+                toast("Parts are syncing. Refresh and retry.");return false;
+            }
+            List<String> codes=new ArrayList<>();
+            if(tracked==null||tracked.isEmpty())codes.add(source.getCode());else for(WarehousePartEntity p:tracked)codes.add(p.code);
+            boolean normal=codes.stream().allMatch(code->normalDispatchPick(movementHistory,batch,code,offer.offerReference));
+            String base="Dispatch → out · "+offer.buyerName+" · "+offer.offerReference;
+            if(normal)dispatchOut(batch,source,offer,base+(WarehouseSupervisorOverride.required(session)?" · Supervisor confirmed":""),true);
+            else {
+                for(WarehouseMoveEntity m:movementHistory)if(m.getBatchId()==batch.getId()&&codes.contains(m.getToCode())
+                        &&m.getReason()!=null&&m.getReason().contains("FIFO override:"))base+=" · "+m.getReason();
+                WarehouseSupervisorOverride.authorize(requireActivity(),session,base,
+                        reason->dispatchOut(batch,source,offer,reason,false));
+            }
+            return true;
         });
     }
     private void dispatchOut(QualityBatchEntity batch,WarehouseLocationEntity source,
-                             com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer,String reason){
-        if(!WarehouseSupervisorOverride.valid(session,reason))return;
-        if(!"DISPATCH".equals(source.getZone())||locationFor(batch)==null||!source.getCode().equals(batch.getLocationCode()))return;
+                             com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer,String reason,boolean normal){
+        if(!normal&&!WarehouseSupervisorOverride.valid(session,reason)){toast("An override reason is required");return;}
         List<WarehousePartEntity> tracked=partsByBatch.get(batch.getId());
         if(tracked!=null&&!tracked.isEmpty()){
             String who=session.getUserName(),shift=currentShift(batch);
-            new Thread(()->{boolean ok=commitParts(db,batch,tracked,Collections.emptyList(),"OUT",who,shift,reason,true,session);
-                if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();toast(ok?"Dispatch confirmed":"Bins changed. Refresh and retry.");});}).start();return;
+            new Thread(()->{String[] failure={null};
+                boolean ok=commitParts(db,batch,tracked,Collections.emptyList(),"OUT",who,shift,reason,true,session,normal,failure);
+                if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();toast(ok?"Dispatch confirmed":failure[0]==null?"Dispatch failed. Refresh and retry.":failure[0]);});
+            }).start();return;
         }
+        if(source==null){toast("Dispatch bin changed. Refresh Warehouse.");return;}
         String operator=session.getUserName(),shift=currentShift(batch);
         new Thread(()->{
             long now=System.currentTimeMillis();QualityBatchEntity[] saved={null};WarehouseMoveEntity[] audit={null};
@@ -3085,7 +3149,9 @@ public class WarehouseFragment extends Fragment {
                 db.runInTransaction(()->{
                     QualityBatchEntity fresh=db.qualityBatchDao().getBatchById(batch.getId());
                     WarehouseLocationEntity bin=db.warehouseDao().location(source.getCode());
-                    if(fresh==null||bin==null||!"DISPATCH".equals(bin.getZone())||!source.getCode().equals(fresh.getLocationCode())
+                    long occupied=db.warehouseDao().locations(batch.getFarmId()).stream().filter(l->Objects.equals(l.getCurrentBatchId(),batch.getId())).count();
+                    if(occupied!=1)throw new IllegalStateException("Parts are syncing. Refresh and retry.");
+                    if(fresh==null||bin==null||(normal&&!normalDispatchPick(db,batch,source.getCode()))||!"DISPATCH".equals(bin.getZone())||!Objects.equals(bin.getCurrentBatchId(),batch.getId())
                             ||db.warehouseDao().releaseBatch(source.getCode(),batch.getId(),now)!=1)
                         throw new IllegalStateException("Dispatch location changed");
                     fresh.setLocationCode(null);fresh.setUpdatedAt(now);db.qualityBatchDao().update(fresh);
@@ -3206,7 +3272,7 @@ public class WarehouseFragment extends Fragment {
         WarehouseSupervisorOverride.authorize(requireActivity(),session,reason,auditReason->moveBatchAuthorized(b,from,to,auditReason));
     }
     private void moveBatchAuthorized(QualityBatchEntity b,WarehouseLocationEntity from,WarehouseLocationEntity to,String reason){
-        if(!WarehouseSupervisorOverride.valid(session,reason))return;
+        if(!WarehouseSupervisorOverride.valid(session,reason)){toast("A warehouse override reason is required.");return;}
         if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles())){toast("You cannot confirm warehouse moves");return;}
         if(disposed(b)){toast("Disposed lot — no warehouse move allowed.");return;}
         if(isRejectRcn(b)){toast(REJECT_BLOCK_REASON);return;}

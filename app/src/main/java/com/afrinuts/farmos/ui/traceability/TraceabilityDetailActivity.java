@@ -1268,25 +1268,8 @@ public class TraceabilityDetailActivity extends BaseActivity {
 
     // ✅ Show document preview with the download URL
     private void showDocumentPreviewDialog(String title, String downloadUrl) {
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(title)
-                .setMessage("Document uploaded to cloud storage.\n\nURL: " + downloadUrl)
-                .setPositiveButton("Open", (dialog, which) -> {
-                    try {
-                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl));
-                        startActivity(intent);
-                    } catch (Exception e) {
-                        Toast.makeText(this, "Unable to open document", Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNeutralButton("Copy URL", (dialog, which) -> {
-                    android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                    android.content.ClipData clip = android.content.ClipData.newPlainText("Document URL", downloadUrl);
-                    clipboard.setPrimaryClip(clip);
-                    Toast.makeText(this, "URL copied to clipboard", Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("Close", null)
-                .show();
+        com.afrinuts.farmos.ui.farm.GeneratedDocumentDialog.create(title,downloadUrl)
+                .show(getSupportFragmentManager(),"generated_document");
     }
 
     private void showAddRevenueDialog() {

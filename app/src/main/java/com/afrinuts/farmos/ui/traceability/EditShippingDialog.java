@@ -56,10 +56,9 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     private TextInputEditText etProcessingLocation;
     private TextInputEditText etProcessingFacility;
     private TextInputEditText etProcessingMethod;
-    private TextInputEditText etKernelWeight;
+    private TextView lotSummary;
     private TextInputEditText etShellingMethod;
     private TextInputEditText etGradingMethod;
-    private TextInputEditText etYieldPercentage;
     private boolean acceptedOfferLookupStarted;
 
     private Calendar selectedDate = Calendar.getInstance();
@@ -164,18 +163,10 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         etProcessingLocation = view.findViewById(R.id.etProcessingLocation);
         etProcessingFacility = view.findViewById(R.id.etProcessingFacility);
         etProcessingMethod = view.findViewById(R.id.etProcessingMethod);
-        etKernelWeight = view.findViewById(R.id.etKernelWeight);
         etShellingMethod = view.findViewById(R.id.etShellingMethod);
         etGradingMethod = view.findViewById(R.id.etGradingMethod);
-        etYieldPercentage = view.findViewById(R.id.etYieldPercentage);
-
-        // ✅ Listen for kernel weight changes to calculate yield
-        etKernelWeight.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus) {
-                calculateYield();
-            }
-        });
-
+        lotSummary = view.findViewById(R.id.lotSummary);
+        updateLotSummary();
         if (traceability != null) populateFields();
     }
 
@@ -236,11 +227,6 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                             traceability.getGradingMethod() : DEFAULT_GRADING_METHOD
             );
 
-            // Kernel weight
-            if (traceability.getKernelWeightKg() > 0) {
-                etKernelWeight.setText(String.valueOf(traceability.getKernelWeightKg()));
-                etYieldPercentage.setText(traceability.getFormattedYield());
-            }
         } else {
             // New traceability - use all defaults
             etProcessingLocation.setText(DEFAULT_PROCESSING_LOCATION);
@@ -251,29 +237,21 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         }
     }
 
-    private void calculateYield() {
-        String kernelWeightStr = etKernelWeight.getText().toString().trim();
-        if (TextUtils.isEmpty(kernelWeightStr) || traceability == null) {
-            etYieldPercentage.setText("0%");
-            return;
-        }
-
-        try {
-            double kernelWeight = Double.parseDouble(kernelWeightStr);
-            double rawWeight = traceability.getWeightKg();
-
-            if (rawWeight > 0 && kernelWeight > 0) {
-                double yield = (kernelWeight / rawWeight) * 100;
-                etYieldPercentage.setText(String.format(Locale.getDefault(), "%.1f%%", yield));
-            } else {
-                etYieldPercentage.setText("0%");
-            }
-        } catch (NumberFormatException e) {
-            etYieldPercentage.setText("Invalid");
-        }
+    private void updateLotSummary() {
+        if(lotSummary==null||traceability==null)return;
+        String grade=qualityBatch==null?"—":String.valueOf(qualityBatch.getQualityGrade());
+        String verdict=qualityBatch==null||"RCN".equals(qualityBatch.getProductType())?"—":qualityBatch.getKernelQcVerdict();
+        double kernel=traceability.getKernelWeightKg(), yield=traceability.getYieldPercentage();
+        lotSummary.setText("Lot summary\n"+traceability.getBatchNumber()+" · "+grade+
+            String.format(Locale.getDefault(),"\nWeight: %,.0f kg · Raw: %,.0f kg",traceability.getWeightKg(),traceability.getRawWeightKg())+
+            "\nKernel: "+(kernel>0?String.format(Locale.getDefault(),"%,.0f kg",kernel):"—")+
+            " · Yield: "+(yield>0?String.format(Locale.getDefault(),"%.1f%%",yield):"—")+
+            "\nKernel QC: "+(verdict==null?"—":verdict)+
+            (traceability.getPricePerKg()>0?"\nPrice: "+traceability.getFormattedPrice()+" · "+traceability.getFormattedTotal():""));
     }
 
     private void populateFields() {
+        updateLotSummary();
         if (traceability == null || etBuyer == null) return;
 
         // Shipping fields
@@ -295,11 +273,7 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
 
         prefillAcceptedOffer();
 
-        // Processing fields - already auto-populated
-        if (traceability.getKernelWeightKg() > 0) {
-            etKernelWeight.setText(String.valueOf(traceability.getKernelWeightKg()));
-            calculateYield();
-        }
+
     }
 
     private void prefillAcceptedOffer() {
@@ -366,16 +340,6 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             return;
         }
 
-        double kernelWeight = 0;
-        String kernelWeightStr = etKernelWeight.getText().toString().trim();
-        if (!TextUtils.isEmpty(kernelWeightStr)) {
-            try {
-                kernelWeight = Double.parseDouble(kernelWeightStr);
-            } catch (NumberFormatException e) {
-                // Keep as 0
-            }
-        }
-
         int harvestYear = 0;
         if (!TextUtils.isEmpty(harvestYearStr)) {
             try {
@@ -397,7 +361,6 @@ public class EditShippingDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
         traceability.setProcessingLocation(processingLocation.isEmpty() ? DEFAULT_PROCESSING_LOCATION : processingLocation);
         traceability.setProcessingFacility(processingFacility.isEmpty() ? DEFAULT_PROCESSING_FACILITY : processingFacility);
         traceability.setProcessingMethod(processingMethod.isEmpty() ? DEFAULT_PROCESSING_METHOD : processingMethod);
-        traceability.setKernelWeightKg(kernelWeight);
         traceability.setShellingMethod(shellingMethod.isEmpty() ? DEFAULT_SHELLING_METHOD : shellingMethod);
         traceability.setGradingMethod(gradingMethod.isEmpty() ? DEFAULT_GRADING_METHOD : gradingMethod);
         // Yield is auto-calculated

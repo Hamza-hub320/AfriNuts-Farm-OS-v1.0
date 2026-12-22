@@ -702,6 +702,8 @@ public class LoginActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 SessionManager sessionManager = new SessionManager(LoginActivity.this);
                 sessionManager.createLoginSession(selectedUser);
+                com.afrinuts.farmos.data.sync.SyncManager.getInstance(getApplicationContext())
+                        .onAuthorizedSession(selectedUser.getFarmId());
 
                 Log.d(TAG, "Session created successfully with login tracking");
                 navigateToMain();

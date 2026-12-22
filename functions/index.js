@@ -203,6 +203,49 @@ async function publishStagingProgress(f,p) {
       grade:D.grade(batch),requestId:p.requestId,plantLine:p.plantLine||1,...fields});
   });
 }
+// Publish once all physical dispatch picks for an approved sale are complete.
+async function publishDispatchReady(f,batchId) {
+  if(batchId==null)return;
+  const b=await batch(f,batchId);if(!b||D.cancelled(b))return;
+  await db.runTransaction(async tx=>{
+    const [notices,locations,moves,partDocs]=await Promise.all([
+      tx.get(events(f).where('batchId','==',Number(batchId))),
+      tx.get(f.collection('warehouse_locations').where('currentBatchId','==',Number(batchId))),
+      tx.get(f.collection('location_moves').where('batchId','==',Number(batchId))),
+      tx.get(f.collection('warehouse_parts').where('batchId','==',Number(batchId)))]);
+    const candidates=notices.docs.map(d=>d.data()).filter(e=>e.type==='DISPATCH'&&e.buyerId&&!e.blocked)
+      .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    if(!candidates.length)return;
+    const first=candidates[0], picks=candidates.filter(e=>e.trigger===first.trigger);
+    const fields=require('./dispatch-ready').dispatchFields(picks,
+      locations.docs.map(d=>({...d.data(),code:d.data().code||d.id})),
+      moves.docs.map(d=>d.data()),partDocs.docs.map(d=>d.data()));
+    if(!fields)return;
+    const offers=await tx.get(f.collection('sale_offers').where('buyerId','==',String(first.buyerId)));
+    const offer=offers.docs.find(d=>{const o=d.data();return o.status==='ACCEPTED'
+      && (o.batchIds||[]).map(String).includes(b.batchNumber)
+      && (o.offerNumber===first.offer||d.id===first.offer);});
+    if(!offer)return;
+    const ref=events(f).doc(D.key('dispatch-ready',String(batchId),String(first.trigger)));
+    if((await tx.get(ref)).exists)return;
+    tx.create(ref,{type:'DISPATCH_READY',recipientRole:'SUPERVISOR',supervisorVisible:true,
+      state:'OPEN',seenAt:0,createdAt:now(),deliverySequence:0,reminderCount:0,revision:0,blocked:false,
+      batchId:b.id,lot:b.batchNumber,programme:D.programme(b),grade:D.grade(b),
+      buyer:first.buyer||'',buyerId:first.buyerId,offer:first.offer,...fields});
+  });
+}
+async function closeDispatchIfOut(f,ref) {
+  await db.runTransaction(async tx=>{
+    const snap=await tx.get(ref);if(!snap.exists)return;
+    const a=snap.data();if(a.type!=='DISPATCH_READY'||a.state!=='OPEN')return;
+    const [locations,moves]=await Promise.all([
+      Promise.all((a.dispatchBins||[]).map(b=>tx.get(f.collection('warehouse_locations').doc(b.code)))),
+      tx.get(f.collection('location_moves').where('batchId','==',a.batchId))]);
+    if(require('./dispatch-ready').allDispatched(a.dispatchBins,locations.map(l=>l.exists?l.data():null),
+      moves.docs.map(d=>d.data()),a.batchId))
+      tx.update(ref,{state:'DONE',resolution:'DISPATCH_CONFIRMED',closedAt:now()});
+  });
+}
 async function closeStagingIfReleased(f,ref) {
   await db.runTransaction(async tx=>{
     const snap=await tx.get(ref);if(!snap.exists)return;
@@ -408,12 +451,17 @@ exports.offer = onDocumentWritten({document:'farms/{farmId}/sale_offers/{id}',re
 });
 exports.available = onDocumentWritten({document:'farms/{farmId}/warehouse_locations/{id}',retry:true},async e=>{
   const a=data(e.data.after),old=data(e.data.before);
+  if(a?.zone==='DISPATCH' && a.currentBatchId!=null)
+    await publishDispatchReady(farm(e.params.farmId),a.currentBatchId);
   if(!a || a.currentBatchId!=null || (old && old.currentBatchId==null && old.capacityKg===a.capacityKg
       && old.status===a.status && old.programmeRestriction===a.programmeRestriction))return;
   const f=farm(e.params.farmId), all=await bins(f);
   if(old?.currentBatchId!=null){
     const notices=await events(f).where('batchId','==',old.currentBatchId).where('state','==','OPEN').get();
-    for(const d of notices.docs)if(d.data().type==='STAGING_READY')await closeStagingIfReleased(f,d.ref);
+    for(const d of notices.docs){
+      if(d.data().type==='STAGING_READY')await closeStagingIfReleased(f,d.ref);
+      if(d.data().type==='DISPATCH_READY')await closeDispatchIfOut(f,d.ref);
+    }
   }
   const blocked=await events(f).where('blocked','==',true).get();
   for(const doc of blocked.docs){
@@ -432,6 +480,7 @@ exports.available = onDocumentWritten({document:'farms/{farmId}/warehouse_locati
 });
 exports.move = onDocumentCreated({document:'farms/{farmId}/location_moves/{id}',retry:true},async e=>{
   const m=e.data.data(),f=farm(e.params.farmId);
+  if(m.toCode && String(m.toCode).startsWith('DSP-'))await publishDispatchReady(f,m.batchId);
   // Match the actual physical source/destination, never a generic MOVE or a label audit.
   // Historical events may store the batch ID as a string or a number.
   const ids=[String(m.batchId)];
@@ -449,6 +498,8 @@ exports.move = onDocumentCreated({document:'farms/{farmId}/location_moves/{id}',
       || (v.type==='DISPATCH' && v.from===m.fromCode && m.toCode && String(m.toCode).startsWith('DSP-'))
       || (v.type==='EXIT' && v.from===m.fromCode && reason.startsWith('disposal exit'));
     if(match)await close(f,doc.id,m.movedBy,m.movedAt);
+    if(v.type==='DISPATCH_READY' && !m.toCode && (v.dispatchBins||[]).some(b=>b.code===m.fromCode))
+      await closeDispatchIfOut(f,doc.ref);
     if(v.type==='STAGING_READY' && (v.stagingBins||[]).some(b=>b.code===m.fromCode)
         && String(m.reason||'').toLowerCase().startsWith('released to calibration'))
       await closeStagingIfReleased(f,doc.ref);
@@ -459,6 +510,7 @@ exports.plan = onDocumentWritten({document:'farms/{farmId}/warehouse_parts/{id}'
   const f=farm(e.params.farmId),b=await batch(f,p.batchId);if(!b || D.cancelled(b))return;
   const trigger=b.kernelQcVerdict ? 'kernel:'+b.kernelQcDate+':'+b.kernelQcVerdict
     : 'intake:'+b.inspectionDate+':'+(b.regradeDate||0);
+  if(String(p.code).startsWith('DSP-'))await publishDispatchReady(f,p.batchId);
   // Part confirmation can sync before the movement or without its audit write.
   // Close only this part's directed event, including the unblocked replacement.
   if(p.confirmed){
@@ -486,7 +538,7 @@ exports.plan = onDocumentWritten({document:'farms/{farmId}/warehouse_parts/{id}'
 // delivered by remind itself so each run can report actual FCM sends.
 async function sendWarehouseEvent(f,farmId,eventId,a,seq,reminderRef=null) {
   const revision=a.revision||0;
-  const roles=a.type==='STAGING_READY'?['SUPERVISOR']:seq>0||a.blocked?['FORKLIFT_OPERATOR','SUPERVISOR']:['FORKLIFT_OPERATOR'];
+  const roles=['STAGING_READY','DISPATCH_READY'].includes(a.type)?['SUPERVISOR']:seq>0||a.blocked?['FORKLIFT_OPERATOR','SUPERVISOR']:['FORKLIFT_OPERATOR'];
   const tokens=await f.collection('warehouse_push_tokens').get();
   let sent=0;
   for(const t of tokens.docs) {
@@ -500,10 +552,10 @@ async function sendWarehouseEvent(f,farmId,eventId,a,seq,reminderRef=null) {
     const u=data(await db.collection('users').doc(token.uid).get());
     if(!u||u.isActive===false||u.role!==token.role||String(u.farmId)!==farmId)continue;
     const type=String(a.type||'').toUpperCase();
-    const title=type==='STAGING_READY'?'Lot in staging — ready for crew':a.blocked?'Warehouse task blocked':seq>0?(a.seenAt?'Seen, not confirmed':'Not yet seen'):
+    const title=type==='DISPATCH_READY'?'In Dispatch — ready to confirm':type==='STAGING_READY'?'Lot in staging — ready for crew':a.blocked?'Warehouse task blocked':seq>0?(a.seenAt?'Seen, not confirmed':'Not yet seen'):
       ({PUTAWAY:'New putaway task',PICK:'New pick task',DISPATCH:'Dispatch pick',EXIT:'Exit pick'})[type]||'New warehouse task';
     const lot=D.shortLot(a.lot,a.programme);
-    const body=type==='STAGING_READY'?[lot,(a.stagingBins||[]).map(b=>b.code).join(', '),
+    const body=type==='DISPATCH_READY'?[lot,(a.dispatchBins||[]).map(b=>b.code).join(', '),a.units+' '+a.unit+' · '+a.kg+' kg',a.buyer,a.offer].filter(Boolean).join(' · '):type==='STAGING_READY'?[lot,(a.stagingBins||[]).map(b=>b.code).join(', '),
       a.units+' bags · '+Number(a.kg).toLocaleString('en-US')+' kg','Line '+(a.plantLine||1)].join(' · '):[lot,'Part '+a.partIndex+' of '+a.totalParts,
       D.quantity(a),a.kg+' kg',
       (a.from||(type==='PUTAWAY'?'Intake':'Source'))+' → '+(a.to||'No bin yet'),a.programme,a.grade,a.blocked?a.reason:''].filter(Boolean).join(' · ');
@@ -515,10 +567,11 @@ async function sendWarehouseEvent(f,farmId,eventId,a,seq,reminderRef=null) {
       to:String(a.to||''),zone:String(a.zone||''),reason:String(a.reason||''),
       seen:String(!!a.seenAt),createdAt:String(a.createdAt||0),
       delivery:revision+'-'+seq,reminderCount:String(a.reminderCount||0),title,body,blocked:String(!!a.blocked),
+      ...(type==='DISPATCH_READY'?{dispatchBins:JSON.stringify(a.dispatchBins||[]),buyer:String(a.buyer||''),offer:String(a.offer||'')}:{}),
       ...(type==='STAGING_READY'?{plantLine:String(a.plantLine||1),stagingBins:JSON.stringify(a.stagingBins||[])}:{})};
     // Firestore triggers can be redelivered. Claim each staging delivery before
     // sending so concurrent invocations cannot send the same notification twice.
-    const stagingReceipt=type==='STAGING_READY'?
+    const stagingReceipt=['STAGING_READY','DISPATCH_READY'].includes(type)?
       events(f).doc(eventId).collection('staging_push_receipts').doc(D.key(token.token)):null;
     if(stagingReceipt){
       const claimed=await db.runTransaction(async tx=>{
@@ -606,7 +659,7 @@ exports.remind = onSchedule('* * * * *',async()=>{
       const bagCounts=new Map();
       for(const doc of open.docs){
         const event=doc.data();
-        if(event.type==='STAGING_READY')continue;
+        if(['STAGING_READY','DISPATCH_READY'].includes(event.type))continue;
         if(event.type==='PUTAWAY' && event.unit==='bags' && event.estimatedUnits!==false){
           try {
             const id=String(event.batchId);

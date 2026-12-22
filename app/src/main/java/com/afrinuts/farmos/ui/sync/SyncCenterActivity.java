@@ -108,6 +108,7 @@ public class SyncCenterActivity extends BaseActivity {
                     @Override public void onOnlineMode() { setConnection(true); }
                 };
                 syncManager.setSyncCenterContext(farmId, centerListener);
+                syncManager.onAuthorizedSession(farmId);
                 long stamp = getSharedPreferences("sync_center", MODE_PRIVATE)
                         .getLong("last_sync_success_" + farmId, 0L);
                 lastSyncValue.setText(stamp > 0 ? new SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(new Date(stamp)) : "—");

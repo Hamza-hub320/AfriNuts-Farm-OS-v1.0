@@ -106,6 +106,14 @@ public class SyncManager {
         Log.d(TAG, "SyncManager initialized for farm: " + farmId);
     }
 
+    /** Refresh the farm context on account switch and drain retained uploads. */
+    public void onAuthorizedSession(long farmId) {
+        com.afrinuts.farmos.utils.SessionManager session=new com.afrinuts.farmos.utils.SessionManager(context);
+        if(!session.isLoggedIn()||!SyncRoles.traceCreator(session.getUserRole()))return;
+        currentFarmId=farmId;
+        triggerAutoSync();
+    }
+
     /** Supplies the active farm and a screen-scoped observer without replacing hub callbacks. */
     public void setSyncCenterContext(long farmId, SyncListener observer) {
         this.currentFarmId = farmId;

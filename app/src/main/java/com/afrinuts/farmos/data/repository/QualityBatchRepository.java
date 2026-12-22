@@ -251,7 +251,9 @@ public class QualityBatchRepository {
                             supplier.setAverageQualityScore(calculateSupplierAverageQualityScore(supplierId));
                             supplier.setUpdatedAt(System.currentTimeMillis());
                             database.supplierDao().update(supplier);
-                            syncManager.queueForSync("suppliers", supplierId, SyncEntity.SyncAction.UPDATE);
+                            if(com.afrinuts.farmos.data.sync.SyncRoles.internal(
+                                    new com.afrinuts.farmos.utils.SessionManager(context).getUserRole()))
+                                syncManager.queueForSync("suppliers", supplierId, SyncEntity.SyncAction.UPDATE);
                         }
                     }
                     syncManager.triggerAutoSync();

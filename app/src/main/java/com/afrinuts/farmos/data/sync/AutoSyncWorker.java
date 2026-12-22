@@ -87,6 +87,7 @@ public class AutoSyncWorker extends Worker {
         try {
             recoverStagePermissionFailuresOnce();
             recoverIntegrityPermissionFailuresOnce();
+            recoverJourneyPermissionFailuresOnce();
             // Get all pending sync items
             List<SyncEntity> pendingItems = database.syncDao().getPendingSyncItems();
             Log.d(TAG, "Found " + pendingItems.size() + " pending items");
@@ -235,6 +236,27 @@ public class AutoSyncWorker extends Worker {
             item.setAttemptCount(0);
             database.syncDao().update(item);
             prefs.edit().putBoolean(key + "_" + item.getId(), true).apply();
+        }
+    }
+
+    private void recoverJourneyPermissionFailuresOnce() {
+        com.afrinuts.farmos.utils.SessionManager session =
+                new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
+        if(!session.isLoggedIn()||!SyncRoles.traceCreator(session.getUserRole()))return;
+        com.google.firebase.auth.FirebaseUser user=com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
+        if(user==null||!user.getUid().equals(session.getUserUid()))return;
+        android.content.SharedPreferences prefs=getApplicationContext()
+            .getSharedPreferences("journey_permission_recovery",Context.MODE_PRIVATE);
+        String key="fix69_"+farmId+"_"+user.getUid()+"_";
+        for(SyncEntity item:database.syncDao().getPendingSyncItems()){
+            String type=item.getEntityType();
+            if(!farmId.equals(item.getFarmId())||!("suppliers".equals(type)||"batch_traceability".equals(type))
+                ||item.getStatus()!=SyncEntity.SyncStatus.FAILED||item.getAction()==SyncEntity.SyncAction.DELETE
+                ||!SyncPermissionPolicy.isPermissionMessage(item.getErrorMessage())
+                ||prefs.getBoolean(key+item.getId(),false)||deferForCurrentRole(item))continue;
+            item.setStatus(SyncEntity.SyncStatus.PENDING);item.setErrorMessage(null);item.setAttemptCount(0);
+            database.syncDao().update(item);
+            prefs.edit().putBoolean(key+item.getId(),true).apply();
         }
     }
 
