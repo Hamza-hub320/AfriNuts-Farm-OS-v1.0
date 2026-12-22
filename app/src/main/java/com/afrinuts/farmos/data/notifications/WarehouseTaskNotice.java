@@ -18,9 +18,12 @@ public final class WarehouseTaskNotice {
         String[][] fields={{"batchId","batchId"},{"type","taskType"},{"partIndex","partIndex"},
             {"totalParts","totalParts"},{"units","units"},{"unit","unit"},{"kg","kg"},
             {"programme","programme"},{"grade","grade"},{"from","from"},{"to","to"},
-            {"zone","zone"},{"reason","reason"},{"createdAt","createdAt"}};
+            {"zone","zone"},{"buyer","buyer"},{"offer","offer"},{"reason","reason"},{"createdAt","createdAt"}};
         for(String[] f:fields)if(d.get(f[0])!=null)m.put(f[1],String.valueOf(d.get(f[0])));
         m.put("lot",com.afrinuts.farmos.utils.LotDisplay.shortId(d.getString("lot"),d.getString("programme")));
+        if ("DISPATCH_READY".equals(d.getString("type"))) {
+            m.put("dispatchBins",new com.google.gson.Gson().toJson(d.get("dispatchBins")));
+        }
         if ("STAGING_READY".equals(d.getString("type"))) {
             com.google.gson.Gson gson=new com.google.gson.Gson();
             m.put("stagingBins",gson.toJson(d.get("stagingBins")));
@@ -39,6 +42,7 @@ public final class WarehouseTaskNotice {
     }
     public static String type(Map<String,String> m) {
         switch(value(m,"taskType","")) {
+            case "DISPATCH_READY":return "Dispatch ready";
             case "STAGING_READY":return "In staging";
             case "PUTAWAY":return "Putaway";case "PICK":return "Pick";
             case "DISPATCH":return "Dispatch pick";case "EXIT":return "Exit pick";
@@ -46,6 +50,7 @@ public final class WarehouseTaskNotice {
         }
     }
     public static String title(Map<String,String> m) {
+        if("DISPATCH_READY".equals(m.get("taskType")))return "In Dispatch — ready to confirm";
         if("STAGING_READY".equals(m.get("taskType")))return "Lot in staging — ready for crew";
         if(blocked(m))return "Warehouse task blocked";
         if(sequence(m)>0)return "Warehouse reminder";

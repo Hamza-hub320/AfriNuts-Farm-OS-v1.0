@@ -39,6 +39,8 @@ public class TraceabilityAutoCreator {
      * ✅ Check all completed batches and create traceability for those missing it
      */
     public void createMissingTraceabilities() {
+        com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role=new SessionManager(context).getUserRole();
+        if(!com.afrinuts.farmos.data.sync.SyncRoles.traceCreator(role))return;
         new Thread(() -> {
             try {
                 Log.d(TAG, "Checking for missing traceabilities...");
@@ -49,6 +51,7 @@ public class TraceabilityAutoCreator {
 
                 int created = 0;
                 for (QualityBatchEntity batch : batches) {
+                    if(role==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER && !batch.isRcn())continue;
                     // ✅ SOP §4.5 + §4.6: skip uninspected and rejected batches
                     if (!batch.isSaleable()) {
                         Log.d(TAG, "Skipping traceability for " + batch.getBatchNumber()

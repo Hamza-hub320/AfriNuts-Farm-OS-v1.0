@@ -350,29 +350,12 @@
 
         </com.google.android.material.textfield.TextInputLayout>
 
-        <!-- Kernel Weight -->
-        <com.google.android.material.textfield.TextInputLayout
+        <TextView
+            android:id="@+id/lotSummary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            style="@style/Widget.AfriNuts.EditText"
-            app:boxBackgroundColor="@color/background"
-            app:boxCornerRadiusBottomEnd="12dp"
-            app:boxCornerRadiusBottomStart="12dp"
-            app:boxCornerRadiusTopEnd="12dp"
-            app:boxCornerRadiusTopStart="12dp"
-            app:boxStrokeColor="?attr/colorPrimary">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etKernelWeight"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Kernel Weight (kg)"
-                android:inputType="numberDecimal"
-                android:textColor="?attr/colorOnSurface"
-                android:textColorHint="?attr/colorOnSurface" />
-
-        </com.google.android.material.textfield.TextInputLayout>
+            android:textSize="16sp" />
 
         <!-- Shelling Method -->
         <com.google.android.material.textfield.TextInputLayout
@@ -420,30 +403,6 @@
                 android:hint="Grading Method"
                 android:inputType="text"
                 android:text="Manual inspection + electronic sorting"
-                android:enabled="false"
-                android:textColor="?attr/colorOnSurface"
-                android:textColorHint="?attr/colorOnSurface" />
-
-        </com.google.android.material.textfield.TextInputLayout>
-
-        <!-- Yield Percentage (Auto-calculated) -->
-        <com.google.android.material.textfield.TextInputLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
-            style="@style/Widget.AfriNuts.EditText"
-            app:boxBackgroundColor="?attr/colorSurface"
-            app:boxCornerRadiusBottomEnd="12dp"
-            app:boxCornerRadiusBottomStart="12dp"
-            app:boxCornerRadiusTopEnd="12dp"
-            app:boxCornerRadiusTopStart="12dp"
-            app:boxStrokeColor="?attr/colorSecondary">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etYieldPercentage"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Yield Percentage (auto-calculated)"
                 android:enabled="false"
                 android:textColor="?attr/colorOnSurface"
                 android:textColorHint="?attr/colorOnSurface" />

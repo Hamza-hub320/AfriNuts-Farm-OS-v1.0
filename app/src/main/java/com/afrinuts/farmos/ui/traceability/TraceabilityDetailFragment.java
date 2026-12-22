@@ -544,7 +544,8 @@ public class TraceabilityDetailFragment extends Fragment {
                     @Override public void onSuccess(String url) {
                         saveGeneratedDocument(type, url);
                         if (isAdded()) requireActivity().runOnUiThread(() -> {
-                            Toast.makeText(requireContext(), type + " generated", Toast.LENGTH_LONG).show();
+                            com.afrinuts.farmos.ui.farm.GeneratedDocumentDialog.create(type,url)
+                                    .show(getParentFragmentManager(),"generated_document");
                             loadData();
                         });
                     }

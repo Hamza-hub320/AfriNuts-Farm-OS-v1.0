@@ -148,6 +148,16 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
                 .setAction("warehouse:"+d.get("eventId"));
         for(Map.Entry<String,String> e:d.entrySet())intent.putExtra("wh_"+e.getKey(),e.getValue());
         PendingIntent pi=PendingIntent.getActivity(app,0,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        if("DISPATCH_READY".equals(d.get("taskType"))){
+            String body=WarehouseTaskNotice.value(d,"lot","Lot")+" · "+WarehouseTaskNotice.quantity(d)+"\n"+dispatchBins(d);
+            NotificationCompat.Builder notification=new NotificationCompat.Builder(app,CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification).setContentTitle(WarehouseTaskNotice.title(d))
+                .setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true).setContentIntent(pi);
+            app.getSystemService(NotificationManager.class).notify(d.get("eventId").hashCode(),notification.build());
+            return;
+        }
         if(StagingNotice.isStaging(d)){
             String body=WarehouseTaskNotice.value(d,"lot","Lot")+"\n"+StagingNotice.details(d);
             NotificationCompat.Builder staging=new NotificationCompat.Builder(app,CHANNEL)
@@ -414,7 +424,59 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
             activeBanner=null;removeBanner();tasksChanged();});
         stagingMargin(box,actions,12);return box;
     }
+    private static String dispatchBins(Map<String,String> d) {
+        StringBuilder result=new StringBuilder();
+        try {
+            com.google.gson.JsonArray bins=com.google.gson.JsonParser.parseString(d.get("dispatchBins")).getAsJsonArray();
+            for(com.google.gson.JsonElement e:bins){
+                com.google.gson.JsonObject bin=e.getAsJsonObject();
+                if(result.length()>0)result.append("\n");
+                result.append(bin.get("code").getAsString()).append(" · ")
+                    .append(bin.get("units").getAsInt()).append(" ").append(WarehouseTaskNotice.value(d,"unit","units"))
+                    .append(" · ").append(String.format(java.util.Locale.US,"%,.0f kg",bin.get("kg").getAsDouble()));
+            }
+        } catch(RuntimeException ignored){}
+        return result.toString();
+    }
+    private static LinearLayout buildDispatchBanner(Activity a,Map<String,String> d) {
+        LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(a,18),dp(a,18),dp(a,18),dp(a,18));
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xFF0E6B3C,0xFF0A5530});
+        bg.setCornerRadius(dp(a,24));box.setBackground(bg);box.setElevation(dp(a,8));
+        box.addView(bannerText(a,"IN DISPATCH",12,0xFFE1EEE5,true));
+        stagingMargin(box,bannerText(a,"Lot ready to confirm — "+WarehouseTaskNotice.value(d,"lot","Lot"),20,0xFFFFFFFF,true),8);
+        StagingFlow pills=new StagingFlow(a);
+        pills.addView(stagingChip(a,WarehouseTaskNotice.value(d,"programme","—"),0xFFFFFFFF,0xFF0A5530));
+        pills.addView(stagingChip(a,WarehouseTaskNotice.value(d,"grade","—"),0xFFF0E4CA,0xFF725720));
+        pills.addView(stagingChip(a,WarehouseTaskNotice.quantity(d),0x33FFFFFF,0xFFFFFFFF));
+        stagingMargin(box,pills,10);
+        try {
+            com.google.gson.JsonArray bins=com.google.gson.JsonParser.parseString(d.get("dispatchBins")).getAsJsonArray();
+            for(com.google.gson.JsonElement element:bins){
+                com.google.gson.JsonObject bin=element.getAsJsonObject();
+                LinearLayout row=new LinearLayout(a);row.setOrientation(LinearLayout.VERTICAL);
+                row.setPadding(dp(a,12),dp(a,11),dp(a,12),dp(a,11));
+                GradientDrawable fill=round(0x33FFFFFF,dp(a,16));fill.setStroke(dp(a,1),0x33FFFFFF);row.setBackground(fill);
+                row.addView(stagingText(a,bin.get("code").getAsString(),16,0xFFFFFFFF,true));
+                row.addView(stagingText(a,"Part "+bin.get("partIndex").getAsInt()+" of "+bin.get("totalParts").getAsInt(),12,0xFFE1EEE5,false));
+                row.addView(stagingText(a,bin.get("units").getAsInt()+" "+bin.get("unit").getAsString()+" · "+
+                    String.format(java.util.Locale.US,"%,.0f kg",bin.get("kg").getAsDouble()),14,0xFFFFFFFF,true));
+                stagingMargin(box,row,8);
+            }
+        }catch(RuntimeException ignored){}
+        stagingMargin(box,bannerText(a,WarehouseTaskNotice.value(d,"buyer","")+" · "+WarehouseTaskNotice.value(d,"offer",""),14,0xFFE1EEE5,false),10);
+        StagingFlow actions=new StagingFlow(a);
+        TextView confirm=bannerPill(a,"Confirm dispatch  →",0xFFFFFFFF,0xFF0A5530);
+        confirm.setMinHeight(dp(a,48));
+        confirm.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));open(a,d);});
+        actions.addView(confirm);
+        TextView dismiss=bannerPill(a,"Dismiss",0x33FFFFFF,0xFFFFFFFF);dismiss.setMinHeight(dp(a,48));actions.addView(dismiss);
+        dismiss.setOnClickListener(v->{markSeen(d.get("farmId"),d.get("eventId"));
+            prefs().edit().putBoolean("dismiss:"+deliveryKey(d),true).apply();activeBanner=null;removeBanner();tasksChanged();});
+        stagingMargin(box,actions,12);return box;
+    }
     static LinearLayout buildBanner(Activity a,Map<String,String> d){
+        if("DISPATCH_READY".equals(d.get("taskType")))return buildDispatchBanner(a,d);
         if(StagingNotice.isStaging(d))return buildStagingBanner(a,d);
         boolean blocked=WarehouseTaskNotice.blocked(d);
         int seq=WarehouseTaskNotice.sequence(d), white=0xFFFFFFFF;

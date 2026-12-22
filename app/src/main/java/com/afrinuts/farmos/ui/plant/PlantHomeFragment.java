@@ -80,14 +80,19 @@ public class PlantHomeFragment extends Fragment {
                     list.addView(send);
                 }
                 List<Map.Entry<String,List<StageRecordEntity>>> entries = new ArrayList<>(grouped.entrySet());
-                entries.sort(Comparator.comparingLong(entry -> intakeDate(entry.getKey(), batches)));
+                entries.removeIf(e -> e.getValue().stream().mapToInt(StageRecordEntity::getStage).max().orElse(9)>=9);
+                entries.sort(Comparator.<Map.Entry<String,List<StageRecordEntity>>>comparingLong(e -> intakeDate(e.getKey(), batches))
+                    .thenComparing(e -> batches.get(e.getKey())==null?"":String.valueOf(batches.get(e.getKey()).getBatchNumber()))
+                    .thenComparingLong(e -> batches.get(e.getKey())==null?Long.MAX_VALUE:batches.get(e.getKey()).getId()));
+                int total=entries.size(),rank=0;
                 for (Map.Entry<String,List<StageRecordEntity>> entry : entries) {
+                    rank++;
                     List<StageRecordEntity> records = entry.getValue();
                     records.sort(Comparator.comparingInt(StageRecordEntity::getStage).thenComparingLong(StageRecordEntity::getDate));
                     int currentStage = records.get(records.size() - 1).getStage();
                     if (currentStage >= 9) continue;
                     if (role == UserEntity.UserRole.OPERATOR && !com.afrinuts.farmos.utils.PlantAssignment.allows(user, currentStage + 1)) continue;
-                    addLotCard(entry.getKey(), batches.get(entry.getKey()), records);
+                    addLotCard(entry.getKey(), batches.get(entry.getKey()), records,rank,total);
                 }
                 if (entries.isEmpty()) {
                     TextView empty=text("No lots in process yet.",16,0xFF59544C,true);
@@ -103,13 +108,15 @@ public class PlantHomeFragment extends Fragment {
         QualityBatchEntity batch = batches.get(id);
         return batch == null ? Long.MAX_VALUE : batch.getProcessingDate();
     }
-    private void addLotCard(String id,QualityBatchEntity batch,List<StageRecordEntity> records){
+    private void addLotCard(String id,QualityBatchEntity batch,List<StageRecordEntity> records,int rank,int total){
         String number=batch==null?id:com.afrinuts.farmos.utils.LotDisplay.shortId(batch.getBatchNumber()); StageRecordEntity last=records.get(records.size()-1);
-        if(getResources().getConfiguration().smallestScreenWidthDp>=600){addTabletLotRow(id,batch,number,last);return;}
+        if(getResources().getConfiguration().smallestScreenWidthDp>=600){addTabletLotRow(id,batch,number,last,rank,total);return;}
         LinearLayout card=new LinearLayout(requireContext());card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(16),dp(14),dp(16),dp(14));card.setBackgroundResource(R.drawable.bg_farm_summary_white);card.setClickable(true);card.setFocusable(true);
         LinearLayout heading=new LinearLayout(requireContext());heading.setOrientation(LinearLayout.HORIZONTAL);heading.setGravity(Gravity.CENTER_VERTICAL);
         TextView stage=chip(stageShortName(last.getStage()),0xFFE2F1E8,0xFF0A5530);heading.addView(stage);
         TextView lot=text(number,16,0xFF1C1B1A,true);lot.setSingleLine(true);lot.setEllipsize(TextUtils.TruncateAt.END);LinearLayout.LayoutParams lotParams=new LinearLayout.LayoutParams(0,-2,1);lotParams.leftMargin=dp(8);lotParams.rightMargin=dp(6);heading.addView(lot,lotParams);
+        if(batch!=null){TextView fifo=chip("FIFO "+rank+" of "+total,0xFFF3EAD8,0xFF80621E);
+            LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-2,-2);fp.rightMargin=dp(6);heading.addView(fifo,fp);}
         heading.addView(chip(last.getStage()>=9?"DONE":"RUNNING",last.getStage()>=9?0xFFF3EAD8:0xFFE2F1E8,last.getStage()>=9?0xFF80621E:0xFF0A5530));card.addView(heading);
         StageRecordEntity first=records.get(0);
         String machine=last.getMachine()==null||last.getMachine().trim().isEmpty()?stageName(last.getStage()):last.getMachine().trim();
@@ -123,7 +130,7 @@ public class PlantHomeFragment extends Fragment {
         metrics.addView(metric("YIELD",String.format(Locale.getDefault(),"%.1f%%",yield)),new LinearLayout.LayoutParams(0,-2,1));card.addView(metrics);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(12);card.setLayoutParams(p);card.setOnClickListener(v->{if(getActivity() instanceof Listener)((Listener)getActivity()).onLotSelected(id);});list.addView(card);
     }
-    private void addTabletLotRow(String id,QualityBatchEntity batch,String number,StageRecordEntity last){
+    private void addTabletLotRow(String id,QualityBatchEntity batch,String number,StageRecordEntity last,int rank,int total){
         boolean selected=id.equals(selectedLotId);
         LinearLayout row=new LinearLayout(requireContext());row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(16),dp(14),dp(16),dp(14));
         row.setBackground(roundDrawable(selected?0xFFE3F0E7:0x00000000,dp(18),0,0));row.setClickable(true);row.setFocusable(true);
@@ -131,6 +138,8 @@ public class PlantHomeFragment extends Fragment {
         TextView lot=text(number,16,0xFF1C1B1A,true);lot.setSingleLine(true);lot.setEllipsize(TextUtils.TruncateAt.END);heading.addView(lot,new LinearLayout.LayoutParams(0,-2,1));
         String status=last.getStage()>=9?"AT PACKING":last.getStage()==8?"DONE":"RUNNING";
         int bg="DONE".equals(status)?0xFFF3EAD8:0xFFE2F1E8;int fg="DONE".equals(status)?0xFF80621E:0xFF0A5530;
+        if(batch!=null){TextView fifo=chip("FIFO "+rank+" of "+total,0xFFF3EAD8,0xFF80621E);
+            LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-2,-2);fp.rightMargin=dp(6);heading.addView(fifo,fp);}
         heading.addView(chip(status,bg,fg));row.addView(heading);
         String stage=stageName(last.getStage());String machine=last.getMachine()==null||last.getMachine().trim().isEmpty()?stage:last.getMachine().trim();
         String subtitle=selected&&batch!=null&&batch.getSupplierName()!=null&&!batch.getSupplierName().trim().isEmpty()?batch.getSupplierName().trim()+" · "+stage:stage+" · "+machine;

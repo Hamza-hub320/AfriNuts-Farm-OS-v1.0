@@ -778,6 +778,9 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.markSeen(
             intent.getStringExtra("wh_farmId"),intent.getStringExtra("wh_eventId"));
         pager.setCurrentItem(index,false);
+        if("DISPATCH_READY".equals(intent.getStringExtra("wh_taskType"))){
+            adapter.warehouse.openDispatchNotice(intent.getStringExtra("wh_batchId"));return;
+        }
         if("STAGING_READY".equals(intent.getStringExtra("wh_taskType"))){
             adapter.warehouse.openWarehouseMap("STAGING");return;
         }
