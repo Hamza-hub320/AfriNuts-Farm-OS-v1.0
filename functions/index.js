@@ -758,4 +758,6 @@ exports.dispatchEmail = onDocumentCreated({
     body: JSON.stringify({farmId: e.params.farmId, moveId: e.params.id}),
   });
   if (!response.ok) throw new Error('Dispatch email endpoint returned ' + response.status);
+  const result = await response.json();
+  if (result.ok !== true) throw new Error('Dispatch email endpoint is not ready');
 });
