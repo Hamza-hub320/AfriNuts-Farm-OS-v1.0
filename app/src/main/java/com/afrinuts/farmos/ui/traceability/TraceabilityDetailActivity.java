@@ -66,6 +66,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
     private String batchNumber;
     private BatchTraceabilityEntity traceability;
     private QualityBatchEntity qualityBatch;
+    private boolean displayPacked;
     private boolean qualityDisposed;
     private boolean physicallyDispatched;
 
@@ -485,6 +486,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
             physicallyDispatched = traceability.getQualityBatchId() != null
                     && com.afrinuts.farmos.ui.plant.WarehouseLocationDisplay.dispatched(traceability.getQualityBatchId(),
                     database.warehouseDao().moves(traceability.getFarmId()));
+            displayPacked = false;
             qualityBatch = null;
             qualityDisposed = false;
             if (traceability.getQualityBatchId() != null) {
@@ -493,6 +495,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
                 if (qualityBatch != null) {
                     for (com.afrinuts.farmos.data.local.entity.StageRecordEntity record : database.stageRecordDao().getByBatchId(String.valueOf(qualityBatch.getId()))) {
                         if (record.getStage() != 9) continue;
+                        displayPacked = true;
                         traceability.setWeightKg(com.afrinuts.farmos.data.repository.BulkWeightResolver.resolve(database, traceability));
                         try {
                             com.google.gson.JsonArray events = com.google.gson.JsonParser.parseString(record.getCorrectionsJson()).getAsJsonArray();
@@ -536,7 +539,8 @@ public class TraceabilityDetailActivity extends BaseActivity {
                 ? traceability.getDestination() : "Destination not set";
         String heroDate = physicallyDispatched
                 ? traceability.getFormattedExportDate() : traceability.getFormattedProcessingDate();
-        tvHeroSubtitle.setText(buyer + " · " + destination + " · " + heroDate);
+        String product = com.afrinuts.farmos.utils.DisplayProductType.kernel(qualityBatch, traceability, displayPacked) ? "Kernel" : "RCN";
+        tvHeroSubtitle.setText(product + " · " + buyer + " · " + destination + " · " + heroDate);
         tvHeroWeight.setText(traceability.getFormattedWeight());
         String grade = traceability.getQualityGrade() != null
                 ? traceability.getQualityGrade() : traceability.getGrade();

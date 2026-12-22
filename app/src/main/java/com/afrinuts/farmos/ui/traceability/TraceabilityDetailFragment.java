@@ -47,6 +47,7 @@ public class TraceabilityDetailFragment extends Fragment {
     private BatchTraceabilityRepository repository;
     private BatchTraceabilityEntity traceability;
     private QualityBatchEntity qualityBatch;
+    private boolean displayPacked;
     private boolean qualityDisposed;
     private boolean physicallyDispatched;
     private SessionManager session;
@@ -320,11 +321,13 @@ public class TraceabilityDetailFragment extends Fragment {
             if (!com.afrinuts.farmos.data.repository.TraceVisibility.isVisible(AppDatabase.getInstance(requireContext()), loaded)) loaded = null;
             QualityBatchEntity batch = null;
             boolean disposed = false;
+            displayPacked = false;
             if (loaded != null && loaded.getQualityBatchId() != null) {
                 batch = new QualityBatchRepository(requireContext(), loaded.getFarmId()).getBatchByIdSync(loaded.getQualityBatchId());
                 if (batch != null) {
                     for (com.afrinuts.farmos.data.local.entity.StageRecordEntity stage : AppDatabase.getInstance(requireContext()).stageRecordDao().getByBatchId(String.valueOf(batch.getId()))) {
                         if (stage.getStage() == 9) {
+                            displayPacked = true;
                             loaded.setWeightKg(com.afrinuts.farmos.data.repository.BulkWeightResolver.resolve(
                                     AppDatabase.getInstance(requireContext()), loaded));
                             try { com.google.gson.JsonArray events=com.google.gson.JsonParser.parseString(stage.getCorrectionsJson()).getAsJsonArray(); for(int i=0;i<events.size();i++)if(events.get(i).getAsJsonObject().has("event")&&"DISPOSED".equals(events.get(i).getAsJsonObject().get("event").getAsString()))disposed=true; } catch(Exception ignored) {}
@@ -351,7 +354,8 @@ public class TraceabilityDetailFragment extends Fragment {
         qualityBatch = batch;
         qualityDisposed = disposed;
         setText(R.id.tvBatchNumber, item.getBatchNumber());
-        setText(R.id.tvHeroSubtitle, value(item.getBuyer(), "Buyer not set") + " · "
+        String product = com.afrinuts.farmos.utils.DisplayProductType.kernel(batch, item, displayPacked) ? "Kernel" : "RCN";
+        setText(R.id.tvHeroSubtitle, product + " · " + value(item.getBuyer(), "Buyer not set") + " · "
                 + value(item.getDestination(), "Destination not set") + " · "
                 + (physicallyDispatched ? item.getFormattedExportDate() : item.getFormattedProcessingDate()));
         setText(R.id.tvHeroWeight, item.getFormattedWeight());

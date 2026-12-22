@@ -332,6 +332,8 @@ public class TraceabilityFragment extends Fragment {
                     QualityBatchEntity qualityBatch = database.qualityBatchDao().getBatchById(qualityBatchId);
                     if (qualityBatch == null) continue;
                     String productType = qualityBatch.getProductType();
+                    if (com.afrinuts.farmos.utils.DisplayProductType.kernel(qualityBatch, traceability,
+                            hasPacking.containsKey(String.valueOf(qualityBatchId)))) productType = "KERNEL";
                     if (productType != null && !productType.trim().isEmpty()) productTypes.put(traceability.getBatchNumber(), productType);
                     String id = String.valueOf(qualityBatchId);
                     String state;

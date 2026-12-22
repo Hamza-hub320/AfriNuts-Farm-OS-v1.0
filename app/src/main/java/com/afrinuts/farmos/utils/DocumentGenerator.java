@@ -242,7 +242,7 @@ public class DocumentGenerator {
         doc.append("--- Product Information ---\n");
         if (batch != null) {
             doc.append("Batch Number: ").append(batch.getBatchNumber()).append("\n");
-            appendProductDetails(doc, batch);
+            appendProductDetails(doc, batch, traceability);
             doc.append("Grade: ").append(batch.getQualityGrade().getDisplayName()).append("\n");
 
             // ✅ Show both raw and kernel weights
@@ -349,11 +349,11 @@ public class DocumentGenerator {
         doc.append("Storage Conditions: Dry, ventilated area\n\n");
 
         doc.append("--- Product Details ---\n");
-        appendProductDetails(doc, batch);
+        appendProductDetails(doc, batch, traceability);
         doc.append("Grade: ").append(batch != null ? batch.getQualityGrade().getDisplayName() : "N/A").append("\n");
         doc.append("Moisture Content: ").append(batch != null ? String.format(Locale.US, "%.1f%%", batch.getMoistureContent()) : "N/A").append("\n");
         doc.append("Defective Rate: ").append(batch != null ? String.format(Locale.US, "%.1f%%", batch.getDefectiveRate()) : "N/A").append("\n");
-        if (batch != null && batch.isRcn()) {
+        if (batch != null && !DisplayProductType.kernel(batch, traceability, false) && batch.isRcn()) {
             doc.append("KOR (Kernel Outturn Ratio): ")
                     .append(String.format(Locale.US, "%.0f g/kg", batch.getKorGPerKg())).append("\n\n");
         } else {
@@ -414,7 +414,7 @@ public class DocumentGenerator {
 
         // Product details with pricing
         doc.append("--- Product Details ---\n");
-        appendProductDetails(doc, batch);
+        appendProductDetails(doc, batch, traceability);
         doc.append("Batch Number: ").append(batch != null ? batch.getBatchNumber() : "N/A").append("\n");
         doc.append("Grade: ").append(batch != null ? batch.getQualityGrade().getDisplayName() : "N/A").append("\n");
 
@@ -565,8 +565,8 @@ public class DocumentGenerator {
         return "INV-" + year + "-" + String.format(Locale.US, "%04d", sequence);
     }
 
-    private static void appendProductDetails(StringBuilder doc, QualityBatchEntity batch) {
-        if (batch != null && batch.isRcn()) {
+    private static void appendProductDetails(StringBuilder doc, QualityBatchEntity batch, BatchTraceabilityEntity traceability) {
+        if (batch != null && !DisplayProductType.kernel(batch, traceability, false) && batch.isRcn()) {
             doc.append("Product: Raw Cashew Nuts (RCN), in shell\n");
             doc.append("HS Code: 0801.31\n");
         } else {
