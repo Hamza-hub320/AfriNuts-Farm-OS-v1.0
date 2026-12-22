@@ -4,6 +4,7 @@ const {initializeApp} = require('firebase-admin/app');
 const {getFirestore} = require('firebase-admin/firestore');
 const {getMessaging} = require('firebase-admin/messaging');
 const D = require('./domain');
+const {isConfirmedDispatch} = require('./dispatch-email-trigger');
 initializeApp();
 const db=getFirestore(), farm=id=>db.collection('farms').doc(String(id));
 const events=f=>f.collection('warehouse_notification_events');
@@ -747,8 +748,7 @@ exports.dispatchEmail = onDocumentCreated({
   serviceAccount: '579490867111-compute@developer.gserviceaccount.com',
 }, async e => {
   const m = e.data?.data();
-  if (!m || typeof m.fromCode !== 'string' || !m.fromCode.startsWith('DSP-')
-      || m.toCode || typeof m.reason !== 'string' || !m.reason.startsWith('Dispatch → out · ')) return;
+  if (!isConfirmedDispatch(m)) return;
   const {GoogleAuth} = require('google-auth-library');
   const url = 'https://www.afrinutsexport.com/.netlify/functions/dispatchEmail';
   const client = await new GoogleAuth().getIdTokenClient(url);
