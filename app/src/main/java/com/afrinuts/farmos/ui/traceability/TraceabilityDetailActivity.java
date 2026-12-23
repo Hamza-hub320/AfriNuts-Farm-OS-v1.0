@@ -1120,6 +1120,10 @@ public class TraceabilityDetailActivity extends BaseActivity {
                     }
                 }
 
+                if ("Commercial Invoice".equals(documentType) || "Document Package".equals(documentType)) {
+                    revenue = com.afrinuts.farmos.utils.SaleInvoiceDocument.loadOnWorker(qualityBatch.getBatchNumber(),farmId);
+                    if(revenue==null){runOnUiThread(()->Toast.makeText(this,"Invoice is issued when the sale is approved",Toast.LENGTH_LONG).show());return;}
+                }
                 final long currentFarmId = farmId;
                 final RevenueEntity finalRevenue = revenue;
 
@@ -1163,24 +1167,24 @@ public class TraceabilityDetailActivity extends BaseActivity {
                         break;
 
                     case "Commercial Invoice":
-                        if (finalRevenue != null && finalRevenue.getPricePerKg() > 0) {
+                        if (finalRevenue != null) {
                             showGeneratingDocumentToast(documentType);
                             DocumentGenerator.generateAndUploadCommercialInvoice(
                                     this, qualityBatch, finalRevenue, supplier, traceability,
                                     String.valueOf(currentFarmId), revenueRepository, callback);
                         } else {
-                            runOnUiThread(() -> showAddRevenueDialog());
+                            runOnUiThread(() -> Toast.makeText(this,"Invoice is issued when the sale is approved",Toast.LENGTH_LONG).show());
                         }
                         break;
 
                     case "Document Package":
-                        if (finalRevenue != null && finalRevenue.getPricePerKg() > 0) {
+                        if (finalRevenue != null) {
                             showGeneratingDocumentToast(documentType);
                             DocumentGenerator.generateAndUploadDocumentPackage(
                                     this, supplier, qualityBatch, finalRevenue, traceability,
                                     String.valueOf(currentFarmId), revenueRepository, callback);
                         } else {
-                            runOnUiThread(() -> showAddRevenueDialog());
+                            runOnUiThread(() -> Toast.makeText(this,"Invoice is issued when the sale is approved",Toast.LENGTH_LONG).show());
                         }
                         break;
 

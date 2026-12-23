@@ -34,6 +34,9 @@ public final class FinanceState {
     public static String str(JsonObject o,String key) {
         return o != null && o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsString() : "";
     }
+    public static boolean dispatchNeedsAttention(boolean approved,long expected,long received,long dispatchedAt,boolean waived) {
+        return approved && expected > received && dispatchedAt == 0 && !waived;
+    }
     public static String state(boolean invoice, boolean dispatched, boolean delivered, long received, long total, long upfront) {
         if (invoice && total > 0 && received >= total) return "BALANCE_RECEIVED";
         if (dispatched && delivered) return "DELIVERED";

@@ -539,11 +539,15 @@ public class TraceabilityDetailFragment extends Fragment {
                 RevenueEntity revenue = traceability.getRevenueId() == null ? null
                         : db.revenueDao().getRevenueById(traceability.getRevenueId());
                 if (revenueRepository == null) revenueRepository = new RevenueRepository(requireContext(), traceability.getFarmId());
-                if (("Commercial Invoice".equals(type) || "Document Package".equals(type))
-                        && (revenue == null || revenue.getPricePerKg() <= 0)) {
-                    requireActivity().runOnUiThread(() -> Toast.makeText(requireContext(), "A linked sale is required to generate this document", Toast.LENGTH_LONG).show());
-                    return;
+                if ("Commercial Invoice".equals(type) || "Document Package".equals(type)) {
+                    revenue=com.afrinuts.farmos.utils.SaleInvoiceDocument.loadOnWorker(qualityBatch.getBatchNumber(),traceability.getFarmId());
+                    if(revenue==null){
+                        requireActivity().runOnUiThread(()->Toast.makeText(requireContext(),
+                            "Invoice is issued when the sale is approved",Toast.LENGTH_LONG).show());
+                        return;
+                    }
                 }
+                final RevenueEntity saleRevenue=revenue;
                 DocumentGenerator.DocumentUploadCallback callback = new DocumentGenerator.DocumentUploadCallback() {
                     @Override public void onSuccess(String url) {
                         saveGeneratedDocument(type, url);
@@ -565,9 +569,9 @@ public class TraceabilityDetailFragment extends Fragment {
                     case "Packing List":
                         DocumentGenerator.generateAndUploadPackingList(requireContext(), qualityBatch, supplier, traceability, farm, callback); break;
                     case "Commercial Invoice":
-                        DocumentGenerator.generateAndUploadCommercialInvoice(requireContext(), qualityBatch, revenue, supplier, traceability, farm, revenueRepository, callback); break;
+                        DocumentGenerator.generateAndUploadCommercialInvoice(requireContext(), qualityBatch, saleRevenue, supplier, traceability, farm, revenueRepository, callback); break;
                     case "Document Package":
-                        DocumentGenerator.generateAndUploadDocumentPackage(requireContext(), supplier, qualityBatch, revenue, traceability, farm, revenueRepository, callback); break;
+                        DocumentGenerator.generateAndUploadDocumentPackage(requireContext(), supplier, qualityBatch, saleRevenue, traceability, farm, revenueRepository, callback); break;
                     default:
                         requireActivity().runOnUiThread(() -> Toast.makeText(requireContext(), "Unknown document type", Toast.LENGTH_SHORT).show());
                 }

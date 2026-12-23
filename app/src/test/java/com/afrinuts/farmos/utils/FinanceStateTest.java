@@ -21,4 +21,11 @@ public class FinanceStateTest {
         JsonObject reversal=new JsonObject();reversal.addProperty("kind","RECEIPT_REVERSAL");reversal.addProperty("reversesId","r");
         events.add(receipt);assertEquals(100,FinanceState.received(events));events.add(reversal);assertEquals(0,FinanceState.received(events));
     }
+    @org.junit.Test public void attentionTracksOperationalShortfallRegardlessOfSimulation() {
+        org.junit.Assert.assertTrue(FinanceState.dispatchNeedsAttention(true,1500000,0,0,false));
+        org.junit.Assert.assertTrue(FinanceState.dispatchNeedsAttention(true,1500000,1000000,0,false));
+        org.junit.Assert.assertFalse(FinanceState.dispatchNeedsAttention(true,1500000,1500000,0,false));
+        org.junit.Assert.assertFalse(FinanceState.dispatchNeedsAttention(true,1500000,0,0,true));
+        org.junit.Assert.assertFalse(FinanceState.dispatchNeedsAttention(false,1500000,0,0,false));
+    }
 }

@@ -269,6 +269,13 @@ public class PortalApiClient {
         void onSuccess(JsonObject data);
         void onError(String message);
     }
+    public void saleInvoiceForBatch(String batchNumber, FinanceCallback callback) {
+        JsonObject body=new JsonObject();body.addProperty("batchNumber",batchNumber);
+        post(FUNCTION_URL,"admin_getAcceptedOfferForBatch",body,new ResponseCallback(){
+            public void onSuccess(JsonObject response){callback.onSuccess(response);}
+            public void onError(String message){callback.onError(message);}
+        });
+    }
     public void financeSales(FinanceCallback callback) {
         post(FUNCTION_URL, "finance_listSales", new JsonObject(), new ResponseCallback() {
             public void onSuccess(JsonObject response) { callback.onSuccess(response); }

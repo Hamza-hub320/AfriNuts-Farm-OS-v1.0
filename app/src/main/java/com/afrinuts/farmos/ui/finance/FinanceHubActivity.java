@@ -40,6 +40,7 @@ public class FinanceHubActivity extends BaseHubActivity {
     private String capacity="";
     private String[] keys;
     private String filter="All";
+    private String auditFilter="All", auditSaleId=null;
     private long farm=1;
     private boolean loaded=false, offline=false, openedFromLink=false;
     private Dialog detailDialog;
@@ -159,7 +160,10 @@ public class FinanceHubActivity extends BaseHubActivity {
         for(String key:keys)tabs.addTab(tabs.newTab().setText(key.equals("SALE_PAYMENTS")?"Sale payments":key.equals("FINANCE_AUDIT")?"Audit":"Overview"));
         if(keys.length==1)tabs.setVisibility(View.GONE);
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
-            public void onTabSelected(TabLayout.Tab t){render();}
+            public void onTabSelected(TabLayout.Tab t){
+                if(!"FINANCE_AUDIT".equals(keys[t.getPosition()])){auditSaleId=null;auditFilter="All";}
+                render();
+            }
             public void onTabUnselected(TabLayout.Tab t){}
             public void onTabReselected(TabLayout.Tab t){render();}
         });
@@ -226,13 +230,14 @@ public class FinanceHubActivity extends BaseHubActivity {
         List<JsonObject> attention=new ArrayList<>();
         String current=LocalDate.now().toString().substring(0,7);
         for(JsonObject s:sales()){
-            if(FinanceDisplay.flag(s,"isSimulation"))continue;
             long due=FinanceDisplay.number(s,"outstanding"), expected=FinanceDisplay.number(s,"expectedUpfront"), paid=FinanceDisplay.number(s,"received");
+            long shortfall=Math.max(0,expected-paid), days=FinanceDisplay.overdueDays(s);
+            boolean blocked=attentionBlocked(s);
+            if(blocked || days>0)attention.add(s);
+            if(FinanceDisplay.flag(s,"isSimulation"))continue;
             if(!FinanceState.str(s,"invoiceNumber").isEmpty()){outstanding+=due;if(due>0)invoices++;}
-            long shortfall=Math.max(0,expected-paid);
-            if(shortfall>0 && FinanceDisplay.flag(s,"approved") && FinanceDisplay.number(s,"dispatchedAt")==0){upfront+=shortfall;pending++;attention.add(s);}
-            long days=FinanceDisplay.overdueDays(s);
-            if(days>0){overdue+=due;late++;oldest=Math.max(oldest,days);if(shortfall==0)attention.add(s);}
+            if(shortfall>0 && FinanceDisplay.flag(s,"approved") && FinanceDisplay.number(s,"dispatchedAt")==0){upfront+=shortfall;pending++;}
+            if(days>0){overdue+=due;late++;oldest=Math.max(oldest,days);}
             Set<String> reversed=new HashSet<>();
             for(JsonElement e:FinanceDisplay.array(s,"events")) if("RECEIPT_REVERSAL".equals(FinanceState.str(e.getAsJsonObject(),"kind")))reversed.add(FinanceState.str(e.getAsJsonObject(),"reversesId"));
             for(JsonElement e:FinanceDisplay.array(s,"events")){
@@ -255,18 +260,24 @@ public class FinanceHubActivity extends BaseHubActivity {
         headingRow.addView(label(String.valueOf(attention.size()),15,MUTED,true));
         content.addView(headingRow);
         attention.sort((a,b)->{
-            boolean ap=!FinanceDisplay.flag(a,"upfrontReceived"),bp=!FinanceDisplay.flag(b,"upfrontReceived");
+            boolean ap=attentionBlocked(a),bp=attentionBlocked(b);
             if(ap!=bp)return ap?-1:1;
             return Long.compare(FinanceDisplay.overdueDays(b),FinanceDisplay.overdueDays(a));
         });
         if(attention.isEmpty())content.addView(cardText("Nothing needs attention",WHITE));
         for(JsonObject s:attention){
             LinearLayout card=card(WHITE);
-            card.addView(label(!FinanceDisplay.flag(s,"upfrontReceived")?"Dispatch blocked":"Balance overdue",17,INK,true));
+            card.addView(label((attentionBlocked(s)?"Dispatch blocked":"Balance overdue")+
+                (FinanceDisplay.flag(s,"isSimulation")?" · SIM":""),17,INK,true));
             card.addView(label(FinanceState.str(s,"buyerName")+" · "+shortLot(s),14,MUTED,false));
-            card.addView(label(money(!FinanceDisplay.flag(s,"upfrontReceived")?Math.max(0,FinanceDisplay.number(s,"expectedUpfront")-FinanceDisplay.number(s,"received")):FinanceDisplay.number(s,"outstanding")),16,GREEN,true));
+            card.addView(label(money(attentionBlocked(s)?Math.max(0,FinanceDisplay.number(s,"expectedUpfront")-FinanceDisplay.number(s,"received")):FinanceDisplay.number(s,"outstanding")),16,GREEN,true));
             card.setOnClickListener(v->detail(s));content.addView(card);
         }
+    }
+    private boolean attentionBlocked(JsonObject s){
+        return FinanceState.dispatchNeedsAttention(FinanceDisplay.flag(s,"approved"),
+            FinanceDisplay.number(s,"expectedUpfront"),FinanceDisplay.number(s,"received"),
+            FinanceDisplay.number(s,"dispatchedAt"),s.has("waiver") && s.get("waiver").isJsonObject());
     }
     private String plural(long count,String one,String many){return count==1?one:many;}
     private void metricPair(String a,long av,String sub,int color,String b,long bv,String sub2,int color2){
@@ -671,7 +682,8 @@ public class FinanceHubActivity extends BaseHubActivity {
         }
         popup.showAsDropDown(anchor,anchor.getWidth()-dp(224),dp(4));
     }
-    private void detail(JsonObject sale){
+    private void detail(JsonObject sale){detail(sale,"");}
+    private void detail(JsonObject sale,String focusKind){
         selected=sale;
         LinearLayout root=column();root.setPadding(dp(18),dp(8),dp(18),0);root.setBackgroundColor(0xfff7f3eb);
         LinearLayout body=column();body.setPadding(0,0,0,dp(20));
@@ -797,6 +809,19 @@ public class FinanceHubActivity extends BaseHubActivity {
             if(window!=null){window.setLayout(-1,-1);window.setStatusBarColor(0xfff7f3eb);
                 window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);}
         }
+        if(!focusKind.isEmpty()){
+            View focus;
+            if(focusKind.contains("RECEIPT"))focus=receiptCard;
+            else if(focusKind.contains("WAIV")||focusKind.contains("DISPATCH"))focus=timeline.getChildAt(4);
+            else if(focusKind.contains("DELIVERY"))focus=timeline.getChildAt(5);
+            else if(focusKind.contains("INVOICE"))focus=timeline.getChildAt(2);
+            else focus=timeline.getChildAt(1);
+            scroll.post(()->{
+                android.graphics.Rect bounds=new android.graphics.Rect(0,0,focus.getWidth(),focus.getHeight());
+                scroll.offsetDescendantRectToMyCoords(focus,bounds);
+                scroll.scrollTo(0,Math.max(0,bounds.top-dp(12)));
+            });
+        }
     }
     private void detailValue(LinearLayout box,String key,String value,boolean reversed){
         if(box.getChildCount()>1){View divider=new View(this);divider.setBackgroundColor(0xffe4dac5);
@@ -820,23 +845,142 @@ public class FinanceHubActivity extends BaseHubActivity {
     }
     private void showAudit(String saleId){
         int index=Arrays.asList(keys).indexOf("FINANCE_AUDIT");
-        if(index>=0){tabs.selectTab(tabs.getTabAt(index));content.removeAllViews();auditList(saleId,content);}
+        if(index>=0){
+            tabs.selectTab(tabs.getTabAt(index));
+            auditSaleId=saleId;auditFilter="All";render();
+        }
+    }
+    private String auditCategory(String kind){
+        if(kind.contains("REVERS"))return "Reversals";
+        if((kind.contains("WAIVER")||kind.contains("WAIVED")))return "Waivers";
+        if(kind.contains("RECEIPT")&&!kind.contains("ALERT"))return "Receipts";
+        return "All";
+    }
+    private String auditTitle(String kind){
+        switch(kind){
+            case "RECEIPT_RECORDED":return "Receipt recorded";
+            case "RECEIPT_REVERSED":return "Receipt reversed";
+            case "SALE_APPROVED":return "Sale approved";
+            case "SALE_REJECTED":return "Sale rejected";
+            case "GATE_WAIVER_RECORDED":case "DISPATCH_WAIVED":return "Gate waiver recorded";
+            case "DELIVERY_RECORDED":return "Delivery recorded";
+            case "DELIVERY_REVERSED":return "Delivery reversed";
+            case "DISPATCH_BLOCKED":return "Dispatch blocked";
+            case "INVOICE_GENERATED":return "Invoice generated";
+            case "INVOICE_ISSUED":return "Invoice issued";
+            case "DISPOSAL_LOSS_RECORDED":return "Disposal loss recorded";
+            default:
+                String text=kind.replace('_',' ').toLowerCase(Locale.ENGLISH);
+                return text.isEmpty()?"Finance event":Character.toUpperCase(text.charAt(0))+text.substring(1);
+        }
+    }
+    private JsonObject auditSource(JsonObject sale,String id){
+        if(sale==null||id.isEmpty())return null;
+        for(JsonElement e:FinanceDisplay.array(sale,"events"))if(e.isJsonObject()&&id.equals(FinanceState.str(e.getAsJsonObject(),"id")))return e.getAsJsonObject();
+        return null;
+    }
+    private String auditTime(long millis){
+        if(millis<=0)return "";
+        return new SimpleDateFormat("d MMM yyyy, HH:mm",Locale.ENGLISH).format(new Date(millis));
+    }
+    private String auditMoney(JsonObject event,JsonObject source,JsonObject sale){
+        for(JsonObject o:new JsonObject[]{event,source}){
+            if(o==null)continue;
+            for(String key:new String[]{"amountFcfa","reversedAmountFcfa","totalFcfa","lossFcfa"})
+                if(o.has(key)&&!o.get(key).isJsonNull())return money(FinanceDisplay.number(o,key));
+        }
+        String kind=FinanceState.str(event,"kind");
+        if(sale!=null&&(kind.contains("APPROV")||kind.contains("INVOICE")))return money(FinanceDisplay.number(sale,"totalFcfa"));
+        return "";
     }
     private void auditList(String saleId,LinearLayout target){
-        heading(target,"Finance audit");
-        List<JsonObject> events=new ArrayList<>();
-        for(JsonElement e:FinanceDisplay.array(data,"audit"))if(e.isJsonObject())events.add(e.getAsJsonObject());
-        events.sort((a,b)->Long.compare(FinanceDisplay.number(b,"createdAt"),FinanceDisplay.number(a,"createdAt")));
-        int count=0;
-        for(JsonObject e:events)if(saleId==null||saleId.equals(FinanceState.str(e,"saleId"))){
-            count++;LinearLayout card=card(WHITE);card.addView(label(FinanceState.str(e,"kind").replace('_',' '),16,INK,true));
-            card.addView(label(FinanceState.str(e,"saleId")+" · "+FinanceState.str(e,"actorName")+" · "+FinanceState.str(e,"capacity"),14,MUTED,false));
-            if(!FinanceState.str(e,"reason").isEmpty())card.addView(label(FinanceState.str(e,"reason"),14,MUTED,false));
-            card.addView(label(new Date(FinanceDisplay.number(e,"createdAt")).toString(),12,MUTED,false));
-            card.setOnClickListener(v->{for(JsonObject s:sales())if(FinanceState.str(s,"offerId").equals(FinanceState.str(e,"saleId"))){detail(s);break;}});
-            target.addView(card);
+        String selectedId=saleId!=null?saleId:auditSaleId;
+        com.google.android.material.chip.ChipGroup chips=new com.google.android.material.chip.ChipGroup(this);
+        chips.setChipSpacingHorizontal(dp(6));chips.setChipSpacingVertical(dp(4));
+        for(String name:new String[]{"All","Receipts","Reversals","Waivers"}){
+            boolean active=auditFilter.equals(name);
+            com.google.android.material.chip.Chip chip=new com.google.android.material.chip.Chip(this);
+            chip.setText(name);chip.setTextSize(13);chip.setTypeface(ResourcesCompat.getFont(this,R.font.manrope_semibold));
+            chip.setTextColor(active?WHITE:MUTED);
+            chip.setChipBackgroundColor(android.content.res.ColorStateList.valueOf(active?INK:0xfff7f3eb));
+            chip.setChipStrokeColor(android.content.res.ColorStateList.valueOf(0xffe4dac5));
+            chip.setChipStrokeWidth(active?0:dp(1));chip.setChipMinHeight(dp(40));
+            chip.setEnsureMinTouchTargetSize(false);chip.setCheckable(false);
+            chip.setOnClickListener(v->{auditFilter=name;render();});chips.addView(chip);
         }
-        if(count==0)target.addView(cardText("No finance audit events yet",WHITE));
+        target.addView(chips);
+        if(selectedId!=null){
+            TextView scope=label("Sale: "+selectedId+"  ·  Show all",13,GREEN,true);
+            scope.setOnClickListener(v->{auditSaleId=null;auditFilter="All";render();});target.addView(scope);
+        }
+        Map<String,JsonObject> saleMap=new HashMap<>();
+        for(JsonObject sale:sales())saleMap.put(FinanceState.str(sale,"offerId"),sale);
+        List<JsonObject> events=new ArrayList<>();
+        for(JsonElement el:FinanceDisplay.array(data,"audit"))if(el.isJsonObject()){
+            JsonObject e=el.getAsJsonObject();String id=FinanceState.str(e,"saleId");
+            JsonObject sale=saleMap.get(id);
+            if("COMMERCIAL_DIRECTOR".equals(capacity) && (sale==null || !sessionManager.getUserUid().equals(FinanceState.str(sale,"createdBy"))))continue;
+            if(selectedId!=null&&!selectedId.equals(id))continue;
+            if(!"All".equals(auditFilter)&&!auditFilter.equals(auditCategory(FinanceState.str(e,"kind"))))continue;
+            events.add(e);
+        }
+        events.sort((a,b)->Long.compare(FinanceDisplay.number(b,"createdAt"),FinanceDisplay.number(a,"createdAt")));
+        LinearLayout card=detailCard();
+        for(int i=0;i<events.size();i++){
+            JsonObject e=events.get(i),sale=saleMap.get(FinanceState.str(e,"saleId"));
+            if(i>0){View divider=new View(this);divider.setBackgroundColor(0xffe4dac5);
+                card.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}
+            auditRow(card,e,sale);
+        }
+        if(events.isEmpty())card.addView(label("No audit events match this view.",15,MUTED,false));
+        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(10);target.addView(card,cp);
+    }
+    private void auditRow(LinearLayout card,JsonObject event,JsonObject sale){
+        String kind=FinanceState.str(event,"kind"),category=auditCategory(kind);
+        JsonObject source=auditSource(sale,FinanceState.str(event,"sourceId"));
+        boolean reverse=kind.contains("REVERS"),waiver=(kind.contains("WAIVER")||kind.contains("WAIVED")),receipt="Receipts".equals(category);
+        int icon=reverse?R.drawable.ic_audit_reverse:waiver||kind.contains("BLOCKED")?R.drawable.ic_audit_warning:receipt?R.drawable.ic_audit_receipt:
+            kind.contains("APPROV")?R.drawable.ic_audit_shield:R.drawable.ic_audit_document;
+        int tint=reverse?0xffb3402a:waiver||kind.contains("BLOCKED")?0xff80601d:GREEN;
+        int tintBg=reverse?RED:waiver||kind.contains("BLOCKED")?SAND:0xffdcece2;
+        LinearLayout line=row();line.setGravity(Gravity.TOP);line.setPadding(0,dp(12),0,dp(12));
+        ImageView glyph=new ImageView(this);glyph.setImageResource(icon);glyph.setColorFilter(tint);
+        glyph.setBackground(bg(tintBg,12));glyph.setPadding(dp(9),dp(9),dp(9),dp(9));
+        line.addView(glyph,dp(38),dp(38));
+        LinearLayout text=column();text.setPadding(dp(12),0,0,0);
+        String title=auditTitle(kind);
+        String receiptType=FinanceState.str(event,"receiptType");
+        if(receipt&&("upfront".equalsIgnoreCase(receiptType)||"balance".equalsIgnoreCase(receiptType)))title+=" — "+receiptType.toLowerCase(Locale.ENGLISH);
+        text.addView(label(title,16,INK,true));
+        if(kind.equals("INVOICE_ISSUED") && !FinanceState.str(event,"invoiceNumber").isEmpty())
+            text.addView(label(FinanceState.str(event,"invoiceNumber"),14,MUTED,false));
+        String lot=sale==null?FinanceState.str(event,"saleId"):shortLot(sale);
+        String buyer=sale==null?FinanceState.str(event,"buyerName"):FinanceState.str(sale,"buyerName");
+        text.addView(label(joined(lot,buyer,auditMoney(event,source,sale)),14,MUTED,false));
+        if(reverse && source!=null){
+            JsonObject original=auditSource(sale,FinanceState.str(source,"reversesId"));
+            if(original!=null){
+                String before=FinanceState.str(original,"bankReference");
+                String after=FinanceState.str(event,"newBankReference");
+                if(!before.isEmpty())text.addView(label("Before: ref "+before+(after.isEmpty()?"":" → After: ref "+after),14,MUTED,false));
+            }
+        }
+        String evidence=joined(FinanceState.str(event,"bankReference").isEmpty()?"":"Bank ref "+FinanceState.str(event,"bankReference"),
+            FinanceState.str(event,"valueDate").isEmpty()?"":"value date "+displayWhen(event,"valueDate"));
+        if(!evidence.isEmpty())text.addView(label(evidence,14,MUTED,false));
+        String actor=FinanceState.str(event,"actorName"),capacityName=FinanceState.str(event,"capacity");
+        String actorLine=joined(actor+(capacityName.isEmpty()?"":" ("+capacityName+")"),auditTime(FinanceDisplay.number(event,"createdAt")));
+        TextView actorText=label(actorLine,14,MUTED,false);
+        if(!actor.isEmpty()){
+            android.text.SpannableString styled=new android.text.SpannableString(actorLine);
+            styled.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),0,actor.length()+(capacityName.isEmpty()?0:capacityName.length()+3),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            actorText.setText(styled);
+        }
+        text.addView(actorText);
+        String reason=FinanceState.str(event,"reason");
+        if(!reason.isEmpty())text.addView(label("Reason: “"+reason+"”",14,MUTED,false));
+        line.addView(text,new LinearLayout.LayoutParams(0,-2,1));card.addView(line);
+        if(sale!=null)line.setOnClickListener(v->detail(sale,kind));
     }
     private void receiptDialog(JsonObject preselected){
         if(!chief())return;
@@ -878,8 +1022,9 @@ public class FinanceHubActivity extends BaseHubActivity {
             ViewGroup.LayoutParams params=control.getLayoutParams();
             params.height=dp(52);control.setLayoutParams(params);
         }
-        Spinner bank=new Spinner(this);
-        stylePicker(bank,Collections.singletonList("Company bank account"));
+        TextView bank=label("Company bank account",16,INK,false);
+        bank.setGravity(Gravity.CENTER_VERTICAL);bank.setMinHeight(dp(52));
+        bank.setPadding(dp(16),0,dp(16),0);bank.setBackground(inputSurface());
         field(form,"Received into",bank);
         evidenceField(form,"Bank advice (optional)");
         showForm("Record receipt",form,"Record receipt",()->{
@@ -891,7 +1036,7 @@ public class FinanceHubActivity extends BaseHubActivity {
             String day=String.valueOf(date.getTag());
             if(LocalDate.parse(day).isAfter(LocalDate.now())){date.setError("Value date cannot be in the future");return false;}
             JsonObject f=new JsonObject();f.addProperty("amountFcfa",value);f.addProperty("bankReference",ref);
-            f.addProperty("valueDate",day);f.addProperty("bankAccount",String.valueOf(bank.getSelectedItem()));
+            f.addProperty("valueDate",day);f.addProperty("bankAccount","Company bank account");
             addEvidence(f);
             submit("RECEIPT",open.get(picker.getSelectedItemPosition()),f,"RECEIPT_RECORDED");return true;
         });

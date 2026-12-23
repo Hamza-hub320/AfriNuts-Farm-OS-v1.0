@@ -112,42 +112,15 @@ public class DocumentGenerator {
         });
     }
 
-    /** Reuses a sale's invoice number or persists its first number before document generation. */
-    private static void getOrIssueInvoiceNumber(Context context,
-                                                String farmId,
-                                                RevenueEntity revenue,
-                                                RevenueRepository revenueRepository,
-                                                InvoiceNumberCallback callback) {
-        if (revenue == null || revenueRepository == null) {
-            callback.onError("Revenue record is unavailable; invoice number was not issued");
+    /** Document generation reuses the invoice issued at sale approval. */
+    private static void getOrIssueInvoiceNumber(Context context, String farmId, RevenueEntity sale,
+                                                RevenueRepository repository, InvoiceNumberCallback callback) {
+        String number=sale==null?null:sale.getInvoiceNumber();
+        if(number==null || number.trim().isEmpty()){
+            callback.onError("Invoice is issued when the sale is approved");
             return;
         }
-        String existing = revenue.getInvoiceNumber();
-        if (existing != null && !existing.trim().isEmpty()) {
-            callback.onSuccess(existing.trim());
-            return;
-        }
-
-        final String invoiceNumber;
-        try {
-            invoiceNumber = nextInvoiceNumber(context, farmId);
-            revenue.setInvoiceNumber(invoiceNumber);
-        } catch (Exception e) {
-            callback.onError("Could not issue invoice number: " + e.getMessage());
-            return;
-        }
-
-        revenueRepository.updateRevenue(revenue, new BaseRepository.RepositoryCallback<Boolean>() {
-            @Override
-            public void onSuccess(Boolean result) {
-                callback.onSuccess(invoiceNumber);
-            }
-
-            @Override
-            public void onError(String error) {
-                callback.onError("Could not save invoice number: " + error);
-            }
-        });
+        callback.onSuccess(number.trim());
     }
 
     private static void uploadDocument(Context context,
@@ -419,7 +392,8 @@ public class DocumentGenerator {
         doc.append("Grade: ").append(batch != null ? batch.getQualityGrade().getDisplayName() : "N/A").append("\n");
 
         // ✅ Use kernel weight from traceability if available
-        double weightKg = traceability != null && traceability.getKernelWeightKg() > 0 ?
+        double weightKg = revenue != null && revenue.getQuantityKg() > 0 ? revenue.getQuantityKg() :
+                traceability != null && traceability.getKernelWeightKg() > 0 ?
                 traceability.getKernelWeightKg() :
                 (batch != null ? batch.getWeightKg() : 0);
         doc.append("Quantity: ").append(String.format(Locale.US, "%.0f kg", weightKg)).append("\n");
