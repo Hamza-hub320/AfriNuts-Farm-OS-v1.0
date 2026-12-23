@@ -265,14 +265,52 @@ public class FinanceHubActivity extends BaseHubActivity {
             return Long.compare(FinanceDisplay.overdueDays(b),FinanceDisplay.overdueDays(a));
         });
         if(attention.isEmpty())content.addView(cardText("Nothing needs attention",WHITE));
-        for(JsonObject s:attention){
-            LinearLayout card=card(WHITE);
-            card.addView(label((attentionBlocked(s)?"Dispatch blocked":"Balance overdue")+
-                (FinanceDisplay.flag(s,"isSimulation")?" · SIM":""),17,INK,true));
-            card.addView(label(FinanceState.str(s,"buyerName")+" · "+shortLot(s),14,MUTED,false));
-            card.addView(label(money(attentionBlocked(s)?Math.max(0,FinanceDisplay.number(s,"expectedUpfront")-FinanceDisplay.number(s,"received")):FinanceDisplay.number(s,"outstanding")),16,GREEN,true));
-            card.setOnClickListener(v->detail(s));content.addView(card);
-        }
+        for(JsonObject s:attention) content.addView(attentionCard(s));
+    }
+    private View attentionCard(JsonObject sale){
+        boolean blocked=attentionBlocked(sale);
+        int accent=blocked?0xff80601d:0xffb3402a;
+        int tint=blocked?SAND:RED;
+        long days=FinanceDisplay.overdueDays(sale);
+        long amount=blocked?Math.max(0,FinanceDisplay.number(sale,"expectedUpfront")-FinanceDisplay.number(sale,"received")):FinanceDisplay.number(sale,"outstanding");
+        LinearLayout surface=card(0xfffafafa);
+        GradientDrawable border=bg(0xfffafafa,22);
+        border.setStroke(dp(1),0xffe9e1cf);
+        surface.setBackground(border);
+        surface.setPadding(dp(14),dp(14),dp(14),dp(14));
+        LinearLayout line=row();
+        line.setGravity(Gravity.TOP);
+        ImageView icon=new ImageView(this);
+        icon.setImageResource(blocked?R.drawable.ic_attention_lock:R.drawable.ic_attention_clock);
+        icon.setColorFilter(accent);
+        icon.setBackground(bg(tint,14));
+        icon.setPadding(dp(11),dp(11),dp(11),dp(11));
+        line.addView(icon,dp(48),dp(48));
+        LinearLayout description=column();
+        description.setPadding(dp(10),0,dp(4),0);
+        description.addView(label(blocked?"Dispatch blocked":"Balance overdue",16,INK,true));
+        String buyer=FinanceState.str(sale,"buyerName");
+        if(FinanceDisplay.flag(sale,"isSimulation"))buyer+=" · SIM";
+        description.addView(label(buyer,14,MUTED,false));
+        description.addView(label(shortLot(sale),14,MUTED,false));
+        line.addView(description,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout figures=column();
+        figures.setGravity(Gravity.RIGHT);
+        TextView value=label(FinanceDisplay.money(amount),16,INK,true);
+        value.setGravity(Gravity.RIGHT);
+        figures.addView(value);
+        TextView unit=label(blocked?"FCFA upfront":"FCFA · "+days+" "+plural(days,"day","days"),13,MUTED,false);
+        unit.setGravity(Gravity.RIGHT);
+        figures.addView(unit);
+        TextView state=label(blocked?"UPFRONT PENDING":"OVERDUE",11,accent,true);
+        state.setGravity(Gravity.CENTER);
+        state.setPadding(dp(8),dp(3),dp(8),dp(3));
+        state.setBackground(bg(tint,30));
+        figures.addView(state);
+        line.addView(figures,new LinearLayout.LayoutParams(-2,-2));
+        surface.addView(line);
+        surface.setOnClickListener(v->detail(sale));
+        return surface;
     }
     private boolean attentionBlocked(JsonObject s){
         return FinanceState.dispatchNeedsAttention(FinanceDisplay.flag(s,"approved"),
