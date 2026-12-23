@@ -2003,7 +2003,45 @@ public class WarehouseFragment extends Fragment {
     }
     // The OPEN event supplies the approved sale and directed route. Local sale
     // projections may lag; physical bin and part checks still apply.
+    private static final String DISPATCH_PICK_LOG="DispatchPick";
+    private String dispatchGuardName(String message){
+        if(message.startsWith("Source bin"))return "SOURCE_CHANGED";
+        if(message.contains("reserved for Processing"))return "PROCESSING_RESERVED";
+        if(message.contains("reserved by another part"))return "PART_RESERVED";
+        if(message.contains("programme"))return "BAY_PROGRAMME";
+        if(message.contains("does not fit"))return "CAPACITY";
+        if(message.startsWith("Bins changed"))return "CONCURRENT_CLAIM";
+        if(message.startsWith("Dispatch part")||message.startsWith("Confirm Part"))return "PART_SEQUENCE";
+        if(message.startsWith("Dispatch bin"))return "DESTINATION_CHANGED";
+        if(message.startsWith("Batch"))return "BATCH_INELIGIBLE";
+        return "ROUTE_OR_SAVE";
+    }
+    private void dispatchFailure(String message){
+        android.util.Log.w(DISPATCH_PICK_LOG,"guard="+dispatchGuardName(message)+" · "+message);
+        if(isAdded())toast(message);
+    }
     private void showDirectedDispatch(com.google.firebase.firestore.DocumentSnapshot event){
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
+        long id;
+        try{id=Long.parseLong(String.valueOf(event.get("batchId")));}catch(Exception e){return;}
+        String from=event.getString("from"),to=event.getString("to");
+        Number weight=event.get("kg") instanceof Number?(Number)event.get("kg"):null;
+        Number units=event.get("units") instanceof Number?(Number)event.get("units"):null;
+        int part=event.getLong("partIndex")==null?1:event.getLong("partIndex").intValue();
+        int total=event.getLong("totalParts")==null?1:event.getLong("totalParts").intValue();
+        android.app.Activity host=getActivity();if(host==null)return;
+        new Thread(()->{
+            String failure;
+            try { failure=db.runInTransaction(()->dispatchGuard(id,from,to,part,total,
+                    units==null?0:units.intValue(),weight==null?0:weight.doubleValue())); }
+            catch(Exception e){android.util.Log.e(DISPATCH_PICK_LOG,"Precheck failed",e);failure="Could not check dispatch bins. Refresh Warehouse.";}
+            final String result=failure;
+            host.runOnUiThread(()->{if(!isAdded())return;
+                if(result!=null)dispatchFailure(result);else showDirectedDispatchReady(event);
+            });
+        }).start();
+    }
+    private void showDirectedDispatchReady(com.google.firebase.firestore.DocumentSnapshot event){
         if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles()))return;
         if(!com.afrinuts.farmos.data.notifications.WarehouseNoticePolicy.driverCanSee(
                 event.getString("state"),event.getString("recipientRole"),event.getString("type"))
@@ -2063,17 +2101,17 @@ public class WarehouseFragment extends Fragment {
             boolean open=false;
             for(com.google.firebase.firestore.DocumentSnapshot d:
                     com.afrinuts.farmos.data.notifications.WarehouseNotificationRuntime.activeEvents())
-                if(d.getId().equals(event.getId()))open=true;
-            if(!open){toast("Task changed. Refresh Warehouse.");return false;}
+                if(d.getId().equals(event.getId()) && Objects.equals(d.getString("to"),destination.getCode()))open=true;
+            if(!open){dispatchFailure("Dispatch route changed. Refresh Warehouse.");return false;}
             if(!directedDispatchIsHead(batch,packed)){
                 toast("A supervisor must approve the FIFO override");return false;
             }
             String who=session.getUserName(),shift=currentShift(batch);
             new Thread(()->{
-                boolean ok=commitDirectedDispatch(batch.getId(),source.getCode(),destination.getCode(),
+                String failure=commitDirectedDispatch(batch.getId(),source.getCode(),destination.getCode(),
                         part,total,count,kg,who,shift,reason);
                 if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();
-                    toast(ok?"Warehouse location updated":"Bins changed. Refresh and retry.");});
+                    if(failure==null)toast("Warehouse location updated");else dispatchFailure(failure);});
             }).start();return true;
         });
     }
@@ -2086,7 +2124,43 @@ public class WarehouseFragment extends Fragment {
                 .thenComparingLong(QualityBatchEntity::getId));
         return !queue.isEmpty()&&queue.get(0).getId()==batch.getId();
     }
-    private boolean commitDirectedDispatch(long id,String fromCode,String toCode,int index,int total,
+    // Called inside a Room transaction for both the read-only preview and the move.
+    private String dispatchGuard(long id,String fromCode,String toCode,int index,int total,int units,double kg){
+        QualityBatchEntity b=db.qualityBatchDao().getBatchById(id);
+        WarehouseLocationEntity from=fromCode==null?null:db.warehouseDao().location(fromCode);
+        WarehouseLocationEntity to=toCode==null?null:db.warehouseDao().location(toCode);
+        if(b==null||b.getFarmId()!=farmId||b.isCancelled()||isRejectRcn(b)
+                ||DisposalExits.isDisposed(db,id)||"FAIL".equalsIgnoreCase(b.getKernelQcVerdict()))
+            return "Batch is no longer eligible for dispatch.";
+        if(from==null||from.getFarmId()!=farmId||!Objects.equals(from.getCurrentBatchId(),id)
+                ||!("RCN".equals(from.getZone())||"FINISHED".equals(from.getZone())))
+            return "Source bin changed. Refresh Warehouse.";
+        if(to==null||to.getFarmId()!=farmId||!"DISPATCH".equals(to.getZone()))
+            return "Dispatch bin is missing. Refresh Warehouse.";
+        if(to.getCurrentBatchId()!=null||"blocked".equalsIgnoreCase(to.getStatus()))
+            return "Dispatch bin "+toCode+" is occupied or blocked. Refresh Warehouse.";
+        if(kg<=0||!WarehouseSplitPlanner.fitsPart(to,units,kg))
+            return "Dispatch bin "+toCode+" does not fit this part.";
+        if(!WarehouseProgramme.fits(to,WarehouseProgramme.of(b),db.warehouseDao().locations(farmId)))
+            return "Dispatch bin "+toCode+" programme does not fit this lot.";
+        if(db.processingPickDao().reserved(farmId).contains(toCode))
+            return "Dispatch bin "+toCode+" is reserved for Processing staging. Refresh Warehouse.";
+        for(WarehousePartEntity p:db.warehouseDao().parts(farmId))
+            if(toCode.equals(p.code))return "Dispatch bin "+toCode+" is reserved by another part. Refresh Warehouse.";
+        WarehousePartEntity current=null;
+        for(WarehousePartEntity p:db.warehouseDao().batchParts(farmId,id)){
+            if(fromCode.equals(p.code)&&p.partIndex==index&&p.confirmed)current=p;
+            if(p.partIndex<index){
+                WarehouseLocationEntity prior=db.warehouseDao().location(p.code);
+                if(prior==null||!"DISPATCH".equals(prior.getZone()))
+                    return "Confirm Part "+p.partIndex+" first.";
+            }
+        }
+        if((total>1&&current==null)||(current!=null&&Math.abs(current.kg-kg)>0.01))
+            return "Dispatch part changed. Refresh Warehouse.";
+        return null;
+    }
+    private String commitDirectedDispatch(long id,String fromCode,String toCode,int index,int total,
                                             int units,double kg,String who,String shift,String reason){
         long now=System.currentTimeMillis();
         WarehouseMoveEntity move=new WarehouseMoveEntity(UUID.randomUUID().toString(),farmId,id,fromCode,toCode,
@@ -2094,32 +2168,14 @@ public class WarehouseFragment extends Fragment {
         List<WarehousePartEntity> changed=new ArrayList<>();
         try{
             db.runInTransaction(()->{
+                String failure=dispatchGuard(id,fromCode,toCode,index,total,units,kg);
+                if(failure!=null)throw new IllegalStateException(failure);
                 QualityBatchEntity b=db.qualityBatchDao().getBatchById(id);
-                WarehouseLocationEntity from=db.warehouseDao().location(fromCode),to=db.warehouseDao().location(toCode);
-                List<WarehouseLocationEntity> bins=db.warehouseDao().locations(farmId);
-                if(b==null||b.isCancelled()||isRejectRcn(b)||DisposalExits.isDisposed(db,id)
-                        ||"FAIL".equalsIgnoreCase(b.getKernelQcVerdict())||from==null||to==null
-                        ||!Objects.equals(from.getCurrentBatchId(),id)
-                        ||!("RCN".equals(from.getZone())||"FINISHED".equals(from.getZone()))
-                        ||!"DISPATCH".equals(to.getZone())||to.getCurrentBatchId()!=null
-                        ||"blocked".equalsIgnoreCase(to.getStatus())||!WarehouseProgramme.fits(to,WarehouseProgramme.of(b),bins)
-                        ||!WarehouseSplitPlanner.fitsPart(to,units,kg)
-                        ||db.processingPickDao().reserved(farmId).contains(toCode))throw new IllegalStateException();
-                List<WarehousePartEntity> parts=db.warehouseDao().batchParts(farmId,id);
                 WarehousePartEntity current=null;
-                for(WarehousePartEntity p:parts){
-                    if(p.code.equals(fromCode)&&p.partIndex==index&&p.confirmed)current=p;
-                    if(p.partIndex<index){
-                        WarehouseLocationEntity prior=db.warehouseDao().location(p.code);
-                        if(prior==null||!"DISPATCH".equals(prior.getZone()))throw new IllegalStateException();
-                    }
-                }
-                if((total>1&&current==null)||(current!=null&&Math.abs(current.kg-kg)>0.01))
-                    throw new IllegalStateException();
-                for(WarehousePartEntity p:db.warehouseDao().parts(farmId))
-                    if(p.code.equals(toCode))throw new IllegalStateException();
+                for(WarehousePartEntity p:db.warehouseDao().batchParts(farmId,id))
+                    if(fromCode.equals(p.code)&&p.partIndex==index&&p.confirmed)current=p;
                 if(db.warehouseDao().releaseBatch(fromCode,id,now)!=1||db.warehouseDao().claimPart(toCode,id,now)!=1)
-                    throw new IllegalStateException();
+                    throw new IllegalStateException("Bins changed. Refresh and retry.");
                 if(current!=null){
                     current.code=toCode;current.proposal=toCode;current.confirmedAt=now;current.confirmedBy=who;
                     current.shift=shift;current.printedAt=0;current.printedShift=null;current.labelSnapshot=null;
@@ -2132,8 +2188,12 @@ public class WarehouseFragment extends Fragment {
             syncWarehouseLocation(farmId,db,db.warehouseDao().location(fromCode));
             syncWarehouseLocation(farmId,db,db.warehouseDao().location(toCode));
             syncWarehouseMove(farmId,move);
-            syncBatchLocation(db.qualityBatchDao().getBatchById(id));return true;
-        }catch(Exception e){return false;}
+            syncBatchLocation(db.qualityBatchDao().getBatchById(id));return null;
+        }catch(Exception e){
+            String message=e instanceof IllegalStateException&&e.getMessage()!=null
+                    ?e.getMessage():"Could not save dispatch pick. Check Warehouse.";
+            android.util.Log.e(DISPATCH_PICK_LOG,"guard="+dispatchGuardName(message)+" · "+message,e);return message;
+        }
     }
     private void taskRow(LinearLayout host,String tag,String titleText,String detailText,QualityBatchEntity batch,
                          boolean blocked,boolean isNew,boolean next,boolean later,Runnable run,boolean showDivider){

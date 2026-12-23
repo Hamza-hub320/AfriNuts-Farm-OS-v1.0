@@ -1,6 +1,7 @@
 // Revisit accepted offers that predate the lot-reference lookup correction.
 const {FieldPath}=require('firebase-admin/firestore');
 const D=require('./domain');
+const {dispatchReservations,dispatchEligible}=require('./dispatch-bins');
 const PAGE_SIZE=25;
 async function repairDispatch(db, resolveBatch, dispatch) {
   const {randomUUID}=require('node:crypto');
@@ -23,6 +24,9 @@ async function repairDispatch(db, resolveBatch, dispatch) {
       const page=await query.get();
       next=page.size===PAGE_SIZE?page.docs[page.size-1].id:'';
       const buyers=new Set(), candidates=[];
+      const locations=(await farm.collection('warehouse_locations').get()).docs
+        .map(d=>({...d.data(),code:d.data().code||d.id}));
+      const reserved=await dispatchReservations(db,farm,locations);
       for(const doc of page.docs) {
         stats.scanned++;
         const offer=doc.data();
@@ -46,7 +50,9 @@ async function repairDispatch(db, resolveBatch, dispatch) {
               ? await events.doc(D.key('sale:'+doc.id+':ready',String(batch.id),index)).get():null;
             const current=ready?.exists?ready:event;
             if(!current.exists || (current.data().state==='OPEN' &&
-                (current.data().blocked || !current.data().buyerId || !current.data().offer)))
+                (current.data().blocked || !current.data().buyerId || !current.data().offer ||
+                 !dispatchEligible(locations.find(l=>l.code===current.data().to),D.programme(batch),
+                   Number(current.data().kg)||0,locations,reserved))))
               {buyers.add(String(offer.buyerId));candidates.push({
                 base:events.doc(D.key('sale:'+doc.id,String(batch.id),index)),
                 ready:events.doc(D.key('sale:'+doc.id+':ready',String(batch.id),index)),

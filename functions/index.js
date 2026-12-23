@@ -4,6 +4,7 @@ const {initializeApp} = require('firebase-admin/app');
 const {getFirestore} = require('firebase-admin/firestore');
 const {getMessaging} = require('firebase-admin/messaging');
 const D = require('./domain');
+const {dispatchReservations,dispatchEligible}=require('./dispatch-bins');
 const {isConfirmedDispatch} = require('./dispatch-email-trigger');
 initializeApp();
 const db=getFirestore(), farm=id=>db.collection('farms').doc(String(id));
@@ -320,37 +321,47 @@ async function dispatch(f, buyerId) {
       if((packed && b.kernelQcVerdict!=='PASS') || !source.length)continue;
       const ps=await parts(f,batchId), trigger='sale:'+offer.id;
       const bags=packed?0:await recordedBags(f,b);
+      const reserved=await dispatchReservations(db,f,all,true);
       const open=await events(f).where('state','==','OPEN').get();
-      for(const d of open.docs) {
-        const e=d.data();
-        if(e.type==='DISPATCH' && !e.blocked && e.to && e.trigger!==trigger)
-          for(const l of all)if(l.code===e.to && l.currentBatchId==null)l.currentBatchId='RESERVED';
-      }
+      const directed=new Map(open.docs.filter(d=>d.data().type==='DISPATCH' && !d.data().blocked && d.data().to)
+        .map(d=>[d.id,d.data().to]));
       for(let i=0;i<source.length;i++) {
         const p=ps.find(p=>p.code===source[i].code);
-        // Keep the physical part index after earlier parts have moved.
         const index=p?.partIndex||i+1, total=p?.totalParts||source.length;
-        const key=D.key(trigger,batchId,index), existing=await events(f).doc(key).get();
+        const key=D.key(trigger,batchId,index), readyKey=D.key(trigger+':ready',batchId,index);
+        const existing=await events(f).doc(key).get();
         if(existing.exists && existing.data().state==='DONE' && !existing.data().blocked)continue;
-        const readyKey=D.key(trigger+':ready',batchId,index);
         const ready=existing.exists && existing.data().blocked ? await events(f).doc(readyKey).get():null;
-        const previous=ready?.exists?ready.data():existing.exists?existing.data():null;
-        if(previous && !previous.blocked && previous.state==='OPEN' && previous.to) {
-          for(const l of all)if(l.code===previous.to)l.currentBatchId='RESERVED';
-          if(previous.buyerId!==String(buyerId) || previous.offer!==(o.offerNumber||offer.id)) {
-            const ref=ready?.exists?events(f).doc(readyKey):events(f).doc(key);
-            await ref.update({buyerId:String(buyerId),offer:o.offerNumber||offer.id});
-          }
-          continue;
-        }
+        const current=ready?.exists?ready:existing.exists?existing:null;
+        const previous=current?.data();
         const kg=Number(p?.kg)||(packed?packedKg:Number(b.weightKg));
         if(!(kg>0))continue;
-        const target=D.bestBin(all.filter(l=>D.bayFits(l,D.programme(b),all)),'DISPATCH',D.programme(b),kg);
-        if(target)target.currentBatchId='RESERVED';
+        const unavailable=new Set(reserved);
+        for(const [eventId,code] of directed)
+          if(eventId!==key && eventId!==readyKey)unavailable.add(code);
+        const priorBin=all.find(l=>l.code===previous?.to);
+        const target=previous && previous.state==='OPEN' && !previous.blocked
+          && dispatchEligible(priorBin,D.programme(b),kg,all,unavailable)
+          ? priorBin
+          : D.bestBin(all.filter(l=>D.bayFits(l,D.programme(b),all)),'DISPATCH',D.programme(b),kg,0,unavailable);
+        if(previous && !previous.blocked && previous.state==='OPEN' && previous.to) {
+          if(!target)continue; // Keep the task visible with its named guard until a bin is free.
+          if(target.code!==previous.to || previous.buyerId!==String(buyerId) || previous.offer!==(o.offerNumber||offer.id)) {
+            await db.runTransaction(async tx=>{
+              const fresh=await tx.get(current.ref);
+              if(!fresh.exists || fresh.data().state!=='OPEN' || fresh.data().to!==previous.to)return;
+              tx.update(current.ref,{to:target.code,buyerId:String(buyerId),offer:o.offerNumber||offer.id,
+                revision:(fresh.data().revision||0)+1});
+            });
+          }
+          directed.set(current.id,target.code);
+          continue;
+        }
         await writeEvent(f,trigger,b,index,total,{type:'DISPATCH',from:source[i].code,to:target?.code||'',
           kg,units:p?.bags||(packed?cartons:bags),unit:packed?'cartons':'bags',
           blocked:!target,reason:target?'':'Needs eligible Dispatch bin',buyer:buyer.companyName||'',
           buyerId:String(buyerId),offer:o.offerNumber||offer.id,createdBy:'Set Export'});
+        if(target)directed.set(ready?.exists?readyKey:existing.exists&&existing.data().blocked?readyKey:key,target.code);
       }
     }
   }
