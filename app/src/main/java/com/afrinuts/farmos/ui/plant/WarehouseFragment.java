@@ -3086,7 +3086,7 @@ public class WarehouseFragment extends Fragment {
                         ||!Objects.equals(prior.buyerId,current.buyerId)){
                     render();toast("Sale record changed. Refresh and review before dispatch.");return;
                 }
-                openConfirmDispatch(batch,source);
+                verifyFinanceGate(batch, current, waived -> openConfirmDispatch(batch,source));
             }
             @Override public void onError(String message){
                 dispatchRecheckPending=false;
@@ -3095,6 +3095,48 @@ public class WarehouseFragment extends Fragment {
                 approvedAssignments.clear();saleOffersByBatch.clear();render();toast(saleStateText(batch));
             }
         });
+    }
+    private void verifyFinanceGate(QualityBatchEntity batch,
+            com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer, java.util.function.Consumer<Boolean> allowed) {
+        if (offer == null) { toast("Cannot verify upfront — do not dispatch"); return; }
+        portalApiClient.financeGate(farmId,offer.saleId,batch.getBatchNumber(),
+            new com.afrinuts.farmos.data.remote.PortalApiClient.FinanceCallback() {
+                public void onSuccess(com.google.gson.JsonObject result) {
+                    if (!isAdded()) return;
+                    if (result.has("verified") && result.get("verified").getAsBoolean()
+                            && result.has("allowed") && result.get("allowed").getAsBoolean()) {
+                        allowed.accept(result.has("waived") && result.get("waived").getAsBoolean()); return;
+                    }
+                    long expected=result.has("expectedUpfront")?result.get("expectedUpfront").getAsLong():0;
+                    long received=result.has("received")?result.get("received").getAsLong():0;
+                    com.google.gson.JsonObject sale=new com.google.gson.JsonObject();
+                    sale.addProperty("offerId",offer.saleId); sale.addProperty("buyerId",offer.buyerId);
+                    sale.addProperty("isSimulation",result.has("isSimulation") && result.get("isSimulation").getAsBoolean());
+                    com.google.gson.JsonObject info=new com.google.gson.JsonObject();
+                    info.addProperty("expectedUpfront",expected); info.addProperty("received",received);
+                    info.addProperty("outstanding",result.has("outstanding")?result.get("outstanding").getAsLong():0);
+                    android.content.Context app=requireContext().getApplicationContext(); long farm=farmId;
+                    new Thread(()->new com.afrinuts.farmos.utils.FinanceStore(app,farm).audit("DISPATCH_BLOCKED",sale,info)).start();
+                    String reason="Dispatch blocked — upfront not recorded as received.";
+                    LinearLayout blocked=new LinearLayout(requireContext());
+                    blocked.setOrientation(LinearLayout.VERTICAL);
+                    blocked.addView(text(reason+"\nExpected upfront: "+expected+" FCFA\nReceived: "+received+
+                            " FCFA\nThe pick stays staged until the receipt is recorded.",15,0xFFB3402A,true));
+                    if ("CEO".equals(AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles()))) {
+                        android.widget.Button waiver=new android.widget.Button(requireContext());
+                        waiver.setText("Open sale to record CEO waiver");
+                        waiver.setOnClickListener(v->{
+                            android.content.Intent intent=new android.content.Intent(requireContext(),com.afrinuts.farmos.ui.finance.FinanceHubActivity.class);
+                            intent.putExtra(com.afrinuts.farmos.ui.finance.FinanceHubActivity.EXTRA_FINANCE_SALE_ID,offer.saleId);
+                            startActivity(intent);
+                        });
+                        blocked.addView(waiver);
+                    }
+                    WarehouseSheet.show(requireActivity(), "Dispatch blocked", reason, blocked,
+                        "Close","Confirm dispatch",d->false,button->button.setEnabled(false));
+                }
+                public void onError(String message) { if(isAdded()) toast("Cannot verify upfront — do not dispatch"); }
+            });
     }
     private void openConfirmDispatch(QualityBatchEntity batch,WarehouseLocationEntity source){
         com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer=approvedOfferFor(batch);
@@ -3112,32 +3154,41 @@ public class WarehouseFragment extends Fragment {
             if(current==null||!Objects.equals(current.offerReference,offer.offerReference)||!Objects.equals(current.buyerId,offer.buyerId)){
                 toast("Sale record changed. Refresh and review before dispatch.");return false;
             }
+            verifyFinanceGate(batch,current,waived->{
+                dialog.dismiss();
+                finishConfirmedDispatch(batch,source,offer,waived);
+            });
+            return false;
+        });
+    }
+    private void finishConfirmedDispatch(QualityBatchEntity batch,WarehouseLocationEntity source,
+            com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer, boolean waived) {
             List<WarehousePartEntity> tracked=partsByBatch.get(batch.getId());
             if(tracked!=null&&!tracked.isEmpty()&&tracked.stream().anyMatch(p->!p.confirmed)){
-                toast("Parts are syncing. Refresh and retry.");return false;
+                toast("Parts are syncing. Refresh and retry.");return;
             }
             List<String> codes=new ArrayList<>();
             if(tracked==null||tracked.isEmpty())codes.add(source.getCode());else for(WarehousePartEntity p:tracked)codes.add(p.code);
             boolean normal=codes.stream().allMatch(code->normalDispatchPick(movementHistory,batch,code,offer.offerReference));
             String base="Dispatch → out · "+offer.buyerName+" · "+offer.offerReference;
-            if(normal)dispatchOut(batch,source,offer,base+(WarehouseSupervisorOverride.required(session)?" · Supervisor confirmed":""),true);
+            if(normal)dispatchOut(batch,source,offer,base+(WarehouseSupervisorOverride.required(session)?" · Supervisor confirmed":""),true,waived);
             else {
                 for(WarehouseMoveEntity m:movementHistory)if(m.getBatchId()==batch.getId()&&codes.contains(m.getToCode())
                         &&m.getReason()!=null&&m.getReason().contains("FIFO override:"))base+=" · "+m.getReason();
                 WarehouseSupervisorOverride.authorize(requireActivity(),session,base,
-                        reason->dispatchOut(batch,source,offer,reason,false));
+                        reason->dispatchOut(batch,source,offer,reason,false,waived));
             }
-            return true;
-        });
+
     }
     private void dispatchOut(QualityBatchEntity batch,WarehouseLocationEntity source,
-                             com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer,String reason,boolean normal){
+                             com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer,String reason,boolean normal,boolean waived){
         if(!normal&&!WarehouseSupervisorOverride.valid(session,reason)){toast("An override reason is required");return;}
         List<WarehousePartEntity> tracked=partsByBatch.get(batch.getId());
         if(tracked!=null&&!tracked.isEmpty()){
             String who=session.getUserName(),shift=currentShift(batch);
             new Thread(()->{String[] failure={null};
                 boolean ok=commitParts(db,batch,tracked,Collections.emptyList(),"OUT",who,shift,reason,true,session,normal,failure);
+                if(ok && waived) auditWaivedDispatch(offer);
                 if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();toast(ok?"Dispatch confirmed":failure[0]==null?"Dispatch failed. Refresh and retry.":failure[0]);});
             }).start();return;
         }
@@ -3160,9 +3211,17 @@ public class WarehouseFragment extends Fragment {
                     db.warehouseDao().addMove(move);saved[0]=fresh;audit[0]=move;
                 });
                 syncBatchLocation(saved[0]);syncWarehouseLocation(farmId,db,db.warehouseDao().location(source.getCode()));uploadMove(audit[0]);
+                if(waived) auditWaivedDispatch(offer);
                 if(isAdded())requireActivity().runOnUiThread(()->{selected=null;load();toast("Dispatch confirmed");});
             }catch(Exception e){if(isAdded())requireActivity().runOnUiThread(()->{toast("Dispatch location changed. Refresh and retry.");load();});}
         }).start();
+    }
+    private void auditWaivedDispatch(com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer) {
+        com.google.gson.JsonObject sale=new com.google.gson.JsonObject();
+        sale.addProperty("offerId",offer.saleId); sale.addProperty("buyerId",offer.buyerId);
+        com.google.gson.JsonObject fields=new com.google.gson.JsonObject();
+        new com.afrinuts.farmos.utils.FinanceStore(requireContext().getApplicationContext(),farmId)
+            .audit("DISPATCH_WAIVED",sale,fields);
     }
     private void showSinglePartMove(QualityBatchEntity b,WarehouseLocationEntity from,List<WarehousePartEntity> parts){
         WarehousePartEntity part=partsByCode.get(from.getCode());if(part==null)return;

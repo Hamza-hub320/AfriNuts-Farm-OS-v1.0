@@ -307,10 +307,85 @@ service cloud.firestore {
           == resource.data.get('validatedBy', null);
     }
 
+    function financeMember(farmId) {
+      return isActiveUser() && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId;
+    }
+    function financeCfo() {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let r = u.get('businessRoles', []);
+      return u.get('role', '') == 'MANAGER' &&
+        ((r is list && 'CFO' in r) || (r is string && r.matches('(?i)(^|.*,)[ ]*CFO[ ]*(,.*|$)')));
+    }
+    function financeCommercial() {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let r = u.get('businessRoles', []);
+      return u.get('role', '') == 'MANAGER' &&
+        ((r is list && 'COMMERCIAL_DIRECTOR' in r) || (r is string && r.matches('(?i)(^|.*,)[ ]*COMMERCIAL_DIRECTOR[ ]*(,.*|$)')));
+    }
+    function financeChief() { return isOwner() || hasRole('CEO') || financeCfo(); }
+    function financeSale(farmId, saleId) {
+      return get(/databases/$(database)/documents/farms/$(farmId)/sale_offers/$(saleId)).data;
+    }
+    function financeBase(farmId) {
+      let d = request.resource.data;
+      return financeMember(farmId) && d.get('actorUid', '') == request.auth.uid
+        && d.get('id', '') is string && d.get('saleId', '') is string
+        && financeSale(farmId, d.saleId).get('status', '') == 'ACCEPTED'
+        && d.get('buyerId', '') == financeSale(farmId, d.saleId).get('buyerId', '')
+        && d.get('createdAt', 0) is int && d.createdAt > 0;
+    }
+    function financeOwnSale(farmId) {
+      return financeCommercial() && financeSale(farmId, request.resource.data.saleId).get('createdBy', '') == request.auth.uid;
+    }
     match /farms/{farmId} {
       allow read: if isInternal() || isFieldOfficer();
       allow write: if isOwner() || isManager();
 
+      match /payment_receipts/{id} {
+        allow get: if financeMember(farmId) && !exists(/databases/$(database)/documents/farms/$(farmId)/payment_receipts/$(id));
+        allow read: if financeMember(farmId) && financeChief();
+        allow create: if financeBase(farmId) && financeChief() && request.resource.data.id == id &&
+          ((request.resource.data.kind == 'RECEIPT' && request.resource.data.amountFcfa is int
+            && request.resource.data.amountFcfa > 0 && request.resource.data.bankReference is string
+            && request.resource.data.bankReference.size() > 0 && request.resource.data.valueDate is string
+            && request.resource.data.valueDate.size() == 10)
+           || (request.resource.data.kind == 'RECEIPT_REVERSAL' && request.resource.data.reason is string
+            && request.resource.data.reason.size() > 0 && request.resource.data.reversesId is string
+            && exists(/databases/$(database)/documents/farms/$(farmId)/payment_receipts/$(request.resource.data.reversesId))
+            && get(/databases/$(database)/documents/farms/$(farmId)/payment_receipts/$(request.resource.data.reversesId)).data.saleId == request.resource.data.saleId));
+        allow update, delete: if false;
+      }
+      match /gate_waivers/{id} {
+        allow get: if financeMember(farmId) && !exists(/databases/$(database)/documents/farms/$(farmId)/gate_waivers/$(id));
+        allow read: if financeMember(farmId) && financeChief();
+        allow create: if financeBase(farmId) && (isOwner() || hasRole('CEO'))
+          && request.resource.data.id == id && request.resource.data.kind == 'WAIVER'
+          && request.resource.data.reason is string && request.resource.data.reason.size() > 0;
+        allow update, delete: if false;
+      }
+      match /sale_deliveries/{id} {
+        allow get: if financeMember(farmId) && !exists(/databases/$(database)/documents/farms/$(farmId)/sale_deliveries/$(id));
+        allow read: if financeMember(farmId) && financeChief();
+        allow create: if financeBase(farmId) && (financeChief() || financeOwnSale(farmId))
+          && request.resource.data.id == id &&
+          ((request.resource.data.kind == 'DELIVERY'
+            && request.resource.data.evidenceType in ['BUYER_CONFIRMATION','TRANSPORTER_POD','EXPORTER_RECEIPT']
+            && request.resource.data.evidenceNote is string && request.resource.data.evidenceNote.size() > 0
+            && request.resource.data.deliveryDate is string && request.resource.data.get('dispatched', false) == true)
+           || (request.resource.data.kind == 'DELIVERY_REVERSAL' && request.resource.data.reason is string
+            && request.resource.data.reason.size() > 0 && request.resource.data.reversesId is string
+            && exists(/databases/$(database)/documents/farms/$(farmId)/sale_deliveries/$(request.resource.data.reversesId))
+            && get(/databases/$(database)/documents/farms/$(farmId)/sale_deliveries/$(request.resource.data.reversesId)).data.saleId == request.resource.data.saleId));
+        allow update, delete: if false;
+      }
+      match /finance_audit_events/{id} {
+        allow read: if financeMember(farmId) && (financeChief() || resource.data.get('actorUid', '') == request.auth.uid);
+        allow get: if financeMember(farmId) && !exists(/databases/$(database)/documents/farms/$(farmId)/finance_audit_events/$(id));
+        allow create: if financeBase(farmId) && request.resource.data.id == id &&
+          (financeChief() || (financeOwnSale(farmId) && request.resource.data.kind in ['DELIVERY_RECORDED','DELIVERY_REVERSED'])
+            || (warehouseMember(farmId) && request.resource.data.kind in ['DISPATCH_BLOCKED','DISPATCH_WAIVED']));
+        allow update, delete: if false;
+      }
       match /suppliers/{supplierId} {
         allow read: if isInternal() || isFieldOfficer();
         allow create: if isInternal() || (isFieldOfficer() && hasNoValidationStamps());
@@ -425,7 +500,7 @@ service cloud.firestore {
       }
       match /warehouse_push_tokens/{tokenId} {
         allow read: if warehouseNoticeReader(farmId) && resource.data.uid == request.auth.uid;
-        allow create, update: if warehouseNoticeReader(farmId)
+        allow create, update: if (warehouseNoticeReader(farmId) || (financeMember(farmId) && financeChief()))
           && request.resource.data.keys().hasOnly(['uid','farmId','role','installationId','token','updatedAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.farmId == farmId

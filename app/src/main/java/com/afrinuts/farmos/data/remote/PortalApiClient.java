@@ -88,6 +88,7 @@ public class PortalApiClient {
         public final String batchId;
         public final String buyerId;
         public final String offerReference;
+        public String saleId;
         public final String productType;
         public final double saleWeightKg;
         public final String buyerName;
@@ -99,6 +100,7 @@ public class PortalApiClient {
             this.batchId = batchId;
             this.buyerId = buyerId;
             this.offerReference = offerReference;
+            this.saleId = offerReference;
             this.productType = productType;
             this.saleWeightKg = saleWeightKg;
             this.buyerName = buyerName;
@@ -263,6 +265,25 @@ public class PortalApiClient {
         });
     }
 
+    public interface FinanceCallback {
+        void onSuccess(JsonObject data);
+        void onError(String message);
+    }
+    public void financeSales(FinanceCallback callback) {
+        post(FUNCTION_URL, "finance_listSales", new JsonObject(), new ResponseCallback() {
+            public void onSuccess(JsonObject response) { callback.onSuccess(response); }
+            public void onError(String message) { callback.onError(message); }
+        });
+    }
+    public void financeGate(long farmId,String saleId,String batchId,FinanceCallback callback) {
+        JsonObject body=new JsonObject(); body.addProperty("farmId",String.valueOf(farmId));
+        body.addProperty("financeSaleId",saleId); body.addProperty("batchId",batchId);
+        post(FUNCTION_URL.replace("buyerPortal","warehouseDispatch"), "", body, new ResponseCallback() {
+            public void onSuccess(JsonObject response) { callback.onSuccess(response); }
+            public void onError(String message) { callback.onError(message); }
+        });
+    }
+
     public void listSaleOffers(SaleOffersCallback callback) {
         post(FUNCTION_URL, "admin_listSaleOffers", new JsonObject(), new ResponseCallback() {
             @Override
@@ -316,8 +337,10 @@ public class PortalApiClient {
                 if(response.has("dispatches")&&response.get("dispatches").isJsonArray())
                     for(com.google.gson.JsonElement item:response.getAsJsonArray("dispatches")){
                         if(!item.isJsonObject())continue;JsonObject row=item.getAsJsonObject();
-                        result.add(new SaleOfferBatch(stringValue(row,"batchId"),stringValue(row,"buyerId"),
-                            stringValue(row,"offerReference"),null,0,stringValue(row,"buyerName"),"ACCEPTED",0));
+                        SaleOfferBatch batch=new SaleOfferBatch(stringValue(row,"batchId"),stringValue(row,"buyerId"),
+                            stringValue(row,"offerReference"),null,0,stringValue(row,"buyerName"),"ACCEPTED",0);
+                        batch.saleId=stringValue(row,"saleId");
+                        result.add(batch);
                     }
                 callback.onSuccess(result);
             }

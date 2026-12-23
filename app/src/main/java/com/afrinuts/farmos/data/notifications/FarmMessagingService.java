@@ -33,6 +33,12 @@ public class FarmMessagingService extends FirebaseMessagingService {
                 WarehouseNotificationRuntime.receive(this,data);
                 return;
             }
+            if ("finance_reversal".equals(data.get("type"))) {
+                if (remoteMessage.getNotification()!=null) {
+                    sendNotification(remoteMessage.getNotification().getTitle(),remoteMessage.getNotification().getBody(),"finance_reversal");
+                } else sendNotification("Receipt reversed after dispatch","Review the sale payment audit.","finance_reversal");
+                return;
+            }
             String title = data.get("title");
             String message = data.get("message");
             String type = data.get("type");
