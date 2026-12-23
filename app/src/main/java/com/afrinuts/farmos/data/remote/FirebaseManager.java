@@ -770,7 +770,7 @@ public class FirebaseManager {
                     .document(farmId)
                     .collection("batch_traceability")
                     .document(String.valueOf(traceability.getId()))
-                    .set(traceabilityMap));
+                    .set(traceabilityMap, SetOptions.merge()));
             Log.d(TAG, "Batch traceability saved: " + traceability.getBatchNumber());
         } catch (ExecutionException | InterruptedException e) {
             Log.e(TAG, "Error saving batch traceability", e);
@@ -998,7 +998,7 @@ public class FirebaseManager {
                     .document(farmId)
                     .collection("master_traceability")
                     .document(String.valueOf(master.getId()))
-                    .set(masterMap));
+                    .set(masterMap, SetOptions.merge()));
             Log.d(TAG, "Master traceability saved: " + master.getMasterBatchNumber());
         } catch (ExecutionException | InterruptedException e) {
             Log.e(TAG, "Error saving master traceability", e);
