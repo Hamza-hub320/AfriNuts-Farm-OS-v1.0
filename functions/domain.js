@@ -56,8 +56,9 @@ const fitsPart = (l,units,kg) => standardRcnPallet(l) && units>0 ? units<=18 : N
 const eligible = (l, zone, prog, kg) => l && l.zone === zone && l.currentBatchId == null
   && String(l.status).toLowerCase() !== 'blocked' && practicalCapacity(l) >= kg
   && (!l.programmeRestriction || l.programmeRestriction === 'ANY' || l.programmeRestriction === prog);
-const bestBin = (bins, zone, prog, kg, units=0) => bins.filter(l =>
-  standardRcnPallet(l) && units>0 ? eligible(l,zone,prog,0) && fitsPart(l,units,kg) : eligible(l,zone,prog,kg))
+const bestBin = (bins, zone, prog, kg, units=0, reserved=new Set()) => bins.filter(l =>
+  !reserved.has(l.code) && (
+  standardRcnPallet(l) && units>0 ? eligible(l,zone,prog,0) && fitsPart(l,units,kg) : eligible(l,zone,prog,kg)))
   .sort((a,b) => a.capacityKg-b.capacityKg || String(a.code).localeCompare(String(b.code)))[0];
 const approvedIds = buyer => {
   const allowed = new Set((buyer?.allowedBatchIds || []).map(String)), out = new Set();

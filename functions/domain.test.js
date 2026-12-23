@@ -171,3 +171,12 @@ test('mixed held bay accepts both programmes in separate bins',()=>{
   assert.equal(D.bayFits(bins[0],'ORG',bins),true);
   assert.equal(D.bayFits(bins[1],'CONV',bins),true);
 });
+
+test('dispatch skips part and processing reservations for the next eligible bin',()=>{
+  const bins=['A','B','C'].map(code=>({code,zone:'DISPATCH',bay:'C01',capacityKg:2000}));
+  const reserved=new Set(['A','B']);
+  assert.equal(D.bestBin(bins,'DISPATCH','CONV',1440,0,reserved).code,'C');
+  const {dispatchEligible}=require('./dispatch-bins');
+  assert.equal(dispatchEligible(bins[0],'CONV',1440,bins,reserved),false);
+  assert.equal(dispatchEligible(bins[2],'CONV',1440,bins,reserved),true);
+});

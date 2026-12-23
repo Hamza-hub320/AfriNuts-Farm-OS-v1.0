@@ -466,7 +466,6 @@ public class FinanceHubActivity extends BaseHubActivity {
         EditText reference=input(form,"Bank reference (required)","",false);
         TextView date=dateField(form,"Value date (required)");
         EditText bank=input(form,"Received into","Company bank account",false);
-        EditText payer=input(form,"Payer name","",false);
         evidenceField(form);
         showForm("Record receipt",form,"Record receipt",()->{
             long value;
@@ -478,7 +477,7 @@ public class FinanceHubActivity extends BaseHubActivity {
             if(LocalDate.parse(day).isAfter(LocalDate.now())){date.setError("Value date cannot be in the future");return false;}
             JsonObject f=new JsonObject();f.addProperty("amountFcfa",value);f.addProperty("bankReference",ref);
             f.addProperty("valueDate",day);f.addProperty("bankAccount",bank.getText().toString().trim());
-            f.addProperty("payerName",payer.getText().toString().trim());addEvidence(f);
+            addEvidence(f);
             submit("RECEIPT",open.get(picker.getSelectedItemPosition()),f,"RECEIPT_RECORDED");return true;
         });
     }
