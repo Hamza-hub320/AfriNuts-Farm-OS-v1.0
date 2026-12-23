@@ -26,7 +26,10 @@ async function repairDispatch(db, resolveBatch, dispatch) {
       const buyers=new Set(), candidates=[];
       const locations=(await farm.collection('warehouse_locations').get()).docs
         .map(d=>({...d.data(),code:d.data().code||d.id}));
-      const reserved=await dispatchReservations(db,farm,locations);
+      const reserved=await dispatchReservations(db,farm,locations,true);
+      const open=await farm.collection('warehouse_notification_events').where('state','==','OPEN').get();
+      const directed=new Map(open.docs.filter(d=>d.data().type==='DISPATCH' && !d.data().blocked && d.data().to)
+        .map(d=>[d.id,d.data().to]));
       for(const doc of page.docs) {
         stats.scanned++;
         const offer=doc.data();
@@ -52,7 +55,7 @@ async function repairDispatch(db, resolveBatch, dispatch) {
             if(!current.exists || (current.data().state==='OPEN' &&
                 (current.data().blocked || !current.data().buyerId || !current.data().offer ||
                  !dispatchEligible(locations.find(l=>l.code===current.data().to),D.programme(batch),
-                   Number(current.data().kg)||0,locations,reserved))))
+                   Number(current.data().kg)||0,locations,new Set([...reserved,...[...directed].filter(([id])=>id!==current.id).map(([,code])=>code)])))))
               {buyers.add(String(offer.buyerId));candidates.push({
                 base:events.doc(D.key('sale:'+doc.id,String(batch.id),index)),
                 ready:events.doc(D.key('sale:'+doc.id+':ready',String(batch.id),index)),

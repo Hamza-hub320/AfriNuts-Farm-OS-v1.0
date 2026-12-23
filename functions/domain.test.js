@@ -180,3 +180,29 @@ test('dispatch skips part and processing reservations for the next eligible bin'
   assert.equal(dispatchEligible(bins[0],'CONV',1440,bins,reserved),false);
   assert.equal(dispatchEligible(bins[2],'CONV',1440,bins,reserved),true);
 });
+
+const {bestDispatchBin,stalePartReason}=require('./dispatch-bins');
+test('dispatch selection respects reservations, bay programme and warehouse order',()=>{
+  const bins=[
+    {code:'C2',zone:'DISPATCH',bay:'C',rack:'02',level:1,capacityKg:2000,programmeRestriction:'CONV'},
+    {code:'C1L1',zone:'DISPATCH',bay:'C',rack:'01',level:1,capacityKg:2000},
+    {code:'C1L2',zone:'DISPATCH',bay:'C',rack:'01',level:2,capacityKg:2000},
+    {code:'D1',zone:'DISPATCH',bay:'D',rack:'01',level:1,capacityKg:2000,programmeRestriction:'ORG'}
+  ];
+  assert.equal(bestDispatchBin(bins,'CONV',1440,new Set()).code,'C1L2');
+  assert.equal(bestDispatchBin(bins,'CONV',1440,new Set(['C1L2'])).code,'C1L1');
+  assert.equal(bestDispatchBin(bins,'CONV',1440,new Set(['C1L2','C1L1','C2'])),undefined);
+});
+test('stale dispatch reservations require evidence',()=>{
+  const p={batchId:12,partIndex:1,code:'DSP-A',confirmed:true,confirmedAt:100};
+  const batch={batchStatus:'ACTIVE'};
+  assert.equal(stalePartReason(p,batch,[],[],[],[]),null);
+  assert.equal(stalePartReason(p,batch,[{fromCode:'DSP-A',movedAt:99}],[],[],[]),null);
+  assert.equal(stalePartReason(p,batch,[{fromCode:'DSP-B',movedAt:101}],[],[],[]),null);
+  assert.equal(stalePartReason(p,batch,[{fromCode:'DSP-A',movedAt:101}],[],[],[]),'dispatched out');
+  const proposal={...p,confirmed:false};
+  const other={...p,code:'DSP-B'};
+  assert.equal(stalePartReason(proposal,batch,[],[other],[{code:'DSP-B',currentBatchId:12}],[]),'superseded proposal');
+  assert.equal(stalePartReason(proposal,batch,[],[other],[{code:'DSP-B',currentBatchId:13}],[]),null);
+  assert.equal(stalePartReason(p,batch,[],[],[],[{correctionsJson:'[{"event":"DISPOSED"}]'}]),'batch disposed');
+});

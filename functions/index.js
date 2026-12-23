@@ -4,7 +4,7 @@ const {initializeApp} = require('firebase-admin/app');
 const {getFirestore} = require('firebase-admin/firestore');
 const {getMessaging} = require('firebase-admin/messaging');
 const D = require('./domain');
-const {dispatchReservations,dispatchEligible}=require('./dispatch-bins');
+const {dispatchReservations,dispatchEligible,bestDispatchBin}=require('./dispatch-bins');
 const {isConfirmedDispatch} = require('./dispatch-email-trigger');
 initializeApp();
 const db=getFirestore(), farm=id=>db.collection('farms').doc(String(id));
@@ -343,9 +343,17 @@ async function dispatch(f, buyerId) {
         const target=previous && previous.state==='OPEN' && !previous.blocked
           && dispatchEligible(priorBin,D.programme(b),kg,all,unavailable)
           ? priorBin
-          : D.bestBin(all.filter(l=>D.bayFits(l,D.programme(b),all)),'DISPATCH',D.programme(b),kg,0,unavailable);
-        if(previous && !previous.blocked && previous.state==='OPEN' && previous.to) {
-          if(!target)continue; // Keep the task visible with its named guard until a bin is free.
+          : bestDispatchBin(all,D.programme(b),kg,unavailable);
+        if(previous && !previous.blocked && previous.state==='OPEN') {
+          if(!target) {
+            await db.runTransaction(async tx=>{
+              const fresh=await tx.get(current.ref);
+              if(!fresh.exists || fresh.data().state!=='OPEN' || fresh.data().to!==previous.to)return;
+              tx.update(current.ref,{blocked:true,supervisorVisible:true,reason:'Needs eligible Dispatch bin',
+                revision:(fresh.data().revision||0)+1});
+            });
+            continue;
+          }
           if(target.code!==previous.to || previous.buyerId!==String(buyerId) || previous.offer!==(o.offerNumber||offer.id)) {
             await db.runTransaction(async tx=>{
               const fresh=await tx.get(current.ref);
