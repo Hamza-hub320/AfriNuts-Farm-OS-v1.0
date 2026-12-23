@@ -173,11 +173,14 @@ public class FinanceHubActivity extends BaseHubActivity {
         content.removeAllViews();
         int pos=Math.max(0,tabs.getSelectedTabPosition());
         String key=keys[Math.min(pos,keys.length-1)];
-        boolean add=key.equals("SALE_PAYMENTS")&&chief();
+        boolean add=(key.equals("OVERVIEW")||key.equals("SALE_PAYMENTS"))&&chief();
         fab.setVisibility(add?View.VISIBLE:View.GONE);
         fab.setContentDescription("Record receipt");
         if(offline)content.addView(label("Offline · showing saved sales",14,MUTED,true));
-        if(!loaded&&!data.has("sales")){content.addView(label("Loading finance…",15,MUTED,false));return;}
+        if(!loaded&&!data.has("sales")){
+            content.addView(label("Loading finance…",15,MUTED,false));
+            if(!key.equals("OVERVIEW"))return;
+        }
         if(key.equals("OVERVIEW"))overview();
         else if(key.equals("SALE_PAYMENTS"))salesList();
         else auditList(null,content);
@@ -214,11 +217,19 @@ public class FinanceHubActivity extends BaseHubActivity {
                     month+=FinanceDisplay.number(r,"amountFcfa");
             }
         }
-        metricPair("Receivables outstanding",outstanding,invoices+" invoiced sales unpaid",GREEN,
-            "Received this month",month,month==0?"No receipts this month":"By bank value date",WHITE);
-        metricPair("Upfront pending",upfront,pending+" sales awaiting upfront",AMBER,
-            "Overdue",overdue,late==0?"Nothing overdue":late+" balances · oldest "+oldest+" days",late==0?WHITE:RED);
-        heading(content,"Needs attention");
+        String monthName=LocalDate.now().getMonth().getDisplayName(java.time.format.TextStyle.FULL,Locale.ENGLISH);
+        metricPair("Receivables outstanding",outstanding,
+            invoices==0?"no invoiced sales unpaid":invoices+" invoiced "+plural(invoices,"sale","sales")+" unpaid",GREEN,
+            "Received this month",month,month==0?"no receipts yet in "+monthName:"by bank value date",WHITE);
+        metricPair("Upfront pending",upfront,
+            pending==0?"no dispatch held":pending+" "+plural(pending,"sale","sales")+" · dispatch held until recorded received",AMBER,
+            "Overdue",overdue,late==0?"nothing overdue":late+" "+plural(late,"balance","balances")+" · oldest "+oldest+" "+plural(oldest,"day","days")+" past due",RED);
+        LinearLayout headingRow=row();
+        headingRow.setGravity(Gravity.CENTER_VERTICAL);
+        headingRow.setPadding(0,dp(8),0,dp(4));
+        headingRow.addView(label("Needs attention",20,INK,true),new LinearLayout.LayoutParams(0,-2,1));
+        headingRow.addView(label(String.valueOf(attention.size()),15,MUTED,true));
+        content.addView(headingRow);
         attention.sort((a,b)->{
             boolean ap=!FinanceDisplay.flag(a,"upfrontReceived"),bp=!FinanceDisplay.flag(b,"upfrontReceived");
             if(ap!=bp)return ap?-1:1;
@@ -233,15 +244,48 @@ public class FinanceHubActivity extends BaseHubActivity {
             card.setOnClickListener(v->detail(s));content.addView(card);
         }
     }
+    private String plural(long count,String one,String many){return count==1?one:many;}
     private void metricPair(String a,long av,String sub,int color,String b,long bv,String sub2,int color2){
-        LinearLayout row=row(); row.addView(metric(a,av,sub,color),new LinearLayout.LayoutParams(0,-1,1));
-        row.addView(new View(this),dp(8),1); row.addView(metric(b,bv,sub2,color2),new LinearLayout.LayoutParams(0,-1,1));
+        LinearLayout row=new LinearLayout(this) {
+            @Override protected void onMeasure(int widthSpec,int heightSpec) {
+                super.onMeasure(widthSpec,heightSpec);
+                if(getChildCount()!=3)return;
+                View leftCard=getChildAt(0),rightCard=getChildAt(2);
+                int height=Math.max(leftCard.getMeasuredHeight(),rightCard.getMeasuredHeight());
+                for(View card:new View[]{leftCard,rightCard})
+                    card.measure(View.MeasureSpec.makeMeasureSpec(card.getMeasuredWidth(),View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));
+            }
+        };
+        row.setOrientation(LinearLayout.HORIZONTAL);
         row.setBaselineAligned(false);
+        LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-2,1);
+        left.setMargins(0,dp(6),0,dp(6));
+        LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,-2,1);
+        right.setMargins(0,dp(6),0,dp(6));
+        row.addView(metric(a,av,sub,color),left);
+        row.addView(new View(this),dp(8),1);
+        row.addView(metric(b,bv,sub2,color2),right);
         content.addView(row,new LinearLayout.LayoutParams(-1,-2));
     }
     private LinearLayout metric(String title,long value,String sub,int color){
         LinearLayout box=card(color);int fg=color==GREEN?WHITE:INK;
-        box.addView(label(title,14,fg,true));box.addView(label(FinanceDisplay.money(value),24,fg,true));
+        box.setMinimumHeight(dp(color==AMBER || color==RED ? 172 : 144));
+        if(color==GREEN){
+            GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff147747,GREEN});
+            gradient.setCornerRadius(dp(22));box.setBackground(gradient);
+        } else if(color==AMBER || color==RED) {
+            GradientDrawable outline=bg(color,22);
+            outline.setStroke(dp(1),color==AMBER?0xffe2d3a8:0xffe3b4a7);
+            box.setBackground(outline);
+        }
+        box.addView(label(title,14,fg,true));
+        TextView amount=label(FinanceDisplay.money(value),24,color==RED?0xffb3402a:fg,true);
+        amount.setMaxLines(1);
+        amount.setHorizontallyScrolling(false);
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+            amount,12,24,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        box.addView(amount);
         box.addView(label("FCFA · "+sub,13,fg,false));return box;
     }
     private void salesList(){
