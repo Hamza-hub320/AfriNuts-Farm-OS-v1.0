@@ -15,6 +15,8 @@ import com.afrinuts.farmos.ui.auth.LoginActivity;
 import com.afrinuts.farmos.ui.settings.SettingsActivity;
 import com.afrinuts.farmos.ui.users.UsersListActivity;
 import com.afrinuts.farmos.ui.farm.FarmDialogStyle;
+import com.afrinuts.farmos.ui.farm.FarmDialogFragment;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.afrinuts.farmos.data.remote.PortalApiClient;
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.utils.*;
@@ -46,13 +48,29 @@ public class FinanceHubActivity extends BaseHubActivity {
     private java.io.File pendingEvidence;
     private String pendingEvidenceName;
     private TextView evidencePicker;
-    private void evidenceField(LinearLayout form) {
+    private void evidenceField(LinearLayout form) { evidenceField(form,"Attachment (optional)"); }
+    private void evidenceField(LinearLayout form,String caption) {
         pendingEvidence=null; pendingEvidenceName=null;
-        evidencePicker=label("Attach PDF or photo (optional)",15,GREEN,true);
-        evidencePicker.setPadding(dp(12),dp(12),dp(12),dp(12));
-        evidencePicker.setBackground(bg(SAND,14));
-        field(form,"Attachment",evidencePicker);
-        evidencePicker.setOnClickListener(v->{
+        LinearLayout attachment=row();
+        attachment.setGravity(Gravity.CENTER_VERTICAL);
+        attachment.setMinimumHeight(dp(60));
+        attachment.setPadding(dp(16),0,dp(16),0);
+        GradientDrawable dashed=bg(0xfff6f1e7,16);
+        dashed.setStroke(dp(1),0xffd8c7a6,dp(5),dp(4));
+        FrameLayout attachmentSurface=new FrameLayout(this);
+        attachmentSurface.setBackground(dashed);
+        attachmentSurface.addView(attachment,new FrameLayout.LayoutParams(-1,-2));
+        evidencePicker=label("Attach PDF or photo",15,MUTED,true);
+        evidencePicker.setGravity(Gravity.CENTER_VERTICAL);
+        Drawable clip=androidx.core.content.ContextCompat.getDrawable(this,R.drawable.ic_attach_file);
+        if(clip!=null){clip=clip.mutate();clip.setTint(0xff805d11);clip.setBounds(0,0,dp(22),dp(22));
+            evidencePicker.setCompoundDrawablesRelative(clip,null,null,null);evidencePicker.setCompoundDrawablePadding(dp(10));}
+        attachment.addView(evidencePicker,new LinearLayout.LayoutParams(0,-2,1));
+        TextView optional=label("OPTIONAL",12,0xff817c72,true);
+        optional.setTag("attachment_optional");
+        attachment.addView(optional);
+        field(form,caption,attachmentSurface);
+        attachmentSurface.setOnClickListener(v->{
             Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             pick.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/pdf","image/*"});
             startActivityForResult(pick,4721);
@@ -77,7 +95,13 @@ public class FinanceHubActivity extends BaseHubActivity {
                     byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
                 }
                 String display=name;
-                runOnUiThread(()->{pendingEvidence=file;pendingEvidenceName=display;if(target!=null)target.setText(display);});
+                runOnUiThread(()->{pendingEvidence=file;pendingEvidenceName=display;if(target!=null){
+                    target.setText(display);
+                    if(target.getParent() instanceof ViewGroup){
+                        View tag=((ViewGroup)target.getParent()).findViewWithTag("attachment_optional");
+                        if(tag!=null)tag.setVisibility(View.GONE);
+                    }
+                }});
             } catch(Exception e) {runOnUiThread(()->Toast.makeText(this,"Could not attach file",Toast.LENGTH_LONG).show());}
         }).start();
     }
@@ -302,118 +326,492 @@ public class FinanceHubActivity extends BaseHubActivity {
     }
     private void salesList(){
         List<JsonObject> all=sales();
-        LinearLayout chips=row(); HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);
+        com.google.android.material.chip.ChipGroup chips=new com.google.android.material.chip.ChipGroup(this){
+            @Override protected void onMeasure(int width,int height){
+                int available=View.MeasureSpec.getSize(width);
+                super.onMeasure(View.MeasureSpec.makeMeasureSpec(Math.min(available,dp(340)),View.MeasureSpec.EXACTLY),height);
+            }
+        };
+        chips.setSingleSelection(false);
+        chips.setChipSpacingHorizontal(dp(6));chips.setChipSpacingVertical(dp(4));
         for(String name:new String[]{"All","Upfront pending","Overdue","Closed"}){
-            int count=0;for(JsonObject s:all)if(matches(s,name))count++;
-            TextView chip=label(name+" "+count,13,filter.equals(name)?WHITE: MUTED,true);
-            chip.setPadding(dp(12),dp(9),dp(12),dp(9));chip.setBackground(bg(filter.equals(name)?INK:SAND,24));
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.rightMargin=dp(6);chips.addView(chip,p);
+            int count=0;for(JsonObject sale:all)if(matches(sale,name))count++;
+            com.google.android.material.chip.Chip chip=new com.google.android.material.chip.Chip(this);
+            chip.setText(name+" "+count);chip.setTextSize(13);
+            chip.setTypeface(ResourcesCompat.getFont(this,R.font.manrope_semibold));
+            chip.setTextColor(filter.equals(name)?WHITE:MUTED);
+            chip.setChipBackgroundColor(android.content.res.ColorStateList.valueOf(filter.equals(name)?INK:0xfff7f3eb));
+            chip.setChipStrokeColor(android.content.res.ColorStateList.valueOf(0xffe4dac5));
+            chip.setChipStrokeWidth(filter.equals(name)?0:dp(1));
+            chip.setChipMinHeight(dp(40));chip.setEnsureMinTouchTargetSize(false);chip.setCheckable(false);
             chip.setOnClickListener(v->{filter=name;render();});
+            chips.addView(chip);
         }
-        hs.addView(chips);content.addView(hs);
+        content.addView(chips,new LinearLayout.LayoutParams(-1,-2));
         all.sort((a,b)->{
             int pa=priority(a),pb=priority(b);if(pa!=pb)return Integer.compare(pa,pb);
-            int days=Long.compare(FinanceDisplay.overdueDays(b),FinanceDisplay.overdueDays(a));
-            return days!=0?days:FinanceState.str(b,"createdAt").compareTo(FinanceState.str(a,"createdAt"));
+            if(pa==0)return Long.compare(FinanceDisplay.overdueDays(b),FinanceDisplay.overdueDays(a));
+            String ad=dueDate(a),bd=dueDate(b);
+            if(!ad.isEmpty()||!bd.isEmpty()){
+                if(ad.isEmpty())return 1;if(bd.isEmpty())return -1;
+                int date=ad.compareTo(bd);if(date!=0)return date;
+            }
+            return Long.compare(FinanceDisplay.number(b,"createdAt"),FinanceDisplay.number(a,"createdAt"));
         });
         int shown=0;
-        for(JsonObject s:all)if(matches(s,filter)){
+        for(JsonObject sale:all)if(matches(sale,filter)){
             if(++shown>100){content.addView(label("Showing first 100 matching sales",13,MUTED,false));break;}
-            LinearLayout card=card(WHITE);
-            card.addView(label(FinanceState.str(s,"buyerName"),17,INK,true));
-            card.addView(label(shortLot(s)+" · "+product(s),14,MUTED,false));
-            card.addView(label(money(FinanceDisplay.number(s,"outstanding"))+" outstanding",16,INK,true));
-            card.addView(label(stateLabel(s),13,FinanceDisplay.overdueDays(s)>0?0xffb3402a:GREEN,true));
-            if(FinanceState.str(s,"invoiceNumber").isEmpty())card.addView(label("Agreed · "+money(FinanceDisplay.number(s,"totalFcfa")),14,MUTED,false));
-            else { bar(card,s);card.addView(label("Paid "+FinanceDisplay.money(FinanceDisplay.number(s,"received"))+" of "+FinanceDisplay.money(FinanceDisplay.number(s,"totalFcfa")),13,MUTED,true));}
-            card.setOnClickListener(v->detail(s));content.addView(card);
+            content.addView(saleCard(sale));
         }
-        if(shown==0)content.addView(cardText(all.isEmpty()?"No sale payments yet — a sale appears here when a buyer accepts an offer.":"No sales match this filter.",WHITE));
+        if(shown==0)content.addView(cardText(all.isEmpty()
+            ?"No sale payments yet — a sale appears here when a buyer accepts an offer."
+            :"No sales match this filter.",WHITE));
     }
-    private boolean matches(JsonObject s,String f){
+    private LinearLayout saleCard(JsonObject sale){
+        LinearLayout card=card(0xfffafafa);
+        GradientDrawable surface=bg(0xfffafafa,22);surface.setStroke(dp(1),0xffe9e1cf);
+        card.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x180e6b3c),surface,null));
+        card.setPadding(dp(16),dp(14),dp(16),dp(14));
+        boolean invoiced=!FinanceState.str(sale,"invoiceNumber").isEmpty();
+        long total=FinanceDisplay.number(sale,"totalFcfa"), outstanding=FinanceDisplay.number(sale,"outstanding");
+        LinearLayout top=row();top.setGravity(Gravity.TOP);
+        LinearLayout left=column(),right=column();right.setGravity(Gravity.END);
+        left.addView(label(FinanceState.str(sale,"buyerName"),16,INK,true));
+        TextView lot=label(shortLot(sale),13,MUTED,false);
+        lot.setPadding(0,dp(2),0,0);left.addView(lot);
+        TextView productWeight=label(product(sale),13,MUTED,false);
+        productWeight.setPadding(0,0,0,dp(2));left.addView(productWeight);
+        TextView amount=label(FinanceDisplay.money(invoiced?outstanding:total),17,INK,true);
+        amount.setGravity(Gravity.END);
+        amount.setMaxLines(1);
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+            amount,12,17,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        right.addView(amount,new LinearLayout.LayoutParams(-1,-2));
+        TextView currency=label(invoiced?"FCFA outstanding":"FCFA agreed",12,MUTED,false);
+        currency.setGravity(Gravity.END);right.addView(currency,new LinearLayout.LayoutParams(-1,-2));
+        TextView tag=label(stateLabel(sale),10,stateTextColor(sale),true);
+        tag.setGravity(Gravity.CENTER);
+        tag.setPadding(dp(8),dp(4),dp(8),dp(4));
+        tag.setBackground(bg(stateBackground(sale),20));
+        LinearLayout.LayoutParams tagParams=new LinearLayout.LayoutParams(-2,-2);
+        tagParams.topMargin=dp(3);right.addView(tag,tagParams);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
+        lp.rightMargin=dp(8);top.addView(left,lp);
+        top.addView(right,new LinearLayout.LayoutParams(0,-2,1));
+        card.addView(top);
+        if(invoiced){
+            bar(card,sale);
+            LinearLayout footer=row();footer.setGravity(Gravity.CENTER_VERTICAL);
+            TextView paid=label("Paid "+FinanceDisplay.money(FinanceDisplay.number(sale,"received"))
+                +" of "+FinanceDisplay.money(total),12,MUTED,true);
+            TextView milestone=label(milestone(sale),12,MUTED,true);milestone.setGravity(Gravity.END);
+            LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(0,-2,1);
+            fp.rightMargin=dp(6);footer.addView(paid,fp);
+            footer.addView(milestone,new LinearLayout.LayoutParams(0,-2,1));card.addView(footer);
+        } else {
+            LinearLayout footer=row();footer.setGravity(Gravity.CENTER_VERTICAL);
+            footer.addView(label("Not invoiced yet",12,MUTED,true),new LinearLayout.LayoutParams(0,-2,1));
+            int percent=(int)FinanceDisplay.number(sale,"upfrontPercent");
+            footer.addView(label("Terms "+percent+" / "+(100-percent),12,MUTED,true));
+            card.addView(footer);
+        }
+        long credit=FinanceDisplay.number(sale,"credit");
+        if(credit>0)card.addView(label("Buyer credit · "+money(credit),13,GREEN,true));
+        card.setOnClickListener(v->detail(sale));return card;
+    }
+    private boolean upfrontPending(JsonObject sale){
+        return FinanceDisplay.flag(sale,"approved")
+            && FinanceDisplay.number(sale,"expectedUpfront")>FinanceDisplay.number(sale,"received")
+            && FinanceDisplay.number(sale,"dispatchedAt")==0;
+    }
+    private boolean matches(JsonObject sale,String f){
         switch(f){
-            case "Upfront pending":return !FinanceDisplay.flag(s,"upfrontReceived")&&FinanceDisplay.number(s,"dispatchedAt")==0;
-            case "Overdue":return FinanceDisplay.overdueDays(s)>0;
-            case "Closed":return "RECONCILED".equals(FinanceState.str(s,"state"));
-            default:return !"RECONCILED".equals(FinanceState.str(s,"state"));
+            case "Upfront pending":return upfrontPending(sale);
+            case "Overdue":return FinanceDisplay.overdueDays(sale)>0;
+            case "Closed":return "RECONCILED".equals(FinanceState.str(sale,"state"));
+            default:return true;
         }
     }
-    private int priority(JsonObject s){return FinanceDisplay.overdueDays(s)>0?0:matches(s,"Upfront pending")?1:matches(s,"Closed")?3:2;}
-    private String shortLot(JsonObject s){
-        JsonArray batches=FinanceDisplay.array(s,"batches");if(batches.size()==0)return FinanceState.str(s,"offerId");
+    private int priority(JsonObject sale){
+        return FinanceDisplay.overdueDays(sale)>0?0:upfrontPending(sale)?1:matches(sale,"Closed")?3:2;
+    }
+    private String shortLot(JsonObject sale){
+        JsonArray batches=FinanceDisplay.array(sale,"batches");if(batches.size()==0)return FinanceState.str(sale,"offerId");
         String id=FinanceState.str(batches.get(0).getAsJsonObject(),"batchId");
         String[] parts=id.split("-");return parts.length>2?"LOT-"+parts[parts.length-1]:id;
     }
-    private String product(JsonObject s){
-        JsonArray b=FinanceDisplay.array(s,"batches");boolean packed=b.size()>0&&FinanceDisplay.flag(b.get(0).getAsJsonObject(),"packed");
-        return (packed?"Kernel":"RCN")+" · "+FinanceDisplay.money(FinanceState.wholeFcfa(FinanceDisplay.number(s,"totalWeightKg")))+" kg";
+    private String product(JsonObject sale){
+        JsonArray batches=FinanceDisplay.array(sale,"batches");
+        boolean packed=batches.size()>0&&FinanceDisplay.flag(batches.get(0).getAsJsonObject(),"packed");
+        double weight=0;
+        try{if(sale.has("totalWeightKg"))weight=sale.get("totalWeightKg").getAsDouble();}catch(Exception ignored){}
+        if(weight<=0)for(JsonElement element:batches){
+            JsonObject batch=element.getAsJsonObject();
+            for(String key:new String[]{"saleWeightKg","packedWeightKg","weightKg","rawWeightKg"}){
+                try{double value=batch.get(key).getAsDouble();if(value>0){weight+=value;break;}}catch(Exception ignored){}
+            }
+        }
+        return (packed?"Kernel":"RCN")+" · "+FinanceDisplay.money(FinanceState.wholeFcfa(weight))+" kg";
     }
-    private String stateLabel(JsonObject s){
-        String state=FinanceState.str(s,"state").replace('_',' ');
-        return state+(FinanceDisplay.overdueDays(s)>0?" · OVERDUE":!FinanceDisplay.flag(s,"upfrontReceived")?" · UPFRONT PENDING":"");
+    private String stateLabel(JsonObject sale){
+        String state=FinanceState.str(sale,"state").replace('_',' ');
+        if(FinanceDisplay.overdueDays(sale)>0)return state+" · OVERDUE";
+        if(!"AGREED".equals(state)&&!"RECONCILED".equals(state)
+            &&!FinanceDisplay.flag(sale,"upfrontReceived"))return state+" · UPFRONT PENDING";
+        return state;
     }
-    private void bar(LinearLayout box,JsonObject s){
-        long total=FinanceDisplay.number(s,"totalFcfa"),paid=FinanceDisplay.number(s,"received");
-        ProgressBar p=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        p.setMax(1000);p.setProgress(total<=0?0:(int)Math.min(1000,paid*1000.0/total));
-        p.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        box.addView(p,new LinearLayout.LayoutParams(-1,dp(12)));
+    private int stateBackground(JsonObject sale){
+        if(FinanceDisplay.overdueDays(sale)>0)return RED;
+        String state=FinanceState.str(sale,"state");
+        if("RECONCILED".equals(state))return GREEN;
+        if("AGREED".equals(state))return 0xffeae5dc;
+        if(!FinanceDisplay.flag(sale,"upfrontReceived"))return AMBER;
+        return 0xffdcece2;
     }
-    private void detail(JsonObject s){
-        selected=s;
-        LinearLayout body=column();body.setPadding(dp(18),dp(18),dp(18),dp(28));body.setBackgroundColor(0xfff7f3eb);
-        ScrollView scroll=new ScrollView(this);scroll.addView(body);
-        TextView title=label("‹     Sale payment",21,INK,true);title.setOnClickListener(v->closeDetail());body.addView(title);
-        LinearLayout hero=card(WHITE);hero.addView(label(FinanceState.str(s,"buyerName"),22,INK,true));
-        hero.addView(label(FinanceState.str(s,"offerId")+" · "+product(s),14,MUTED,false));
-        for(JsonElement e:FinanceDisplay.array(s,"batches"))hero.addView(label(FinanceState.str(e.getAsJsonObject(),"batchId"),14,MUTED,true));
-        hero.addView(label(stateLabel(s),14,GREEN,true));
-        hero.addView(label("Invoice "+(FinanceState.str(s,"invoiceNumber").isEmpty()?"pending":FinanceState.str(s,"invoiceNumber")),14,MUTED,false));
-        bar(hero,s);hero.addView(label("Paid "+money(FinanceDisplay.number(s,"received"))+" of "+money(FinanceDisplay.number(s,"totalFcfa")),14,MUTED,true));body.addView(hero);
-        body.addView(cardText("Outstanding · "+money(FinanceDisplay.number(s,"outstanding"))+"\nAgreed price · "+money(FinanceDisplay.number(s,"pricePerKgFcfa"))+"/kg\nTerms · "+FinanceState.str(s,"upfrontPercent")+"% upfront",GREEN));
-        LinearLayout timeline=card(WHITE);heading(timeline,"Payment timeline");
+    private int stateTextColor(JsonObject sale){
+        if(FinanceDisplay.overdueDays(sale)>0)return 0xffb3402a;
+        String state=FinanceState.str(sale,"state");
+        if("RECONCILED".equals(state))return WHITE;
+        if("AGREED".equals(state))return MUTED;
+        return !FinanceDisplay.flag(sale,"upfrontReceived")?0xff80601d:GREEN;
+    }
+    private String dueDate(JsonObject sale){
+        String date=FinanceState.str(sale,"balanceDueDate");
+        if(date.isEmpty()&&sale.has("delivery")&&sale.get("delivery").isJsonObject())
+            date=FinanceState.str(sale.getAsJsonObject("delivery"),"deliveryDate");
+        try{return LocalDate.parse(date).toString();}catch(Exception ignored){return "";}
+    }
+    private String milestone(JsonObject sale){
+        if(matches(sale,"Closed"))return "Closed";
+        if(upfrontPending(sale))return "Dispatch held";
+        String due=dueDate(sale);
+        if(!due.isEmpty())return "Balance due "+LocalDate.parse(due).format(
+            java.time.format.DateTimeFormatter.ofPattern("d MMM",Locale.ENGLISH));
+        return FinanceDisplay.number(sale,"dispatchedAt")>0?"Awaiting delivery":"";
+    }
+    private void bar(LinearLayout box,JsonObject sale){
+        long total=FinanceDisplay.number(sale,"totalFcfa"),paid=FinanceDisplay.number(sale,"received");
+        View track=new View(this){
+            private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(android.graphics.Canvas canvas){
+                float radius=dp(5),width=getWidth(),height=getHeight();
+                paint.setColor(SAND);canvas.drawRoundRect(0,0,width,height,radius,radius,paint);
+                float fraction=total<=0?0:Math.max(0,Math.min(1,(float)((double)paid/total)));
+                if(fraction>0){paint.setColor(GREEN);canvas.drawRoundRect(0,0,width*fraction,height,radius,radius,paint);}
+            }
+        };
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(8));
+        p.topMargin=dp(12);p.bottomMargin=dp(4);box.addView(track,p);
+    }
+    private LinearLayout detailCard(){
+        LinearLayout card=card(0xfffafafa);
+        GradientDrawable surface=bg(0xfffafafa,24);
+        surface.setStroke(dp(1),0xffe9e1cf);card.setBackground(surface);
+        card.setPadding(dp(18),dp(16),dp(18),dp(16));return card;
+    }
+    private TextView detailPill(String value,int foreground,int background,boolean outline){
+        TextView pill=label(value,13,foreground,true);
+        pill.setGravity(Gravity.CENTER);pill.setPadding(dp(12),dp(6),dp(12),dp(6));
+        GradientDrawable surface=bg(background,30);
+        if(outline)surface.setStroke(dp(1),0xffe4dac5);
+        pill.setBackground(surface);return pill;
+    }
+    private ImageView circleIcon(int resource,String description){
+        ImageView icon=new ImageView(this);icon.setImageResource(resource);
+        icon.setColorFilter(INK);icon.setScaleType(ImageView.ScaleType.CENTER);
+        GradientDrawable surface=bg(0xfffafafa,30);surface.setStroke(dp(1),0xffe4dac5);
+        icon.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x180e6b3c),surface,null));
+        icon.setContentDescription(description);return icon;
+    }
+    private String fullLot(JsonObject sale){
+        JsonArray batches=FinanceDisplay.array(sale,"batches");List<String> ids=new ArrayList<>();
+        for(JsonElement e:batches)if(e.isJsonObject())ids.add(FinanceState.str(e.getAsJsonObject(),"batchId"));
+        return ids.isEmpty()?FinanceState.str(sale,"offerId"):android.text.TextUtils.join(" · ",ids);
+    }
+    private String detailProduct(JsonObject sale){
+        String value=product(sale);
+        JsonArray batches=FinanceDisplay.array(sale,"batches");long units=0;boolean known=false;
+        for(JsonElement e:batches){
+            JsonObject batch=e.getAsJsonObject();
+            for(String key:new String[]{"cartonCount","bagCount","bags"}){
+                if(batch.has(key)&&!batch.get(key).isJsonNull()){
+                    long n=FinanceDisplay.number(batch,key);if(n>0){units+=n;known=true;break;}
+                }
+            }
+        }
+        if(known)value+=" · "+units+(value.startsWith("Kernel")?" cartons":" bags");
+        return value;
+    }
+    private String displayWhen(JsonObject item,String key){
+        if(item==null||!item.has(key)||item.get(key).isJsonNull())return "";
+        try{
+            String raw=item.get(key).getAsString();
+            LocalDate date;
+            if(raw.matches("[0-9]{10,13}")){
+                long time=Long.parseLong(raw);if(time<100000000000L)time*=1000;
+                date=java.time.Instant.ofEpochMilli(time).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+            }else date=LocalDate.parse(raw.substring(0,Math.min(10,raw.length())));
+            return date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM uuuu",Locale.ENGLISH));
+        }catch(Exception ignored){return "";}
+    }
+    private String joined(String... values){
+        List<String> parts=new ArrayList<>();for(String value:values)if(value!=null&&!value.isEmpty())parts.add(value);
+        return android.text.TextUtils.join(" · ",parts);
+    }
+    private Map<String,JsonObject> reversals(JsonObject sale){
+        Map<String,JsonObject> result=new HashMap<>();
+        for(JsonElement e:FinanceDisplay.array(sale,"events"))if(e.isJsonObject()){
+            JsonObject r=e.getAsJsonObject();
+            if("RECEIPT_REVERSAL".equals(FinanceState.str(r,"kind")))result.put(FinanceState.str(r,"reversesId"),r);
+        }
+        return result;
+    }
+    private List<JsonObject> activeReceipts(JsonObject sale){
+        Map<String,JsonObject> reversed=reversals(sale);List<JsonObject> result=new ArrayList<>();
+        for(JsonElement e:FinanceDisplay.array(sale,"events"))if(e.isJsonObject()){
+            JsonObject r=e.getAsJsonObject();
+            if("RECEIPT".equals(FinanceState.str(r,"kind"))&&!reversed.containsKey(FinanceState.str(r,"id")))result.add(r);
+        }
+        result.sort(Comparator.comparingLong(r->FinanceDisplay.number(r,"createdAt")));
+        return result;
+    }
+    private String receiptProof(List<JsonObject> receipts,long threshold,boolean balance){
+        List<String> proof=new ArrayList<>();long running=0;
+        for(JsonObject r:receipts){
+            long amount=FinanceDisplay.number(r,"amountFcfa");
+            boolean isBalance=running>=threshold;
+            if(isBalance==balance)proof.add(joined(money(amount),
+                FinanceState.str(r,"bankReference").isEmpty()?"":"bank ref "+FinanceState.str(r,"bankReference"),
+                displayWhen(r,"valueDate").isEmpty()?"":"value date "+displayWhen(r,"valueDate"),
+                FinanceState.str(r,"actorName").isEmpty()?"":"recorded by "+FinanceState.str(r,"actorName")));
+            running+=amount;
+        }
+        return android.text.TextUtils.join("\n",proof);
+    }
+    private void stat(LinearLayout row,String title,String value,boolean primary){
+        LinearLayout box=column();box.setPadding(dp(9),dp(8),dp(9),dp(8));
+        GradientDrawable surface=bg(primary?GREEN:0xfffafafa,18);
+        if(!primary)surface.setStroke(dp(1),0xffe9e1cf);box.setBackground(surface);
+        box.addView(label(title,12,primary?WHITE:MUTED,false));
+        TextView amount=label(value,16,primary?WHITE:INK,true);
+        amount.setPadding(0,0,0,0);
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+            amount,10,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        amount.setMinHeight(dp(22));box.addView(amount,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,dp(78),1);
+        if(row.getChildCount()>0)params.leftMargin=dp(8);row.addView(box,params);
+    }
+    private void timelineStep(LinearLayout timeline,String title,String note,boolean done,boolean current,boolean late,boolean last){
+        LinearLayout line=row();line.setGravity(Gravity.TOP);
+        View rail=new View(this){
+            final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(android.graphics.Canvas canvas){
+                float x=getWidth()/2f,y=dp(14);
+                if(!last){paint.setColor(done?GREEN:0xffe4dac5);paint.setStrokeWidth(dp(2));canvas.drawLine(x,y,x,getHeight(),paint);}
+                paint.setColor(late?0xffb3402a:done?GREEN:current?0xffe5bd62:0xffe4dac5);
+                canvas.drawCircle(x,y,dp(14),paint);
+                if(!done&&!late){paint.setColor(current?0xfffafafa:0xffeee9df);canvas.drawCircle(x,y,dp(11),paint);}
+                paint.setColor(done||late?WHITE:current?0xff80601d:MUTED);
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER);paint.setTypeface(Typeface.DEFAULT_BOLD);
+                paint.setTextSize(dp(15));String symbol=late?"!":done?"✓":String.valueOf(stepNumber[0]);
+                canvas.drawText(symbol,x,y-(paint.ascent()+paint.descent())/2,paint);
+            }
+            final int[] stepNumber={Integer.parseInt(title.substring(0,title.indexOf(' ')))};
+        };
+        line.addView(rail,new LinearLayout.LayoutParams(dp(30),-1));
+        LinearLayout text=column();text.setPadding(dp(10),0,0,dp(last?0:14));
+        text.addView(label(title.substring(title.indexOf(' ')+1),16,done||current||late?INK:0xff817c72,true));
+        if(!note.isEmpty())text.addView(label(note,13,late?0xffb3402a:MUTED,false));
+        line.addView(text,new LinearLayout.LayoutParams(0,-2,1));timeline.addView(line);
+    }
+    private void detailMenu(View anchor,JsonObject sale){
+        List<String> titles=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
+        List<JsonObject> receipts=activeReceipts(sale);
+        if(chief()&&!receipts.isEmpty()){
+            titles.add("Reverse receipt");actions.add(()->{
+                String[] names=new String[receipts.size()];
+                for(int i=0;i<names.length;i++)names[i]=joined(money(FinanceDisplay.number(receipts.get(i),"amountFcfa")),
+                    FinanceState.str(receipts.get(i),"bankReference"),displayWhen(receipts.get(i),"valueDate"));
+                new AlertDialog.Builder(this).setTitle("Reverse receipt").setItems(names,(d,i)->
+                    reasonDialog(sale,receipts.get(i),"RECEIPT_REVERSAL","RECEIPT_REVERSED")).setNegativeButton("Cancel",null).show();
+            });
+        }
+        if(FinanceDisplay.number(sale,"dispatchedAt")>0 && (chief() ||
+            ("COMMERCIAL_DIRECTOR".equals(capacity) && sessionManager.getUserUid().equals(FinanceState.str(sale,"createdBy"))))){
+            if(!sale.has("delivery")){
+                titles.add("Record delivery");actions.add(()->deliveryDialog(sale));
+            }else{
+                JsonObject delivery=sale.getAsJsonObject("delivery");
+                titles.add("Reverse delivery");actions.add(()->reasonDialog(sale,delivery,"DELIVERY_REVERSAL","DELIVERY_REVERSED"));
+                if(!FinanceState.str(delivery,"attachmentId").isEmpty()){
+                    titles.add("Open delivery attachment");actions.add(()->openEvidence(delivery));
+                }
+            }
+        }
+        if(chief())for(JsonObject receipt:receipts)if(!FinanceState.str(receipt,"attachmentId").isEmpty()){
+            titles.add("Open bank advice");actions.add(()->openEvidence(receipt));break;
+        }
+        if("CEO".equals(capacity)&&!sale.has("waiver")&&!FinanceDisplay.flag(sale,"upfrontReceived")){
+            titles.add("Waive dispatch gate");actions.add(()->reasonDialog(sale,null,"WAIVER","GATE_WAIVER_RECORDED"));
+        }
+        if(titles.isEmpty()){Toast.makeText(this,"No actions available",Toast.LENGTH_SHORT).show();return;}
+        LinearLayout panel=column();panel.setPadding(dp(6),dp(6),dp(6),dp(6));
+        GradientDrawable surface=bg(0xffffffff,18);surface.setStroke(dp(1),0xffe4dac5);
+        panel.setBackground(surface);
+        PopupWindow popup=new PopupWindow(panel,dp(224),-2,true);
+        popup.setBackgroundDrawable(surface);popup.setOutsideTouchable(true);popup.setElevation(dp(8));
+        for(int i=0;i<titles.size();i++){
+            TextView item=label(titles.get(i),15,INK,false);
+            item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(14),0,dp(14),0);
+            item.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x180e6b3c),bg(0x00000000,12),null));
+            Runnable action=actions.get(i);
+            item.setOnClickListener(v->{popup.dismiss();action.run();});
+            panel.addView(item,new LinearLayout.LayoutParams(-1,dp(48)));
+        }
+        popup.showAsDropDown(anchor,anchor.getWidth()-dp(224),dp(4));
+    }
+    private void detail(JsonObject sale){
+        selected=sale;
+        LinearLayout root=column();root.setPadding(dp(18),dp(8),dp(18),0);root.setBackgroundColor(0xfff7f3eb);
+        LinearLayout body=column();body.setPadding(0,0,0,dp(20));
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(body);
+        LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView back=circleIcon(R.drawable.ic_finance_back_chevron,"Back");
+        back.setOnClickListener(v->closeDetail());header.addView(back,dp(44),dp(44));
+        TextView title=label("Sale payment",20,INK,true);title.setGravity(Gravity.CENTER);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        ImageView more=circleIcon(R.drawable.ic_more_horiz,"Sale payment actions");
+        more.setOnClickListener(v->detailMenu(more,sale));header.addView(more,dp(44),dp(44));
+        header.setPadding(0,0,0,dp(6));root.addView(header);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        long total=FinanceDisplay.number(sale,"totalFcfa"),paid=FinanceDisplay.number(sale,"received");
+        long outstanding=FinanceDisplay.number(sale,"outstanding"),expected=FinanceDisplay.number(sale,"expectedUpfront");
+        LinearLayout hero=detailCard(),identity=row();identity.setGravity(Gravity.CENTER_VERTICAL);
+        String buyer=FinanceState.str(sale,"buyerName");StringBuilder initials=new StringBuilder();
+        for(String word:buyer.trim().split("\\s+"))if(!word.isEmpty()&&initials.length()<2)initials.append(word.substring(0,1).toUpperCase(Locale.ROOT));
+        TextView avatar=label(initials.toString(),17,GREEN,true);avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(bg(0xffdcece2,40));identity.addView(avatar,dp(54),dp(54));
+        LinearLayout identityText=column();identityText.setPadding(dp(12),0,0,0);
+        identityText.addView(label(buyer,21,INK,true));
+        identityText.addView(label(fullLot(sale)+" ·\n"+detailProduct(sale),13,MUTED,false));
+        identity.addView(identityText,new LinearLayout.LayoutParams(0,-2,1));hero.addView(identity);
+        String state=FinanceState.str(sale,"state").replace('_',' ').toLowerCase(Locale.ENGLISH);
+        if(!state.isEmpty())state=Character.toUpperCase(state.charAt(0))+state.substring(1);
+        if(FinanceDisplay.overdueDays(sale)>0)state+=" · balance overdue";
+        TextView statePill=detailPill(state,stateTextColor(sale),stateBackground(sale),false);
+        LinearLayout.LayoutParams pillParams=new LinearLayout.LayoutParams(-2,-2);pillParams.topMargin=dp(10);
+        hero.addView(statePill,pillParams);
+        String invoice=FinanceState.str(sale,"invoiceNumber");
+        if(!invoice.isEmpty()){
+            LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-2,-2);ip.topMargin=dp(6);
+            hero.addView(detailPill("Invoice "+invoice,MUTED,0xfffafafa,true),ip);
+        }
+        bar(hero,sale);
+        LinearLayout paidRow=row();paidRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView paidText=label("",13,MUTED,false);
+        String paidAmount=FinanceDisplay.money(paid);
+        android.text.SpannableString paidStyled=new android.text.SpannableString("Paid "+paidAmount+" of "+money(total));
+        paidStyled.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),5,5+paidAmount.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        paidStyled.setSpan(new android.text.style.ForegroundColorSpan(INK),5,5+paidAmount.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        paidText.setText(paidStyled);
+        paidRow.addView(paidText,new LinearLayout.LayoutParams(0,-2,1));
+        int percent=total<=0?0:(int)Math.min(100,Math.round(100.0*paid/total));
+        paidRow.addView(label(percent+"%",13,MUTED,true));hero.addView(paidRow);body.addView(hero);
+        LinearLayout stats=row();
+        stat(stats,"Outstanding",money(outstanding),true);
+        stat(stats,"Agreed price",FinanceDisplay.money(FinanceDisplay.number(sale,"pricePerKgFcfa"))+" FCFA/kg",false);
+        int split=(int)FinanceDisplay.number(sale,"upfrontPercent");
+        stat(stats,"Terms",split+" / "+(100-split),false);
+        body.addView(stats,new LinearLayout.LayoutParams(-1,-2));
+        List<JsonObject> receipts=activeReceipts(sale);
+        JsonObject delivery=sale.has("delivery")&&sale.get("delivery").isJsonObject()?sale.getAsJsonObject("delivery"):null;
+        JsonObject waiver=sale.has("waiver")&&sale.get("waiver").isJsonObject()?sale.getAsJsonObject("waiver"):null;
+        boolean dispatched=FinanceDisplay.number(sale,"dispatchedAt")>0;
+        boolean[] done={true,!invoice.isEmpty(),FinanceDisplay.flag(sale,"upfrontReceived"),dispatched,
+            delivery!=null,total>0&&outstanding==0,"RECONCILED".equals(FinanceState.str(sale,"state"))};
+        int completed=0;for(boolean yes:done)if(yes)completed++;
+        int current=-1;for(int i=0;i<done.length;i++)if(!done[i]){current=i;break;}
+        boolean overdue=FinanceDisplay.overdueDays(sale)>0;
+        String accepted=displayWhen(sale,"acceptedAt");
+        String approver=FinanceState.str(sale,"approvedByName");
+        if(approver.isEmpty())approver=FinanceState.str(sale,"approvedBy");
+        String agreedNote=joined("Buyer accepted the offer",accepted,approver.isEmpty()?"":"approved by "+approver);
+        String[] notes={agreedNote,
+            invoice.isEmpty()?"Awaiting invoice":joined("Invoice "+invoice,money(total),displayWhen(sale,"invoiceAt")),
+            done[2]?receiptProof(receipts,expected,false):joined(money(Math.max(0,expected-paid))+" still short",receiptProof(receipts,expected,false)),
+            dispatched?joined("Dispatch confirmed by Supervisor",displayWhen(sale,"dispatchedAt"),
+                FinanceState.str(sale,"destination").isEmpty()?"":"on its way to "+FinanceState.str(sale,"destination")):"Awaiting dispatch confirmation",
+            delivery==null?"Awaiting delivery":joined("Recorded by "+FinanceState.str(delivery,"actorName"),
+                displayWhen(delivery,"deliveryDate"),"evidence: "+FinanceState.str(delivery,"evidenceNote")),
+            done[5]?receiptProof(receipts,expected,true):overdue?money(outstanding)+" overdue · due "+
+                (dueDate(sale).isEmpty()?"":displayWhen(sale,"balanceDueDate").isEmpty()?dueDate(sale):displayWhen(sale,"balanceDueDate"))+
+                " · "+FinanceDisplay.overdueDays(sale)+" days past due":
+                joined(outstanding>0?money(outstanding)+" remaining":"",receiptProof(receipts,expected,true)),
+            done[6]?"Matched to bank statement · receivable closed to zero":"Receipts matched to bank statement lines · receivable closed to zero"
+        };
+        if(waiver!=null)notes[3]=joined(notes[3],"CEO waiver "+FinanceState.str(waiver,"actorName"),FinanceState.str(waiver,"reason"));
         String[] steps={"Agreed","Invoiced","Upfront received","Dispatched","Delivered","Balance received","Reconciled"};
-        boolean[] done={true,!FinanceState.str(s,"invoiceNumber").isEmpty(),FinanceDisplay.flag(s,"upfrontReceived"),
-            FinanceDisplay.number(s,"dispatchedAt")>0,s.has("delivery"),FinanceDisplay.number(s,"outstanding")==0,false};
-        for(int i=0;i<steps.length;i++){
-            String note=i==1?FinanceState.str(s,"invoiceNumber"):i==2?money(FinanceDisplay.number(s,"expectedUpfront")):
-                i==3&&s.has("waiver")?"CEO waiver · "+FinanceState.str(s.getAsJsonObject("waiver"),"reason"):
-                i==4&&s.has("delivery")?FinanceState.str(s.getAsJsonObject("delivery"),"evidenceNote"):i==6?"Pending bank reconciliation":"";
-            timeline.addView(label((done[i]?"✓  ":"○  ")+steps[i]+(note.isEmpty()?"":"\n      "+note),15,done[i]?GREEN:MUTED,true));
-        }
+        LinearLayout timeline=detailCard(),timelineHead=row();timelineHead.setGravity(Gravity.CENTER_VERTICAL);
+        timelineHead.addView(label("Payment timeline",18,INK,true),new LinearLayout.LayoutParams(0,-2,1));
+        timelineHead.addView(label(completed+" of 7",13,MUTED,true));timeline.addView(timelineHead);
+        for(int i=0;i<steps.length;i++)
+            timelineStep(timeline,(i+1)+" "+steps[i],notes[i],done[i],i==current,i==5&&overdue,i==6);
         body.addView(timeline);
+        LinearLayout receiptCard=detailCard(),receiptHead=row();receiptHead.setGravity(Gravity.CENTER_VERTICAL);
+        List<JsonObject> allReceipts=new ArrayList<>();
+        for(JsonElement e:FinanceDisplay.array(sale,"events"))if(e.isJsonObject()&&"RECEIPT".equals(FinanceState.str(e.getAsJsonObject(),"kind")))allReceipts.add(e.getAsJsonObject());
+        receiptHead.addView(label("Receipts",18,INK,true),new LinearLayout.LayoutParams(0,-2,1));
+        receiptHead.addView(label(String.valueOf(allReceipts.size()),13,MUTED,true));receiptCard.addView(receiptHead);
+        Map<String,JsonObject> reversed=reversals(sale);long running=0;
+        for(JsonObject r:allReceipts){
+            boolean balance=running>=expected;String id=FinanceState.str(r,"id");
+            JsonObject reversal=reversed.get(id);
+            if(reversal==null)running+=FinanceDisplay.number(r,"amountFcfa");
+            detailValue(receiptCard,joined(displayWhen(r,"valueDate"),balance?"balance":"upfront"),
+                money(FinanceDisplay.number(r,"amountFcfa")),reversal!=null);
+            detailValue(receiptCard,"Bank reference",FinanceState.str(r,"bankReference"),reversal!=null);
+            detailValue(receiptCard,"Recorded by",joined(FinanceState.str(r,"actorName"),FinanceState.str(r,"capacity")),reversal!=null);
+            if(reversal!=null)receiptCard.addView(label("Reversed · "+FinanceState.str(reversal,"reason"),13,0xffb3402a,true));
+        }
+        if(allReceipts.isEmpty())receiptCard.addView(label("No receipts recorded",13,MUTED,false));
+        body.addView(receiptCard);
+        LinearLayout actions=row();actions.setGravity(Gravity.CENTER_VERTICAL);
+        if(Arrays.asList(keys).contains("FINANCE_AUDIT")){
+            TextView audit=detailButton("Audit trail",false,()->{closeDetail();showAudit(FinanceState.str(sale,"offerId"));});
+            actions.addView(audit,new LinearLayout.LayoutParams(0,dp(52),1));
+        }
         if(chief()){
-            LinearLayout receipts=card(WHITE);heading(receipts,"Receipts");
-            Set<String> reversed=new HashSet<>();
-            for(JsonElement e:FinanceDisplay.array(s,"events"))if("RECEIPT_REVERSAL".equals(FinanceState.str(e.getAsJsonObject(),"kind")))reversed.add(FinanceState.str(e.getAsJsonObject(),"reversesId"));
-            for(JsonElement e:FinanceDisplay.array(s,"events")){
-                JsonObject r=e.getAsJsonObject();if(!"RECEIPT".equals(FinanceState.str(r,"kind")))continue;
-                boolean reversedNow=reversed.contains(FinanceState.str(r,"id"));
-                receipts.addView(label(money(FinanceDisplay.number(r,"amountFcfa"))+" · "+FinanceState.str(r,"valueDate")+
-                    "\n"+FinanceState.str(r,"bankReference")+" · "+FinanceState.str(r,"actorName")+(reversedNow?" · Reversed":""),14,MUTED,false));
-                if(!FinanceState.str(r,"attachmentId").isEmpty())receipts.addView(action("Open attachment",()->openEvidence(r)));
-                if(!reversedNow)receipts.addView(action("Reverse receipt",()->reasonDialog(s,r,"RECEIPT_REVERSAL","RECEIPT_REVERSED")));
-            }
-            body.addView(receipts);
-            body.addView(action("Record receipt",()->receiptDialog(s)));
-            body.addView(action("Audit trail",()->{closeDetail();showAudit(FinanceState.str(s,"offerId"));}));
-            if(capacity.equals("CEO")&&!s.has("waiver")&&!FinanceDisplay.flag(s,"upfrontReceived"))
-                body.addView(action("Waive dispatch gate",()->reasonDialog(s,null,"WAIVER","GATE_WAIVER_RECORDED")));
+            TextView record=detailButton("Record receipt",true,()->receiptDialog(sale));
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,dp(52),1);if(actions.getChildCount()>0)rp.leftMargin=dp(10);actions.addView(record,rp);
         }
-        if(FinanceDisplay.number(s,"dispatchedAt")>0){
-            if(!s.has("delivery"))body.addView(action("Record delivery",()->deliveryDialog(s)));
-            else if(!FinanceState.str(s.getAsJsonObject("delivery"),"attachmentId").isEmpty()) {
-                JsonObject d=s.getAsJsonObject("delivery");body.addView(action("Open delivery attachment",()->openEvidence(d)));
-                body.addView(action("Reverse delivery",()->reasonDialog(s,d,"DELIVERY_REVERSAL","DELIVERY_REVERSED")));
-            }
-            else body.addView(action("Reverse delivery",()->reasonDialog(s,s.getAsJsonObject("delivery"),"DELIVERY_REVERSAL","DELIVERY_REVERSED")));
-        }
-        if(detailPane!=null){detailPane.setVisibility(View.VISIBLE);detailPane.removeAllViews();detailPane.addView(scroll);}
+        LinearLayout.LayoutParams actionSpace=new LinearLayout.LayoutParams(-1,-2);
+        actionSpace.topMargin=dp(12);body.addView(actions,actionSpace);
+        if(detailPane!=null){detailPane.setVisibility(View.VISIBLE);detailPane.removeAllViews();detailPane.addView(root);}
         else {
             detailDialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
-            detailDialog.setContentView(scroll);detailDialog.show();
-            detailDialog.getWindow().setLayout(-1,-1);
+            detailDialog.setContentView(root);
+            detailDialog.setOnDismissListener(d->{detailDialog=null;selected=null;});
+            detailDialog.show();
+            Window window=detailDialog.getWindow();
+            if(window!=null){window.setLayout(-1,-1);window.setStatusBarColor(0xfff7f3eb);
+                window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);}
         }
+    }
+    private void detailValue(LinearLayout box,String key,String value,boolean reversed){
+        if(box.getChildCount()>1){View divider=new View(this);divider.setBackgroundColor(0xffe4dac5);
+            box.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}
+        LinearLayout row=row();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(6),0,dp(6));
+        TextView left=label(key,13,MUTED,true),right=label(value,14,INK,true);right.setGravity(Gravity.END);
+        if(reversed){left.setPaintFlags(left.getPaintFlags()|android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+            right.setPaintFlags(right.getPaintFlags()|android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);}
+        row.addView(left,new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(right,new LinearLayout.LayoutParams(0,-2,1));box.addView(row);
+    }
+    private TextView detailButton(String title,boolean primary,Runnable run){
+        TextView button=label(title,15,primary?WHITE:INK,true);button.setGravity(Gravity.CENTER);
+        button.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),
+            bg(primary?GREEN:SAND,30),null));button.setOnClickListener(v->run.run());return button;
     }
     private void closeDetail(){
         if(detailDialog!=null){detailDialog.dismiss();detailDialog=null;}
@@ -449,7 +847,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         LinearLayout form=column();
         Spinner picker=new Spinner(this);List<String> names=new ArrayList<>();
         for(JsonObject s:open)names.add(FinanceState.str(s,"buyerName")+" · "+shortLot(s)+" · "+FinanceState.str(s,"invoiceNumber"));
-        picker.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));
+        stylePicker(picker,names);
         field(form,"Sale",picker);
         EditText amount=input(form,"Amount received (FCFA)","",true);
         TextView hint=label("",13,MUTED,false);form.addView(hint);
@@ -463,10 +861,27 @@ public class FinanceHubActivity extends BaseHubActivity {
                     ". Enter the amount actually received.");
             }
         });
-        EditText reference=input(form,"Bank reference (required)","",false);
-        TextView date=dateField(form,"Value date (required)");
-        EditText bank=input(form,"Received into","Company bank account",false);
-        evidenceField(form);
+        LinearLayout required=row();
+        required.setBaselineAligned(false);
+        LinearLayout referenceColumn=column(),dateColumn=column();
+        required.addView(referenceColumn,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams dateParams=new LinearLayout.LayoutParams(0,-2,1);
+        dateParams.leftMargin=dp(12);
+        required.addView(dateColumn,dateParams);
+        form.addView(required);
+        EditText reference=input(referenceColumn,"Bank reference","",false);
+        reference.setSingleLine(true);
+        reference.setHint("TRF-884120");
+        TextView date=dateField(dateColumn,"Value date");
+        requiredCaption(referenceColumn); requiredCaption(dateColumn);
+        for(View control:new View[]{reference,date}){
+            ViewGroup.LayoutParams params=control.getLayoutParams();
+            params.height=dp(52);control.setLayoutParams(params);
+        }
+        Spinner bank=new Spinner(this);
+        stylePicker(bank,Collections.singletonList("Company bank account"));
+        field(form,"Received into",bank);
+        evidenceField(form,"Bank advice (optional)");
         showForm("Record receipt",form,"Record receipt",()->{
             long value;
             try{value=Long.parseLong(amount.getText().toString().trim().replace(",",""));}catch(Exception e){amount.setError("Enter a whole FCFA amount");return false;}
@@ -476,7 +891,7 @@ public class FinanceHubActivity extends BaseHubActivity {
             String day=String.valueOf(date.getTag());
             if(LocalDate.parse(day).isAfter(LocalDate.now())){date.setError("Value date cannot be in the future");return false;}
             JsonObject f=new JsonObject();f.addProperty("amountFcfa",value);f.addProperty("bankReference",ref);
-            f.addProperty("valueDate",day);f.addProperty("bankAccount",bank.getText().toString().trim());
+            f.addProperty("valueDate",day);f.addProperty("bankAccount",String.valueOf(bank.getSelectedItem()));
             addEvidence(f);
             submit("RECEIPT",open.get(picker.getSelectedItemPosition()),f,"RECEIPT_RECORDED");return true;
         });
@@ -525,35 +940,111 @@ public class FinanceHubActivity extends BaseHubActivity {
     }
     private interface Save { boolean save(); }
     private void showForm(String title,LinearLayout form,String confirm,Save save){
-        ScrollView scroll=new ScrollView(this);scroll.addView(form);form.setPadding(dp(20),dp(12),dp(20),dp(12));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title).setView(scroll)
-            .setNegativeButton("Cancel",null).setPositiveButton(confirm,null).create();
-        dialog.show();
-        FarmDialogStyle.styleAction(this,dialog.getButton(AlertDialog.BUTTON_POSITIVE),true,false);
-        FarmDialogStyle.styleAction(this,dialog.getButton(AlertDialog.BUTTON_NEGATIVE),false,false);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{if(save.save())dialog.dismiss();});
+        FinanceFormDialog dialog=new FinanceFormDialog();
+        dialog.title=title; dialog.form=form; dialog.confirm=confirm; dialog.save=save;
+        dialog.show(getSupportFragmentManager(),"finance-form");
+    }
+    /** Uses the same rounded sheet, close control and actions as other Farm dialogs. */
+    public static class FinanceFormDialog extends FarmDialogFragment {
+        private String title,confirm;
+        private LinearLayout form;
+        private Save save;
+        private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+        @Override protected int pinnedHeaderChildCount(){return 1;}
+        @Override protected boolean shouldSeparateSheetActions(){return false;}
+        @Override protected int maxSheetBodyHeightDp(){return 720;}
+        @Override public Dialog onCreateDialog(Bundle state){
+            if(form==null || save==null){
+                return new Dialog(requireContext());
+            }
+            LinearLayout body=new LinearLayout(requireContext());
+            body.setOrientation(LinearLayout.VERTICAL);
+            TextView heading=new TextView(requireContext());
+            heading.setText(title);
+            heading.setPadding(0,0,dp(44),dp(16));
+            body.addView(heading);
+            body.addView(form,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout actions=new LinearLayout(requireContext());
+            Button cancel=new Button(requireContext()),submit=new Button(requireContext());
+            cancel.setText("Cancel");submit.setText(confirm);
+            actions.addView(cancel,new LinearLayout.LayoutParams(0,dp(60),1));
+            LinearLayout.LayoutParams primary=new LinearLayout.LayoutParams(0,dp(60),1);
+            primary.leftMargin=dp(12);
+            actions.addView(submit,primary);
+            LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,-2);
+            actionParams.topMargin=dp(24);
+            body.addView(actions,actionParams);
+            cancel.setOnClickListener(v->dismiss());
+            submit.setOnClickListener(v->{if(save.save())dismiss();});
+            return new MaterialAlertDialogBuilder(requireContext()).setView(body).create();
+        }
+        @Override public void onStart(){
+            super.onStart();
+            if(form==null || save==null)dismissAllowingStateLoss();
+        }
+    }
+    private void stylePicker(Spinner picker,List<String> names){
+        picker.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,names){
+            @Override public View getView(int position,View convertView,ViewGroup parent){
+                TextView text=label(getItem(position),16,INK,false);
+                text.setGravity(Gravity.CENTER_VERTICAL);
+                text.setMinHeight(dp(52));text.setPadding(dp(16),dp(8),dp(40),dp(8));
+                return text;
+            }
+        });
+        picker.setBackground(inputSurface());
+        picker.setMinimumHeight(dp(52));
+        Drawable arrow=androidx.core.content.ContextCompat.getDrawable(this,R.drawable.ic_chevron_down);
+        if(arrow!=null){
+            arrow=arrow.mutate();arrow.setTint(MUTED);
+            LayerDrawable layers=new LayerDrawable(new Drawable[]{inputSurface(),arrow});
+            layers.setLayerSize(1,dp(20),dp(20));
+            layers.setLayerGravity(1,Gravity.END|Gravity.CENTER_VERTICAL);
+            layers.setLayerInsetRight(1,dp(14));
+            picker.setBackground(layers);
+        }
+    }
+    private void requiredCaption(LinearLayout column){
+        if(column.getChildCount()==0 || !(column.getChildAt(0) instanceof TextView))return;
+        TextView caption=(TextView)column.getChildAt(0);
+        String text=caption.getText()+"\n(required)";
+        android.text.SpannableString styled=new android.text.SpannableString(text);
+        styled.setSpan(new android.text.style.ForegroundColorSpan(0xffb3402a),
+            text.indexOf("(required)"),text.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        caption.setText(styled);
     }
     private TextView dateField(LinearLayout form,String title){
-        TextView date=label(LocalDate.now().toString(),16,INK,false);
-        date.setPadding(dp(12),dp(12),dp(12),dp(12));date.setBackground(bg(SAND,14));date.setTag(LocalDate.now().toString());
+        TextView date=label(displayDate(LocalDate.now()),16,INK,false);
+        date.setPadding(dp(16),0,dp(16),0);date.setGravity(Gravity.CENTER_VERTICAL);date.setMinHeight(dp(52));date.setBackground(inputSurface());date.setTag(LocalDate.now().toString());
         field(form,title,date);
         date.setOnClickListener(v->{LocalDate d=LocalDate.parse(String.valueOf(date.getTag()));
-            new DatePickerDialog(this,(p,y,m,day)->{String value=LocalDate.of(y,m+1,day).toString();date.setTag(value);date.setText(value);},
+            new DatePickerDialog(this,(p,y,m,day)->{String value=LocalDate.of(y,m+1,day).toString();date.setTag(value);date.setText(displayDate(LocalDate.parse(value)));},
                 d.getYear(),d.getMonthValue()-1,d.getDayOfMonth()).show();});
         return date;
+    }
+    private String displayDate(LocalDate date){
+        return date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM uuuu",Locale.ENGLISH));
     }
     private EditText input(LinearLayout form,String title,String initial,boolean numeric){
         EditText edit=new EditText(this);edit.setText(initial);edit.setTextSize(16);edit.setTextColor(INK);
         if(numeric)edit.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        edit.setPadding(dp(12),dp(10),dp(12),dp(10));edit.setBackground(bg(SAND,14));field(form,title,edit);return edit;
+        edit.setMinHeight(dp(52));edit.setPadding(dp(16),dp(10),dp(16),dp(10));edit.setBackground(inputSurface());field(form,title,edit);return edit;
     }
     private void field(LinearLayout box,String title,View view){
-        box.addView(label(title,14,MUTED,true));box.addView(view);
+        TextView caption=label(title,14,MUTED,true);
+        LinearLayout.LayoutParams captionParams=new LinearLayout.LayoutParams(-1,-2);
+        captionParams.topMargin=dp(12);
+        box.addView(caption,captionParams);
+        box.addView(view);
     }
     private TextView label(String text,int size,int color,boolean bold){
         TextView t=new TextView(this);t.setText(text);t.setTextSize(size);t.setTextColor(color);
         t.setPadding(0,dp(4),0,dp(4));
         t.setTypeface(ResourcesCompat.getFont(this,bold?R.font.manrope_extrabold:R.font.manrope_medium));return t;
+    }
+    private GradientDrawable inputSurface(){
+        GradientDrawable surface=bg(0xfff6f1e7,16);
+        surface.setStroke(dp(1),0xffe9e1cf);return surface;
     }
     private GradientDrawable bg(int color,int radius){
         GradientDrawable b=new GradientDrawable();b.setColor(color);b.setCornerRadius(dp(radius));
