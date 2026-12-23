@@ -19,10 +19,10 @@ public interface SyncDao {
     @Update
     void update(SyncEntity syncEntity);
 
-    @Query("SELECT * FROM sync_queue WHERE status = 'PENDING' OR status = 'FAILED' ORDER BY lastAttemptAt ASC")
+    @Query("SELECT * FROM sync_queue WHERE status = 'PENDING' OR status = 'FAILED' ORDER BY lastAttemptAt ASC, id ASC")
     List<SyncEntity> getPendingSyncItems();
 
-    @Query("SELECT * FROM sync_queue WHERE status = 'PENDING' OR status = 'FAILED' ORDER BY lastAttemptAt ASC")
+    @Query("SELECT * FROM sync_queue WHERE status = 'PENDING' OR status = 'FAILED' ORDER BY lastAttemptAt ASC, id ASC")
     LiveData<List<SyncEntity>> getPendingSyncItemsLiveData();
 
     @Query("SELECT * FROM sync_queue WHERE status = 'COMPLETED' ORDER BY lastAttemptAt DESC LIMIT 3")

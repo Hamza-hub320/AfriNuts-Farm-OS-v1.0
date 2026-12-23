@@ -216,6 +216,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        com.afrinuts.farmos.data.notifications.WarehousePushTokens.register(this);
         currentNavItem = 0;
         setNavItemSelected(0);
         loadFarmData();
@@ -385,7 +386,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void navigateToFinance() {
-        if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(2, sessionManager.getUserRole())) {
+        if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole(),sessionManager.getBusinessRoles())) {
             android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(2), android.widget.Toast.LENGTH_LONG).show();
             return;
         }
@@ -705,7 +706,7 @@ public class MainActivity extends AppCompatActivity {
         int inactiveColor = Color.rgb(201, 194, 180);
         int activeColor = ContextCompat.getColor(this, android.R.color.white);
         boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
-        boolean financeAllowed=com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole());
+        boolean financeAllowed=com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole(),sessionManager.getBusinessRoles());
         if (navFinance != null) navFinance.setVisibility((tablet || financeAllowed) ? View.VISIBLE : View.GONE);
         setHomeNavState(navHome, navHomeIcon, navHomeText, position == 0, inactiveColor, activeColor);
         setHomeNavState(navFarm, navFarmIcon, navFarmText, position == 1, inactiveColor, activeColor);
@@ -752,7 +753,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, 1, 1f);
         LinearLayout[] items = getResources().getConfiguration().smallestScreenWidthDp >= 600
                 ? new LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navCompliance, navPlant}
-                : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole())
+                : com.afrinuts.farmos.utils.AccessMap.canOpenHub(2,sessionManager.getUserRole(),sessionManager.getBusinessRoles())
                     ? new LinearLayout[]{navHome, navFarm, navFinance, navAnalytics, navCompliance, navPlant}
                     : new LinearLayout[]{navHome, navFarm, navAnalytics, navCompliance, navPlant};
         if (sessionManager.getUserRole() == UserEntity.UserRole.FORKLIFT_OPERATOR

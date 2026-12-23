@@ -273,6 +273,13 @@ public class AutoSyncWorker extends Worker {
                 new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
         if (!session.isLoggedIn() || session.getUserRole() == null) return true;
         String type = item.getEntityType();
+        if ("finance_record".equals(type)) {
+            com.afrinuts.farmos.data.local.entity.FinanceRecordEntity row =
+                database.financeRecordDao().get(item.getEntityStringId());
+            if (row == null) return false;
+            com.google.gson.JsonObject payload=com.google.gson.JsonParser.parseString(row.payloadJson).getAsJsonObject();
+            return !java.util.Objects.equals(session.getUserUid(),com.afrinuts.farmos.utils.FinanceState.str(payload,"actorUid"));
+        }
         if ("warehouse_setup".equals(type)) {
             UserEntity user = database.userDao().getUserByUid(session.getUserUid());
             return !com.afrinuts.farmos.utils.AccessMap.canUseFab("WAREHOUSE_SETUP",
@@ -411,6 +418,9 @@ public class AutoSyncWorker extends Worker {
                     case "supplier_disputes":
                         syncSupplierDispute(syncItem);
                         break;
+                    case "finance_record":
+                        syncFinanceRecord(syncItem);
+                        break;
                     case "integrity_finding":
                         syncIntegrityFinding(syncItem);
                         break;
@@ -484,6 +494,7 @@ public class AutoSyncWorker extends Worker {
             return batch != null && batch.isKernel() ? "kernel_quality_batches" : "rcn_quality_batches";
         }
         switch (item.getEntityType()) {
+            case "finance_record": return "finance_records";
             case "integrity_finding":
                 return SyncCollectionNames.integrity();
             case "suppliers":
@@ -1379,6 +1390,37 @@ public class AutoSyncWorker extends Worker {
                 firebaseManager.deleteSupplierDispute(farmId, syncItem.getEntityId());
                 break;
         }
+    }
+
+    private void syncFinanceRecord(SyncEntity item) throws Exception {
+        if (item.getAction() != SyncEntity.SyncAction.CREATE) throw new IllegalStateException("Financial records are append-only");
+        com.afrinuts.farmos.data.local.entity.FinanceRecordEntity row = database.financeRecordDao().get(item.getEntityStringId());
+        if (row == null || row.farmId != Long.parseLong(item.getFarmId())) throw new IllegalStateException("Financial record missing");
+        String collection = "AUDIT".equals(row.kind) ? "finance_audit_events" : com.afrinuts.farmos.utils.FinanceStore.collection(row.kind);
+        com.google.firebase.firestore.DocumentReference ref=FirebaseFirestore.getInstance()
+            .collection(COLLECTION_FARMS).document(item.getFarmId()).collection(collection).document(row.id);
+        org.json.JSONObject json=new org.json.JSONObject(row.payloadJson);
+        if(json.has("attachmentLocalPath")) {
+            java.io.File file=new java.io.File(json.getString("attachmentLocalPath"));
+            String id=json.getString("attachmentId");
+            if(!file.isFile() || !id.matches("[a-fA-F0-9-]{36}"))throw new IllegalStateException("Finance attachment unavailable");
+            com.google.firebase.storage.StorageReference storage=com.google.firebase.storage.FirebaseStorage.getInstance()
+                .getReference().child("farms/"+item.getFarmId()+"/documents/finance/"+id);
+            Tasks.await(storage.putFile(android.net.Uri.fromFile(file)),60,TimeUnit.SECONDS);
+            json.remove("attachmentLocalPath"); json.put("attachmentStoragePath",storage.getPath());
+        }
+        java.util.Map<String,Object> payload=new java.util.HashMap<>();
+        java.util.Iterator<String> keys=json.keys();
+        while(keys.hasNext()) { String key=keys.next(); Object value=json.get(key); payload.put(key,value==org.json.JSONObject.NULL?null:value); }
+        Tasks.await(FirebaseFirestore.getInstance().runTransaction(tx->{
+            DocumentSnapshot existing=tx.get(ref);
+            if (!existing.exists()) tx.set(ref,payload);
+            else if (!row.id.equals(existing.getString("id"))) {
+                throw new IllegalStateException("Financial record conflict");
+            }
+            return null;
+        }),60,TimeUnit.SECONDS);
+        database.financeRecordDao().markSynced(row.id);
     }
 
     private void syncIntegrityFinding(SyncEntity syncItem) throws Exception {

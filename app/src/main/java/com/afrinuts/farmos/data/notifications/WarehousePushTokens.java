@@ -27,19 +27,26 @@ public final class WarehousePushTokens {
         return u!=null && u.getUid().equals(s.getUserUid())
                 && ("FORKLIFT_OPERATOR".equals(role)||"SUPERVISOR".equals(role));
     }
+    private static boolean eligibleForPush(Context c) {
+        if(eligible(c)) return true;
+        SessionManager s=new SessionManager(c);
+        FirebaseUser u=FirebaseAuth.getInstance().getCurrentUser();
+        return s.isLoggedIn() && u!=null && u.getUid().equals(s.getUserUid()) &&
+            com.afrinuts.farmos.utils.AccessMap.canRecordReceipt(s.getUserRole(),s.getBusinessRoles());
+    }
     public static void register(Context c) {
         Context app=c.getApplicationContext();
-        if (!eligible(app)) return;
+        if (!eligibleForPush(app)) return;
         FirebaseMessaging.getInstance().getToken().addOnSuccessListener(t->register(app,t));
     }
     public static void register(Context c,String token) {
         Context app=c.getApplicationContext();
-        if (!eligible(app) || token==null || token.isEmpty()) return;
+        if (!eligibleForPush(app) || token==null || token.isEmpty()) return;
         SessionManager session=new SessionManager(app);
         String uid=session.getUserUid(), role=String.valueOf(session.getUserRole());
         FirebaseFirestore db=FirebaseFirestore.getInstance();
         db.collection("users").document(uid).get().addOnSuccessListener(user->{
-            if (!eligible(app) || !uid.equals(new SessionManager(app).getUserUid()) || !user.exists()
+            if (!eligibleForPush(app) || !uid.equals(new SessionManager(app).getUserUid()) || !user.exists()
                     || Boolean.FALSE.equals(user.getBoolean("isActive")) || !role.equals(user.getString("role"))) return;
             Object farm=user.get("farmId"); if(farm==null)return;
             String farmId=String.valueOf(farm);

@@ -28,6 +28,7 @@ public class SessionManager {
         editor.putLong(KEY_USER_ID, user.getLocalId());
         editor.putString(KEY_USER_NAME, user.getName());
         editor.putString(KEY_USER_ROLE, user.getRole().name());
+        editor.putString("business_roles", user.getBusinessRoles());
         editor.putString(KEY_USER_UID, user.getUid());
         editor.putBoolean(KEY_IS_LOGGED_IN, true);
         editor.apply();
@@ -60,6 +61,20 @@ public class SessionManager {
 
     public String getUserName() {
         return pref.getString(KEY_USER_NAME, null);
+    }
+
+    public String getBusinessRoles() {
+        if (pref.contains("business_roles")) return pref.getString("business_roles", "");
+        String uid=getUserUid();
+        if (uid == null) return "";
+        try {
+            UserEntity user=java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(context).userDao().getUserByUid(uid)
+            ).get(3, java.util.concurrent.TimeUnit.SECONDS);
+            String roles=user == null ? "" : user.getBusinessRoles();
+            pref.edit().putString("business_roles", roles == null ? "" : roles).apply();
+            return roles == null ? "" : roles;
+        } catch (Exception e) { return ""; }
     }
 
     public String getUserUid() {

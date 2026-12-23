@@ -1,0 +1,18 @@
+package com.afrinuts.farmos.utils;
+
+import com.afrinuts.farmos.data.local.entity.UserEntity.UserRole;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class FinanceAccessTest {
+    @Test public void financeRolesAndPrecedence() {
+        assertEquals("CEO",AccessMap.financeCapacity(UserRole.OWNER,""));
+        assertEquals("CEO",AccessMap.financeCapacity(UserRole.CEO,""));
+        assertEquals("CFO",AccessMap.financeCapacity(UserRole.MANAGER,"COMMERCIAL_DIRECTOR,CFO"));
+        assertEquals("COMMERCIAL_DIRECTOR",AccessMap.financeCapacity(UserRole.MANAGER,"COMMERCIAL_DIRECTOR"));
+        assertFalse(AccessMap.canOpenFinance(UserRole.MANAGER,""));
+        assertFalse(AccessMap.canOpenFinance(UserRole.SUPERVISOR,"CFO"));
+        assertFalse(AccessMap.canRecordReceipt(UserRole.MANAGER,"COMMERCIAL_DIRECTOR"));
+        assertArrayEquals(new String[]{"SALE_PAYMENTS"},AccessMap.hubTabs(2,UserRole.MANAGER,"COMMERCIAL_DIRECTOR"));
+    }
+}

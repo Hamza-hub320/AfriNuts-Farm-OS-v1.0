@@ -761,3 +761,36 @@ exports.dispatchEmail = onDocumentCreated({
   const result = await response.json();
   if (result.ok !== true) throw new Error('Dispatch email endpoint is not ready');
 });
+
+// Notify finance chiefs when a receipt reversal leaves a dispatched sale short.
+exports.financeReceiptReversalAlert = onDocumentCreated({
+  document:'farms/{farmId}/finance_audit_events/{id}', retry:true
+}, async e => {
+  const a=data(e.data);
+  if(!a || a.kind!=='RECEIPT_REVERSED_AFTER_DISPATCH')return;
+  const f=farm(e.params.farmId);
+  const tokens=await f.collection('warehouse_push_tokens').get();
+  for(const t of tokens.docs) {
+    const token=t.data(), u=data(await db.collection('users').doc(token.uid).get());
+    if(!u || u.isActive===false || String(u.farmId)!==e.params.farmId)continue;
+    const roles=Array.isArray(u.businessRoles)?u.businessRoles:String(u.businessRoles||'').split(',');
+    if(!['OWNER','CEO'].includes(u.role) && !(u.role==='MANAGER' && roles.some(r=>String(r).trim().toUpperCase()==='CFO')))continue;
+    const claim=e.data.ref.collection('push_receipts').doc(D.key(token.token));
+    const claimed=await db.runTransaction(async tx=>{
+      if((await tx.get(claim)).exists)return false;
+      tx.create(claim,{claimedAt:now()});return true;
+    });
+    if(!claimed)continue;
+    try {
+      await getMessaging().send({token:token.token,notification:{
+        title:'Receipt reversed after dispatch',
+        body:'Review the sale payment audit for '+String(a.saleId||'the sale')+'.'
+      },data:{type:'finance_reversal',saleId:String(a.saleId||'')}});
+    } catch(err) {
+      await claim.delete();
+      if(['messaging/registration-token-not-registered','messaging/invalid-registration-token'].includes(err.code))
+        await t.ref.delete();
+      else throw err;
+    }
+  }
+});

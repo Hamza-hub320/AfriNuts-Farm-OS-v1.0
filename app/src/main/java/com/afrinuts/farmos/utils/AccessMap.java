@@ -26,7 +26,7 @@ public final class AccessMap {
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
                         || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR;
             case "FinanceHubActivity":
-                return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
+                return canOpenFinance(role, businessRoles);
             case "ComplianceHubActivity":
                 return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
                         || role == UserRole.COMPLIANCE_OFFICER;
@@ -140,7 +140,7 @@ public final class AccessMap {
             case 1: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.WORKER
                     || role == UserRole.FIELD_OFFICER || role == UserRole.CEO
                     || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR;
-            case 2: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
+            case 2: return canOpenFinance(role, businessRoles);
             case 3: return canViewAnalytics(role);
             case 4: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
                     || role == UserRole.COMPLIANCE_OFFICER;
@@ -155,7 +155,7 @@ public final class AccessMap {
         switch (hub) {
             case 3: return "Reports are not available for your role";
             case 1: return "Farm operations are only accessible to Owners, Managers, CEO, Workers, and Field Officers";
-            case 2: return "Expenses are only accessible to Owners, Managers and CEO";
+            case 2: return "Finance is available to CEO, Owner, CFO and Commercial Directors for their own sales";
             case 4: return "Compliance is only accessible to Owners, Managers, CEO and Compliance Officers";
             case 5: return "Plant is only accessible to Owners, CEO, Compliance Officers, Supervisors, QC Officers, Operators and Forklift Operators";
             default: return "You don't have permission to access this section";
@@ -183,7 +183,8 @@ public final class AccessMap {
         if (!canOpenHub(hub, role, businessRoles)) return new String[0];
         switch (hub) {
             case 1: return farmTabs(role);
-            case 2: return new String[]{"REVENUE", "EXPENSES"};
+            case 2: return financeCapacity(role, businessRoles).equals("COMMERCIAL_DIRECTOR")
+                    ? new String[]{"SALE_PAYMENTS"} : new String[]{"OVERVIEW", "SALE_PAYMENTS", "FINANCE_AUDIT"};
             case 3: return role == UserRole.QC_OFFICER ? new String[]{"QUALITY"}
                     : new String[]{"QUALITY", "TRACEABILITY", "BULK", "REPORTS"};
             case 4: return new String[]{"PROGRAMMES", "CHECKS", "DOCUMENTS", "DUE_EXPIRING"};
@@ -225,6 +226,10 @@ public final class AccessMap {
     public static boolean canUseFab(String action, UserRole role, String businessRoles) {
         if (role == null || action == null) return false;
         switch (action) {
+            case "RECORD_RECEIPT":
+                return canRecordReceipt(role, businessRoles);
+            case "WAIVE_DISPATCH":
+                return role == UserRole.OWNER || role == UserRole.CEO;
             case "ADD_BLOCK":
                 return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
             case "ADD_TASK":
@@ -265,6 +270,28 @@ public final class AccessMap {
         for (String role : roles.split(",")) {
             if ("NDC_MANAGER".equalsIgnoreCase(role.trim())) return true;
         }
+        return false;
+    }
+
+    public static String financeCapacity(UserRole role, String roles) {
+        if (role == UserRole.OWNER || role == UserRole.CEO) return "CEO";
+        if (role != UserRole.MANAGER) return "";
+        if (hasBusinessRole(roles, "CFO")) return "CFO";
+        return hasBusinessRole(roles, "COMMERCIAL_DIRECTOR") ? "COMMERCIAL_DIRECTOR" : "";
+    }
+
+    public static boolean canOpenFinance(UserRole role, String roles) {
+        return !financeCapacity(role, roles).isEmpty();
+    }
+
+    public static boolean canRecordReceipt(UserRole role, String roles) {
+        String capacity = financeCapacity(role, roles);
+        return capacity.equals("CEO") || capacity.equals("CFO");
+    }
+
+    private static boolean hasBusinessRole(String roles, String wanted) {
+        if (roles == null) return false;
+        for (String role : roles.split(",")) if (wanted.equalsIgnoreCase(role.trim())) return true;
         return false;
     }
 
