@@ -2,6 +2,9 @@ package com.afrinuts.farmos.utils;
 
 import com.google.gson.*;
 import java.util.*;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 
 public final class FinanceDisplay {
     private FinanceDisplay() {}
@@ -13,6 +16,28 @@ public final class FinanceDisplay {
     }
     public static boolean flag(JsonObject o,String k) {
         return o.has(k) && !o.get(k).isJsonNull() && o.get(k).getAsBoolean();
+    }
+    public static int balanceDueDays(JsonObject sale) {
+        try {
+            JsonElement value=sale.get("balanceDueDays");
+            if(value==null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return 5;
+            int days=value.getAsBigDecimal().intValueExact();
+            return days>=0 && days<=365?days:5;
+        } catch(Exception ignored) { return 5; }
+    }
+    private static LocalDate calendarDate(String value) {
+        try {
+            if(!value.matches("\\d{4}-\\d{2}-\\d{2}")) return null;
+            return LocalDate.parse(value);
+        } catch(Exception ignored) { return null; }
+    }
+    public static String balanceDueDate(JsonObject sale) {
+        if(!sale.has("delivery") || !sale.get("delivery").isJsonObject()) return "";
+        LocalDate delivery=calendarDate(FinanceState.str(sale.getAsJsonObject("delivery"),"deliveryDate"));
+        if(delivery==null) return "";
+        String explicit=FinanceState.str(sale,sale.has("agreedBalanceDueDate")?"agreedBalanceDueDate":"balanceDueDate");
+        LocalDate agreed=calendarDate(explicit);
+        return (agreed!=null?agreed:delivery.plusDays(balanceDueDays(sale))).toString();
     }
     public static void derive(JsonObject sale) {
         JsonArray events=array(sale,"events");
@@ -36,16 +61,23 @@ public final class FinanceDisplay {
         sale.addProperty("partial",paid>0&&paid<total);
         if(delivery!=null)sale.add("delivery",delivery);else sale.remove("delivery");
         if(waiver!=null)sale.add("waiver",waiver);else sale.remove("waiver");
+        if(!sale.has("agreedBalanceDueDate")) {
+            String explicit=FinanceState.str(sale,"balanceDueDate");
+            sale.addProperty("agreedBalanceDueDate",calendarDate(explicit)==null?null:explicit);
+        }
+        sale.addProperty("balanceDueDays",balanceDueDays(sale));
+        String due=balanceDueDate(sale);
+        sale.addProperty("balanceDueDate",due.isEmpty()?null:due);
         sale.addProperty("state",FinanceState.state(!FinanceState.str(sale,"invoiceNumber").isEmpty(),
             number(sale,"dispatchedAt")>0,delivery!=null,paid,total,expected));
     }
     public static long overdueDays(JsonObject sale) {
-        if(number(sale,"outstanding")==0 || !sale.has("delivery")) return 0;
-        String due=FinanceState.str(sale,"balanceDueDate");
-        try {
-            java.time.LocalDate date=due.isEmpty()?java.time.LocalDate.parse(FinanceState.str(sale.getAsJsonObject("delivery"),"deliveryDate")):java.time.LocalDate.parse(due);
-            return Math.max(0,java.time.temporal.ChronoUnit.DAYS.between(date,java.time.LocalDate.now()));
-        } catch(Exception e){return 0;}
+        return overdueDays(sale,LocalDate.now(ZoneId.of("Africa/Abidjan")));
+    }
+    public static long overdueDays(JsonObject sale,LocalDate today) {
+        if(number(sale,"outstanding")<=0) return 0;
+        LocalDate date=calendarDate(balanceDueDate(sale));
+        return date==null?0:Math.max(0,ChronoUnit.DAYS.between(date,today));
     }
     public static String money(long n) { return String.format(Locale.US,"%,d",n); }
 }
