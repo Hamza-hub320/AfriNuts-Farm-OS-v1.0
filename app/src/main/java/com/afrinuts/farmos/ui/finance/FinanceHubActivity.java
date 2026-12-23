@@ -270,7 +270,7 @@ public class FinanceHubActivity extends BaseHubActivity {
     }
     private LinearLayout metric(String title,long value,String sub,int color){
         LinearLayout box=card(color);int fg=color==GREEN?WHITE:INK;
-        box.setMinimumHeight(dp(color==AMBER || color==RED ? 172 : 144));
+        box.setMinimumHeight(dp(color==AMBER || color==RED ? 190 : 144));
         if(color==GREEN){
             GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff147747,GREEN});
             gradient.setCornerRadius(dp(22));box.setBackground(gradient);
@@ -286,7 +286,19 @@ public class FinanceHubActivity extends BaseHubActivity {
         androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
             amount,12,24,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         box.addView(amount);
-        box.addView(label("FCFA · "+sub,13,fg,false));return box;
+        if(color==AMBER || color==RED){
+            TextView currency=label("FCFA",13,fg,false);
+            LinearLayout.LayoutParams currencyParams=new LinearLayout.LayoutParams(-1,-2);
+            currencyParams.topMargin=dp(10);
+            box.addView(currency,currencyParams);
+            TextView status=label(sub,13,fg,false);
+            LinearLayout.LayoutParams statusParams=new LinearLayout.LayoutParams(-1,-2);
+            statusParams.topMargin=dp(12);
+            box.addView(status,statusParams);
+        } else {
+            box.addView(label("FCFA · "+sub,13,fg,false));
+        }
+        return box;
     }
     private void salesList(){
         List<JsonObject> all=sales();
