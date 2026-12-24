@@ -392,16 +392,12 @@ public class QualityBatchDetailActivity extends BaseActivity {
         TextView deliveryWeight = findViewById(R.id.tvWeightValue);
         if (deliveryWeight != null) deliveryWeight.setText(String.format(Locale.getDefault(), "%.0f kg", batch.getWeightKg()));
 
-        // View existing traceability for all roles; generation is editor-only.
+        // A trace is opened here only after the automatic creation path has stored it.
         if (btnGenerateTraceability != null) {
             if (hasTraceability) {
                 btnGenerateTraceability.setVisibility(View.VISIBLE);
                 btnGenerateTraceability.setText("View trace");
                 btnGenerateTraceability.setOnClickListener(v -> openTraceability());
-            } else if (sessionManager.canEditData()) {
-                btnGenerateTraceability.setVisibility(View.VISIBLE);
-                btnGenerateTraceability.setText("Generate traceability");
-                btnGenerateTraceability.setOnClickListener(v -> generateTraceability());
             } else {
                 btnGenerateTraceability.setVisibility(View.GONE);
                 btnGenerateTraceability.setOnClickListener(null);
@@ -710,7 +706,6 @@ public class QualityBatchDetailActivity extends BaseActivity {
         });
     }
 
-    // ✅ Generate Traceability
     private void openTraceability() {
         if (batch == null) return;
         executor.execute(() -> {
@@ -725,89 +720,6 @@ public class QualityBatchDetailActivity extends BaseActivity {
                 startActivity(intent);
             });
         });
-    }
-
-    private void generateTraceability() {
-        if (batch == null) {
-            Toast.makeText(this, "No batch to generate traceability for", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        // ✅ SOP §4.5 + §4.6 guard
-        if (!batch.isSaleable()) {
-            Toast.makeText(this, batch.getSaleBlockReason(), Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (batch == null) {
-            Toast.makeText(this, "No batch to generate traceability for", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        // Check if batch is complete
-        if (batch.getMoistureContent() <= 0 && batch.getNutCountPerKg() <= 0) {
-            Toast.makeText(this, "Batch needs quality metrics first", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        Toast.makeText(this, "Generating traceability...", Toast.LENGTH_SHORT).show();
-
-        new Thread(() -> {
-            try {
-                // Check if traceability already exists
-                BatchTraceabilityEntity existing = database.batchTraceabilityDao()
-                        .getByQualityBatchId(batch.getId());
-
-                if (existing != null) {
-                    runOnUiThread(() -> {
-                        Toast.makeText(this, "Traceability already exists for this batch", Toast.LENGTH_SHORT).show();
-                    });
-                    return;
-                }
-
-                // Create new traceability
-                BatchTraceabilityEntity traceability = new BatchTraceabilityEntity(
-                        batch.getFarmId(),
-                        batch.getBatchNumber(),
-                        batch.getProcessingDate(),
-                        batch.getWeightKg(),
-                        batch.getQualityGrade().getDisplayName(),
-                        0
-                );
-
-                traceability.setQualityBatchId(batch.getId());
-                traceability.setSupplierId(batch.getSupplierId());
-
-                String supplierName = "Supplier " + batch.getSupplierId();
-                if (supplier != null) {
-                    supplierName = supplier.getName();
-                }
-                traceability.setSupplierName(supplierName);
-                traceability.setQualityGrade(batch.getQualityGrade().getDisplayName());
-                traceability.setTraceabilityUrl(
-                        traceability.generateTraceabilityUrl(batch.getBatchNumber()));
-
-                // Save to database
-                long id = database.batchTraceabilityDao().insert(traceability);
-                Log.d(TAG, "Created traceability with ID: " + id);
-
-                // Queue for sync
-                if (!firestoreSyncManager.isRemoteUpdate()) {
-                    syncManager.queueForSync("batch_traceability", id, SyncEntity.SyncAction.CREATE);
-                    syncManager.triggerAutoSync();
-                }
-
-                runOnUiThread(() -> {
-                    Toast.makeText(this, "Traceability generated!", Toast.LENGTH_SHORT).show();
-                    loadBatchData();
-                });
-
-            } catch (Exception e) {
-                Log.e(TAG, "Error creating traceability", e);
-                runOnUiThread(() -> {
-                    Toast.makeText(this, "Error generating traceability: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                });
-            }
-        }).start();
     }
 
     // ✅ Export QR Code

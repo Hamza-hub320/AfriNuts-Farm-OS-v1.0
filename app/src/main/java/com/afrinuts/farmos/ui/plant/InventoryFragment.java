@@ -111,7 +111,7 @@ public class InventoryFragment extends Fragment {
             UserEntity loadedUser = db.userDao().getUserByUid(uid);
             long fid = loadedUser == null ? farmId : loadedUser.getFarmId();
             if (loadedUser != null) user = loadedUser;
-            new TraceabilityAutoCreator(requireContext().getApplicationContext(), fid).createMissingTraceabilities();
+            new TraceabilityAutoCreator(requireContext().getApplicationContext(), fid).createMissingTraceabilitiesNow();
             List<QualityBatchEntity> batches = db.qualityBatchDao().getActiveBatchesByFarmId(fid);
             Map<Long,List<com.afrinuts.farmos.data.local.entity.WarehousePartEntity>> loadedParts=new HashMap<>();
             for(com.afrinuts.farmos.data.local.entity.WarehousePartEntity part:db.warehouseDao().parts(fid))

@@ -18,6 +18,9 @@ public interface BatchTraceabilityDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     long insert(BatchTraceabilityEntity traceability);
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    long insertIfAbsent(BatchTraceabilityEntity traceability);
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void insertAll(List<BatchTraceabilityEntity> traceabilities);
 

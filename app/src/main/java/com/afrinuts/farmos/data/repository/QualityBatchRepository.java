@@ -17,6 +17,7 @@ import com.afrinuts.farmos.data.remote.EntityMapper;
 import com.afrinuts.farmos.data.sync.FirestoreSyncManager;
 import com.afrinuts.farmos.data.sync.SyncManager;
 import com.afrinuts.farmos.utils.QualityGradeCalculator;
+import com.afrinuts.farmos.utils.TraceabilityAutoCreator;
 import com.google.firebase.firestore.DocumentSnapshot;
 
 import java.util.List;
@@ -256,8 +257,20 @@ public class QualityBatchRepository {
                                 syncManager.queueForSync("suppliers", supplierId, SyncEntity.SyncAction.UPDATE);
                         }
                     }
-                    syncManager.triggerAutoSync();
                 }
+
+                // A QC save that makes the persisted lot saleable also puts it in Trace/In Store.
+                // Ensure completes before the UI reports success; existing traces are untouched.
+                if (target.isSaleable()) {
+                    try {
+                        new TraceabilityAutoCreator(context, target.getFarmId())
+                                .ensureTraceabilityForBatch(target);
+                    } catch (Exception traceError) {
+                        throw new IllegalStateException("QC was saved, but traceability could not be created for lot "
+                                + target.getBatchNumber() + ". Please retry the QC save.", traceError);
+                    }
+                }
+                if (!firestoreSyncManager.isRemoteUpdate()) syncManager.triggerAutoSync();
 
                 mainHandler.post(() -> callback.onSuccess(true));
 

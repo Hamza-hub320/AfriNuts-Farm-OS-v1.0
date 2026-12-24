@@ -35,118 +35,63 @@ public class TraceabilityAutoCreator {
         this.farmId = farmId;
     }
 
-    /**
-     * ✅ Check all completed batches and create traceability for those missing it
-     */
+    /** Legacy role-gated safety net for eligible batches created before automatic tracing. */
     public void createMissingTraceabilities() {
-        com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role=new SessionManager(context).getUserRole();
-        if(!com.afrinuts.farmos.data.sync.SyncRoles.traceCreator(role))return;
         new Thread(() -> {
             try {
-                Log.d(TAG, "Checking for missing traceabilities...");
-
-                // Get all quality batches
-                List<QualityBatchEntity> batches = database.qualityBatchDao()
-                        .getBatchesByFarmId(farmId);
-
-                int created = 0;
-                for (QualityBatchEntity batch : batches) {
-                    if(role==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER && !batch.isRcn())continue;
-                    // ✅ SOP §4.5 + §4.6: skip uninspected and rejected batches
-                    if (!batch.isSaleable()) {
-                        Log.d(TAG, "Skipping traceability for " + batch.getBatchNumber()
-                                + ": " + batch.getSaleBlockReason());
-                        continue;
-                    }
-                    // Check if batch is complete
-                    if (isBatchComplete(batch)) {
-                        // Check if traceability already exists
-                        BatchTraceabilityEntity existing = database.batchTraceabilityDao()
-                                .getByQualityBatchId(batch.getId());
-
-                        if (existing == null) {
-                            createTraceability(batch);
-                            created++;
-                        }
-                    }
-                }
-
-                Log.d(TAG, "✅ Created " + created + " new traceability records");
-
+                createMissingTraceabilitiesNow();
             } catch (Exception e) {
                 Log.e(TAG, "Error creating missing traceabilities", e);
             }
         }).start();
     }
 
-    /**
-     * ✅ Create traceability for a specific batch
-     */
+    /** Synchronous backfill used by inventory before it snapshots trace IDs. */
+    public int createMissingTraceabilitiesNow() {
+        com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = new SessionManager(context).getUserRole();
+        if (!com.afrinuts.farmos.data.sync.SyncRoles.traceCreator(role)) return 0;
+        int created = 0;
+        List<QualityBatchEntity> batches = database.qualityBatchDao().getBatchesByFarmId(farmId);
+        try {
+            for (QualityBatchEntity batch : batches) {
+                if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER && !batch.isRcn()) continue;
+                if (batch.isSaleable() && ensureTraceabilityForBatch(batch)) created++;
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException("Unable to backfill traceability", e);
+        }
+        Log.d(TAG, "Created " + created + " new traceability records");
+        return created;
+    }
+
+    /** Creates at most one trace for an eligible persisted lot. Existing traces are never touched. */
+    public boolean ensureTraceabilityForBatch(QualityBatchEntity batch) throws Exception {
+        if (batch == null || !batch.isSaleable()) return false;
+        if (database.batchTraceabilityDao().getByQualityBatchId(batch.getId()) != null) {
+            Log.d(TAG, "Traceability already exists for batch: " + batch.getBatchNumber());
+            return false;
+        }
+        return createTraceability(batch);
+    }
+
+    /** Compatibility wrapper for older non-UI callers. */
     public void createTraceabilityForBatch(long batchId) {
         new Thread(() -> {
             try {
                 QualityBatchEntity batch = database.qualityBatchDao().getBatchById(batchId);
-                if (batch == null) {
-                    Log.e(TAG, "Batch not found with ID: " + batchId);
-                    return;
-                }
-
-                // ✅ SOP §4.5 + §4.6
-                if (!batch.isSaleable()) {
-                    Log.d(TAG, "Cannot create traceability for " + batch.getBatchNumber()
-                            + ": " + batch.getSaleBlockReason());
-                    return;
-                }
-
-                if (isBatchComplete(batch)) {
-                    // Check if traceability already exists
-                    BatchTraceabilityEntity existing = database.batchTraceabilityDao()
-                            .getByQualityBatchId(batch.getId());
-
-                    if (existing == null) {
-                        createTraceability(batch);
-                    } else {
-                        Log.d(TAG, "Traceability already exists for batch: " + batch.getBatchNumber());
-                    }
-                } else {
-                    Log.d(TAG, "Batch not complete for traceability: " + batch.getBatchNumber());
-                }
+                if (batch == null) throw new IllegalStateException("Batch not found with ID: " + batchId);
+                ensureTraceabilityForBatch(batch);
             } catch (Exception e) {
                 Log.e(TAG, "Error creating traceability for batch", e);
             }
         }).start();
     }
 
-    private boolean isBatchComplete(QualityBatchEntity batch) {
-        // Check if batch has quality metrics
-        boolean hasQualityMetrics = batch.getMoistureContent() > 0 ||
-                batch.getNutCountPerKg() > 0 ||
-                batch.getDefectiveRate() > 0 ||
-                batch.getKernelRatio() > 0;
-
-        // Check if batch has supplier
-        boolean hasSupplier = (batch.getSupplierId() != null && batch.getSupplierId() > 0)
-                || (batch.isRcn() && new com.afrinuts.farmos.utils.SessionManager(context).getUserRole()
-                == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER);
-
-        // Check if batch has quality grade
-        boolean hasGrade = batch.getQualityGrade() != null;
-
-        Log.d(TAG, "Batch complete check for " + batch.getBatchNumber() + ": " +
-                "hasQualityMetrics=" + hasQualityMetrics +
-                ", hasSupplier=" + hasSupplier +
-                ", hasGrade=" + hasGrade);
-
-        return hasQualityMetrics && hasSupplier && hasGrade;
-    }
-
-    private void createTraceability(QualityBatchEntity batch) {
-        try {
-
+    private boolean createTraceability(QualityBatchEntity batch) throws Exception {
             if (!batch.isSaleable()) {
                 Log.w(TAG, "createTraceability called on non-saleable batch "
                         + batch.getBatchNumber() + ": " + batch.getSaleBlockReason());
-                return;
+                return false;
             }
 
             Log.d(TAG, "Creating traceability for batch: " + batch.getBatchNumber());
@@ -238,27 +183,6 @@ public class TraceabilityAutoCreator {
             // 3. ✅ Create sustainability metrics JSON
             String sustainabilityMetrics = createSustainabilityMetricsJson(batch);
 
-            // 4. ✅ Check if traceability already exists
-            BatchTraceabilityEntity existing = database.batchTraceabilityDao()
-                    .getByQualityBatchId(batch.getId());
-
-            if (existing != null) {
-                Log.d(TAG, "Traceability already exists for batch: " + batch.getBatchNumber());
-                // ✅ Update existing with latest data
-                existing.setBuyer(buyer);
-                existing.setRevenueId(harvestCycleId);
-                existing.setWeightKg(traceabilityWeight);
-                existing.setRawWeightKg(batch.getWeightKg());
-                existing.setKernelWeightKg(revenueWeight);
-                existing.setYieldPercentage(revenueWeight > 0 ? (revenueWeight / batch.getWeightKg()) * 100 : 0);
-                existing.setTotalAmount(totalAmount);
-                existing.setSustainabilityMetrics(sustainabilityMetrics);
-                existing.setUpdatedAt(System.currentTimeMillis());
-                database.batchTraceabilityDao().update(existing);
-                Log.d(TAG, "Updated existing traceability with latest data");
-                return;
-            }
-
             // Set all fields
             traceability.setQualityBatchId(batch.getId());
             traceability.setSupplierId(batch.getSupplierId());
@@ -293,12 +217,16 @@ public class TraceabilityAutoCreator {
             // ✅ Set sustainability metrics
             traceability.setSustainabilityMetrics(sustainabilityMetrics);
 
-            // ✅ Generate traceability URL
+            // Build the public trace URL
             traceability.setTraceabilityUrl(
                     traceability.generateTraceabilityUrl(batch.getBatchNumber()));
 
             // Save to database
-            long id = database.batchTraceabilityDao().insert(traceability);
+            long id = database.batchTraceabilityDao().insertIfAbsent(traceability);
+            if (id <= 0) {
+                Log.d(TAG, "Traceability was concurrently created for batch: " + batch.getBatchNumber());
+                return false;
+            }
             Log.d(TAG, "✅ Created traceability with ID: " + id +
                     " and signature: " + verificationCode);
             Log.d(TAG, "Created traceability with ID: " + id +
@@ -311,10 +239,7 @@ public class TraceabilityAutoCreator {
                 syncManager.queueForSync("batch_traceability", id, SyncEntity.SyncAction.CREATE);
                 syncManager.triggerAutoSync();
             }
-
-        } catch (Exception e) {
-            Log.e(TAG, "Error creating traceability", e);
-        }
+            return true;
     }
 
     private String createSustainabilityMetricsJson(QualityBatchEntity batch) {

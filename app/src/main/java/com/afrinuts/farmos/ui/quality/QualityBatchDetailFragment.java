@@ -162,8 +162,7 @@ public class QualityBatchDetailFragment extends Fragment {
         btnRegrade.setOnClickListener(v -> showEditDialog(true));
         btnTrace.setVisibility(View.GONE);
         btnTrace.setOnClickListener(v -> {
-            if (batch != null && btnTrace.getText().toString().equalsIgnoreCase("View trace")) openTraceability();
-            else generateTraceability();
+            if (batch != null && btnTrace.getVisibility() == View.VISIBLE) openTraceability();
         });
         View supplierLink = root.findViewById(R.id.tvSupplierSeeAll);
         if (supplierLink != null) supplierLink.setOnClickListener(v -> viewSupplier());
@@ -261,8 +260,9 @@ public class QualityBatchDetailFragment extends Fragment {
 
         double score = batch.isKernel() ? batch.getKernelQualityScore() : batch.getRcnQualityScore();
         root.<TextView>findViewById(R.id.tvQualityScoreLab).setText(String.format(Locale.getDefault(), "%.0f / 100", score));
-        btnTrace.setVisibility(hasTrace || session.canEditData() ? View.VISIBLE : View.GONE);
-        btnTrace.setText(hasTrace ? "View trace" : "Generate traceability");
+        btnTrace.setVisibility(hasTrace ? View.VISIBLE : View.GONE);
+        btnTrace.setText("View trace");
+        btnTrace.setOnClickListener(hasTrace ? v -> openTraceability() : null);
         if (batch.isKernel()) {
             btnEdit.setText(batch.getKernelQcDate() > 0 ? "Re-record Kernel QC" : "Record Kernel QC");
             btnEdit.setOnClickListener(v -> openKernelQc());
@@ -494,7 +494,7 @@ public class QualityBatchDetailFragment extends Fragment {
         topRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         MaterialButton edit = actionButton(batch != null && batch.isKernel() ? (batch.getKernelQcDate() > 0 ? "Re-record Kernel QC" : "Record Kernel QC") : "Edit", 0xFF0E6B3C, 0xFFFFFFFF, false);
         MaterialButton export = actionButton("Export QR", 0xFFFFFFFF, 0xFF1C1B1A, true);
-        MaterialButton trace = actionButton("Generate Traceability", 0xFFFFFFFF, 0xFF1C1B1A, true);
+        MaterialButton trace = actionButton("View trace", 0xFFFFFFFF, 0xFF1C1B1A, true);
         MaterialButton share = actionButton("Share", 0xFFFFFFFF, 0xFF1C1B1A, true);
         if (batch == null || !batch.isKernel()) edit.setText("Correct QC");
         MaterialButton regrade = actionButton("Re-grade", 0xFFF3EAD8, 0xFF1C1B1A, false);
@@ -521,12 +521,8 @@ public class QualityBatchDetailFragment extends Fragment {
         export.setEnabled(canSell); export.setAlpha(canSell ? 1f : 0.4f);
         share.setEnabled(canSell); share.setAlpha(canSell ? 1f : 0.4f);
         trace.setVisibility(btnTrace.getVisibility());
-        if (btnTrace.getText().toString().equalsIgnoreCase("View trace")) {
-            trace.setText("Generate Traceability");
-            trace.setOnClickListener(v -> openTraceability());
-        } else {
-            trace.setOnClickListener(v -> generateTraceability());
-        }
+        trace.setText("View trace");
+        trace.setOnClickListener(btnTrace.getVisibility() == View.VISIBLE ? v -> openTraceability() : null);
         edit.setOnClickListener(v -> { if (batch != null && batch.isKernel()) openKernelQc(); else showEditDialog(false); });
         regrade.setOnClickListener(v -> showEditDialog(true));
         export.setOnClickListener(v -> exportQRCode());
@@ -728,30 +724,6 @@ public class QualityBatchDetailFragment extends Fragment {
                 intent.putExtra(com.afrinuts.farmos.ui.traceability.TraceabilityDetailActivity.EXTRA_TRACEABILITY_ID, trace.getId());
                 startActivity(intent);
             });
-        });
-    }
-
-    private void generateTraceability() {
-        if (batch == null || !batch.isSaleable()) {
-            if (isAdded()) Toast.makeText(requireContext(), batch == null ? "No batch to generate traceability for" : batch.getSaleBlockReason(), Toast.LENGTH_LONG).show();
-            return;
-        }
-        executor.execute(() -> {
-            try {
-                if (database.batchTraceabilityDao().getByQualityBatchId(batch.getId()) != null) { loadBatch(); return; }
-                BatchTraceabilityEntity trace = new BatchTraceabilityEntity(batch.getFarmId(), batch.getBatchNumber(), batch.getProcessingDate(), batch.getWeightKg(), batch.getQualityGrade().getDisplayName(), 0);
-                trace.setQualityBatchId(batch.getId()); trace.setSupplierId(batch.getSupplierId());
-                trace.setSupplierName(supplier == null ? "Supplier " + batch.getSupplierId() : supplier.getName());
-                trace.setQualityGrade(batch.getQualityGrade().getDisplayName());
-                trace.setTraceabilityUrl(trace.generateTraceabilityUrl(batch.getBatchNumber()));
-                long id = database.batchTraceabilityDao().insert(trace);
-                SyncManager sync = SyncManager.getInstance(requireContext());
-                FirestoreSyncManager firestore = FirestoreSyncManager.getInstance(requireContext());
-                if (!firestore.isRemoteUpdate()) { sync.queueForSync("batch_traceability", id, SyncEntity.SyncAction.CREATE); sync.triggerAutoSync(); }
-                loadBatch();
-            } catch (Exception e) {
-                if (isAdded()) requireActivity().runOnUiThread(() -> Toast.makeText(requireContext(), "Unable to generate traceability", Toast.LENGTH_LONG).show());
-            }
         });
     }
 

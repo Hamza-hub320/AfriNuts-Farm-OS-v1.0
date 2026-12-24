@@ -30,7 +30,6 @@ import com.afrinuts.farmos.data.repository.QualityBatchRepository;
 import com.afrinuts.farmos.data.repository.SupplierRepository;
 import com.afrinuts.farmos.utils.BatchNumberGenerator;
 import com.afrinuts.farmos.utils.QualityGradeCalculator;
-import com.afrinuts.farmos.utils.TraceabilityAutoCreator;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
@@ -609,10 +608,6 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                         public void onSuccess(Boolean result) {
                             if (getActivity() != null) {
                                 getActivity().runOnUiThread(() -> {
-
-                                    TraceabilityAutoCreator autoCreator = new TraceabilityAutoCreator(
-                                            getContext(), farmId);
-                                    autoCreator.createMissingTraceabilities();
 
                                     Toast.makeText(getContext(), "Quality metrics updated!", Toast.LENGTH_SHORT).show();
                                     if (listener != null) listener.onBatchAdded();

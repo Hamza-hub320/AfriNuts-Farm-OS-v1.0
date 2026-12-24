@@ -92,7 +92,7 @@ public class BatchTraceabilityRepository extends BaseRepository {
                     traceability.setTotalAmount(revenue.getTotalAmount());
                 }
 
-                // ✅ Generate traceability URL
+                // Build the public trace URL
                 traceability.setTraceabilityUrl(
                         traceability.generateTraceabilityUrl(batch.getBatchNumber()));
 
@@ -189,7 +189,7 @@ public class BatchTraceabilityRepository extends BaseRepository {
                 traceability.setSupplierName(supplierName != null ? supplierName : "Unknown Supplier");
                 traceability.setQualityGrade(batch.getQualityGrade().getDisplayName());
 
-                // Generate traceability URL
+                // Build the public trace URL
                 traceability.setTraceabilityUrl(
                         traceability.generateTraceabilityUrl(batch.getBatchNumber()));
 

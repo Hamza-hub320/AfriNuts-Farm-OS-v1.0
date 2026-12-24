@@ -526,7 +526,6 @@ public class RcnIntakeDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragm
             return;
         }
 
-        long batchId = updated.getId();
         qualityBatchRepository.updateBatch(updated,
                 new QualityBatchRepository.RepositoryCallback<Boolean>() {
                     @Override
@@ -536,12 +535,7 @@ public class RcnIntakeDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragm
                             Toast.makeText(getContext(),
                                     "RCN quality recorded for " + updated.getBatchNumber(),
                                     Toast.LENGTH_LONG).show();
-                            if (new com.afrinuts.farmos.utils.SessionManager(requireContext()).getUserRole()
-                                    == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER) {
-                                new com.afrinuts.farmos.utils.TraceabilityAutoCreator(requireContext().getApplicationContext(), farmId)
-                                        .createTraceabilityForBatch(batchId);
-                            }
-                            if (listener != null) listener.onBatchCreated(batchId);
+                            if (listener != null) listener.onBatchCreated(updated.getId());
                             dismiss();
                         });
                     }

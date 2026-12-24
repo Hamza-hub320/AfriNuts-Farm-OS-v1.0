@@ -41,7 +41,8 @@ import java.util.Locale;
                 )
         },
         indices = {
-                @Index(value = {"masterBatchId"})
+                @Index(value = {"masterBatchId"}),
+                @Index(value = {"qualityBatchId"}, unique = true)
         })
 public class BatchTraceabilityEntity {
 
@@ -285,7 +286,7 @@ public class BatchTraceabilityEntity {
         this.updatedAt = now;
         this.isSynced = false;
 
-        // Generate traceability URL
+        // Build the public trace URL
         this.traceabilityUrl = generateTraceabilityUrl(batchNumber);
     }
 
