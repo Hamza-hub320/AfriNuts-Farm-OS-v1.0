@@ -143,6 +143,8 @@ public class FinanceHubActivity extends BaseHubActivity {
         capacity=AccessMap.financeCapacity(sessionManager.getUserRole(),sessionManager.getBusinessRoles());
         keys=AccessMap.hubTabs(2,sessionManager.getUserRole(),sessionManager.getBusinessRoles());
         if(keys.length==0){finish();return;}
+        TextView title=findViewById(R.id.financeTitleText);
+        if(title!=null)title.setText("COMMERCIAL_DIRECTOR".equals(capacity)?"My sales":"Finance");
         TextView date=findViewById(R.id.financeDateText);
         if(date!=null)date.setText(new SimpleDateFormat("EEE, MMM d",Locale.getDefault()).format(new Date()));
         wireNotificationBell(R.id.financeNotificationButton);
@@ -393,8 +395,48 @@ public class FinanceHubActivity extends BaseHubActivity {
         }
         return box;
     }
+    private LinearLayout textMetric(String title,String value,String sub,int color){
+        LinearLayout box=card(color);int fg=color==GREEN?WHITE:INK;
+        box.setMinimumHeight(dp(144));
+        box.addView(label(title,14,fg,true));
+        TextView amount=label(value,24,fg,true);
+        amount.setMaxLines(1);
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+            amount,12,24,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        box.addView(amount);
+        box.addView(label(sub,13,fg,false));
+        return box;
+    }
+    private void mySalesMetrics(List<JsonObject> sorted){
+        long outstanding=0;int unpaid=0;List<JsonObject> awaiting=new ArrayList<>();
+        for(JsonObject sale:sorted){
+            long due=FinanceDisplay.number(sale,"outstanding");
+            if(!FinanceState.str(sale,"invoiceNumber").isEmpty()&&due>0){outstanding+=due;unpaid++;}
+            if(upfrontPending(sale))awaiting.add(sale);
+        }
+        String awaitingSub=awaiting.isEmpty()?"No dispatch held":"Dispatch held — "+
+            FinanceState.str(awaiting.get(0),"buyerName")+(awaiting.size()>1?" +"+(awaiting.size()-1)+" more":"");
+        LinearLayout row=new LinearLayout(this){
+            @Override protected void onMeasure(int widthSpec,int heightSpec){
+                super.onMeasure(widthSpec,heightSpec);
+                if(getChildCount()!=3)return;
+                View left=getChildAt(0),right=getChildAt(2);int height=Math.max(left.getMeasuredHeight(),right.getMeasuredHeight());
+                left.measure(View.MeasureSpec.makeMeasureSpec(left.getMeasuredWidth(),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));
+                right.measure(View.MeasureSpec.makeMeasureSpec(right.getMeasuredWidth(),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));
+            }
+        };
+        row.setOrientation(LinearLayout.HORIZONTAL);row.setBaselineAligned(false);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(0,dp(6),0,dp(6));
+        row.addView(metric("My sales outstanding",outstanding,unpaid==0?"none of my sales unpaid":unpaid+" of my sales unpaid",GREEN),lp);
+        row.addView(new View(this),dp(8),1);
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,-2,1);rp.setMargins(0,dp(6),0,dp(6));
+        row.addView(textMetric("Awaiting upfront",awaiting.size()+" "+plural(awaiting.size(),"sale","sales"),awaitingSub,WHITE),rp);
+        content.addView(row,new LinearLayout.LayoutParams(-1,-2));
+    }
     private void salesList(){
         List<JsonObject> all=sales();
+        boolean ownSales="COMMERCIAL_DIRECTOR".equals(capacity);
+        if(ownSales)filter="All";
         com.google.android.material.chip.ChipGroup chips=new com.google.android.material.chip.ChipGroup(this){
             @Override protected void onMeasure(int width,int height){
                 int available=View.MeasureSpec.getSize(width);
@@ -416,7 +458,7 @@ public class FinanceHubActivity extends BaseHubActivity {
             chip.setOnClickListener(v->{filter=name;render();});
             chips.addView(chip);
         }
-        content.addView(chips,new LinearLayout.LayoutParams(-1,-2));
+        if(!ownSales)content.addView(chips,new LinearLayout.LayoutParams(-1,-2));
         all.sort((a,b)->{
             int pa=priority(a),pb=priority(b);if(pa!=pb)return Integer.compare(pa,pb);
             if(pa==0)return Long.compare(FinanceDisplay.overdueDays(b),FinanceDisplay.overdueDays(a));
@@ -427,14 +469,27 @@ public class FinanceHubActivity extends BaseHubActivity {
             }
             return Long.compare(FinanceDisplay.number(b,"createdAt"),FinanceDisplay.number(a,"createdAt"));
         });
+        if(ownSales){
+            mySalesMetrics(all);
+            LinearLayout heading=row();heading.setGravity(Gravity.CENTER_VERTICAL);heading.setPadding(0,dp(8),0,dp(4));
+            heading.addView(label("My sale payments",20,INK,true),new LinearLayout.LayoutParams(0,-2,1));
+            heading.addView(label(all.size()+" "+plural(all.size(),"sale","sales"),13,MUTED,true));content.addView(heading);
+        }
         int shown=0;
         for(JsonObject sale:all)if(matches(sale,filter)){
             if(++shown>100){content.addView(label("Showing first 100 matching sales",13,MUTED,false));break;}
             content.addView(saleCard(sale));
         }
         if(shown==0)content.addView(cardText(all.isEmpty()
-            ?"No sale payments yet — a sale appears here when a buyer accepts an offer."
+            ?(ownSales?"No sales yet — a sale you create appears here when a buyer accepts an offer.":"No sale payments yet — a sale appears here when a buyer accepts an offer.")
             :"No sales match this filter.",WHITE));
+        if(ownSales){
+            LinearLayout note=row();note.setGravity(Gravity.TOP);note.setPadding(dp(2),dp(10),dp(2),dp(4));
+            ImageView lock=new ImageView(this);lock.setImageResource(R.drawable.ic_attention_lock);lock.setColorFilter(0xff80601d);
+            LinearLayout.LayoutParams icon=new LinearLayout.LayoutParams(dp(16),dp(16));icon.topMargin=dp(2);note.addView(lock,icon);
+            TextView copy=label("Payment status for your sales only. Receipts are recorded by CFO/CEO in the Finance hub — if a buyer says they have paid, tell Sekou or Hamza and the status updates here once recorded.",11,MUTED,false);
+            copy.setPadding(dp(8),0,0,0);note.addView(copy,new LinearLayout.LayoutParams(0,-2,1));content.addView(note);
+        }
     }
     private LinearLayout saleCard(JsonObject sale){
         LinearLayout card=card(0xfffafafa);
@@ -524,6 +579,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         return (packed?"Kernel":"RCN")+" · "+FinanceDisplay.money(FinanceState.wholeFcfa(weight))+" kg";
     }
     private String stateLabel(JsonObject sale){
+        if("COMMERCIAL_DIRECTOR".equals(capacity)&&!FinanceDisplay.flag(sale,"approved"))return "PENDING APPROVAL — CFO/CEO";
         String state=FinanceState.str(sale,"state").replace('_',' ');
         if(FinanceDisplay.overdueDays(sale)>0)return state+" · OVERDUE";
         if(!"AGREED".equals(state)&&!"RECONCILED".equals(state)
@@ -531,6 +587,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         return state;
     }
     private int stateBackground(JsonObject sale){
+        if("COMMERCIAL_DIRECTOR".equals(capacity)&&!FinanceDisplay.flag(sale,"approved"))return 0xffeae5dc;
         if(FinanceDisplay.overdueDays(sale)>0)return RED;
         String state=FinanceState.str(sale,"state");
         if("RECONCILED".equals(state))return GREEN;
@@ -539,6 +596,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         return 0xffdcece2;
     }
     private int stateTextColor(JsonObject sale){
+        if("COMMERCIAL_DIRECTOR".equals(capacity)&&!FinanceDisplay.flag(sale,"approved"))return MUTED;
         if(FinanceDisplay.overdueDays(sale)>0)return 0xffb3402a;
         String state=FinanceState.str(sale,"state");
         if("RECONCILED".equals(state))return WHITE;
@@ -730,11 +788,16 @@ public class FinanceHubActivity extends BaseHubActivity {
         }
         if(FinanceDisplay.number(sale,"dispatchedAt")>0 && (chief() ||
             ("COMMERCIAL_DIRECTOR".equals(capacity) && sessionManager.getUserUid().equals(FinanceState.str(sale,"createdBy"))))){
-            if(!sale.has("delivery")){
+            if(!sale.has("delivery")||sale.get("delivery").isJsonNull()||!sale.get("delivery").isJsonObject()){
                 titles.add("Record delivery");actions.add(()->deliveryDialog(sale));
-            }else{
+            }else if(chief()){
                 JsonObject delivery=sale.getAsJsonObject("delivery");
                 titles.add("Reverse delivery");actions.add(()->reasonDialog(sale,delivery,"DELIVERY_REVERSAL","DELIVERY_REVERSED"));
+                if(!FinanceState.str(delivery,"attachmentId").isEmpty()){
+                    titles.add("Open delivery attachment");actions.add(()->openEvidence(delivery));
+                }
+            }else{
+                JsonObject delivery=sale.getAsJsonObject("delivery");
                 if(!FinanceState.str(delivery,"attachmentId").isEmpty()){
                     titles.add("Open delivery attachment");actions.add(()->openEvidence(delivery));
                 }
@@ -743,7 +806,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         if(chief())for(JsonObject receipt:receipts)if(!FinanceState.str(receipt,"attachmentId").isEmpty()){
             titles.add("Open bank advice");actions.add(()->openEvidence(receipt));break;
         }
-        if(titles.isEmpty()){Toast.makeText(this,"No actions available",Toast.LENGTH_SHORT).show();return;}
+        if(titles.isEmpty())return;
         LinearLayout panel=column();panel.setPadding(dp(6),dp(6),dp(6),dp(6));
         GradientDrawable surface=bg(0xffffffff,18);surface.setStroke(dp(1),0xffe4dac5);
         panel.setBackground(surface);
@@ -773,7 +836,12 @@ public class FinanceHubActivity extends BaseHubActivity {
         TextView title=label("Sale payment",20,INK,true);title.setGravity(Gravity.CENTER);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         ImageView more=circleIcon(R.drawable.ic_more_horiz,"Sale payment actions");
-        more.setOnClickListener(v->detailMenu(more,sale));header.addView(more,dp(44),dp(44));
+        more.setOnClickListener(v->detailMenu(more,sale));
+        boolean ownCd="COMMERCIAL_DIRECTOR".equals(capacity)&&sessionManager.getUserUid().equals(FinanceState.str(sale,"createdBy"));
+        boolean hasMenuAction=chief()||ownCd&&((FinanceDisplay.number(sale,"dispatchedAt")>0&&
+            (!sale.has("delivery")||!sale.get("delivery").isJsonObject()))||
+            (sale.has("delivery")&&sale.get("delivery").isJsonObject()&&!FinanceState.str(sale.getAsJsonObject("delivery"),"attachmentId").isEmpty()));
+        more.setVisibility(hasMenuAction?View.VISIBLE:View.GONE);header.addView(more,dp(44),dp(44));
         header.setPadding(0,0,0,dp(6));root.addView(header);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         long total=FinanceDisplay.number(sale,"totalFcfa"),paid=FinanceDisplay.number(sale,"received");
@@ -787,7 +855,8 @@ public class FinanceHubActivity extends BaseHubActivity {
         identityText.addView(label(buyer,21,INK,true));
         identityText.addView(label(fullLot(sale)+" ·\n"+detailProduct(sale),13,MUTED,false));
         identity.addView(identityText,new LinearLayout.LayoutParams(0,-2,1));hero.addView(identity);
-        String state=FinanceState.str(sale,"state").replace('_',' ').toLowerCase(Locale.ENGLISH);
+        String state="COMMERCIAL_DIRECTOR".equals(capacity)&&!FinanceDisplay.flag(sale,"approved")
+            ?"Pending approval — CFO/CEO":FinanceState.str(sale,"state").replace('_',' ').toLowerCase(Locale.ENGLISH);
         if(!state.isEmpty())state=Character.toUpperCase(state.charAt(0))+state.substring(1);
         if(FinanceDisplay.overdueDays(sale)>0)state+=" · balance overdue";
         TextView statePill=detailPill(state,stateTextColor(sale),stateBackground(sale),false);
@@ -814,7 +883,8 @@ public class FinanceHubActivity extends BaseHubActivity {
         stat(stats,"Agreed price",FinanceDisplay.money(FinanceDisplay.number(sale,"pricePerKgFcfa"))+" FCFA/kg",false);
         int split=(int)FinanceDisplay.number(sale,"upfrontPercent");
         stat(stats,"Terms",split+" / "+(100-split),false);
-        body.addView(stats,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams statsParams=new LinearLayout.LayoutParams(-1,-2);
+        statsParams.topMargin=dp(12);body.addView(stats,statsParams);
         List<JsonObject> receipts=activeReceipts(sale);
         JsonObject delivery=sale.has("delivery")&&sale.get("delivery").isJsonObject()?sale.getAsJsonObject("delivery"):null;
         JsonObject waiver=sale.has("waiver")&&sale.get("waiver").isJsonObject()?sale.getAsJsonObject("waiver"):null;
@@ -827,7 +897,8 @@ public class FinanceHubActivity extends BaseHubActivity {
         String accepted=displayWhen(sale,"acceptedAt");
         String approver=FinanceState.str(sale,"approvedByName");
         if(approver.isEmpty())approver=FinanceState.str(sale,"approvedBy");
-        String agreedNote=joined("Buyer accepted the offer",accepted,approver.isEmpty()?"":"approved by "+approver);
+        String agreedNote=joined("Buyer accepted the offer",accepted,
+            "COMMERCIAL_DIRECTOR".equals(capacity)&&!FinanceDisplay.flag(sale,"approved")?"Pending approval — CFO/CEO":approver.isEmpty()?"":"approved by "+approver);
         String[] notes={agreedNote,
             invoice.isEmpty()?"Awaiting invoice":joined("Invoice "+invoice,money(total),displayWhen(sale,"invoiceAt")),
             done[2]?receiptProof(receipts,expected,false):joined(money(Math.max(0,expected-paid))+" still short",receiptProof(receipts,expected,false)),
@@ -849,7 +920,8 @@ public class FinanceHubActivity extends BaseHubActivity {
         timelineHead.addView(label(completed+" of 7",13,MUTED,true));timeline.addView(timelineHead);
         for(int i=0;i<steps.length;i++)
             timelineStep(timeline,(i+1)+" "+steps[i],notes[i],done[i],i==current,i==5&&overdue,i==6);
-        body.addView(timeline);
+        LinearLayout.LayoutParams timelineParams=new LinearLayout.LayoutParams(-1,-2);
+        timelineParams.topMargin=dp(12);body.addView(timeline,timelineParams);
         LinearLayout receiptCard=detailCard(),receiptHead=row();receiptHead.setGravity(Gravity.CENTER_VERTICAL);
         List<JsonObject> allReceipts=new ArrayList<>();
         for(JsonElement e:FinanceDisplay.array(sale,"events"))if(e.isJsonObject()&&"RECEIPT".equals(FinanceState.str(e.getAsJsonObject(),"kind")))allReceipts.add(e.getAsJsonObject());
@@ -869,8 +941,10 @@ public class FinanceHubActivity extends BaseHubActivity {
         if(allReceipts.isEmpty())receiptCard.addView(label("No receipts recorded",13,MUTED,false));
         body.addView(receiptCard);
         LinearLayout actions=row();actions.setGravity(Gravity.CENTER_VERTICAL);
-        if(Arrays.asList(keys).contains("FINANCE_AUDIT")){
-            TextView audit=detailButton("Audit trail",false,()->{closeDetail();showAudit(FinanceState.str(sale,"offerId"));});
+        if(Arrays.asList(keys).contains("FINANCE_AUDIT")||ownCd){
+            TextView audit=detailButton("Audit trail",false,()->{
+                if(ownCd)openOwnSaleAudit(sale);else{closeDetail();showAudit(FinanceState.str(sale,"offerId"));}
+            });
             actions.addView(audit,new LinearLayout.LayoutParams(0,dp(52),1));
         }
         if(chief()){
@@ -1192,6 +1266,16 @@ public class FinanceHubActivity extends BaseHubActivity {
             auditSaleId=saleId;auditFilter="All";render();
         }
     }
+    private void openOwnSaleAudit(JsonObject sale){
+        auditSaleId=FinanceState.str(sale,"offerId");auditFilter="All";selected=sale;beginDetail("sale_audit");
+        LinearLayout root=column();root.setPadding(dp(18),dp(8),dp(18),0);root.setBackgroundColor(0xfff7f3eb);
+        LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView back=circleIcon(R.drawable.ic_finance_back_chevron,"Back");back.setOnClickListener(v->detail(sale));header.addView(back,dp(44),dp(44));
+        TextView title=label("Audit trail",20,INK,true);title.setGravity(Gravity.CENTER);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));header.addView(new View(this),dp(44),dp(44));root.addView(header);
+        ScrollView scroll=new ScrollView(this);LinearLayout body=column();body.setPadding(0,dp(10),0,dp(20));
+        scroll.addView(body);auditList(auditSaleId,body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));presentDetail(root);
+    }
     private String auditCategory(String kind){
         if(kind.contains("REVERS"))return "Reversals";
         if((kind.contains("WAIVER")||kind.contains("WAIVED")))return "Waivers";
@@ -1251,7 +1335,7 @@ public class FinanceHubActivity extends BaseHubActivity {
             chip.setOnClickListener(v->{auditFilter=name;render();});chips.addView(chip);
         }
         target.addView(chips);
-        if(selectedId!=null){
+        if(selectedId!=null&&!("COMMERCIAL_DIRECTOR".equals(capacity))){
             TextView scope=label("Sale: "+selectedId+"  ·  Show all",13,GREEN,true);
             scope.setOnClickListener(v->{auditSaleId=null;auditFilter="All";render();});target.addView(scope);
         }
