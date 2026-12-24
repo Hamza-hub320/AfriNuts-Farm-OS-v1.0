@@ -46,6 +46,7 @@ public class FinanceHubActivity extends BaseHubActivity {
     private Dialog detailDialog;
     private JsonObject selected;
     private String focusedSaleId="", focusedType="";
+    private String detailMode="", detailOriginTab="";
     private FrameLayout detailPane;
     private java.io.File pendingEvidence;
     private String pendingEvidenceName;
@@ -174,7 +175,7 @@ public class FinanceHubActivity extends BaseHubActivity {
     private final android.os.Handler dayHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable dayRefresh=new Runnable(){
         @Override public void run(){
-            render();refreshFocusedDetail();scheduleDayRefresh();
+            render();refreshOpenDetail();scheduleDayRefresh();
         }
     };
     private void scheduleDayRefresh(){
@@ -184,7 +185,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         dayHandler.postDelayed(dayRefresh,Math.max(1000,delay));
     }
     @Override protected void onResume(){
-        super.onResume();scheduleDayRefresh();render();refreshFocusedDetail();
+        super.onResume();scheduleDayRefresh();render();refreshOpenDetail();
     }
     @Override protected void onPause(){
         dayHandler.removeCallbacks(dayRefresh);super.onPause();
@@ -205,7 +206,7 @@ public class FinanceHubActivity extends BaseHubActivity {
                         new Thread(()->{
                             store.cache(response);
                             JsonObject merged=store.withLocal(response.deepCopy());
-                            runOnUiThread(()->{if(!isFinishing()){data=merged;loaded=true;offline=false;render();refreshFocusedDetail();}});
+                            runOnUiThread(()->{if(!isFinishing()){data=merged;loaded=true;offline=false;render();refreshOpenDetail();}});
                         }).start();
                     }
                     public void onError(String message){
@@ -745,6 +746,7 @@ public class FinanceHubActivity extends BaseHubActivity {
     }
     private void detail(JsonObject sale){detail(sale,"");}
     private void detail(JsonObject sale,String focusKind){
+        beginDetail("sale");
         focusedSaleId="";focusedType="";focusedScroll=null;
         selected=sale;
         LinearLayout root=column();root.setPadding(dp(18),dp(8),dp(18),0);root.setBackgroundColor(0xfff7f3eb);
@@ -862,16 +864,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         }
         LinearLayout.LayoutParams actionSpace=new LinearLayout.LayoutParams(-1,-2);
         actionSpace.topMargin=dp(12);body.addView(actions,actionSpace);
-        if(detailPane!=null){detailPane.setVisibility(View.VISIBLE);detailPane.removeAllViews();detailPane.addView(root);}
-        else {
-            detailDialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
-            detailDialog.setContentView(root);
-            detailDialog.setOnDismissListener(d->{detailDialog=null;selected=null;});
-            detailDialog.show();
-            Window window=detailDialog.getWindow();
-            if(window!=null){window.setLayout(-1,-1);window.setStatusBarColor(0xfff7f3eb);
-                window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);}
-        }
+        presentDetail(root);
         if(!focusKind.isEmpty()){
             View focus;
             if(focusKind.contains("RECEIPT"))focus=receiptCard;
@@ -904,10 +897,54 @@ public class FinanceHubActivity extends BaseHubActivity {
         return Math.max(0,FinanceDisplay.number(sale,"expectedUpfront")-FinanceDisplay.number(sale,"received"));
     }
     private ScrollView focusedScroll;
-    private void refreshFocusedDetail(){
-        if(focusedType.isEmpty())return;
-        for(JsonObject sale:sales())if(focusedSaleId.equals(FinanceState.str(sale,"offerId"))){
-            focusedDetail(sale,focusedType.equals("dispatch"));return;
+    private String currentTabKey(){
+        if(tabs==null||keys==null||tabs.getSelectedTabPosition()<0||tabs.getSelectedTabPosition()>=keys.length)return "";
+        return keys[tabs.getSelectedTabPosition()];
+    }
+    private void beginDetail(String mode){
+        boolean open=detailPane!=null&&detailPane.getVisibility()==View.VISIBLE||detailDialog!=null&&detailDialog.isShowing();
+        if(!open)detailOriginTab=currentTabKey();
+        detailMode=mode;
+    }
+    private void presentDetail(View root){
+        if(detailPane!=null){detailPane.setVisibility(View.VISIBLE);detailPane.removeAllViews();detailPane.addView(root);return;}
+        if(detailDialog!=null&&detailDialog.isShowing()){
+            detailDialog.setContentView(root);
+        }else{
+            final Dialog dialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
+            detailDialog=dialog;
+            dialog.setCancelable(true);
+            dialog.setContentView(root);
+            dialog.setOnDismissListener(d->{
+                if(detailDialog!=dialog)return;
+                detailDialog=null;
+                clearDetailState();
+                returnToDetailOrigin();
+            });
+            dialog.show();
+        }
+        Window window=detailDialog.getWindow();
+        if(window!=null){window.setLayout(-1,-1);window.setStatusBarColor(0xfff7f3eb);
+            window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);}
+    }
+    private void clearDetailState(){
+        selected=null;focusedSaleId="";focusedType="";focusedScroll=null;detailMode="";
+    }
+    private void returnToDetailOrigin(){
+        if(!detailOriginTab.isEmpty()&&tabs!=null&&keys!=null){
+            int index=Arrays.asList(keys).indexOf(detailOriginTab);
+            if(index>=0&&tabs.getSelectedTabPosition()!=index)tabs.selectTab(tabs.getTabAt(index));
+        }
+        detailOriginTab="";
+        if(!isFinishing())render();
+    }
+    private void refreshOpenDetail(){
+        if(detailMode.isEmpty()||selected==null)return;
+        String id=detailMode.equals("sale")?FinanceState.str(selected,"offerId"):focusedSaleId;
+        for(JsonObject sale:sales())if(id.equals(FinanceState.str(sale,"offerId"))){
+            if(detailMode.equals("sale"))detail(sale);
+            else focusedDetail(sale,detailMode.equals("dispatch"));
+            return;
         }
     }
     private void focusMenu(View anchor,JsonObject sale){
@@ -938,6 +975,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         body.addView(detailButton(title,primary,action),p);
     }
     private void focusedDetail(JsonObject sale,boolean dispatch){
+        beginDetail(dispatch?"dispatch":"overdue");
         int savedScroll=focusedScroll==null?0:focusedScroll.getScrollY();
         boolean same=FinanceState.str(sale,"offerId").equals(focusedSaleId)&&
             (dispatch?"dispatch":"overdue").equals(focusedType);
@@ -1098,14 +1136,7 @@ public class FinanceHubActivity extends BaseHubActivity {
             TextView noteText=label(note,13,MUTED,true);noteText.setPadding(dp(8),0,0,0);
             noteRow.addView(noteText,new LinearLayout.LayoutParams(0,-2,1));body.addView(noteRow);
         }
-        if(detailPane!=null){detailPane.setVisibility(View.VISIBLE);detailPane.removeAllViews();detailPane.addView(root);}
-        else {
-            detailDialog=new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);
-            detailDialog.setContentView(root);detailDialog.setOnDismissListener(d->{detailDialog=null;selected=null;focusedSaleId="";focusedType="";});
-            detailDialog.show();Window window=detailDialog.getWindow();
-            if(window!=null){window.setLayout(-1,-1);window.setStatusBarColor(0xfff7f3eb);
-                window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);}
-        }
+        presentDetail(root);
         final int y=savedScroll;scroll.post(()->scroll.scrollTo(0,y));
     }
     private LinearLayout detailValueStandalone(String key,String value){
@@ -1130,9 +1161,9 @@ public class FinanceHubActivity extends BaseHubActivity {
             bg(primary?GREEN:SAND,30),null));button.setOnClickListener(v->run.run());return button;
     }
     private void closeDetail(){
-        if(detailDialog!=null){detailDialog.dismiss();detailDialog=null;}
+        if(detailDialog!=null){Dialog current=detailDialog;current.dismiss();return;}
         if(detailPane!=null){detailPane.removeAllViews();detailPane.setVisibility(View.GONE);}
-        selected=null;focusedSaleId="";focusedType="";focusedScroll=null;
+        clearDetailState();returnToDetailOrigin();
     }
     private void showAudit(String saleId){
         int index=Arrays.asList(keys).indexOf("FINANCE_AUDIT");
@@ -1393,7 +1424,7 @@ public class FinanceHubActivity extends BaseHubActivity {
                 JsonObject merged=store.withLocal(data.deepCopy());
                 runOnUiThread(()->{
                     data=merged;render();
-                    if(!focusedType.isEmpty())refreshFocusedDetail();else closeDetail();
+                    refreshOpenDetail();
                     Toast.makeText(this,"Recorded · syncing to the portal",Toast.LENGTH_SHORT).show();
                     load();
                 });
