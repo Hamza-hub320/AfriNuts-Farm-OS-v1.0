@@ -4058,7 +4058,12 @@ public class WarehouseFragment extends Fragment {
         control.addView(steps,new LinearLayout.LayoutParams(-2,-2));
         return field(requireContext(),label,control);
     }
-    private View field(Context c,String label,View control){LinearLayout box=new LinearLayout(c);box.setOrientation(LinearLayout.VERTICAL);TextView t=text(label,13,0xFF403C36,true);box.addView(t,margin(-1,-2,0,0,0,6));int h=Math.max(control.getMinimumHeight(),dp(52));if(control instanceof TextView&&!(control instanceof EditText)){control.setMinimumHeight(h);box.addView(control,new LinearLayout.LayoutParams(-1,-2));}else box.addView(control,new LinearLayout.LayoutParams(-1,h));return box;}
+    private boolean containsFieldInput(View view){
+        if(view instanceof EditText||view instanceof Spinner)return true;
+        if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++)if(containsFieldInput(group.getChildAt(i)))return true;}
+        return false;
+    }
+    private View field(Context c,String label,View control){LinearLayout box=new LinearLayout(c);box.setOrientation(LinearLayout.VERTICAL);TextView t=text(label,13,0xFF403C36,true);box.addView(t,margin(-1,-2,0,0,0,6));int h=Math.max(control.getMinimumHeight(),dp(52));boolean content=control instanceof ViewGroup&&!containsFieldInput(control);if(control instanceof TextView&&!(control instanceof EditText)||content){control.setMinimumHeight(h);box.addView(control,new LinearLayout.LayoutParams(-1,-2));}else box.addView(control,new LinearLayout.LayoutParams(-1,h));return box;}
     private LinearLayout pair(Context c,View left,View right){LinearLayout row=new LinearLayout(c);row.addView(left,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,-2,1);rp.leftMargin=dp(12);row.addView(right,rp);return row;}
     private int indexOf(String[] values,String value){for(int i=0;i<values.length;i++)if(Objects.equals(values[i],value))return i;return 0;}
     private String conflictingBayProgramme(String zone,String bay,String requested,WarehouseLocationEntity editing){if(!"RCN".equals(zone)&&!"STAGING".equals(zone)&&!"FINISHED".equals(zone))return null;if(!"ORG".equalsIgnoreCase(requested)&&!"CONV".equalsIgnoreCase(requested))return null;for(WarehouseLocationEntity location:locations){if(!zone.equals(location.getZone())||!bay.equalsIgnoreCase(location.getBay()))continue;if(editing!=null&&editing.getCode().equals(location.getCode()))continue;String current=location.getProgrammeRestriction();if(("ORG".equalsIgnoreCase(current)||"CONV".equalsIgnoreCase(current))&&!requested.equalsIgnoreCase(current))return current.toUpperCase(Locale.ROOT);}return null;}
