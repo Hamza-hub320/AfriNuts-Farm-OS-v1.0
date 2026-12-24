@@ -673,6 +673,10 @@ public class FinanceHubActivity extends BaseHubActivity {
         if(row.getChildCount()>0)params.leftMargin=dp(8);row.addView(box,params);
     }
     private void timelineStep(LinearLayout timeline,String title,String note,boolean done,boolean current,boolean late,boolean last){
+        timelineStep(timeline,title,note,done,current,late,last,null,14);
+    }
+    private void timelineStep(LinearLayout timeline,String title,String note,boolean done,boolean current,boolean late,boolean last,
+                             String redPrefix,int trailingGapDp){
         LinearLayout line=row();line.setGravity(Gravity.TOP);
         View rail=new View(this){
             final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -696,9 +700,20 @@ public class FinanceHubActivity extends BaseHubActivity {
             final int[] stepNumber={Integer.parseInt(title.substring(0,title.indexOf(' ')))};
         };
         line.addView(rail,new LinearLayout.LayoutParams(dp(30),-1));
-        LinearLayout text=column();text.setPadding(dp(10),0,0,dp(last?0:14));
+        LinearLayout text=column();text.setPadding(dp(10),0,0,dp(last?0:trailingGapDp));
         text.addView(label(title.substring(title.indexOf(' ')+1),16,done||current||late?INK:0xff817c72,true));
-        if(!note.isEmpty())text.addView(label(note,13,late?0xffb3402a:MUTED,false));
+        if(!note.isEmpty()){
+            TextView detail=label(note,13,MUTED,false);
+            if(late&&redPrefix!=null&&!redPrefix.isEmpty()){
+                int start=note.indexOf(redPrefix);
+                if(start>=0){android.text.SpannableString styled=new android.text.SpannableString(note);
+                    styled.setSpan(new android.text.style.ForegroundColorSpan(0xffb3402a),start,start+redPrefix.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    styled.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),start,start+redPrefix.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);detail.setText(styled);}
+            }else if(late)detail.setTextColor(0xffb3402a);
+            text.addView(detail);
+        }
         line.addView(text,new LinearLayout.LayoutParams(0,-2,1));timeline.addView(line);
     }
     private void detailMenu(View anchor,JsonObject sale){
@@ -1057,7 +1072,8 @@ public class FinanceHubActivity extends BaseHubActivity {
             View child=stats.getChildAt(i);LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)child.getLayoutParams();
             p.leftMargin=dp(16);child.setLayoutParams(p);
         }
-        body.addView(stats);
+        LinearLayout.LayoutParams statsParams=new LinearLayout.LayoutParams(-1,-2);
+        statsParams.topMargin=dp(16);body.addView(stats,statsParams);
         List<JsonObject> receipts=activeReceipts(sale);
         JsonObject delivery=sale.has("delivery")&&sale.get("delivery").isJsonObject()?sale.getAsJsonObject("delivery"):null;
         LinearLayout history=detailCard(),head=row();head.setGravity(Gravity.CENTER_VERTICAL);
@@ -1102,16 +1118,20 @@ public class FinanceHubActivity extends BaseHubActivity {
             detailValue(owed,"Balance due",joined(money(Math.max(0,total-expected)),focusDueDate(sale)),false);
             detailValue(owed,"Agreed balance term",agreedBalanceTerm(sale),false);
             detailValue(owed,"Outstanding",money(outstanding),false);
-            body.addView(owed);
-            timelineStep(history,"1 Invoiced",joined("Invoice "+invoice,money(total),displayWhen(sale,"invoiceAt")),true,false,false,false);
-            timelineStep(history,"2 Upfront received",receiptProof(receipts,expected,false),paid>=expected,paid<expected,false,false);
+            LinearLayout.LayoutParams owedParams=new LinearLayout.LayoutParams(-1,-2);
+            owedParams.topMargin=dp(16);body.addView(owed,owedParams);
+            timelineStep(history,"1 Invoiced",joined("Invoice "+invoice,money(total),displayWhen(sale,"invoiceAt")),true,false,false,false,null,24);
+            timelineStep(history,"2 Upfront received",receiptProof(receipts,expected,false),paid>=expected,paid<expected,false,false,null,24);
             timelineStep(history,"3 Delivered",delivery==null?"Awaiting delivery":joined(displayWhen(delivery,"deliveryDate"),
-                "evidence: "+FinanceState.str(delivery,"evidenceNote")),delivery!=null,false,false,false);
+                "evidence: "+FinanceState.str(delivery,"evidenceNote")),delivery!=null,false,false,false,null,24);
+            String overdueAmount=money(outstanding)+" overdue";
             timelineStep(history,"4 Balance received",resolved?receiptProof(receipts,expected,true):
-                joined(money(outstanding)+" overdue","due "+focusDueDate(sale),
+                joined(overdueAmount,"due "+focusDueDate(sale),
                     days+" "+plural(days,"day","days")+" past due",agreedBalanceTerm(sale)),
-                resolved,!resolved,!resolved,true);
-            body.addView(history);
+                resolved,!resolved,!resolved,true,resolved?null:overdueAmount,24);
+            history.setPadding(dp(20),dp(22),dp(20),dp(22));
+            LinearLayout.LayoutParams historyParams=new LinearLayout.LayoutParams(-1,-2);
+            historyParams.topMargin=dp(16);body.addView(history,historyParams);
         }
         if(chief()&&(dispatch?shortAmount>0:!resolved))focusAction(body,"Record receipt",true,()->receiptDialog(sale));
         if(dispatch && "CEO".equals(capacity)&&!resolved&&!waived){
