@@ -941,9 +941,9 @@ public class FinanceHubActivity extends BaseHubActivity {
         if(allReceipts.isEmpty())receiptCard.addView(label("No receipts recorded",13,MUTED,false));
         body.addView(receiptCard);
         LinearLayout actions=row();actions.setGravity(Gravity.CENTER_VERTICAL);
-        if(Arrays.asList(keys).contains("FINANCE_AUDIT")||ownCd){
+        if(Arrays.asList(keys).contains("FINANCE_AUDIT")){
             TextView audit=detailButton("Audit trail",false,()->{
-                if(ownCd)openOwnSaleAudit(sale);else{closeDetail();showAudit(FinanceState.str(sale,"offerId"));}
+                closeDetail();showAudit(FinanceState.str(sale,"offerId"));
             });
             actions.addView(audit,new LinearLayout.LayoutParams(0,dp(52),1));
         }
@@ -951,8 +951,10 @@ public class FinanceHubActivity extends BaseHubActivity {
             TextView record=detailButton("Record receipt",true,()->receiptDialog(sale));
             LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,dp(52),1);if(actions.getChildCount()>0)rp.leftMargin=dp(10);actions.addView(record,rp);
         }
-        LinearLayout.LayoutParams actionSpace=new LinearLayout.LayoutParams(-1,-2);
-        actionSpace.topMargin=dp(12);body.addView(actions,actionSpace);
+        if(actions.getChildCount()>0){
+            LinearLayout.LayoutParams actionSpace=new LinearLayout.LayoutParams(-1,-2);
+            actionSpace.topMargin=dp(12);body.addView(actions,actionSpace);
+        }
         presentDetail(root);
         if(!focusKind.isEmpty()){
             View focus;
@@ -1265,16 +1267,6 @@ public class FinanceHubActivity extends BaseHubActivity {
             tabs.selectTab(tabs.getTabAt(index));
             auditSaleId=saleId;auditFilter="All";render();
         }
-    }
-    private void openOwnSaleAudit(JsonObject sale){
-        auditSaleId=FinanceState.str(sale,"offerId");auditFilter="All";selected=sale;beginDetail("sale_audit");
-        LinearLayout root=column();root.setPadding(dp(18),dp(8),dp(18),0);root.setBackgroundColor(0xfff7f3eb);
-        LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView back=circleIcon(R.drawable.ic_finance_back_chevron,"Back");back.setOnClickListener(v->detail(sale));header.addView(back,dp(44),dp(44));
-        TextView title=label("Audit trail",20,INK,true);title.setGravity(Gravity.CENTER);
-        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));header.addView(new View(this),dp(44),dp(44));root.addView(header);
-        ScrollView scroll=new ScrollView(this);LinearLayout body=column();body.setPadding(0,dp(10),0,dp(20));
-        scroll.addView(body);auditList(auditSaleId,body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));presentDetail(root);
     }
     private String auditCategory(String kind){
         if(kind.contains("REVERS"))return "Reversals";
