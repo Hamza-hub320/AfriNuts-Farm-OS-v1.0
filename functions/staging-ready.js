@@ -15,10 +15,26 @@ function stagingFields(rows) {
   return {stagingBins,units:stagingBins.reduce((n,r)=>n+r.bags,0),unit:'bags',
     kg:stagingBins.reduce((n,r)=>n+r.kg,0),zone:'STAGING'};
 }
-function allReleased(stagingBins,locations,moves,batchId) {
-  return !!stagingBins?.length && stagingBins.every((b,i)=>
-    moves.some(m=>m.fromCode===b.code && String(m.reason||'').toLowerCase().startsWith('released to calibration')
-      && Number(m.movedAt)>=b.confirmedAt) &&
-    (!locations[i]||String(locations[i].currentBatchId)!==String(batchId)));
+function stagingExitKind(reason) {
+  const value=String(reason||'').trim().toLowerCase();
+  if(value.startsWith('released to calibration'))return 'CALIBRATION';
+  if(value.startsWith('staging released on finished putaway')
+      ||value.startsWith('staging released on held putaway'))return 'PACKED';
+  return null;
 }
-module.exports={allConfirmed,stagingFields,allReleased};
+function stagingResolution(stagingBins,locations,moves,batchId) {
+  if(!stagingBins?.length)return null;
+  let packed=false;
+  const allClear=stagingBins.every((b,i)=>{
+    const audited=moves.some(m=>String(m.batchId)===String(batchId)&&m.fromCode===b.code
+      &&Number(m.movedAt)>=Number(b.confirmedAt)&&stagingExitKind(m.reason));
+    if(audited&&moves.some(m=>String(m.batchId)===String(batchId)&&m.fromCode===b.code
+        &&Number(m.movedAt)>=Number(b.confirmedAt)&&stagingExitKind(m.reason)==='PACKED'))packed=true;
+    return audited&&(!locations[i]||String(locations[i].currentBatchId)!==String(batchId));
+  });
+  return allClear?(packed?'STAGING_CLEARED_PACKED':'RELEASED_TO_CALIBRATION'):null;
+}
+function allReleased(stagingBins,locations,moves,batchId) {
+  return stagingResolution(stagingBins,locations,moves,batchId)!==null;
+}
+module.exports={allConfirmed,stagingFields,allReleased,stagingResolution,stagingExitKind};

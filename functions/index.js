@@ -252,13 +252,16 @@ async function closeStagingIfReleased(f,ref) {
   await db.runTransaction(async tx=>{
     const snap=await tx.get(ref);if(!snap.exists)return;
     const a=snap.data();if(a.type!=='STAGING_READY'||a.state!=='OPEN'||!a.stagingBins?.length)return;
+    const batchIds=[String(a.batchId)];
+    if(Number.isSafeInteger(Number(a.batchId)))batchIds.push(Number(a.batchId));
     const [locations,moves]=await Promise.all([
       Promise.all(a.stagingBins.map(b=>tx.get(f.collection('warehouse_locations').doc(b.code)))),
-      tx.get(f.collection('location_moves').where('batchId','==',a.batchId))]);
-    // Require a release audit for every listed bin as well as empty physical locations.
-    if(require('./staging-ready').allReleased(a.stagingBins,locations.map(l=>l.exists?l.data():null),
-      moves.docs.map(d=>d.data()),a.batchId))
-      tx.update(ref,{state:'DONE',resolution:'RELEASED_TO_CALIBRATION',closedAt:now()});
+      Promise.all(batchIds.map(id=>tx.get(f.collection('location_moves').where('batchId','==',id))))]);
+    const audits=[...new Map(moves.flatMap(s=>s.docs).map(d=>[d.id,d])).values()].map(d=>d.data());
+    // Every bin needs a post-confirmation exit audit and must be physically vacant.
+    const resolution=require('./staging-ready').stagingResolution(a.stagingBins,
+      locations.map(l=>l.exists?l.data():null),audits,a.batchId);
+    if(resolution)tx.update(ref,{state:'DONE',resolution,closedAt:now()});
   });
 }
 async function processing(f,p) {
@@ -521,7 +524,7 @@ exports.move = onDocumentCreated({document:'farms/{farmId}/location_moves/{id}',
     if(v.type==='DISPATCH_READY' && !m.toCode && (v.dispatchBins||[]).some(b=>b.code===m.fromCode))
       await closeDispatchIfOut(f,doc.ref);
     if(v.type==='STAGING_READY' && (v.stagingBins||[]).some(b=>b.code===m.fromCode)
-        && String(m.reason||'').toLowerCase().startsWith('released to calibration'))
+        && require('./staging-ready').stagingExitKind(m.reason))
       await closeStagingIfReleased(f,doc.ref);
   }
 });
@@ -651,6 +654,13 @@ exports.remind = onSchedule('* * * * *',async()=>{
     }
     for(const f of groups.values()) {
       const open={docs:f.docs};
+      // Reconcile only currently open staging notices before reminder claims. This
+      // also heals previously stale rows after deploy without a manual Firestore edit.
+      for(const doc of open.docs){
+        if(doc.data().type!=='STAGING_READY')continue;
+        try{await closeStagingIfReleased(f.ref,doc.ref);}
+        catch(err){stats.errors++;console.error('Staging event reconciliation failed',doc.id,err.message);}
+      }
       // Preserve the legacy plan repair, but do not let a failed repair prevent
       // reminders for unrelated tasks.
       const repaired=new Set(),legacy=[];
@@ -701,7 +711,8 @@ exports.remind = onSchedule('* * * * *',async()=>{
         try {
           const claim=await db.runTransaction(async tx=>{
             const s=await tx.get(doc.ref);if(!s.exists)return null;
-            const a=s.data(),clock=now(),plan=D.reminderPlan(a,s.createTime,clock);
+            const a=s.data();if(a.state!=='OPEN')return null;
+            const clock=now(),plan=D.reminderPlan(a,s.createTime,clock);
             if(!plan)return null;
             const update={reminderAnchorAt:plan.anchor,reminderCount:plan.count};
             // A delayed run publishes one reminder, even if several intervals elapsed.
