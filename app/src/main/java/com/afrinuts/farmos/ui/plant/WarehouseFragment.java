@@ -1160,6 +1160,12 @@ public class WarehouseFragment extends Fragment {
         for(WarehouseLocationEntity l:proposals.values())if(l!=null)reserved.add(l.getCode());
         for(QualityBatchEntity batch:unlocatedBatches()){
             WarehouseLocationEntity proposal=proposals.get(batch);
+            if(packedStagingOnly(batch)){
+                String detail=proposal==null?putawayBlockReason(batch):"Packed output in staging · confirm consumption into "+proposal.getCode();
+                rows.add(new WarehouseTask("PUTAWAY",com.afrinuts.farmos.utils.LotDisplay.shortId(batch.getBatchNumber(),programme(batch))+" · Clear staging",
+                        detail,batch,false,()->offerPackedStagingConsumption(batch)));
+                continue;
+            }
             List<WarehousePartEntity> parts=partsByBatch.get(batch.getId());
             if(invalidUnconfirmedPlan(batch,parts))parts=null;
             if(parts!=null&&!partsComplete(batch.getId())){
@@ -1255,6 +1261,22 @@ public class WarehouseFragment extends Fragment {
         if (b==null || !isPacked(b)) return false;
         String verdict=b.getKernelQcVerdict();
         return !("PASS".equalsIgnoreCase(verdict)||"FAIL".equalsIgnoreCase(verdict));
+    }
+    private List<WarehouseLocationEntity> packedStagingBins(QualityBatchEntity b){
+        List<WarehouseLocationEntity> found=new ArrayList<>();
+        if(b==null)return found;
+        for(WarehouseLocationEntity location:locations)
+            if("STAGING".equals(location.getZone())&&Objects.equals(location.getCurrentBatchId(),b.getId()))found.add(location);
+        found.sort(Comparator.comparing(WarehouseLocationEntity::getCode));
+        return found;
+    }
+    private boolean packedStagingOnly(QualityBatchEntity b){
+        if(b==null||!isPacked(b)||awaitingKernelQc(b)||disposed(b)||dispatchedOut(b))return false;
+        List<WarehouseLocationEntity> staging=packedStagingBins(b);
+        if(staging.isEmpty())return false;
+        for(WarehouseLocationEntity location:locations)
+            if(Objects.equals(location.getCurrentBatchId(),b.getId())&&!"STAGING".equals(location.getZone()))return false;
+        return true;
     }
     private List<QualityBatchEntity> unlocatedBatches(){
         Map<Long,QualityBatchEntity> waiting=new LinkedHashMap<>();
@@ -2526,11 +2548,12 @@ public class WarehouseFragment extends Fragment {
             if("DISPATCH".equals(l.getZone())||"FINISHED".equals(l.getZone()))
                 target.addView(saleStateView(b),margin(-1,-2,0,8,0,0));
         }else if(b!=null&&(("HELD".equals(l.getZone())&&AccessMap.canRecordKernelQc(session.getUserRole(),businessRoles()))||(!"HELD".equals(l.getZone())&&AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles())))){
-            String action="STAGING".equals(l.getZone())?(inProcess(b)?"Release to calibration":isPacked(b)?"Clear staging — lot packed":"Move batch"):
+            String action="STAGING".equals(l.getZone())?(inProcess(b)?"Release to calibration":awaitingKernelQc(b)?"Awaiting Kernel QC":packedStagingOnly(b)?"Clear staging — confirm consumption":isPacked(b)?"Clear staging — lot packed":"Move batch"):
                     "RCN".equals(l.getZone())&&approvedOfferFor(b)!=null?"Pick for dispatch":
                     "RCN".equals(l.getZone())||"STAGING".equals(l.getZone())?"Move batch":"FINISHED".equals(l.getZone())?"Pick for dispatch":"HELD".equals(l.getZone())?"Re-record Kernel QC":"Confirm dispatch";
             Button primary=dispatchActionButton(action,true);LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,dp(52),1);ap.leftMargin=dp(tablet?0:8);actions.addView(primary,ap);
-            primary.setOnClickListener(v->{if("Release to calibration".equals(action))showStagingRelease(b,l);else if("Clear staging — lot packed".equals(action)){WarehouseLocationEntity dest=strandedPackedDestination(b);if(dest!=null)offerPackedRecovery(b,dest);else toast("Packed lot is awaiting putaway");}else if("Move batch".equals(action))showMove(b,l);else if("Pick for dispatch".equals(action))showDispatchPick(b,l);else if("Confirm dispatch".equals(action))confirmDispatch(b,l);else if("Re-record Kernel QC".equals(action)){com.afrinuts.farmos.ui.quality.KernelQcDialog dialog=com.afrinuts.farmos.ui.quality.KernelQcDialog.newInstance(b.getFarmId(),b.getId());dialog.show(getParentFragmentManager(),"KernelQcDialog");}});
+            if("Awaiting Kernel QC".equals(action))primary.setEnabled(false);
+            primary.setOnClickListener(v->{if("Release to calibration".equals(action))showStagingRelease(b,l);else if("Clear staging — confirm consumption".equals(action))offerPackedStagingConsumption(b);else if("Clear staging — lot packed".equals(action)){WarehouseLocationEntity dest=strandedPackedDestination(b);if(dest!=null)offerPackedRecovery(b,dest);else toast("Packed lot staging state changed. Refresh and review.");}else if("Move batch".equals(action))showMove(b,l);else if("Pick for dispatch".equals(action))showDispatchPick(b,l);else if("Confirm dispatch".equals(action))confirmDispatch(b,l);else if("Re-record Kernel QC".equals(action)){com.afrinuts.farmos.ui.quality.KernelQcDialog dialog=com.afrinuts.farmos.ui.quality.KernelQcDialog.newInstance(b.getFarmId(),b.getId());dialog.show(getParentFragmentManager(),"KernelQcDialog");}});
         }
         if(actions.getChildCount()>0){
             // Keep the primary action full width and secondary actions in a separate row.
@@ -3095,6 +3118,85 @@ public class WarehouseFragment extends Fragment {
         },gate::bind);
         sheet.setOnDismissListener(d->clearMapMarks());
     }
+    private void offerPackedStagingConsumption(QualityBatchEntity batch){
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles())){
+            toast("You cannot confirm warehouse moves");return;
+        }
+        if(awaitingKernelQc(batch)){toast("Awaiting Kernel QC");return;}
+        if(!packedStagingOnly(batch)){toast("Staging bins changed. Refresh and review the task.");load();return;}
+        List<WarehouseLocationEntity> sources=packedStagingBins(batch);
+        Set<String> expectedBins=new LinkedHashSet<>();for(WarehouseLocationEntity source:sources)expectedBins.add(source.getCode());
+        String expectedVerdict=batch.getKernelQcVerdict();
+        double expectedKg=batchWeight(batch);int expectedCartons=plannedUnits(batch);
+        String zone="FAIL".equalsIgnoreCase(expectedVerdict)?"HELD":"FINISHED";
+        WarehouseLocationEntity proposal=firstAvailableProposal(batch,Collections.emptySet());
+        List<WarehouseLocationEntity> alternatives=proposal==null?Collections.emptyList():eligible(batch,zone,programme(batch));
+        if(proposal!=null)alternatives.removeIf(location->proposal.getCode().equals(location.getCode()));
+        Context c=requireContext();LinearLayout form=new LinearLayout(c);form.setOrientation(LinearLayout.VERTICAL);
+        form.addView(field(c,"Packed lot",readOnly(c,com.afrinuts.farmos.utils.LotDisplay.shortId(batch.getBatchNumber(),programme(batch))
+                +" · "+programme(batch)+" · "+fmt(expectedKg)+" kg · "+expectedCartons+" cartons")));
+        form.addView(field(c,"Kernel QC",readOnly(c,"FAIL".equalsIgnoreCase(expectedVerdict)?"FAIL → Held / quarantine":"PASS → Finished")));
+        LinearLayout sourceList=new LinearLayout(c);sourceList.setOrientation(LinearLayout.VERTICAL);
+        for(WarehouseLocationEntity source:sources){
+            WarehousePartEntity part=partsByCode.get(source.getCode());
+            String units=part==null?"Bag record missing":part.bags+" bags";
+            double kg=part==null?binWeight(source,batch):part.kg;
+            sourceList.addView(readOnly(c,source.getCode()+" · "+units+" · "+fmt(kg)+" kg"),
+                    margin(-1,-2,0,0,0,6));
+        }
+        form.addView(field(c,"Staging bins to clear",sourceList));
+        View block=null;
+        MaterialAutoCompleteTextView override=null;EditText reason=null;View reasonField=null;
+        String[] labels=null;
+        if(proposal==null){
+            String blocked=packedStagingDestinationBlock(batch,zone,expectedKg);
+            block=field(c,"Directed destination",readOnly(c,blocked));
+            form.addView(block);
+            form.addView(text("Staging remains occupied until an eligible destination is available.",14,0xFF625D55,false));
+        }else{
+            LinearLayout proposed=new LinearLayout(c);proposed.setOrientation(LinearLayout.VERTICAL);
+            proposed.setPadding(dp(14),dp(12),dp(14),dp(12));proposed.setBackground(bg(0xFFE2F0E7,16,0));
+            proposed.addView(text("PROPOSED DESTINATION",12,0xFF0E6B3C,true));
+            proposed.addView(text(proposal.getCode(),20,0xFF1C1B1A,true));
+            proposed.addView(text(labelZone(zone)+" · "+programme(batch)+" bay · empty · "+fmt(expectedKg)+" of "+fmt(proposal.getCapacityKg())+" kg",13,0xFF244331,false));
+            form.addView(field(c,"Directed destination",proposed));
+            labels=new String[alternatives.size()+1];labels[0]="No override — use "+proposal.getCode();
+            for(int i=0;i<alternatives.size();i++)labels[i+1]=alternatives.get(i).getCode()+" · "+programmeDesignation(alternatives.get(i))+" · "+labelZone(zone)+" · empty";
+            TextInputLayout overrideField=dropdownInput(c,labels);
+            override=(MaterialAutoCompleteTextView)overrideField.getEditText();
+            form.addView(field(c,"Override destination",overrideField));
+            reason=sheetInput(c,"Why not the proposed destination?",false);
+            reason.setMinHeight(dp(82));reason.setGravity(Gravity.TOP|Gravity.START);reason.setSingleLine(false);
+            reasonField=field(c,"Reason (required if overriding)",reason);reasonField.setVisibility(View.GONE);form.addView(reasonField);
+            EditText reasonInput=reason;View reasonContainer=reasonField;
+            override.setOnItemClickListener((parent,view,pos,id)->reasonContainer.setVisibility(pos==0?View.GONE:View.VISIBLE));
+        }
+        final MaterialAutoCompleteTextView selectedOverride=override;
+        final EditText overrideReason=reason;
+        final String[] overrideLabels=labels;
+        String title="Clear staging — confirm consumption";
+        android.app.Dialog sheet=WarehouseSheet.show(requireActivity(),title,operatorSubtitle(batch),form,"Cancel","Confirm consumption",dialog->{
+            if(proposal==null)return false;
+            int pos=labelsIndex(selectedOverride,overrideLabels);String why=overrideReason.getText().toString().trim();
+            if(pos>0&&why.isEmpty()){overrideReason.setError("A reason is required for an override");return false;}
+            WarehouseLocationEntity destination=pos==0?proposal:alternatives.get(pos-1);
+            String base=pos==0?"Clear staging — proposed "+labelZone(zone)+" destination accepted":"Clear staging — destination override: "+why;
+            WarehouseSupervisorOverride.authorize(requireActivity(),session,base,
+                    audit->consolidatePackedStagingConsumption(batch,destination,audit,expectedVerdict,expectedBins,expectedKg,expectedCartons));
+            return true;
+        },button->{if(proposal==null){button.setEnabled(false);button.setAlpha(.45f);}});
+        if(proposal!=null)markMapLocation(proposal.getCode(),true);
+        sheet.setOnDismissListener(d->clearMapMarks());
+    }
+    private String packedStagingDestinationBlock(QualityBatchEntity batch,String zone,double kg){
+        String existing=putawayBlockReason(batch);
+        String named="HELD".equals(zone)?"HELD / quarantine":programme(batch)+" "+labelZone(zone);
+        if(existing.startsWith("Needs capacity")||(existing.startsWith("Needs ")&&existing.endsWith(" bin")))
+            return "Needs an eligible "+named+" bin with capacity ≥ "+fmt(kg)+" kg";
+        if(existing.startsWith("Eligible"))
+            return "Needs an empty "+named+" bin with capacity ≥ "+fmt(kg)+" kg · "+existing;
+        return existing;
+    }
     private View batchSummaryField(Context c,QualityBatchEntity b,String programme,String grade,double weight){LinearLayout box=new LinearLayout(c);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(14),dp(9),dp(14),dp(9));box.setBackground(bg(0xFFF6F1E7,16,0xFFE8DDC9));String full=b.getBatchNumber()==null?"LOT-"+b.getId():b.getBatchNumber();box.addView(text(com.afrinuts.farmos.utils.LotDisplay.shortId(full,programme)+" · "+programme+" · "+grade+" · "+fmt(weight)+" kg",15,0xFF1C1B1A,false));return box;}
 
     private int labelsIndex(MaterialAutoCompleteTextView input,String[] labels){String value=input.getText()==null?"":input.getText().toString();for(int i=0;i<labels.length;i++)if(labels[i].equals(value))return i;return 0;}
@@ -3601,6 +3703,38 @@ public class WarehouseFragment extends Fragment {
                 if(isAdded())requireActivity().runOnUiThread(()->{selected=destination;load();toast("Packed stock consolidated");});
             }catch(Exception e){
                 if(isAdded())requireActivity().runOnUiThread(()->{toast("Cannot consolidate: "+e.getMessage());load();});
+            }
+        }).start();
+    }
+
+    private void consolidatePackedStagingConsumption(QualityBatchEntity batch,WarehouseLocationEntity destination,
+                                                     String reason,String expectedVerdict,Set<String> expectedBins,
+                                                     double expectedKg,int expectedCartons){
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),businessRoles())){
+            toast("You cannot confirm warehouse moves");return;
+        }
+        if(!WarehouseSupervisorOverride.valid(session,reason)){toast("A typed Supervisor reason is required.");return;}
+        String who=session.getUserName(),shift=currentShift(batch);
+        new Thread(()->{
+            try{
+                WarehouseConsolidation.Result result=WarehouseConsolidation.confirmStagingConsumption(db,farmId,
+                        batch.getId(),destination.getCode(),who,shift,reason,expectedVerdict,expectedBins,expectedKg,expectedCartons);
+                syncBatchLocation(result.batch);
+                for(String code:result.touched)syncWarehouseLocation(farmId,db,db.warehouseDao().location(code));
+                for(WarehouseMoveEntity move:result.moves)uploadMove(move);
+                try{
+                    FirebaseFirestore fs=FirebaseFirestore.getInstance();
+                    com.google.firebase.firestore.CollectionReference collection=fs.collection("farms")
+                            .document(String.valueOf(farmId)).collection("warehouse_parts");
+                    com.google.firebase.firestore.WriteBatch writes=fs.batch();
+                    for(WarehousePartEntity old:result.removed)writes.delete(collection.document(old.id));
+                    Map<String,Object> data=new com.google.gson.Gson().fromJson(new com.google.gson.Gson().toJson(result.part),
+                            new com.google.gson.reflect.TypeToken<Map<String,Object>>(){}.getType());
+                    writes.set(collection.document(result.part.id),data);writes.commit();
+                }catch(Exception ignored){}
+                if(isAdded())requireActivity().runOnUiThread(()->{selected=destination;load();toast("Staging consumption confirmed · packed lot put away");});
+            }catch(Exception e){
+                if(isAdded())requireActivity().runOnUiThread(()->{toast("Cannot clear staging: "+e.getMessage());load();});
             }
         }).start();
     }
