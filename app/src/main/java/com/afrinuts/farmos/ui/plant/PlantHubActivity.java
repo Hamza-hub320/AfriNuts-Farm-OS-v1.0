@@ -122,17 +122,74 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         if(state!=null)selectedMachine=state.getString("selectedMachine");
         if (roleLocked) {
             ViewGroup main = findViewById(R.id.plantMainContent);
-            View header = findViewById(R.id.plantHeaderRow);
-            for (int i = 0; i < main.getChildCount(); i++) {
-                View child = main.getChildAt(i);
-                if (child != header) child.setVisibility(View.GONE);
+            wirePlantHeader(true);
+            tabs = findViewById(R.id.tabLayout);
+            pager = findViewById(R.id.viewPager);
+            fab = findViewById(R.id.fabAction);
+            if (pager != null) pager.setVisibility(View.GONE);
+            if (fab != null) fab.setVisibility(View.GONE);
+            if (tabs != null) {
+                tabs.removeAllTabs();
+                for (String label : new String[]{"Line", "Inventory", "Machines", "Warehouse"}) {
+                    TabLayout.Tab tab = tabs.newTab().setText(label);
+                    tabs.addTab(tab, false);
+                    ViewGroup strip = tabs.getChildAt(0) instanceof ViewGroup
+                            ? (ViewGroup) tabs.getChildAt(0) : null;
+                    if (strip != null && strip.getChildCount() > 0) {
+                        strip.getChildAt(strip.getChildCount() - 1).setOnTouchListener((v, event) -> true);
+                    }
+                }
+                tabs.selectTab(tabs.getTabAt(0));
             }
-            TextView locked = new TextView(this);
-            locked.setText("Plant isn't part of your role");
-            locked.setTextSize(18);
-            locked.setTextColor(0xff59544c);
-            locked.setPadding(0, dp(24), 0, dp(24));
-            main.addView(locked);
+
+            FrameLayout lockedArea = new FrameLayout(this);
+            LinearLayout.LayoutParams areaParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+            main.addView(lockedArea, areaParams);
+
+            LinearLayout message = new LinearLayout(this);
+            message.setOrientation(LinearLayout.VERTICAL);
+            message.setGravity(Gravity.CENTER_HORIZONTAL);
+            message.setPadding(dp(20), dp(12), dp(20), dp(12));
+            FrameLayout.LayoutParams messageParams = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER);
+
+            FrameLayout medallion = new FrameLayout(this);
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(Color.parseColor("#F3EAD8"));
+            medallion.setBackground(circle);
+            ImageView lock = new ImageView(this);
+            lock.setImageResource(R.drawable.ic_attention_lock);
+            lock.setColorFilter(Color.parseColor("#806221"));
+            FrameLayout.LayoutParams lockParams = new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER);
+            medallion.addView(lock, lockParams);
+            message.addView(medallion, new LinearLayout.LayoutParams(dp(64), dp(64)));
+
+            TextView title = new TextView(this);
+            title.setText("Plant isn't part of your role");
+            title.setTextColor(Color.parseColor("#1C1B1A"));
+            title.setTextSize(18);
+            title.setGravity(Gravity.CENTER);
+            title.setFontFeatureSettings("kern");
+            title.setTypeface(ResourcesCompat.getFont(this, R.font.manrope_extrabold));
+            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            titleParams.topMargin = dp(18);
+            message.addView(title, titleParams);
+
+            TextView explanation = new TextView(this);
+            explanation.setText(plantRoleExplanation());
+            explanation.setTextColor(Color.parseColor("#59544C"));
+            explanation.setTextSize(16);
+            explanation.setGravity(Gravity.CENTER);
+            explanation.setTypeface(ResourcesCompat.getFont(this, R.font.manrope_medium));
+            LinearLayout.LayoutParams explanationParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            explanationParams.topMargin = dp(8);
+            message.addView(explanation, explanationParams);
+            lockedArea.addView(message, messageParams);
             return;
         }
         getSupportFragmentManager().setFragmentResultListener("plant_stage_saved", this, (key, result) -> { if (adapter != null) { adapter.refreshLine(); adapter.refreshInventory(); } refreshPlantSummary(); });
@@ -149,12 +206,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 && getSupportFragmentManager().findFragmentById(R.id.detailContentContainer) == null
                 && detailHost != null && detailHost.getChildCount() == 0) showSelectLotMessage();
         else if (detailEmptyState != null) detailEmptyState.setVisibility(View.GONE);
-        TextView date = findViewById(R.id.plantDateText);
-        if (date != null) date.setText(new java.text.SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(new java.util.Date()));
-        View profile = findViewById(R.id.plantProfileButton);
-        wireNotificationBell(R.id.plantNotificationButton);
-        if (profile instanceof TextView) ((TextView) profile).setText(new UserEntity(sessionManager.getUserName(), null, null, null, null).getInitials());
-        if (profile != null) profile.setOnClickListener(v -> showAccountMenu(profile));
+        wirePlantHeader(false);
         canRecordStage = AccessMap.canUseFab("RECORD_STAGE", sessionManager.getUserRole(), businessRoles);
         setupTabs();
         handleWarehouseNotification(getIntent());
@@ -205,6 +257,44 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             public void onSyncStarted() {} public void onSyncCompleted(int count) { if (adapter != null) { adapter.refreshLine(); adapter.refreshInventory(); } refreshPlantSummary(); } public void onSyncFailed(String error) {}
             public void onOfflineMode() {} public void onOnlineMode() {}
         });
+    }
+
+    private void wirePlantHeader(boolean locked) {
+        TextView date = findViewById(R.id.plantDateText);
+        if (date != null) {
+            String pattern = locked ? "EEE, d MMM yyyy" : "EEE, MMM d";
+            date.setText(new SimpleDateFormat(pattern, Locale.getDefault()).format(new Date()));
+        }
+        wireNotificationBell(R.id.plantNotificationButton);
+        View profile = findViewById(R.id.plantProfileButton);
+        if (profile instanceof TextView) {
+            ((TextView) profile).setText(new UserEntity(sessionManager.getUserName(), null, null, null, null).getInitials());
+        }
+        if (profile != null) profile.setOnClickListener(v -> showAccountMenu(profile));
+    }
+
+    private String plantRoleExplanation() {
+        UserEntity.UserRole role = sessionManager.getUserRole();
+        if (role == UserEntity.UserRole.FIELD_OFFICER) {
+            return "Field Officers work with suppliers — the Plant hub isn't shown for this role.";
+        }
+        if (role == UserEntity.UserRole.MANAGER) {
+            if (hasPlantBusinessRole("COMMERCIAL_DIRECTOR")) {
+                return "Commercial Directors work with buyers and sales — the Plant hub isn't shown for this role.";
+            }
+            if (hasPlantBusinessRole("FARM_DIRECTOR")) {
+                return "Farm Directors work with farms and suppliers — the Plant hub isn't shown for this role.";
+            }
+        }
+        return "The Plant hub isn't shown for this role.";
+    }
+
+    private boolean hasPlantBusinessRole(String wanted) {
+        if (businessRoles == null) return false;
+        for (String role : businessRoles.split(",")) {
+            if (wanted.equalsIgnoreCase(role.trim())) return true;
+        }
+        return false;
     }
 
     private void setupTabs() {

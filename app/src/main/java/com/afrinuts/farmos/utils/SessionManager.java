@@ -64,7 +64,8 @@ public class SessionManager {
     }
 
     public String getBusinessRoles() {
-        if (pref.contains("business_roles")) return pref.getString("business_roles", "");
+        String cachedRoles = pref.getString("business_roles", "");
+        if (cachedRoles != null && !cachedRoles.trim().isEmpty()) return cachedRoles;
         String uid=getUserUid();
         if (uid == null) return "";
         try {
