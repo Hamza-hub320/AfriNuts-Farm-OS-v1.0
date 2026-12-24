@@ -236,8 +236,11 @@ public abstract class BaseHubActivity extends BaseActivity {
 
     private void navigateTo(Class<?> targetActivity, int targetNavItem) {
         if (currentNavItem == targetNavItem) return;
-        String roles = "";
-        if (targetNavItem != 5 && !com.afrinuts.farmos.utils.AccessMap.canOpenHub(targetNavItem, sessionManager.getUserRole(), roles)) {
+        String roles = sessionManager.getBusinessRoles();
+        boolean allowed = com.afrinuts.farmos.utils.AccessMap.canOpenHub(targetNavItem, sessionManager.getUserRole(), roles);
+        // Plant opens its role-locked presentation when access is denied. Other
+        // denied hubs remain on the current screen and show the standard toast.
+        if (targetNavItem != 5 && !allowed) {
             android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(targetNavItem), android.widget.Toast.LENGTH_LONG).show();
             return;
         }
