@@ -22,6 +22,10 @@ import com.google.android.material.textfield.TextInputLayout;
 
 /** Shared white sheet styling for dialogs launched from Farm workflows. */
 public abstract class FarmDialogFragment extends DialogFragment {
+    private Dialog wrappedDialog;
+    private ViewGroup wrappedSlot;
+    private View wrappedSheet;
+
     @Override public void onStart() {
         super.onStart();
         Dialog dialog = getDialog();
@@ -53,6 +57,19 @@ public abstract class FarmDialogFragment extends DialogFragment {
             window.setLayout(screenWidth - Math.round(32 * density), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        if (dialog == wrappedDialog && customSlot == wrappedSlot && customSlot != null
+                && customSlot.getChildCount() == 1 && customSlot.getChildAt(0) == wrappedSheet) {
+            dialog.setCancelable(true);
+            dialog.setCanceledOnTouchOutside(true);
+            Button cancel = dialog.findViewById(android.R.id.button2);
+            Button primary = dialog.findViewById(android.R.id.button1);
+            styleAction(cancel, false, density, false);
+            styleAction(primary, true, density, false);
+            return;
+        }
+        wrappedDialog = null;
+        wrappedSlot = null;
+        wrappedSheet = null;
         View titlePanel = dialog.findViewById(androidx.appcompat.R.id.topPanel);
         if (titlePanel != null) titlePanel.setVisibility(View.GONE);
         if (customSlot != null && customSlot.getChildCount() > 0) {
@@ -71,6 +88,9 @@ public abstract class FarmDialogFragment extends DialogFragment {
                 if (child != content) customSlot.removeViewAt(i);
             }
             wrapAsSheet(dialog, customSlot, content, density);
+            wrappedDialog = dialog;
+            wrappedSlot = customSlot;
+            wrappedSheet = customSlot.getChildCount() == 0 ? null : customSlot.getChildAt(0);
             customSlot.bringToFront();
             customSlot.requestLayout();
             window.getDecorView().requestLayout();

@@ -1464,7 +1464,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         private Save save;
         private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
         @Override protected int pinnedHeaderChildCount(){return 1;}
-        @Override protected boolean shouldSeparateSheetActions(){return false;}
+        @Override protected boolean shouldSeparateSheetActions(){return true;}
         @Override protected int maxSheetBodyHeightDp(){return 720;}
         @Override public Dialog onCreateDialog(Bundle state){
             if(form==null || save==null){
