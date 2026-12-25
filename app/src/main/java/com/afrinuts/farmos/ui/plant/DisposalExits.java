@@ -43,7 +43,7 @@ public final class DisposalExits {
     /** Publish only the operational instruction to warehouse-visible part records.
      * The quality audit and its financial details remain in the stage record. */
     static void prepare(Context context, long farm, SessionManager session) {
-        if (!AccessMap.canUseFab("WAREHOUSE_CONFIRM", session.getUserRole())) return;
+        if (!AccessMap.canUseFab("WAREHOUSE_CONFIRM", session.getUserRole(), session.getBusinessRoles())) return;
         AppDatabase db = AppDatabase.getInstance(context);
         boolean[] changed = {false};
         db.runInTransaction(() -> {
@@ -122,7 +122,7 @@ public final class DisposalExits {
     static void confirm(Context context, long farm, long batch, String code, SessionManager session,String override) {
         if(!WarehouseSupervisorOverride.valid(session,override))
             throw new IllegalStateException("Supervisor reason required.");
-        if (!AccessMap.canUseFab("WAREHOUSE_CONFIRM", session.getUserRole()))
+        if (!AccessMap.canUseFab("WAREHOUSE_CONFIRM", session.getUserRole(), session.getBusinessRoles()))
             throw new IllegalStateException("Warehouse confirmation required.");
         AppDatabase db = AppDatabase.getInstance(context);
         db.runInTransaction(() -> {

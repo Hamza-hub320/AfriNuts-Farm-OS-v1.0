@@ -129,7 +129,12 @@ public class SupplierDetailActivity extends BaseActivity {
     @Override
     protected boolean checkRoleAccess() {
         return com.afrinuts.farmos.utils.AccessMap.canOpenScreen(
-                getClass().getSimpleName(), sessionManager.getUserRole());
+                getClass().getSimpleName(), sessionManager.getUserRole(), sessionManager.getBusinessRoles());
+    }
+
+    @Override protected String getAccessDeniedMessage() {
+        return sessionManager.isSupervisor() ? com.afrinuts.farmos.utils.AccessMap.fieldDataDeniedMessage()
+                : super.getAccessDeniedMessage();
     }
 
     @Override
@@ -151,6 +156,7 @@ public class SupplierDetailActivity extends BaseActivity {
 
         initViews();
         setupToolbar();
+        applySupplierRolePermissions();
         loadSupplierData();
         loadSupplierBatches();
     }
@@ -286,12 +292,34 @@ public class SupplierDetailActivity extends BaseActivity {
             more.setVisibility(View.VISIBLE);
             more.setOnClickListener(anchor -> {
                 androidx.appcompat.widget.PopupMenu popup = new androidx.appcompat.widget.PopupMenu(this, anchor);
-                popup.getMenu().add("Edit Batch").setOnMenuItemClickListener(item -> {
-                    showSelectBatchToEditDialog();
-                    return true;
+                if (canEditSupplierIdentity()) popup.getMenu().add("Edit Batch").setOnMenuItemClickListener(item -> {
+                    showSelectBatchToEditDialog(); return true;
                 });
                 popup.show();
             });
+        }
+    }
+
+    private boolean canEditSupplierIdentity() {
+        return com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles());
+    }
+    private boolean canRecordSupplierFieldEvent() {
+        return canEditSupplierIdentity()
+                || com.afrinuts.farmos.utils.AccessMap.canRecordSupplierFieldEvent(sessionManager.getUserRole(), sessionManager.getBusinessRoles());
+    }
+    private void applySupplierRolePermissions() {
+        if (canEditSupplierIdentity()) return;
+        btnEditSupplier.setVisibility(View.GONE);
+        btnDelete.setVisibility(View.GONE);
+        chipStatus.setClickable(false);
+        View more = findViewById(R.id.farmDetailMore);
+        if (more != null) more.setVisibility(View.GONE);
+        View editBatch = findViewById(R.id.btnPaneEditBatch);
+        if (editBatch != null) editBatch.setVisibility(View.GONE);
+        if (!canRecordSupplierFieldEvent()) {
+            btnRecordDelivery.setVisibility(View.GONE);
+            btnAddCommitment.setVisibility(View.GONE);
+            btnAddInspection.setVisibility(View.GONE);
         }
     }
 
@@ -935,6 +963,7 @@ public class SupplierDetailActivity extends BaseActivity {
     }
 
     private void showStatusChangeDialog() {
+        if (!canEditSupplierIdentity()) return;
         if (supplier == null) return;
         StatusChangeDialog.newInstance(supplier.getStatus().ordinal())
                 .show(getSupportFragmentManager(), "SupplierStatusChangeDialog");
@@ -970,6 +999,7 @@ public class SupplierDetailActivity extends BaseActivity {
     }
 
     private void showEditSupplierDialog() {
+        if (!canEditSupplierIdentity()) return;
         EditSupplierDialog dialog = EditSupplierDialog.newInstance(supplierId);
         dialog.setOnSupplierUpdatedListener(() -> {
             loadSupplierData();
@@ -979,6 +1009,7 @@ public class SupplierDetailActivity extends BaseActivity {
     }
 
     private void showSelectBatchToEditDialog() {
+        if (!canEditSupplierIdentity()) return;
         if (batches.isEmpty()) {
             Toast.makeText(this, "No batches to edit. Record a delivery first.", Toast.LENGTH_SHORT).show();
             return;
@@ -998,6 +1029,7 @@ public class SupplierDetailActivity extends BaseActivity {
     }
 
     private void confirmDelete() {
+        if (!canEditSupplierIdentity()) return;
         if (supplier == null) return;
         DeleteSupplierDialog.newInstance(supplier.getName())
                 .show(getSupportFragmentManager(), "DeleteSupplierDialog");
@@ -1030,6 +1062,7 @@ public class SupplierDetailActivity extends BaseActivity {
     }
 
     private void showRecordDeliveryDialog() {
+        if (!canRecordSupplierFieldEvent()) return;
         RecordDeliveryDialog dialog = RecordDeliveryDialog.newInstance(supplierId);
         dialog.setOnDeliveryRecordedListener(() -> {
             loadSupplierData();
@@ -1063,6 +1096,7 @@ public class SupplierDetailActivity extends BaseActivity {
 
     private void wireSectionActions() {
         btnAddCommitment.setOnClickListener(v -> {
+            if (!canRecordSupplierFieldEvent()) return;
             if (supplier == null) return;
             RecordCommitmentDialog d = RecordCommitmentDialog.newInstance(supplier.getId(), farmId);
             d.setOnCommitmentCreatedListener(id -> loadCommitments());
@@ -1070,6 +1104,7 @@ public class SupplierDetailActivity extends BaseActivity {
         });
 
         btnAddInspection.setOnClickListener(v -> {
+            if (!canRecordSupplierFieldEvent()) return;
             if (supplier == null) return;
             RecordInspectionDialog d = RecordInspectionDialog.newInstance(supplier.getId(), farmId);
             d.setOnInspectionCreatedListener(id -> loadInspections());
@@ -1264,6 +1299,7 @@ public class SupplierDetailActivity extends BaseActivity {
     private void openDisputeDialog(SupplierDisputeEntity.TargetEntity entity,
                                    long targetId,
                                    String targetLabel) {
+        if (!canEditSupplierIdentity()) return;
         if (supplier == null) return;
         RaiseDisputeDialog d = RaiseDisputeDialog.newInstance(
                 supplier.getId(), farmId, entity, targetId, targetLabel);

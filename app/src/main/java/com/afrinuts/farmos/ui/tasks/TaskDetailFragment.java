@@ -176,6 +176,7 @@ public class TaskDetailFragment extends Fragment {
                     @Override public void onChanged(TaskEntity value) {
                         if (value == null) return;
                         task = value;
+                        applyTaskPermissions();
                         displayTask();
                         loadAssignment();
                     }
@@ -183,6 +184,25 @@ public class TaskDetailFragment extends Fragment {
                 photoRepository.getPhotosForTask(id).observe(getViewLifecycleOwner(), this::displayPhotos);
             });
         });
+    }
+
+    private boolean supervisorCanUseTask() {
+        SessionManager session = new SessionManager(requireContext());
+        return !session.isSupervisor() || com.afrinuts.farmos.utils.AccessMap.canCreateOrEditSupervisorTask(
+                session.getUserRole(), session.getBusinessRoles(), task == null ? null : task.getWorkArea());
+    }
+
+    private void applyTaskPermissions() {
+        SessionManager session = new SessionManager(requireContext());
+        if (!session.isSupervisor()) return;
+        boolean inArea = supervisorCanUseTask();
+        root.findViewById(R.id.btnAddTaskPhoto).setVisibility(inArea ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.btnStatusUpdate).setVisibility(inArea ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.btnUpdateStatusBottom).setVisibility(inArea ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.btnAssignWorker).setVisibility(inArea ? View.VISIBLE : View.GONE);
+        boolean canDelete = task != null && com.afrinuts.farmos.utils.AccessMap.canDeleteTask(
+                session.getUserRole(), session.getBusinessRoles(), task.getWorkArea(), task.getCreatedByUid(), session.getUserUid());
+        root.findViewById(R.id.btnDeleteTask).setVisibility(canDelete ? View.VISIBLE : View.GONE);
     }
 
     private void displayTask() {
@@ -270,6 +290,7 @@ public class TaskDetailFragment extends Fragment {
     }
 
     private void showPhotoSourceDialog() {
+        if (task == null || !supervisorCanUseTask()) return;
         if (photoRepository == null) {
             Toast.makeText(requireContext(), "Task is still loading", Toast.LENGTH_SHORT).show();
             return;
@@ -308,7 +329,7 @@ public class TaskDetailFragment extends Fragment {
     }
 
     private void importTaskPhoto(Uri uri) {
-        if (photoRepository == null) return;
+        if (photoRepository == null || task == null || !supervisorCanUseTask()) return;
         executor.execute(() -> {
             try {
                 File image = createTaskPhotoFile();
@@ -327,6 +348,7 @@ public class TaskDetailFragment extends Fragment {
     }
 
     private void saveTaskPhoto(File image) {
+        if (task == null || !supervisorCanUseTask()) return;
         PhotoRepository repository = photoRepository;
         if (repository == null || !image.exists() || image.length() == 0) return;
         PhotoEntity photo = new PhotoEntity(farmId, null, taskId, null, image.getAbsolutePath(), null, System.currentTimeMillis());
@@ -347,7 +369,7 @@ public class TaskDetailFragment extends Fragment {
     private String shortName(String name) { if (name == null) return "—"; String[] p = name.trim().split("\\s+"); return p.length > 1 ? p[0] + " " + p[p.length-1].substring(0,1) + "." : name; }
 
     private void showStatusDialog() {
-        if (task == null) return;
+        if (task == null || !supervisorCanUseTask()) return;
         TaskStatusUpdateDialog dialog = TaskStatusUpdateDialog.newInstance(taskId, task.getTitle(), task.getStatus());
         dialog.setOnStatusUpdatedListener(newStatus -> {
             task.setStatus(newStatus);
@@ -361,13 +383,16 @@ public class TaskDetailFragment extends Fragment {
     }
 
     private void showAssignDialog() {
-        if (task == null) return;
+        if (task == null || !supervisorCanUseTask()) return;
         AssignWorkerDialog dialog = AssignWorkerDialog.newInstance(taskId); dialog.setOnWorkerAssignedListener(this::loadAssignment);
         dialog.show(getParentFragmentManager(), "AssignWorkerDialog");
     }
 
     private void confirmDelete() {
         if (task == null) return;
+        SessionManager session = new SessionManager(requireContext());
+        if (!com.afrinuts.farmos.utils.AccessMap.canDeleteTask(session.getUserRole(), session.getBusinessRoles(),
+                task.getWorkArea(), task.getCreatedByUid(), session.getUserUid())) return;
         TaskDeleteConfirmDialog dialog = TaskDeleteConfirmDialog.newInstance(task.getTitle()); dialog.setOnConfirmListener(() -> taskRepository.deleteTask(task, new BaseRepository.RepositoryCallback<Boolean>() {
             @Override public void onSuccess(Boolean result) { if (listener != null) listener.onTaskDeleted(taskId); }
             @Override public void onError(String error) { if (isAdded()) Toast.makeText(requireContext(), error, Toast.LENGTH_LONG).show(); }

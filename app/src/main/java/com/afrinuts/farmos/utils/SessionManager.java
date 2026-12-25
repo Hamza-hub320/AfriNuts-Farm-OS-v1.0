@@ -103,6 +103,9 @@ public class SessionManager {
     public boolean isComplianceOfficer() { return getUserRole() == UserEntity.UserRole.COMPLIANCE_OFFICER; }
     public boolean isFieldOfficer() { return getUserRole() == UserEntity.UserRole.FIELD_OFFICER; }
     public boolean isSupervisor() { return getUserRole() == UserEntity.UserRole.SUPERVISOR; }
+    public boolean isFieldSupervisor() { return AccessMap.isFieldSupervisor(getUserRole(), getBusinessRoles()); }
+    public boolean isNdcSupervisor() { return AccessMap.isNdcSupervisor(getUserRole(), getBusinessRoles()); }
+    public String getSupervisorArea() { return AccessMap.supervisorArea(getUserRole(), getBusinessRoles()); }
     public boolean isQCOfficer() { return getUserRole() == UserEntity.UserRole.QC_OFFICER; }
     public boolean canManageUsers() { return AccessMap.canManageUsers(getUserRole()); }
 

@@ -317,7 +317,7 @@ public abstract class BaseHubActivity extends BaseActivity {
                 || navigationPresentationRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR) {
             items = new android.widget.LinearLayout[]{navHome, navPlant};
         }
-        if (navigationPresentationRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR) {
+        if (sessionManager.isNdcSupervisor()) {
             items = new android.widget.LinearLayout[]{navHome, navFarm, navPlant};
         }
         if (navigationPresentationRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER) {

@@ -25,7 +25,7 @@ public final class WarehousePushTokens {
         String role=String.valueOf(s.getUserRole());
         FirebaseUser u=FirebaseAuth.getInstance().getCurrentUser();
         return u!=null && u.getUid().equals(s.getUserUid())
-                && ("FORKLIFT_OPERATOR".equals(role)||"SUPERVISOR".equals(role));
+                && ("FORKLIFT_OPERATOR".equals(role)||s.isNdcSupervisor());
     }
     private static boolean eligibleForPush(Context c) {
         if(eligible(c)) return true;

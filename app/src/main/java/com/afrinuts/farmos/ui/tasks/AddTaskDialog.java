@@ -61,6 +61,8 @@ public class AddTaskDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
     private Button btnPerBlock;
     private TextInputLayout layoutBlockSelector;
     private MaterialAutoCompleteTextView etBlock;
+    private MaterialAutoCompleteTextView etTaskArea;
+    private View layoutTaskArea;
     private TextInputEditText etDueDate;
     private TextInputEditText etStatus;
     private Button btnCancel;
@@ -170,6 +172,18 @@ public class AddTaskDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
         btnPerBlock = view.findViewById(R.id.btnPerBlock);
         layoutBlockSelector = view.findViewById(R.id.layoutBlockSelector);
         etBlock = view.findViewById(R.id.etBlock);
+        etTaskArea = view.findViewById(R.id.etTaskArea);
+        layoutTaskArea = view.findViewById(R.id.layoutTaskArea);
+        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        String supervisorArea = session.getSupervisorArea();
+        if (session.isSupervisor()) {
+            layoutTaskArea.setVisibility(View.GONE);
+        } else {
+            layoutTaskArea.setVisibility(View.VISIBLE);
+            etTaskArea.setAdapter(new ArrayAdapter<>(requireContext(), android.R.layout.simple_list_item_1,
+                    new String[]{"FIELD", "NDC"}));
+            etTaskArea.setText("FIELD", false);
+        }
         etDueDate = view.findViewById(R.id.etDueDate);
         etStatus = view.findViewById(R.id.etStatus);
         btnCancel = view.findViewById(R.id.btnCancel);
@@ -510,6 +524,15 @@ public class AddTaskDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
                 initialStatus,
                 dueDate
         );
+        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        String taskArea = session.isSupervisor() ? session.getSupervisorArea()
+                : ("NDC".equalsIgnoreCase(etTaskArea.getText() == null ? "" : etTaskArea.getText().toString().trim()) ? "NDC" : "FIELD");
+        if (taskArea == null) {
+            android.widget.Toast.makeText(requireContext(), com.afrinuts.farmos.utils.AccessMap.supervisorAreaDeniedMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+        task.setWorkArea(taskArea);
+        task.setCreatedByUid(session.getUserUid());
 
         // 42: in past-work mode, set the two dates AFTER construction and BEFORE
         // insert, in this exact order. The constructor nulls completedDate; we

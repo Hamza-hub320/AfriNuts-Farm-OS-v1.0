@@ -48,6 +48,9 @@ public class EditUserDialog extends FarmDialogFragment {
     private TextInputEditText etPhone;
     private TextInputEditText etEmail;
     private MaterialAutoCompleteTextView etRole;
+    private TextInputEditText etBusinessRoles;
+    private com.google.android.material.textfield.TextInputLayout layoutSupervisorArea;
+    private MaterialAutoCompleteTextView etSupervisorArea;
 
     // Profile Fields
     private TextInputEditText etBio;
@@ -147,6 +150,12 @@ public class EditUserDialog extends FarmDialogFragment {
         etPhone = view.findViewById(R.id.etPhone);
         etEmail = view.findViewById(R.id.etEmail);
         etRole = view.findViewById(R.id.etRole);
+        etBusinessRoles = view.findViewById(R.id.etBusinessRoles);
+        layoutSupervisorArea = view.findViewById(R.id.layoutSupervisorArea);
+        etSupervisorArea = view.findViewById(R.id.etSupervisorArea);
+        etSupervisorArea.setAdapter(new android.widget.ArrayAdapter<>(requireContext(), android.R.layout.simple_list_item_1,
+                new String[]{"Not set", "Field", "NDC"}));
+        etSupervisorArea.setOnItemClickListener((parent, itemView, position, id) -> syncSupervisorAreaBusinessRole());
         assignmentButton = view.findViewById(R.id.btnPlantAssignment);
         assignmentButton.setOnClickListener(v -> choosePlantStage());
 
@@ -192,6 +201,7 @@ public class EditUserDialog extends FarmDialogFragment {
                 R.drawable.ic_assignment
         ));
         roleItems.add(new RoleItem(UserEntity.UserRole.OPERATOR, "Operator", R.drawable.ic_factory));
+        roleItems.add(new RoleItem(UserEntity.UserRole.FORKLIFT_OPERATOR, "Forklift Operator", R.drawable.ic_factory));
         roleItems.add(new RoleItem(
                 UserEntity.UserRole.FIELD_OFFICER,
                 "Field Officer",
@@ -234,12 +244,48 @@ public class EditUserDialog extends FarmDialogFragment {
             RoleItem selectedItem = (RoleItem) parent.getItemAtPosition(position);
             selectedRole = selectedItem.getRole();
             etRole.setText(selectedItem.getDisplayName(), false);
+            updateSupervisorAreaVisibility();
             updateAssignmentButton();
         });
     }
 
     private void choosePlantStage() {
         PlantAssignmentDialog.show(getChildFragmentManager(), selectedPlantLine, selectedPlantStages);
+    }
+    private void updateSupervisorAreaVisibility() {
+        if (layoutSupervisorArea == null) return;
+        boolean supervisor = selectedRole == UserEntity.UserRole.SUPERVISOR;
+        layoutSupervisorArea.setVisibility(supervisor ? View.VISIBLE : View.GONE);
+        if (supervisor && etSupervisorArea.getText().length() == 0) {
+            List<String> roles = parseBusinessRoles(String.valueOf(etBusinessRoles.getText()));
+            etSupervisorArea.setText(roles.contains("FIELD_SUPERVISOR") ? "Field"
+                    : roles.contains("NDC_SUPERVISOR") ? "NDC" : "Not set", false);
+        }
+        syncSupervisorAreaBusinessRole();
+    }
+
+    private void syncSupervisorAreaBusinessRole() {
+        if (etBusinessRoles == null || etSupervisorArea == null) return;
+        List<String> roles = parseBusinessRoles(String.valueOf(etBusinessRoles.getText()));
+        roles.remove("FIELD_SUPERVISOR");
+        roles.remove("NDC_SUPERVISOR");
+        if (selectedRole == UserEntity.UserRole.SUPERVISOR) {
+            String area = String.valueOf(etSupervisorArea.getText()).trim();
+            if ("Field".equals(area)) roles.add("FIELD_SUPERVISOR");
+            if ("NDC".equals(area)) roles.add("NDC_SUPERVISOR");
+        }
+        String normalized = TextUtils.join(",", roles);
+        if (!normalized.equals(String.valueOf(etBusinessRoles.getText()))) etBusinessRoles.setText(normalized);
+    }
+
+    private List<String> parseBusinessRoles(String value) {
+        List<String> roles = new ArrayList<>();
+        if (value == null) return roles;
+        for (String part : value.split(",")) {
+            String role = part.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("[ -]+", "_");
+            if (!role.isEmpty() && !roles.contains(role)) roles.add(role);
+        }
+        return roles;
     }
     private void updateAssignmentButton() {
         if (assignmentButton == null) return;
@@ -265,6 +311,8 @@ public class EditUserDialog extends FarmDialogFragment {
         etBio.setText(existingUser.getBio());
         etCompany.setText(existingUser.getCompany());
         etTitle.setText(existingUser.getTitle());
+        etBusinessRoles.setText(existingUser.getBusinessRoles());
+        updateSupervisorAreaVisibility();
 
         boolean isCurrentUser = isEditingCurrentAccount();
         etNewPassword.setEnabled(isCurrentUser);
@@ -309,6 +357,26 @@ public class EditUserDialog extends FarmDialogFragment {
         String bio = etBio.getText().toString().trim();
         String company = etCompany.getText().toString().trim();
         String title = etTitle.getText().toString().trim();
+        syncSupervisorAreaBusinessRole();
+        List<String> businessRoles = parseBusinessRoles(String.valueOf(etBusinessRoles.getText()));
+        java.util.Set<String> allowedBusinessRoles = new java.util.HashSet<>(java.util.Arrays.asList(
+                "CFO", "COO", "NDC_MANAGER", "FARM_DIRECTOR", "COMMERCIAL_DIRECTOR", "CTO",
+                "COMPLIANCE_OFFICER", "OWNER", "CEO", "FIELD_SUPERVISOR", "NDC_SUPERVISOR"));
+        for (String businessRole : businessRoles) {
+            if (!allowedBusinessRoles.contains(businessRole)) {
+                etBusinessRoles.setError("Unknown business role: " + businessRole);
+                return;
+            }
+            if (("FIELD_SUPERVISOR".equals(businessRole) || "NDC_SUPERVISOR".equals(businessRole))
+                    && selectedRole != UserEntity.UserRole.SUPERVISOR) {
+                etBusinessRoles.setError("Supervisor area roles require the Supervisor login role");
+                return;
+            }
+        }
+        if (businessRoles.contains("FIELD_SUPERVISOR") && businessRoles.contains("NDC_SUPERVISOR")) {
+            etBusinessRoles.setError("Choose one supervisor area");
+            return;
+        }
 
         // Handle password change
         String newPassword = etNewPassword.getText().toString().trim();
@@ -339,6 +407,7 @@ public class EditUserDialog extends FarmDialogFragment {
         existingUser.setPhone(phone);
         existingUser.setEmail(email);
         existingUser.setRole(selectedRole);
+        existingUser.setBusinessRoles(TextUtils.join(",", businessRoles));
         if (selectedRole == UserEntity.UserRole.OPERATOR) com.afrinuts.farmos.utils.PlantAssignment.set(existingUser, selectedPlantLine, selectedPlantStages);
         else com.afrinuts.farmos.utils.PlantAssignment.clear(existingUser);
 
@@ -419,6 +488,7 @@ public class EditUserDialog extends FarmDialogFragment {
         // Core fields
         userMap.put("name", user.getName());
         userMap.put("role", user.getRole().name());
+        userMap.put("businessRoles", user.getBusinessRolesList());
         if (user.getRole() == UserEntity.UserRole.OPERATOR) userMap.putAll(com.afrinuts.farmos.utils.PlantAssignment.fields(user));
         else { userMap.put("plantStage", null); userMap.put("plantLine", null); userMap.put("plantStages", null); }
         userMap.put("phone", user.getPhone());

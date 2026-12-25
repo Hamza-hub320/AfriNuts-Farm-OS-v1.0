@@ -42,6 +42,8 @@ public class TaskEntity {
      * [startDate, completedDate], both supplied by the user at creation.
      */
     private Long startDate;
+    @androidx.annotation.Nullable private String workArea;
+    @androidx.annotation.Nullable private String createdByUid;
 
     // Audit timestamps
     private long createdAt;
@@ -141,6 +143,10 @@ public class TaskEntity {
     public void setStartDate(Long startDate) {
         this.startDate = startDate;
     }
+    @androidx.annotation.Nullable public String getWorkArea() { return workArea; }
+    public void setWorkArea(@androidx.annotation.Nullable String workArea) { this.workArea = workArea; }
+    @androidx.annotation.Nullable public String getCreatedByUid() { return createdByUid; }
+    public void setCreatedByUid(@androidx.annotation.Nullable String createdByUid) { this.createdByUid = createdByUid; }
 
     public TaskType getType() { return type; }
     public void setType(TaskType type) {

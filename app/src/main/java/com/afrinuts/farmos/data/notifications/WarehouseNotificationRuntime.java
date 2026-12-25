@@ -504,7 +504,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
             ". "+WarehouseTaskNotice.value(d,"reason","");
         if(seq>0&&!blocked){
             body=WarehouseTaskNotice.type(d)+" — "+WarehouseTaskNotice.value(d,"lot","Lot")+" · "+WarehouseTaskNotice.part(d)+" · "+body;
-            if(new SessionManager(a).getUserRole()!=com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR)
+            if(!new SessionManager(a).isNdcSupervisor())
                 body+=". Also sent to the Supervisor";
         }
         box.addView(bannerText(a,body,14,white,false));
@@ -584,7 +584,7 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
             String farmId=String.valueOf(farm);
             WarehousePushTokens.cacheFarm(a,uid,farmId);
             Query q=FirebaseFirestore.getInstance().collection("farms").document(farmId).collection("warehouse_notification_events");
-            if(String.valueOf(s.getUserRole()).equals("SUPERVISOR"))q=q.whereEqualTo("state","OPEN");
+            if(s.isNdcSupervisor())q=q.whereEqualTo("state","OPEN");
             listener=q.addSnapshotListener((snap,err)->{
                 if(snap==null||foreground.get()!=a)return;
                 java.util.List<DocumentSnapshot> open=new java.util.ArrayList<>();

@@ -184,6 +184,22 @@ public class FarmHubActivity extends BaseHubActivity implements
         if (profile != null) {
             profile.setOnClickListener(v -> showFarmAccountMenu(profile));
         }
+        if (sessionManager.isSupervisor() && sessionManager.getSupervisorArea() == null
+                && viewPager != null && viewPager.getParent() instanceof android.widget.LinearLayout) {
+            TextView notice = new TextView(this);
+            notice.setText(com.afrinuts.farmos.utils.AccessMap.supervisorAreaDeniedMessage());
+            notice.setTextColor(0xFF625D55);
+            notice.setTextSize(13);
+            notice.setPadding(dp(14), dp(10), dp(14), dp(10));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xFFF3EAD8);
+            bg.setCornerRadius(dp(16));
+            notice.setBackground(bg);
+            android.widget.LinearLayout host = (android.widget.LinearLayout) viewPager.getParent();
+            android.widget.LinearLayout.LayoutParams params = new android.widget.LinearLayout.LayoutParams(-1, -2);
+            params.bottomMargin = dp(8);
+            host.addView(notice, host.indexOfChild(viewPager), params);
+        }
         if (detailContainer != null && weatherChip != null) {
             android.graphics.drawable.Drawable weatherIcon = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.ic_wb_sunny);
             if (weatherIcon != null) {
@@ -309,7 +325,7 @@ public class FarmHubActivity extends BaseHubActivity implements
     private void determineVisibleTabs() {
         visibleTabs.clear();
 
-        for (String key : com.afrinuts.farmos.utils.AccessMap.farmTabs(sessionManager.getUserRole())) {
+        for (String key : com.afrinuts.farmos.utils.AccessMap.farmTabs(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             switch (key) {
                 case "BLOCKS": visibleTabs.add(new TabItem("Blocks", R.drawable.ic_view_list, TabType.BLOCKS)); break;
                 case "SUPPLIERS": visibleTabs.add(new TabItem(detailContainer == null ? "Sup." : "Suppliers", R.drawable.ic_people, TabType.SUPPLIERS)); break;

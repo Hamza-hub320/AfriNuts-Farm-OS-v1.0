@@ -64,7 +64,7 @@ public class TasksListActivity extends BaseActivity {
     @Override
     protected boolean checkRoleAccess() {
         return com.afrinuts.farmos.utils.AccessMap.canOpenScreen(
-                getClass().getSimpleName(), sessionManager.getUserRole());
+                getClass().getSimpleName(), sessionManager.getUserRole(), sessionManager.getBusinessRoles());
     }
 
     @Override
@@ -280,7 +280,10 @@ public class TasksListActivity extends BaseActivity {
 
     private void processTasks(List<TaskEntity> tasks) {
         allTasks.clear();
+        String supervisorArea = sessionManager.getSupervisorArea();
         for (TaskEntity task : tasks) {
+            if (sessionManager.isSupervisor() && supervisorArea != null && task.getWorkArea() != null
+                    && !task.getWorkArea().trim().isEmpty() && !supervisorArea.equalsIgnoreCase(task.getWorkArea().trim())) continue;
             String blockName = null;
             if (task.getBlockId() != null) {
                 blockName = blockNameMap.get(task.getBlockId());
@@ -291,7 +294,8 @@ public class TasksListActivity extends BaseActivity {
         showLoading(false);
 
         if (allTasks.isEmpty()) {
-            showEmpty(true, "No tasks yet", "Tap + to create your first task");
+            boolean mayCreate = com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_TASK", sessionManager.getUserRole(), sessionManager.getBusinessRoles());
+            showEmpty(true, "No tasks yet", mayCreate ? "Tap + to create your first task" : "No tasks yet");
         } else {
             showEmpty(false, null, null);
             updateSummaryCounts();
@@ -380,19 +384,10 @@ public class TasksListActivity extends BaseActivity {
 
             if (show) {
                 // Find and update the TextViews inside the empty layout
-                if (emptyLayout.getChildCount() >= 3) {
-                    // The empty layout has ImageView, then two TextViews
-                    View titleView = emptyLayout.getChildAt(1);
-                    View subtitleView = emptyLayout.getChildAt(2);
-
-                    if (titleView instanceof TextView && title != null) {
-                        ((TextView) titleView).setText(title);
-                    }
-
-                    if (subtitleView instanceof TextView && subtitle != null) {
-                        ((TextView) subtitleView).setText(subtitle);
-                    }
-                }
+                TextView titleView = emptyLayout.findViewById(R.id.emptyTitle);
+                TextView subtitleView = emptyLayout.findViewById(R.id.emptySubtitle);
+                if (titleView != null && title != null) titleView.setText(title);
+                if (subtitleView != null && subtitle != null) subtitleView.setText(subtitle);
             }
         }
 

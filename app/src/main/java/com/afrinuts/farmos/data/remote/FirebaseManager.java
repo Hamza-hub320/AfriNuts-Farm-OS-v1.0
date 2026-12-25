@@ -354,6 +354,8 @@ public class FirebaseManager {
         taskMap.put("type", task.getType().name());
         taskMap.put("dueDate", task.getDueDate());
         taskMap.put("startDate", task.getStartDate());
+        taskMap.put("workArea", task.getWorkArea());
+        taskMap.put("createdByUid", task.getCreatedByUid());
         taskMap.put("completedDate", task.getCompletedDate());
         taskMap.put("createdAt", task.getCreatedAt());
         taskMap.put("updatedAt", System.currentTimeMillis());

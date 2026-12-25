@@ -464,7 +464,7 @@ public class MainActivity extends AppCompatActivity {
         UserEntity.UserRole role = sessionManager.getUserRole();
         if (role == UserEntity.UserRole.SUPERVISOR) {
             java.util.List<String> farmTabs = java.util.Arrays.asList(
-                    com.afrinuts.farmos.utils.AccessMap.farmTabs(role));
+                    com.afrinuts.farmos.utils.AccessMap.farmTabs(role, sessionManager.getBusinessRoles()));
             if (!farmTabs.contains("BLOCKS")) findViewById(R.id.homeBlockStatusCard).setVisibility(View.GONE);
             if (!farmTabs.contains("SUPPLIERS")) findViewById(R.id.homeSupplierCard).setVisibility(View.GONE);
         }
@@ -761,7 +761,9 @@ public class MainActivity extends AppCompatActivity {
             items = new LinearLayout[]{navHome, navPlant};
         }
         if (sessionManager.getUserRole() == UserEntity.UserRole.SUPERVISOR) {
-            items = new LinearLayout[]{navHome, navFarm, navPlant};
+            items = sessionManager.isNdcSupervisor()
+                    ? new LinearLayout[]{navHome, navFarm, navPlant}
+                    : new LinearLayout[]{navHome, navFarm};
         }
         if (sessionManager.getUserRole() == UserEntity.UserRole.QC_OFFICER) {
             items = new LinearLayout[]{navHome, navPlant, navAnalytics};

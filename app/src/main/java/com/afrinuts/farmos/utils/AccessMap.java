@@ -20,11 +20,10 @@ public final class AccessMap {
                 return canOpenReportsHub(role, businessRoles);
             case "IntegrityCenterActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
-                        || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.FIELD_OFFICER
-                        || role == UserRole.SUPERVISOR;
+                        || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.FIELD_OFFICER;
             case "IntegrityFindingDetailActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
-                        || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR;
+                        || role == UserRole.COMPLIANCE_OFFICER;
             case "FinanceHubActivity":
                 return canOpenFinance(role, businessRoles);
             case "ComplianceHubActivity":
@@ -32,22 +31,22 @@ public final class AccessMap {
                         || role == UserRole.COMPLIANCE_OFFICER;
             case "PlantHubActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
-                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
+                        || isNdcSupervisor(role, businessRoles) || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
                         || role == UserRole.FORKLIFT_OPERATOR || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             case "LotDetailActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
-                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
+                        || isNdcSupervisor(role, businessRoles) || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
                         || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             case "InventoryDetailActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
-                        || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
+                        || isNdcSupervisor(role, businessRoles) || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
                         || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             case "UsersListActivity":
             case "UserDetailActivity":
                 return role == UserRole.OWNER;
             case "SupplierDetailActivity":
                 return role == UserRole.OWNER || role == UserRole.MANAGER
-                        || role == UserRole.FIELD_OFFICER || role == UserRole.CEO;
+                        || role == UserRole.FIELD_OFFICER || role == UserRole.CEO || isFieldSupervisor(role, businessRoles);
             case "FarmHubActivity":
                 return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.WORKER
                         || role == UserRole.FIELD_OFFICER || role == UserRole.CEO
@@ -69,7 +68,7 @@ public final class AccessMap {
             case "MasterTraceabilityDetailActivity":
                 return canViewTraceability(role, businessRoles);
             case "QualityBatchDetailActivity":
-                return management(role) || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER;
+                return management(role) || role == UserRole.QC_OFFICER;
             case "TasksListActivity":
             case "TaskDetailActivity":
             case "WorkerDashboardActivity":
@@ -79,7 +78,7 @@ public final class AccessMap {
             case "PhotoDetailActivity":
             case "PhotoGalleryActivity":
                 return management(role) || role == UserRole.COMPLIANCE_OFFICER
-                        || role == UserRole.SUPERVISOR || role == UserRole.FIELD_OFFICER;
+                        || isFieldSupervisor(role, businessRoles) || role == UserRole.FIELD_OFFICER;
             default:
                 return false;
         }
@@ -89,7 +88,7 @@ public final class AccessMap {
         return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER;
     }
     public static boolean canPrintWarehouseLabels(UserRole role, String businessRoles) {
-        return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.SUPERVISOR
+        return role == UserRole.OWNER || role == UserRole.CEO || isNdcSupervisor(role, businessRoles)
                 || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
     }
     public static boolean canManageWarehouseLocation(UserRole role, String businessRoles) {
@@ -104,6 +103,9 @@ public final class AccessMap {
     public static boolean canRecordAttendance(UserRole role) {
         return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
                 || role == UserRole.SUPERVISOR;
+    }
+    public static boolean canRecordAttendance(UserRole role, String businessRoles) {
+        return canRecordAttendance(role) && (role != UserRole.SUPERVISOR || supervisorArea(role, businessRoles) != null);
     }
     public static boolean canDoQualityControl(UserRole role) {
         return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
@@ -123,6 +125,72 @@ public final class AccessMap {
     public static boolean canResolveIntegrityFinding(UserRole role) {
         return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
                 || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR;
+    }
+
+    /** Supervisor area is intentionally independent of employee.workArea; conflicting or missing roles fail closed. */
+    public static boolean isFieldSupervisor(UserRole role, String businessRoles) {
+        return role == UserRole.SUPERVISOR && hasBusinessRole(businessRoles, "FIELD_SUPERVISOR")
+                && !hasBusinessRole(businessRoles, "NDC_SUPERVISOR");
+    }
+
+    public static boolean isNdcSupervisor(UserRole role, String businessRoles) {
+        return role == UserRole.SUPERVISOR && hasBusinessRole(businessRoles, "NDC_SUPERVISOR")
+                && !hasBusinessRole(businessRoles, "FIELD_SUPERVISOR");
+    }
+
+    /** Returns FIELD, NDC, or null when unset/conflicted/not a Supervisor. */
+    public static String supervisorArea(UserRole role, String businessRoles) {
+        if (isFieldSupervisor(role, businessRoles)) return "FIELD";
+        if (isNdcSupervisor(role, businessRoles)) return "NDC";
+        return null;
+    }
+
+    public static boolean hasSupervisorAreaConflict(UserRole role, String businessRoles) {
+        return role == UserRole.SUPERVISOR && hasBusinessRole(businessRoles, "FIELD_SUPERVISOR")
+                && hasBusinessRole(businessRoles, "NDC_SUPERVISOR");
+    }
+
+    public static String supervisorAreaDeniedMessage() {
+        return "Your supervisor area is not set yet. Ask the Owner to set Field or NDC in user admin.";
+    }
+
+    public static String fieldFarmOnlyMessage() {
+        return "Plant is the NDC Supervisor's area. Field Supervisors work from Farm — Blocks, Suppliers, Tasks, Crew and Staff.";
+    }
+
+    public static String fieldDataDeniedMessage() {
+        return "Blocks and Suppliers are the Field Supervisor's area.";
+    }
+
+    public static boolean canRecordSupplierFieldEvent(UserRole role, String businessRoles) {
+        return role == UserRole.FIELD_OFFICER || isFieldSupervisor(role, businessRoles);
+    }
+
+    public static boolean canCreateOrEditSupervisorTask(UserRole role, String businessRoles, String taskArea) {
+        if (management(role)) return true;
+        String area = supervisorArea(role, businessRoles);
+        return area != null && area.equals(normalizeArea(taskArea));
+    }
+
+    public static boolean canDeleteTask(UserRole role, String businessRoles, String taskArea,
+                                        String createdByUid, String actorUid) {
+        if (role == UserRole.COMPLIANCE_OFFICER || role == UserRole.OWNER || role == UserRole.CEO) return true;
+        if (role == UserRole.SUPERVISOR) {
+            String area = supervisorArea(role, businessRoles);
+            return area != null && area.equals(normalizeArea(taskArea)) && actorUid != null
+                    && actorUid.equals(createdByUid);
+        }
+        return false;
+    }
+
+    public static boolean canUseTaskFab(UserRole role, String businessRoles) {
+        return management(role) || role == UserRole.WORKER || supervisorArea(role, businessRoles) != null;
+    }
+
+    private static String normalizeArea(String area) {
+        if (area == null) return "";
+        String value = area.trim().toUpperCase(java.util.Locale.ROOT);
+        return "FIELD".equals(value) || "NDC".equals(value) ? value : "";
     }
     /** Owner/CEO and Manager+CFO are the only capacities that may read money reports. */
     public static boolean canViewFinancialReports(UserRole role, String businessRoles) {
@@ -170,6 +238,7 @@ public final class AccessMap {
     }
 
     public static boolean canEditFarmRecords(UserRole role, String businessRoles) {
+        if (role == UserRole.SUPERVISOR) return false;
         return !isFarmSeeOnly(role, businessRoles);
     }
 
@@ -192,7 +261,7 @@ public final class AccessMap {
             case 4: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
                     || role == UserRole.COMPLIANCE_OFFICER;
             case 5: return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
-                    || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
+                    || isNdcSupervisor(role, businessRoles) || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
                     || role == UserRole.FORKLIFT_OPERATOR || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             default: return false;
         }
@@ -222,6 +291,12 @@ public final class AccessMap {
         return new String[0];
     }
 
+    public static String[] farmTabs(UserRole role, String businessRoles) {
+        if (role != UserRole.SUPERVISOR) return farmTabs(role);
+        if (isFieldSupervisor(role, businessRoles)) return new String[]{"BLOCKS", "SUPPLIERS", "TASKS", "WORKERS", "WORKFORCE"};
+        return new String[]{"TASKS", "WORKERS", "WORKFORCE"};
+    }
+
     public static String[] hubTabs(int hub, UserRole role) {
         return hubTabs(hub, role, "");
     }
@@ -229,7 +304,7 @@ public final class AccessMap {
     public static String[] hubTabs(int hub, UserRole role, String businessRoles) {
         if (!canOpenHub(hub, role, businessRoles)) return new String[0];
         switch (hub) {
-            case 1: return farmTabs(role);
+            case 1: return farmTabs(role, businessRoles);
             case 2: return financeCapacity(role, businessRoles).equals("COMMERCIAL_DIRECTOR")
                     ? new String[]{"SALE_PAYMENTS"} : new String[]{"OVERVIEW", "SALE_PAYMENTS", "FINANCE_AUDIT"};
             case 3:
@@ -249,7 +324,7 @@ public final class AccessMap {
                 if (role == UserRole.QC_OFFICER) return new String[]{"INVENTORY", "WAREHOUSE"};
                 if (role == UserRole.COMPLIANCE_OFFICER) return new String[]{"WAREHOUSE"};
                 if (role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
-                        || role == UserRole.SUPERVISOR || role == UserRole.OPERATOR)
+                        || isNdcSupervisor(role, businessRoles) || role == UserRole.OPERATOR)
                     return new String[]{"LINE", "INVENTORY", "MACHINES", "WAREHOUSE"};
                 return new String[]{"LINE", "INVENTORY", "MACHINES"};
             default: return new String[0];
@@ -257,7 +332,7 @@ public final class AccessMap {
     }
 
     public static boolean canSendToProcessing(UserRole role, String businessRoles) {
-        return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.SUPERVISOR
+        return role == UserRole.OWNER || role == UserRole.CEO || isNdcSupervisor(role, businessRoles)
                 || (role == UserRole.MANAGER && canOpenHub(5, role, businessRoles));
     }
 
@@ -267,7 +342,7 @@ public final class AccessMap {
     }
 
     public static boolean canRecordDowntime(UserRole role,String businessRoles) {
-        return canManageMachines(role,businessRoles) || role == UserRole.SUPERVISOR || role == UserRole.OPERATOR
+        return canManageMachines(role,businessRoles) || isNdcSupervisor(role, businessRoles) || role == UserRole.OPERATOR
                 || (role == UserRole.MANAGER && hasNdcManager(businessRoles));
     }
 
@@ -290,8 +365,7 @@ public final class AccessMap {
                 return canEditFarmRecords(role, businessRoles)
                         && (role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO);
             case "ADD_TASK":
-                return canEditFarmRecords(role, businessRoles)
-                        && (role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO || role == UserRole.WORKER);
+                return canUseTaskFab(role, businessRoles);
             case "ADD_SUPPLIER":
                 return canEditFarmRecords(role, businessRoles) && canOnboardSuppliers(role);
             case "ADD_CERTIFICATION":
@@ -307,7 +381,7 @@ public final class AccessMap {
                 return role == UserRole.OPERATOR || role == UserRole.OWNER || role == UserRole.CEO
                         || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
             case "WAREHOUSE_CONFIRM":
-                return role == UserRole.FORKLIFT_OPERATOR || role == UserRole.OPERATOR || role == UserRole.SUPERVISOR
+                return role == UserRole.FORKLIFT_OPERATOR || role == UserRole.OPERATOR || isNdcSupervisor(role, businessRoles)
                         || role == UserRole.CEO || role == UserRole.OWNER
                         || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             case "WAREHOUSE_SETUP":
@@ -318,6 +392,10 @@ public final class AccessMap {
                 return canCreateIntakeQc(role);
             case "BULK_CREATE":
                 return canCreateMasterTraceability(role);
+            case "RECORD_SUPPLIER_DELIVERY":
+            case "RECORD_SUPPLIER_COMMITMENT":
+            case "RECORD_SUPPLIER_INSPECTION":
+                return canRecordSupplierFieldEvent(role, businessRoles);
             default:
                 return false;
         }
@@ -353,7 +431,12 @@ public final class AccessMap {
 
     private static boolean hasBusinessRole(String roles, String wanted) {
         if (roles == null) return false;
-        for (String role : roles.split(",")) if (wanted.equalsIgnoreCase(role.trim())) return true;
+        String normalized = roles.trim();
+        if (normalized.startsWith("[") && normalized.endsWith("]")) normalized = normalized.substring(1, normalized.length() - 1);
+        for (String role : normalized.split(",")) {
+            String value = role.trim().replace("\"", "").replace("'", "").replace('-', '_').replace(' ', '_');
+            if (wanted.equalsIgnoreCase(value)) return true;
+        }
         return false;
     }
 

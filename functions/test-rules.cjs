@@ -33,7 +33,7 @@ async function main(){
   assert.equal((await put('farms/1/suppliers/14',{name:'Madinani'},'owner')).status,200);
   assert.equal((await put('farms/1/suppliers/14',{name:'changed'},auth('field'))).status,403);
   await put('users/driver',{role:'FORKLIFT_OPERATOR',farmId:1,isActive:true},'owner');
-  await put('users/supervisor',{role:'SUPERVISOR',farmId:1,isActive:true},'owner');
+  await put('users/supervisor',{role:'SUPERVISOR',businessRoles:['NDC_SUPERVISOR'],farmId:'1',isActive:true},'owner');
   await put('users/operator',{role:'OPERATOR',farmId:1,isActive:true},'owner');
   const activationPath='farms/1/suppliers/15';
   await put(activationPath,{status:'PENDING',isActive:false,updatedAt:1,name:'Madinani'},'owner');
@@ -160,7 +160,11 @@ async function main(){
     d91owner:{role:'OWNER'}, d91ceo:{role:'CEO'}, d91cfo:{role:'MANAGER',businessRoles:['CFO']},
     d91cd:{role:'MANAGER',businessRoles:['COMMERCIAL_DIRECTOR']}, d91manager:{role:'MANAGER'},
     d91ndc:{role:'MANAGER',businessRoles:['NDC_MANAGER']}, d91compliance:{role:'COMPLIANCE_OFFICER'},
-    d91supervisor:{role:'SUPERVISOR'}, d91field:{role:'FIELD_OFFICER'}, d91qc:{role:'QC_OFFICER'},
+    d91supervisor:{role:'SUPERVISOR',businessRoles:['NDC_SUPERVISOR']},
+    d94field:{role:'SUPERVISOR',businessRoles:['FIELD_SUPERVISOR']},
+    d94unset:{role:'SUPERVISOR'},
+    d94conflict:{role:'SUPERVISOR',businessRoles:['FIELD_SUPERVISOR','NDC_SUPERVISOR']},
+    d91field:{role:'FIELD_OFFICER'}, d91qc:{role:'QC_OFFICER'},
     d91operator:{role:'OPERATOR'}, d91forklift:{role:'FORKLIFT_OPERATOR'},
   };
   for(const [uid,user] of Object.entries(d91Roles))
@@ -176,7 +180,21 @@ async function main(){
 
   assert.equal((await put('farms/1/warehouse_parts/d91-supervisor-part',
     {id:'d91-supervisor-part',farmId:1,batchId:9100,code:'DISPATCH-D91',kg:20},auth('d91supervisor'))).status,200,
-    'Supervisor warehouse confirmation remains allowed');
+    'NDC Supervisor warehouse confirmation remains allowed');
+  const d94Task={id:'d94-field-task',farmId:1,workArea:'FIELD',createdByUid:'d94field',title:'Field work'};
+  assert.equal((await put('farms/1/tasks/d94-field-task',d94Task,auth('d94field'))).status,200,'Field Supervisor creates own-area task');
+  assert.equal((await get('farms/1/tasks/d94-field-task',auth('d94field'))).status,200,'Field Supervisor reads own-area task');
+  assert.equal((await get('farms/1/tasks/d94-field-task',auth('d91supervisor'))).status,403,'NDC Supervisor cannot read Field task');
+  assert.equal((await put('farms/1/tasks/d94-wrong-area',{...d94Task,id:'d94-wrong-area',workArea:'NDC'},auth('d94field'))).status,403,'Field Supervisor cannot create NDC task');
+  assert.equal((await put('farms/1/tasks/d94-unset-task',{...d94Task,id:'d94-unset-task'},auth('d94unset'))).status,403,'unassigned Supervisor cannot create task');
+  assert.equal((await put('farms/1/tasks/d94-conflict-task',{...d94Task,id:'d94-conflict-task'},auth('d94conflict'))).status,403,'conflicted Supervisor cannot create task');
+  assert.equal((await put('farms/1/warehouse_parts/d94-field-part',
+    {id:'d94-field-part',farmId:1,batchId:9100,code:'DISPATCH-D94-FIELD',kg:20},auth('d94field'))).status,403,'Field Supervisor cannot confirm warehouse work');
+  assert.equal((await put('farms/1/warehouse_parts/d94-unset-part',
+    {id:'d94-unset-part',farmId:1,batchId:9100,code:'DISPATCH-D94-UNSET',kg:20},auth('d94unset'))).status,403,'unassigned Supervisor cannot confirm warehouse work');
+  await put('farms/1/blocks/d94-block',{name:'Field block'},'owner');
+  assert.equal((await get('farms/1/blocks/d94-block',auth('d94field'))).status,200,'Field Supervisor reads block');
+  assert.equal((await get('farms/1/blocks/d94-block',auth('d91supervisor'))).status,403,'NDC Supervisor cannot read block');
 
   // Legacy finance rows: every chief can read/create/update/delete; every other role is denied all operations.
   for(const collection of ['revenues','expenses']){
@@ -258,6 +276,6 @@ async function main(){
   assert.equal((await get('farms/1/finance_audit_events/d91-receipt-audit',auth('d91supervisor'))).status,403,'Supervisor cannot read receipt event');
   assert.equal((await get('farms/1/finance_audit_events',auth('d91supervisor'))).status,403,'unfiltered audit list is denied to Supervisor');
 
-  console.log(`Firestore rules passed: ${assertionCount} assertions (legacy finance roles, direct denies, trace fields, Finance F1, warehouse and QC regressions)`);
+  console.log(`Firestore rules passed: ${assertionCount} assertions (Supervisor area matrix, scoped tasks, supplier/warehouse gates, legacy finance roles, trace fields and QC regressions)`);
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

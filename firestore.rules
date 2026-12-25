@@ -73,6 +73,39 @@ service cloud.firestore {
       return hasRole('FIELD_OFFICER');
     }
 
+    function isFieldSupervisor(farmId) {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let roles = u.get('businessRoles', []);
+      return request.auth != null && u.get('isActive', true) != false && u.get('role', '') == 'SUPERVISOR'
+        && string(u.get('farmId', '')) == farmId
+        && ((roles is list && roles.hasAny(['FIELD_SUPERVISOR']))
+          || (roles is string && roles.split(',').hasAny(['FIELD_SUPERVISOR','field_supervisor',' FIELD_SUPERVISOR','FIELD_SUPERVISOR '])))
+        && !((roles is list && roles.hasAny(['NDC_SUPERVISOR']))
+          || (roles is string && roles.split(',').hasAny(['NDC_SUPERVISOR','ndc_supervisor',' NDC_SUPERVISOR','NDC_SUPERVISOR '])));
+    }
+    function isNdcSupervisor(farmId) {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let roles = u.get('businessRoles', []);
+      return request.auth != null && u.get('isActive', true) != false && u.get('role', '') == 'SUPERVISOR'
+        && string(u.get('farmId', '')) == farmId
+        && ((roles is list && roles.hasAny(['NDC_SUPERVISOR']))
+          || (roles is string && roles.split(',').hasAny(['NDC_SUPERVISOR','ndc_supervisor',' NDC_SUPERVISOR','NDC_SUPERVISOR '])))
+        && !((roles is list && roles.hasAny(['FIELD_SUPERVISOR']))
+          || (roles is string && roles.split(',').hasAny(['FIELD_SUPERVISOR','field_supervisor',' FIELD_SUPERVISOR','FIELD_SUPERVISOR '])));
+    }
+    function isUnassignedSupervisor(farmId) {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let roles = u.get('businessRoles', []);
+      return request.auth != null && u.get('isActive', true) != false && u.get('role', '') == 'SUPERVISOR'
+        && string(u.get('farmId', '')) == farmId
+        && !((roles is list && roles.hasAny(['FIELD_SUPERVISOR','NDC_SUPERVISOR']))
+          || (roles is string && roles.split(',').hasAny(['FIELD_SUPERVISOR','NDC_SUPERVISOR','field_supervisor','ndc_supervisor',' FIELD_SUPERVISOR',' NDC_SUPERVISOR','FIELD_SUPERVISOR ','NDC_SUPERVISOR '])));
+    }
+    function fieldSupplierRecorder(farmId) {
+      return (isFieldOfficer() && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId)
+        || isFieldSupervisor(farmId);
+    }
+
     function plantManagerReader(farmId) {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
       let roles = u.get('businessRoles', []);
@@ -81,12 +114,12 @@ service cloud.firestore {
           || (roles is string && roles.matches('(?i)(^|.*,)[ ]*(CFO|COO|NDC_MANAGER)[ ]*(,.*|$)')));
     }
     function canWarehouseView(farmId) {
-      return (isInternal() && (!isManager() || plantManagerReader(farmId))) || hasRole('SUPERVISOR') || hasRole('QC_OFFICER')
+      return (isInternal() && (!isManager() || plantManagerReader(farmId))) || isNdcSupervisor(farmId) || hasRole('QC_OFFICER')
         || hasRole('OPERATOR') || hasRole('FORKLIFT_OPERATOR');
     }
 
     function canWarehouseConfirm(farmId) {
-      return isOwner() || hasRole('CEO') || plantManagerReader(farmId) || hasRole('SUPERVISOR')
+      return isOwner() || hasRole('CEO') || plantManagerReader(farmId) || isNdcSupervisor(farmId)
         || hasRole('OPERATOR') || hasRole('FORKLIFT_OPERATOR');
     }
 
@@ -153,7 +186,7 @@ service cloud.firestore {
     }
     function canRequestProcessing(farmId) {
       return warehouseMember(farmId)
-        && (isOwner() || hasRole('CEO') || plantManagerReader(farmId) || hasRole('SUPERVISOR'));
+        && (isOwner() || hasRole('CEO') || plantManagerReader(farmId) || isNdcSupervisor(farmId));
     }
     function previousProcessingPartConfirmed(farmId, pick) {
       return pick.partIndex == 1 || (
@@ -223,7 +256,7 @@ service cloud.firestore {
     function machineMember(farmId) {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
       return isActiveUser() && string(u.get('farmId', '')) == farmId
-        && (u.get('role', '') in ['OWNER', 'CEO', 'SUPERVISOR', 'OPERATOR'] || machineManagement(farmId));
+        && (u.get('role', '') in ['OWNER', 'CEO', 'OPERATOR'] || isNdcSupervisor(farmId) || machineManagement(farmId));
     }
     function machineManagement(farmId) {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
@@ -259,7 +292,7 @@ service cloud.firestore {
     }
     function canEditDowntime(farmId, d) {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      return u.get('role', '') == 'SUPERVISOR'
+      return isNdcSupervisor(farmId)
         || (u.get('role', '') == 'OPERATOR' && d.createdById == request.auth.uid)
         || machineManagement(farmId) || plantManagerReader(farmId);
     }
@@ -412,8 +445,8 @@ service cloud.firestore {
         allow update, delete: if false;
       }
       match /suppliers/{supplierId} {
-        allow read: if isInternal() || isFieldOfficer();
-        allow create: if isInternal() || (isFieldOfficer() && hasNoValidationStamps());
+        allow read: if isInternal() || fieldSupplierRecorder(farmId);
+        allow create: if isInternal() || (fieldSupplierRecorder(farmId) && hasNoValidationStamps());
         allow update: if isInternal() || (isFieldOfficer()
           && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
           && resource.data.get('status', '') == 'PENDING'
@@ -425,16 +458,16 @@ service cloud.firestore {
       }
 
       match /supplier_commitments/{commitmentId} {
-        allow read: if isInternal() || isFieldOfficer();
-        allow create: if isInternal() || (isFieldOfficer() && hasNoValidationStamps());
-        allow update: if isInternal() || (isFieldOfficer() && validationStampsUnchanged());
+        allow read: if isInternal() || fieldSupplierRecorder(farmId);
+        allow create: if isInternal() || (fieldSupplierRecorder(farmId) && hasNoValidationStamps());
+        allow update: if isInternal() || (fieldSupplierRecorder(farmId) && validationStampsUnchanged());
         allow delete: if isInternal();
       }
 
       match /supplier_inspections/{inspectionId} {
-        allow read: if isInternal() || isFieldOfficer();
-        allow create: if isInternal() || (isFieldOfficer() && hasNoValidationStamps());
-        allow update: if isInternal() || (isFieldOfficer() && validationStampsUnchanged());
+        allow read: if isInternal() || fieldSupplierRecorder(farmId);
+        allow create: if isInternal() || (fieldSupplierRecorder(farmId) && hasNoValidationStamps());
+        allow update: if isInternal() || (fieldSupplierRecorder(farmId) && validationStampsUnchanged());
         allow delete: if isInternal();
       }
 
@@ -444,10 +477,10 @@ service cloud.firestore {
 
       match /integrity_findings/{findingId} {
         allow read: if isInternal() || isFieldOfficer()
-            || (hasRole('SUPERVISOR') && resource.data.ownerId == request.auth.uid);
+            || ((isFieldSupervisor(farmId) || isNdcSupervisor(farmId)) && resource.data.ownerId == request.auth.uid);
         allow create: if isInternal() || isFieldOfficer();
         allow update: if isInternal() || isFieldOfficer()
-            || (hasRole('SUPERVISOR') && resource.data.ownerId == request.auth.uid
+            || ((isFieldSupervisor(farmId) || isNdcSupervisor(farmId)) && resource.data.ownerId == request.auth.uid
                 && request.resource.data.ownerId == resource.data.ownerId);
         allow delete: if false;
       }
@@ -458,19 +491,69 @@ service cloud.firestore {
       }
 
       match /blocks/{blockId} {
-        allow read, write: if isInternal();
+        allow read: if isInternal() || isFieldSupervisor(farmId);
+        allow create, update, delete: if isInternal();
       }
 
       match /tasks/{taskId} {
-        allow read, write: if isInternal();
+        allow read: if isInternal() || (isActiveUser()
+          && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
+          && hasRole('SUPERVISOR') && (isUnassignedSupervisor(farmId) || resource.data.get('workArea', '') == ''
+            || (isFieldSupervisor(farmId) && resource.data.workArea == 'FIELD')
+            || (isNdcSupervisor(farmId) && resource.data.workArea == 'NDC')));
+        allow create: if isInternal() || (isActiveUser() && request.resource.data.farmId == int(farmId)
+          && ((isFieldSupervisor(farmId) && request.resource.data.workArea == 'FIELD')
+            || (isNdcSupervisor(farmId) && request.resource.data.workArea == 'NDC'))
+          && request.resource.data.createdByUid == request.auth.uid);
+        allow update: if isInternal() || (isActiveUser() && resource.data.farmId == int(farmId)
+          && request.resource.data.farmId == int(farmId)
+          && ((isFieldSupervisor(farmId) && resource.data.get('workArea', '') == 'FIELD' && request.resource.data.workArea == 'FIELD')
+            || (isNdcSupervisor(farmId) && resource.data.get('workArea', '') == 'NDC' && request.resource.data.workArea == 'NDC'))
+          && request.resource.data.createdByUid == resource.data.createdByUid);
+        allow delete: if isOwner() || hasRole('CEO') || hasRole('COMPLIANCE_OFFICER') || (isActiveUser() && resource.data.farmId == int(farmId)
+          && resource.data.createdByUid == request.auth.uid
+          && ((isFieldSupervisor(farmId) && resource.data.get('workArea', '') == 'FIELD')
+            || (isNdcSupervisor(farmId) && resource.data.get('workArea', '') == 'NDC')));
       }
 
       match /task_assignments/{assignmentId} {
-        allow read, write: if isInternal();
+        function assignmentTask() {
+          return get(/databases/$(database)/documents/farms/$(farmId)/tasks/$(resource.data.taskId)).data;
+        }
+        function requestAssignmentTask() {
+          return get(/databases/$(database)/documents/farms/$(farmId)/tasks/$(request.resource.data.taskId)).data;
+        }
+        allow read: if isInternal() || (hasRole('SUPERVISOR') && isActiveUser()
+          && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
+          && exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(resource.data.taskId))
+          && (isUnassignedSupervisor(farmId) || (isFieldSupervisor(farmId) && assignmentTask().get('workArea', '') == 'FIELD')
+            || (isNdcSupervisor(farmId) && assignmentTask().get('workArea', '') == 'NDC')));
+        allow create, update: if isInternal() || (isActiveUser() && request.resource.data.farmId == int(farmId)
+          && exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(request.resource.data.taskId))
+          && ((isFieldSupervisor(farmId) && requestAssignmentTask().get('workArea', '') == 'FIELD')
+            || (isNdcSupervisor(farmId) && requestAssignmentTask().get('workArea', '') == 'NDC')));
+        allow delete: if isInternal() || (isActiveUser()
+          && exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(resource.data.taskId))
+          && ((isFieldSupervisor(farmId) && assignmentTask().get('workArea', '') == 'FIELD')
+            || (isNdcSupervisor(farmId) && assignmentTask().get('workArea', '') == 'NDC')));
       }
 
       match /photos/{photoId} {
-        allow read, write: if isInternal();
+        function photoTask() {
+          return get(/databases/$(database)/documents/farms/$(farmId)/tasks/$(resource.data.taskId)).data;
+        }
+        function requestedPhotoTask() {
+          return get(/databases/$(database)/documents/farms/$(farmId)/tasks/$(request.resource.data.taskId)).data;
+        }
+        allow read: if isInternal() || (hasRole('SUPERVISOR')
+          && exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(resource.data.taskId))
+          && (isUnassignedSupervisor(farmId) || (isFieldSupervisor(farmId) && (photoTask().get('workArea', '') == '' || photoTask().get('workArea', '') == 'FIELD'))
+            || (isNdcSupervisor(farmId) && (photoTask().get('workArea', '') == '' || photoTask().get('workArea', '') == 'NDC'))));
+        allow create: if isInternal() || (hasRole('SUPERVISOR')
+          && exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(request.resource.data.taskId))
+          && ((isFieldSupervisor(farmId) && requestedPhotoTask().get('workArea', '') == 'FIELD')
+            || (isNdcSupervisor(farmId) && requestedPhotoTask().get('workArea', '') == 'NDC')));
+        allow update, delete: if isInternal();
       }
 
       match /quality_batches/{batchId} {
@@ -482,7 +565,7 @@ service cloud.firestore {
 
       match /rcn_quality_batches/{batchId} {
         allow update: if validRcnIntake(farmId) || validRcnKernelQc(farmId);
-        allow create: if isFieldOfficer() && ordinaryBatchCreate()
+        allow create: if fieldSupplierRecorder(farmId) && ordinaryBatchCreate()
           && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
           && request.resource.data.get('farmId', 0) == int(farmId)
           && request.resource.data.get('productType', '') == 'RCN'
@@ -521,7 +604,7 @@ service cloud.firestore {
       function warehouseNoticeReader(farmId) {
         return isActiveUser()
           && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
-          && (hasRole('FORKLIFT_OPERATOR') || hasRole('SUPERVISOR'));
+          && (hasRole('FORKLIFT_OPERATOR') || isNdcSupervisor(farmId));
       }
       match /warehouse_push_tokens/{tokenId} {
         allow read: if warehouseNoticeReader(farmId) && resource.data.uid == request.auth.uid;
@@ -538,7 +621,7 @@ service cloud.firestore {
         allow read: if plantManagerReader(farmId) && resource.data.state == 'OPEN';
         allow read: if (warehouseNoticeReader(farmId)
           && (hasRole('FORKLIFT_OPERATOR') || resource.data.supervisorVisible == true
-            || (hasRole('SUPERVISOR') && resource.data.state == 'OPEN')))
+            || (isNdcSupervisor(farmId) && resource.data.state == 'OPEN')))
           || (isActiveUser() && (isOwner() || hasRole('CEO'))
             && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId);
         allow update: if warehouseNoticeReader(farmId)
@@ -689,18 +772,24 @@ service cloud.firestore {
       }
 
       match /employees/{employeeId} {
-        allow read: if isInternal() || hasRole('SUPERVISOR');
+        allow read: if isInternal() || isFieldSupervisor(farmId) || isNdcSupervisor(farmId) || isUnassignedSupervisor(farmId);
         allow write: if isInternal();
       }
 
       match /attendance/{attendanceId} {
-        allow read: if isInternal() || hasRole('SUPERVISOR');
-        allow create, update: if isOwner() || hasRole('CEO') || isManager() || hasRole('SUPERVISOR');
+        allow read: if isInternal() || isFieldSupervisor(farmId) || isNdcSupervisor(farmId) || isUnassignedSupervisor(farmId);
+        function employeeInSupervisorArea(employeeId, supervisorArea) {
+          let path = /databases/$(database)/documents/farms/$(farmId)/employees/$(employeeId);
+          return exists(path) && get(path).data.get('workArea', 'FIELD') == supervisorArea;
+        }
+        allow create, update: if isOwner() || hasRole('CEO') || isManager()
+          || (isFieldSupervisor(farmId) && employeeInSupervisorArea(request.resource.data.employeeId, 'FIELD'))
+          || (isNdcSupervisor(farmId) && employeeInSupervisorArea(request.resource.data.employeeId, 'NDC'));
         allow delete: if false;
       }
 
       match /leave_requests/{leaveId} {
-        allow read: if isInternal() || hasRole('SUPERVISOR');
+        allow read: if isInternal() || isFieldSupervisor(farmId) || isNdcSupervisor(farmId) || isUnassignedSupervisor(farmId);
       }
 
       match /notifications/{notificationId} {

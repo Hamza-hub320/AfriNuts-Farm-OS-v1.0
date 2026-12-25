@@ -28,8 +28,8 @@
     </HorizontalScrollView>
     <ProgressBar android:id="@+id/progressBar" style="@style/Widget.AfriNuts.ProgressBar" android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="center" android:visibility="gone" />
     <LinearLayout android:id="@+id/emptyView" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:orientation="vertical" android:gravity="center" android:visibility="gone">
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="No tasks" android:textColor="#1C1B1A" android:textSize="18sp" android:textStyle="bold" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Tap + to create" android:textColor="#59544C" android:textSize="14sp" android:layout_marginTop="6dp" />
+        <TextView android:id="@+id/emptyTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="No tasks" android:textColor="#1C1B1A" android:textSize="18sp" android:textStyle="bold" />
+        <TextView android:id="@+id/emptySubtitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="No tasks yet" android:textColor="#59544C" android:textSize="14sp" android:layout_marginTop="6dp" />
     </LinearLayout>
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/recyclerView" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false" android:paddingBottom="100dp" />
 </LinearLayout>

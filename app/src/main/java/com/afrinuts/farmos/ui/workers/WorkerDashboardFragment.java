@@ -194,7 +194,15 @@ public class WorkerDashboardFragment extends Fragment {
 
                 // Group by worker
                 Map<String, List<TaskAssignmentHistoryEntity>> workerAssignments = new HashMap<>();
+                com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+                String supervisorArea = session.getSupervisorArea();
                 for (TaskAssignmentHistoryEntity assignment : allAssignments) {
+                    if (session.isSupervisor()) {
+                        TaskEntity assignedTask = database.taskDao().getTaskById(assignment.getTaskId());
+                        if (assignedTask == null || (supervisorArea != null && assignedTask.getWorkArea() != null
+                                && !assignedTask.getWorkArea().trim().isEmpty()
+                                && !supervisorArea.equalsIgnoreCase(assignedTask.getWorkArea().trim()))) continue;
+                    }
                     String worker = assignment.getAssignedTo();
                     if (!workerAssignments.containsKey(worker)) {
                         workerAssignments.put(worker, new ArrayList<>());

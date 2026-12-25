@@ -123,6 +123,13 @@ public class SupplierDetailFragment extends Fragment {
         root.findViewById(R.id.chipStatus).setOnClickListener(v -> {
             if (com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(new SessionManager(requireContext()).getUserRole(), new SessionManager(requireContext()).getBusinessRoles())) changeStatus();
         });
+        SessionManager accessSession = new SessionManager(requireContext());
+        if (!com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(accessSession.getUserRole(), accessSession.getBusinessRoles())) {
+            root.findViewById(R.id.btnEditSupplier).setVisibility(View.GONE);
+            root.findViewById(R.id.btnDelete).setVisibility(View.GONE);
+            root.findViewById(R.id.btnPaneEditBatch).setVisibility(View.GONE);
+            root.findViewById(R.id.chipStatus).setClickable(false);
+        }
 
         supplierRepository = new SupplierRepository(requireContext(), farmId);
         commitmentRepository = new SupplierCommitmentRepository(requireContext(), farmId);
@@ -357,6 +364,7 @@ public class SupplierDetailFragment extends Fragment {
     }
 
     private void editBatch() {
+        if (!canEditSupplierIdentity()) return;
         if (batches.isEmpty()) {
             Toast.makeText(requireContext(), "No batches to edit. Record a delivery first.", Toast.LENGTH_SHORT).show();
             return;
@@ -552,23 +560,28 @@ public class SupplierDetailFragment extends Fragment {
     }
 
     private void addCommitment() {
+        if (!canRecordSupplierEvent()) return;
         RecordCommitmentDialog dialog = RecordCommitmentDialog.newInstance(supplierId, farmId);
         dialog.setOnCommitmentCreatedListener(id -> loadTrustSections()); dialog.show(getParentFragmentManager(), "RecordCommitmentDialog");
     }
     private void addInspection() {
+        if (!canRecordSupplierEvent()) return;
         RecordInspectionDialog dialog = RecordInspectionDialog.newInstance(supplierId, farmId);
         dialog.setOnInspectionCreatedListener(id -> loadTrustSections()); dialog.show(getParentFragmentManager(), "RecordInspectionDialog");
     }
     private void recordDelivery() {
+        if (!canRecordSupplierEvent()) return;
         RecordDeliveryDialog dialog = RecordDeliveryDialog.newInstance(supplierId);
         dialog.setOnDeliveryRecordedListener(() -> { loadBatchCount(); loadBatches(); }); dialog.show(getParentFragmentManager(), "RecordDeliveryDialog");
     }
     private void editSupplier() {
+        if (!canEditSupplierIdentity()) return;
         EditSupplierDialog dialog = EditSupplierDialog.newInstance(supplierId);
         dialog.setOnSupplierUpdatedListener(() -> supplierRepository.getSupplierById(supplierId).observe(getViewLifecycleOwner(), this::displaySupplier));
         dialog.show(getParentFragmentManager(), "EditSupplierDialog");
     }
     private void confirmDelete() {
+        if (!canEditSupplierIdentity()) return;
         new MaterialAlertDialogBuilder(requireContext()).setTitle("Delete Supplier")
                 .setMessage("Are you sure you want to delete " + (supplier == null ? "this supplier" : supplier.getName()) + "? This action cannot be undone.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Delete", (d, w) -> {
@@ -580,6 +593,7 @@ public class SupplierDetailFragment extends Fragment {
                 }).show();
     }
     private void changeStatus() {
+        if (!canEditSupplierIdentity()) return;
         String[] labels = {"Active", "Pending", "Suspended", "Inactive"};
         new MaterialAlertDialogBuilder(requireContext()).setTitle("Change Status").setItems(labels, (d, which) -> {
             SupplierEntity.SupplierStatus[] values = SupplierEntity.SupplierStatus.values();
@@ -589,6 +603,16 @@ public class SupplierDetailFragment extends Fragment {
                 @Override public void onError(String error) { onUi(() -> Toast.makeText(requireContext(), error, Toast.LENGTH_LONG).show()); }
             });
         }).show();
+    }
+
+    private boolean canEditSupplierIdentity() {
+        SessionManager session = new SessionManager(requireContext());
+        return com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(session.getUserRole(), session.getBusinessRoles());
+    }
+    private boolean canRecordSupplierEvent() {
+        SessionManager session = new SessionManager(requireContext());
+        return com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(session.getUserRole(), session.getBusinessRoles())
+                || com.afrinuts.farmos.utils.AccessMap.canRecordSupplierFieldEvent(session.getUserRole(), session.getBusinessRoles());
     }
     private void openMap() {
         if (supplier == null) return;

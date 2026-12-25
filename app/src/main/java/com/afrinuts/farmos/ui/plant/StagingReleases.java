@@ -21,7 +21,7 @@ public final class StagingReleases {
         Collections.sort(result);return result;
     }
     static void release(Context context,long farm,long batch,String code,SessionManager session){
-        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole()))throw new IllegalStateException("Warehouse confirmation required.");
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),session.getBusinessRoles()))throw new IllegalStateException("Warehouse confirmation required.");
         AppDatabase db=AppDatabase.getInstance(context);
         QualityBatchEntity[] saved=new QualityBatchEntity[1];
         WarehouseMoveEntity[] audit=new WarehouseMoveEntity[1];

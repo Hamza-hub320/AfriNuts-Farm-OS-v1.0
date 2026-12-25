@@ -270,7 +270,11 @@ public class TasksFragment extends Fragment {
 
     private void processTasks(List<TaskEntity> tasks, Map<Long, String> assignedNames) {
         allTasks.clear();
+        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        String supervisorArea = session.getSupervisorArea();
         for (TaskEntity task : tasks) {
+            if (session.isSupervisor() && supervisorArea != null && task.getWorkArea() != null
+                    && !task.getWorkArea().trim().isEmpty() && !supervisorArea.equalsIgnoreCase(task.getWorkArea().trim())) continue;
             String blockName = null;
             if (task.getBlockId() != null) {
                 blockName = blockNameMap.get(task.getBlockId());
@@ -281,7 +285,8 @@ public class TasksFragment extends Fragment {
         showLoading(false);
 
         if (allTasks.isEmpty()) {
-            showEmpty(true, "No tasks yet", "Tap + to create your first task");
+            boolean mayCreate = com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_TASK", session.getUserRole(), session.getBusinessRoles());
+            showEmpty(true, "No tasks yet", mayCreate ? "Tap + to create your first task" : "No tasks yet");
         } else {
             showEmpty(false, null, null);
             updateSummaryCounts();
@@ -431,9 +436,8 @@ public class TasksFragment extends Fragment {
 
                     if (show) {
                         // Find and update the TextViews inside the empty layout
-                        if (emptyLayout.getChildCount() >= 3) {
-                            View titleView = emptyLayout.getChildAt(1);
-                            View subtitleView = emptyLayout.getChildAt(2);
+                        View titleView = emptyLayout.findViewById(R.id.emptyTitle);
+                        View subtitleView = emptyLayout.findViewById(R.id.emptySubtitle);
 
                             if (titleView instanceof TextView && title != null) {
                                 ((TextView) titleView).setText(title);
@@ -442,7 +446,6 @@ public class TasksFragment extends Fragment {
                             if (subtitleView instanceof TextView && subtitle != null) {
                                 ((TextView) subtitleView).setText(subtitle);
                             }
-                        }
                     }
                 }
 

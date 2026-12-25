@@ -148,7 +148,7 @@ public final class MachineStore {
         if(u==null || d==null || d.deletedAt>0 || u.getFarmId()!=d.farmId
                 || !AccessMap.canRecordDowntime(u.getRole(),u.getBusinessRoles()))return false;
         if(AccessMap.canManageMachines(u.getRole(),u.getBusinessRoles())
-                || u.getRole()==UserEntity.UserRole.SUPERVISOR
+                || AccessMap.isNdcSupervisor(u.getRole(),u.getBusinessRoles())
                 || u.getRole()==UserEntity.UserRole.MANAGER && AccessMap.canRecordDowntime(u.getRole(),u.getBusinessRoles()))return true;
         return u.getRole()==UserEntity.UserRole.OPERATOR && com.afrinuts.farmos.utils.PlantAssignment.allows(u,d.stage) && Objects.equals(u.getUid(),d.createdById);
     }

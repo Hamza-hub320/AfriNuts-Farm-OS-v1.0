@@ -15,7 +15,7 @@ final class WarehouseSupervisorOverride {
     private static final String PREFIX="Supervisor override: ";
     private static final String ROLE_SUFFIX=" · Role: SUPERVISOR";
     static boolean required(SessionManager session) {
-        return session.getUserRole()==UserEntity.UserRole.SUPERVISOR;
+        return session.isNdcSupervisor();
     }
     static boolean valid(SessionManager session,String reason) {
         if(!required(session))return true;

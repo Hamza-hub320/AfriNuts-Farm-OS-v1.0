@@ -145,7 +145,7 @@ final class ProcessingPicks {
     }
     static void confirm(Activity host,String id,Runnable refresh){
         SessionManager session=new SessionManager(host);
-        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole()))return;
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),session.getBusinessRoles()))return;
         AppDatabase db=AppDatabase.getInstance(host.getApplicationContext());
         new Thread(()->{
             try{
@@ -172,7 +172,7 @@ final class ProcessingPicks {
         }).start();
     }
     private static void commit(AppDatabase db,String id,SessionManager session,String override){
-        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole()) || !WarehouseSupervisorOverride.valid(session,override))
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),session.getBusinessRoles()) || !WarehouseSupervisorOverride.valid(session,override))
             throw new IllegalStateException("Warehouse confirmation or Supervisor reason required.");
         db.runInTransaction(()->{
             WarehouseProcessingPickEntity p=db.processingPickDao().get(id);

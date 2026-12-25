@@ -42,8 +42,9 @@ public class WorkforceFragment extends Fragment {
         TextInputEditText search=root.findViewById(R.id.workforceSearch); search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){} public void onTextChanged(CharSequence s,int st,int before,int count){query=s.toString().trim().toLowerCase(Locale.ROOT);render();} public void afterTextChanged(Editable e){}});
         ChipGroup chips=root.findViewById(R.id.workforceFilters); chips.setOnCheckedStateChangeListener((g,ids)->{ if(ids.isEmpty())return; int id=ids.get(0); filter=id==R.id.filterOnSite?"PRESENT":id==R.id.filterOff?"OFF":id==R.id.filterLeave?"LEAVE":"ALL";render(); });
         SwipeRefreshLayout refresh=root.findViewById(R.id.workforceRefresh); refresh.setOnRefreshListener(this::load);
-        MaterialButton record=root.findViewById(R.id.recordAttendanceButton); com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role=new com.afrinuts.farmos.utils.SessionManager(requireContext()).getUserRole();
-        record.setVisibility(AccessMap.canRecordAttendance(role)?View.VISIBLE:View.GONE);
+        com.afrinuts.farmos.utils.SessionManager session=new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        MaterialButton record=root.findViewById(R.id.recordAttendanceButton); com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role=session.getUserRole();
+        record.setVisibility(AccessMap.canRecordAttendance(role, session.getBusinessRoles())?View.VISIBLE:View.GONE);
         record.setOnClickListener(v->{ List<EmployeeEntity> scheduled=new ArrayList<>(); Map<String,AttendanceEntity> existing=new HashMap<>(); Set<String> approvedLeaveEmployeeIds=new HashSet<>(); for(WorkforceListAdapter.Row r:allRows) if(isScheduled(r.employee)){ scheduled.add(r.employee); if(r.attendance!=null)existing.put(r.employee.getEmployeeId(),r.attendance); if(r.hasApprovedLeave)approvedLeaveEmployeeIds.add(r.employee.getEmployeeId()); }
             String uid=new com.afrinuts.farmos.utils.SessionManager(requireContext()).getUserUid();
             long attendanceFarmId=farmId;
@@ -60,13 +61,14 @@ public class WorkforceFragment extends Fragment {
     }
     private List<EmployeeEntity> scopeAttendanceEmployees(List<EmployeeEntity> scheduled, com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role, com.afrinuts.farmos.data.local.entity.UserEntity currentUser, EmployeeEntity currentEmployee){
         if(role==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR){
-            if(currentUser==null||currentEmployee==null)return new ArrayList<>();
-            String area=normalizeWorkArea(currentEmployee.getWorkArea());
+            String area=new com.afrinuts.farmos.utils.SessionManager(requireContext()).getSupervisorArea();
+            if(area==null)return new ArrayList<>();
             List<EmployeeEntity> scoped=new ArrayList<>();
             for(EmployeeEntity employee:scheduled){
                 String employeeRole=employee.getRole();
                 boolean isCeo=employeeRole!=null&&"chief executive officer".equals(employeeRole.trim().toLowerCase(Locale.ROOT));
-                if(!employee.getEmployeeId().equals(currentEmployee.getEmployeeId())&&!employee.isSeniorTeam()&&!isCeo&&area.equals(normalizeWorkArea(employee.getWorkArea())))scoped.add(employee);
+                boolean self=currentEmployee!=null&&employee.getEmployeeId().equals(currentEmployee.getEmployeeId());
+                if(!self&&!employee.isSeniorTeam()&&!isCeo&&area.equals(normalizeWorkArea(employee.getWorkArea())))scoped.add(employee);
             }
             return scoped;
         }
@@ -92,10 +94,9 @@ public class WorkforceFragment extends Fragment {
     private void load(){ if(root==null)return; io.execute(()->{ com.afrinuts.farmos.data.local.entity.FarmEntity farm=db.farmDao().getFirstFarm(); long fid=farm==null?-1:farm.getId(); long today=today(); List<EmployeeEntity> employees=new ArrayList<>(fid>0?db.employeeDao().getActive(fid):Collections.emptyList());
         com.afrinuts.farmos.utils.SessionManager session=new com.afrinuts.farmos.utils.SessionManager(requireContext());
         if(session.getUserRole()==com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR){
-            com.afrinuts.farmos.data.local.entity.UserEntity me=db.userDao().getUserByUid(session.getUserUid());
-            EmployeeEntity self=me==null||me.getEmployeeId()==null?null:db.employeeDao().getById(me.getEmployeeId());
-            if(self==null)employees.clear();
-            else {String area=normalizeWorkArea(self.getWorkArea());employees.removeIf(e->!area.equals(normalizeWorkArea(e.getWorkArea())));}
+            String area=session.getSupervisorArea();
+            if(area==null) employees.clear();
+            else employees.removeIf(e->!area.equals(normalizeWorkArea(e.getWorkArea())));
         } if(tablet)employees.sort(Comparator.<EmployeeEntity>comparingInt(e->roleOrder(e.getRole())).thenComparing(e->e.getName(),String.CASE_INSENSITIVE_ORDER)); List<AttendanceEntity> attendance=fid>0?db.attendanceDao().getForDate(today,fid):Collections.emptyList(); Map<String,AttendanceEntity> map=new HashMap<>(); for(AttendanceEntity a:attendance)map.put(a.getEmployeeId(),a);
         Set<String> approvedLeaveCandidates=new HashSet<>();
         if(fid>0){try{com.google.firebase.firestore.QuerySnapshot requests=com.google.android.gms.tasks.Tasks.await(com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(fid)).collection("leave_requests").whereEqualTo("status","APPROVED").get());for(com.google.firebase.firestore.QueryDocumentSnapshot request:requests){Object startValue=request.get("startDate"),endValue=request.get("endDate");if(startValue instanceof Number&&endValue instanceof Number&&((Number)startValue).longValue()<=today&&today<=((Number)endValue).longValue()){String employeeId=request.getString("employeeId");if(employeeId!=null&&!employeeId.isEmpty())approvedLeaveCandidates.add(employeeId);}}}catch(Exception ignored){approvedLeaveCandidates.clear();if(Thread.currentThread().isInterrupted())Thread.currentThread().interrupt();}}

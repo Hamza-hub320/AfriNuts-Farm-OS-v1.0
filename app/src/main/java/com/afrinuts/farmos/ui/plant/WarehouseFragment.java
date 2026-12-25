@@ -88,7 +88,7 @@ public class WarehouseFragment extends Fragment {
     private boolean directedManagement(){
         UserEntity.UserRole role=session.getUserRole();
         return !scaleFixture && (role==UserEntity.UserRole.OWNER||role==UserEntity.UserRole.CEO
-                ||role==UserEntity.UserRole.SUPERVISOR
+                ||session.isNdcSupervisor()
                 ||(role==UserEntity.UserRole.MANAGER && AccessMap.canAccessPlantAsManager(businessRoles())));
     }
     private void listenManagementNotices(){
@@ -200,7 +200,7 @@ public class WarehouseFragment extends Fragment {
         if(batch.isRcn()&&!batch.isInspected()){Toast.makeText(host,"Awaiting intake QC",Toast.LENGTH_LONG).show();return;}
         if(isRejectRcn(batch)){Toast.makeText(host,REJECT_BLOCK_REASON,Toast.LENGTH_LONG).show();return;}
         SessionManager session=new SessionManager(host);
-        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole())){Toast.makeText(host,"Your role cannot confirm warehouse picks.",Toast.LENGTH_SHORT).show();return;}
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",session.getUserRole(),session.getBusinessRoles())){Toast.makeText(host,"Your role cannot confirm warehouse picks.",Toast.LENGTH_SHORT).show();return;}
         AppDatabase db=AppDatabase.getInstance(host.getApplicationContext());
         new Thread(()->{
             List<WarehousePartEntity> parts=db.warehouseDao().batchParts(batch.getFarmId(),batch.getId());
@@ -957,7 +957,7 @@ public class WarehouseFragment extends Fragment {
         }
         TextView clear=text(tablet?"Clear search":"Clear search and filters",14,0xFF0E6B3C,true);host.addView(clear,margin(-1,40,0,0,0,8));clear.setOnClickListener(v->clearBrowserSearch());
         String q=searchText.toUpperCase(Locale.ROOT).trim();List<WarehouseLocationEntity> matches=new ArrayList<>();
-        boolean supplierAllowed=AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles())||session.getUserRole()==UserEntity.UserRole.SUPERVISOR;
+        boolean supplierAllowed=AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles())||session.isNdcSupervisor();
         if(!q.isEmpty())for(WarehouseTask task:browserTasks)if(task.blocked){
             String lot=String.valueOf(task.batch.getBatchNumber()).toUpperCase(Locale.ROOT);
             if(com.afrinuts.farmos.utils.LotDisplay.matches(task.batch.getBatchNumber(),programme(task.batch),q)){
@@ -1437,7 +1437,7 @@ public class WarehouseFragment extends Fragment {
     }
     private boolean canOverrideDispatch(){
         UserEntity.UserRole role=session.getUserRole();
-        return role==UserEntity.UserRole.SUPERVISOR||AccessMap.canManageWarehouseLocation(role,businessRoles());
+        return session.isNdcSupervisor()||AccessMap.canManageWarehouseLocation(role,businessRoles());
     }
     /** Read-only projection using the same task rules as the Warehouse header. */
     public interface OverviewCountsCallback {
@@ -1483,7 +1483,7 @@ public class WarehouseFragment extends Fragment {
         Context app=context.getApplicationContext();
         // Driver work is directed by the event. Local stock projections can lag QC,
         // stage records or part synchronization and must not hide an OPEN task.
-        if(new SessionManager(app).getUserRole()==UserEntity.UserRole.SUPERVISOR){
+        if(new SessionManager(app).isNdcSupervisor()){
             List<com.google.firebase.firestore.DocumentSnapshot> directed=new ArrayList<>();
             for(com.google.firebase.firestore.DocumentSnapshot doc:notices)
                 if(com.afrinuts.farmos.data.notifications.WarehouseNoticePolicy.managementCanSee(
@@ -2458,7 +2458,7 @@ public class WarehouseFragment extends Fragment {
         }
         LinearLayout stats=new LinearLayout(requireContext());stats.setOrientation(LinearLayout.HORIZONTAL);addStat(stats,weightLabel(l,b),fmt(b==null?0:binWeight(l,b))+" kg",true);addStat(stats,"Capacity",fmt(l.getCapacityKg())+" kg",false);int occupancy=l.getCapacityKg()<=0||b==null?0:(int)Math.round(binWeight(l,b)*100/l.getCapacityKg());addStat(stats,"Occupancy",occupancy+"%",false);target.addView(stats,margin(-1,-2,0,10,0,10));
         LinearLayout batchCard=card(target,detailCardColor(),24,()->{});batchCard.setPadding(dp(16),dp(16),dp(16),dp(16));line(batchCard,"Batch in bin",b==null?"Empty":"1 batch",17);if(b==null){value(batchCard,"Status","Empty — ready for directed putaway");}else{value(batchCard,"Batch",com.afrinuts.farmos.utils.LotDisplay.shortId(b.getBatchNumber(),programme(b)));value(batchCard,"Full ID",b.getBatchNumber());
-        if(tablet&&(AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles())||session.getUserRole()==UserEntity.UserRole.SUPERVISOR))value(batchCard,"Supplier",isBlank(b.getSupplierName())?"Not recorded":b.getSupplierName());
+        if(tablet&&(AccessMap.canManageWarehouseLocation(session.getUserRole(),businessRoles())||session.isNdcSupervisor()))value(batchCard,"Supplier",isBlank(b.getSupplierName())?"Not recorded":b.getSupplierName());
         value(batchCard,"Programme · grade",programme(b)+" · "+locationGradeLabel(l,b));value(batchCard,"Weight",fmt(binWeight(l,b))+" kg");if("RCN".equals(l.getZone())){value(batchCard,"Age in store",age(b.getProcessingDate()));value(batchCard,"Received date",date(b.getProcessingDate()));value(batchCard,"FIFO position",fifoPosition(b,"RCN"));}else if("STAGING".equals(l.getZone())){StageRecordEntity stage=latest.get(b.getId());value(batchCard,"Current stage",stage==null?"—":"Stage "+stage.getStage()+" of 9");value(batchCard,"Next stage",stage==null?"—":"Stage "+(stage.getStage()+1));value(batchCard,"Age in staging",age(b.getProcessingDate()));}else if("HELD".equals(l.getZone())){value(batchCard,"Kernel QC","FAIL");value(batchCard,"Failure reason",failureReason(b));value(batchCard,"Corrective action","See Kernel QC record");value(batchCard,"Age in quarantine",age(b.getProcessingDate()));}else{value(batchCard,"Kernel QC",b.getKernelQcVerdict()==null?"—":b.getKernelQcVerdict());value(batchCard,"Packed date",latest.get(b.getId())==null?"—":date(latest.get(b.getId()).getDate()));if("DISPATCH".equals(l.getZone())){BatchTraceabilityEntity trace=traceabilityByBatch.get(b.getId());com.afrinuts.farmos.data.remote.PortalApiClient.SaleOfferBatch offer=saleOfferFor(b);offer=approvedOfferFor(b);if(offer==null){value(batchCard,"Sale record",saleStateText(b));}else if(canViewWarehouseOfferDetails(offer)){value(batchCard,"Buyer",offer.buyerName);value(batchCard,"Sale Offer",offer.offerReference);}else value(batchCard,"Sale record","Approved — in Dispatch");value(batchCard,"Dispatch date",trace!=null&&trace.getExportDate()!=null?date(trace.getExportDate()):latest.get(b.getId())==null?"—":date(latest.get(b.getId()).getDate()));}else value(batchCard,"FIFO position",fifoPosition(b,"FINISHED"));}}
         List<View> otherBinLinks=new ArrayList<>();
         WarehousePartEntity detailPart=partsByCode.get(l.getCode());

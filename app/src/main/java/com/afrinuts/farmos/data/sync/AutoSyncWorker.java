@@ -208,7 +208,7 @@ public class AutoSyncWorker extends Worker {
         com.afrinuts.farmos.utils.SessionManager session =
                 new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
         UserEntity.UserRole role = session.getUserRole();
-        if (role != UserEntity.UserRole.OPERATOR && role != UserEntity.UserRole.SUPERVISOR) return;
+        if (role != UserEntity.UserRole.OPERATOR && !session.isNdcSupervisor()) return;
         if (session.getUserUid() == null) return;
         android.content.SharedPreferences prefs = getApplicationContext()
                 .getSharedPreferences("stage_permission_recovery", Context.MODE_PRIVATE);
@@ -313,7 +313,11 @@ public class AutoSyncWorker extends Worker {
             return !SyncPermissionPolicy.canSyncJourneyRecord(session.getUserRole(), type, item.getAction(),
                     batch != null && batch.isRcn(), batch != null && batch.isSaleable());
         }
-        if (session.getUserRole() != UserEntity.UserRole.SUPERVISOR) return false;
+        if (!session.isNdcSupervisor() && !session.isFieldSupervisor()) return false;
+        if (session.isFieldSupervisor()) {
+            if ("suppliers".equals(type)) return false;
+            return true;
+        }
         if ("batch_traceability".equals(type)
                 || "master_traceability".equals(type) || "quality_batch".equals(type)) return true;
         if ("integrity_finding".equals(type)) {

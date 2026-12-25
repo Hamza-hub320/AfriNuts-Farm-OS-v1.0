@@ -106,7 +106,11 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
     @Override protected boolean showRoleLockedScreen() { return true; }
 
-    @Override protected String getAccessDeniedMessage() { return AccessMap.hubDeniedMessage(5); }
+    @Override protected String getAccessDeniedMessage() {
+        if (sessionManager.isFieldSupervisor()) return AccessMap.fieldFarmOnlyMessage();
+        if (sessionManager.isSupervisor() && sessionManager.getSupervisorArea() == null) return AccessMap.supervisorAreaDeniedMessage();
+        return AccessMap.hubDeniedMessage(5);
+    }
 
     private UserEntity readCurrentUser() {
         // Room disallows main-thread queries. Resolve the small session lookup on IO
@@ -418,7 +422,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         machinesChrome=new LinearLayout(this);machinesChrome.setOrientation(LinearLayout.VERTICAL);
         machinesChrome.setVisibility(View.GONE);
         boolean management=AccessMap.canManageMachines(sessionManager.getUserRole(),businessRoles);
-        if(!management&&sessionManager.getUserRole()!=UserEntity.UserRole.SUPERVISOR)return;
+        if(!management&&!sessionManager.isNdcSupervisor())return;
         LinearLayout strip=MachineUi.column(this);MachineUi.pad(strip,12);
         strip.setBackground(MachineUi.bg(this,0xffe3f0e7,18,0));
         machineLineTitle=MachineUi.text(this,management?"Line status":"Capacity utilisation",14,MachineUi.GREEN,true);
@@ -444,7 +448,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             java.util.Set<String> stages=new java.util.LinkedHashSet<>();
             for(StageRecordEntity r:latest.values())if(r.getStage()<9)stages.add(com.afrinuts.farmos.data.repository.MachineStore.stageLabel(r.getStage()));
             runOnUiThread(()->{
-                if(isFinishing()||sessionManager.getUserRole()==UserEntity.UserRole.SUPERVISOR||machineLineSubtitle==null)return;
+                if(isFinishing()||sessionManager.isNdcSupervisor()||machineLineSubtitle==null)return;
                 machineLineTitle.setText(stages.isEmpty()?"Line status":"Line running");
                 machineLineSubtitle.setText(stages.isEmpty()?"No lots in process yet.":String.join(" · ",stages));
             });
@@ -497,7 +501,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
         params.topMargin = dp(12); params.bottomMargin = dp(12);
         host.addView(status, Math.min(index, host.getChildCount()), params);
         updateHubChrome();
-        if (sessionManager.getUserRole() == UserEntity.UserRole.SUPERVISOR) {
+        if (sessionManager.isNdcSupervisor()) {
             lineStatusDot.setVisibility(View.GONE); lineStatusSince.setVisibility(View.GONE);
             lineStatusTitle.setText("Capacity utilisation"); lineStatusSubtitle.setText("— · Nameplate not set");
         } else refreshPlantSummary();
@@ -536,7 +540,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             final String subtitleText = subtitle;
             final String sinceText = running ? "Since " + new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(since)) : "";
             runOnUiThread(() -> {
-                if (lineStatusTitle == null || sessionManager.getUserRole() == UserEntity.UserRole.SUPERVISOR) return;
+                if (lineStatusTitle == null || sessionManager.isNdcSupervisor()) return;
                 lineStatusTitle.setText(running ? "Line running" : "Line status");
                 lineStatusSubtitle.setText(subtitleText);
                 lineStatusSince.setText(sinceText);
@@ -884,7 +888,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
     @Override public void onSendLotToProcessing() { if (canStartProcessing()) openSendToProcessing(); }
     @Override public void onPutawayBatchSelected(String batchId) {
-        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",sessionManager.getUserRole()))return;
+        if(!AccessMap.canUseFab("WAREHOUSE_CONFIRM",sessionManager.getUserRole(),businessRoles))return;
         if(adapter==null||pager==null)return;int index=adapter.keys.indexOf("WAREHOUSE");if(index<0){Toast.makeText(this,"Warehouse access is not available for this role.",Toast.LENGTH_SHORT).show();return;}
         pager.setCurrentItem(index,false);pager.post(()->{if(adapter!=null)adapter.openPutawayForBatch(batchId);});
     }

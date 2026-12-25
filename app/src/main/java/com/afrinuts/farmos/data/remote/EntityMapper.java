@@ -681,6 +681,8 @@ public class EntityMapper {
         map.put("dueDate", task.getDueDate());
         map.put("completedDate", task.getCompletedDate());
         map.put("startDate", task.getStartDate());
+        map.put("workArea", task.getWorkArea());
+        map.put("createdByUid", task.getCreatedByUid());
         map.put("createdAt", task.getCreatedAt());
         map.put("updatedAt", task.getUpdatedAt());
         return map;
@@ -717,6 +719,8 @@ public class EntityMapper {
             task.setId(id);
             task.setCompletedDate(completedDate);
             task.setStartDate(getNullableLong(doc, "startDate"));
+            task.setWorkArea(getStringSafe(doc, "workArea"));
+            task.setCreatedByUid(getStringSafe(doc, "createdByUid"));
             task.setCreatedAt(createdAt);
             long updatedAt = getLongSafe(doc, "updatedAt");
             task.setUpdatedAt(updatedAt > 0 ? updatedAt : createdAt);

@@ -51,11 +51,12 @@ public class BlocksActivity extends BaseActivity {
     @Override
     protected boolean checkRoleAccess() {
         return com.afrinuts.farmos.utils.AccessMap.canOpenScreen(
-                getClass().getSimpleName(), sessionManager.getUserRole());
+                getClass().getSimpleName(), sessionManager.getUserRole(), sessionManager.getBusinessRoles());
     }
 
     @Override
     protected String getAccessDeniedMessage() {
+        if (sessionManager.isSupervisor()) return com.afrinuts.farmos.utils.AccessMap.fieldDataDeniedMessage();
         return "Investors can only view Analytics and Profit Dashboard";
     }
 

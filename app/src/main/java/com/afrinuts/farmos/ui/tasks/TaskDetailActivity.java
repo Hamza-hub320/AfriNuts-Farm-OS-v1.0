@@ -157,7 +157,7 @@ public class TaskDetailActivity extends BaseActivity {
     @Override
     protected boolean checkRoleAccess() {
         return com.afrinuts.farmos.utils.AccessMap.canOpenScreen(
-                getClass().getSimpleName(), sessionManager.getUserRole());
+                getClass().getSimpleName(), sessionManager.getUserRole(), sessionManager.getBusinessRoles());
     }
 
     @Override
@@ -310,7 +310,8 @@ public class TaskDetailActivity extends BaseActivity {
         more.setVisibility(View.VISIBLE);
         more.setOnClickListener(anchor -> {
             androidx.appcompat.widget.PopupMenu menu = new androidx.appcompat.widget.PopupMenu(this, anchor);
-            if (com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles()) && !isEditMode) {
+            if ((com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles())
+                    || (task != null && com.afrinuts.farmos.utils.AccessMap.canCreateOrEditSupervisorTask(sessionManager.getUserRole(), sessionManager.getBusinessRoles(), task.getWorkArea()))) && !isEditMode) {
                 menu.getMenu().add("Edit").setOnMenuItemClickListener(item -> {
                     enableEditMode(true);
                     return true;
@@ -393,6 +394,20 @@ public class TaskDetailActivity extends BaseActivity {
     }
 
     private void setupRoleBasedUI() {
+        if (sessionManager.isSupervisor()) {
+            boolean inArea = com.afrinuts.farmos.utils.AccessMap.canCreateOrEditSupervisorTask(
+                    sessionManager.getUserRole(), sessionManager.getBusinessRoles(), task == null ? null : task.getWorkArea());
+            boolean canDelete = task != null && com.afrinuts.farmos.utils.AccessMap.canDeleteTask(
+                    sessionManager.getUserRole(), sessionManager.getBusinessRoles(), task.getWorkArea(),
+                    task.getCreatedByUid(), sessionManager.getUserUid());
+            btnEdit.setVisibility(inArea ? View.VISIBLE : View.GONE);
+            btnAssignWorker.setVisibility(inArea ? View.VISIBLE : View.GONE);
+            btnUpdateStatus.setVisibility(inArea ? View.VISIBLE : View.GONE);
+            btnUpdateStatusBottom.setVisibility(inArea ? View.VISIBLE : View.GONE);
+            fabStatus.setVisibility(inArea ? View.VISIBLE : View.GONE);
+            btnDelete.setVisibility(canDelete ? View.VISIBLE : View.GONE);
+            return;
+        }
         if (com.afrinuts.farmos.utils.AccessMap.isFarmSeeOnly(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             btnEdit.setVisibility(View.GONE);
             btnDelete.setVisibility(View.GONE);
@@ -772,7 +787,8 @@ public class TaskDetailActivity extends BaseActivity {
     private void enableEditMode(boolean enable) {
         if (task == null) return;
 
-        if (enable && !com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
+        if (enable && !(com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles())
+                || com.afrinuts.farmos.utils.AccessMap.canCreateOrEditSupervisorTask(sessionManager.getUserRole(), sessionManager.getBusinessRoles(), task.getWorkArea()))) {
             com.google.android.material.snackbar.Snackbar.make(
                     findViewById(android.R.id.content),
                     "You don't have permission to edit",
@@ -835,6 +851,11 @@ public class TaskDetailActivity extends BaseActivity {
 
     private void confirmDelete() {
         if (task == null) return;
+        if (!com.afrinuts.farmos.utils.AccessMap.canDeleteTask(sessionManager.getUserRole(), sessionManager.getBusinessRoles(),
+                task.getWorkArea(), task.getCreatedByUid(), sessionManager.getUserUid())) {
+            Toast.makeText(this, "You can delete only tasks you created in your area", Toast.LENGTH_SHORT).show();
+            return;
+        }
 
         TaskDeleteConfirmDialog dialog = TaskDeleteConfirmDialog.newInstance(task.getTitle());
         dialog.setOnConfirmListener(this::deleteTask);
