@@ -148,14 +148,18 @@ public class FirestoreSyncManager {
      */
     public void startListening(String farmId, boolean isOwner, String currentUserUid, boolean isSupervisor) {
         com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(appContext);
-        String key = farmId + ":" + currentUserUid + ":" + session.getUserRole();
+        com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = session.getUserRole();
+        String businessRoles = session.getBusinessRoles();
+        String capacity = com.afrinuts.farmos.utils.AccessMap.financeCapacity(role, businessRoles);
+        boolean financeChief = "CEO".equals(capacity) || "CFO".equals(capacity);
+        String key = farmId + ":" + currentUserUid + ":" + role + ":" + businessRoles;
         if (key.equals(listeningKey)) return;
         stopListening();
         listeningKey = key;
         this.farmId = farmId;
         Log.d(TAG, "Starting Firestore listeners for farm: " + farmId);
         warehouseReadSync.start(farmId);
-        com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = session.getUserRole();
+        if (!financeChief) clearLocalFinanceData();
         if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR
                 || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR
                 || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER) {
@@ -173,8 +177,10 @@ public class FirestoreSyncManager {
         }
 
         listenToBlocks();
-        listenToExpenses();
-        listenToRevenues();
+        if (financeChief) {
+            listenToExpenses();
+            listenToRevenues();
+        }
         listenToTasks();
         listenToPhotos();
         if (isOwner) {
@@ -204,6 +210,15 @@ public class FirestoreSyncManager {
         listenToSupplierDisputes();
         listenToScoreHistory();
         listenToIntegrityFindings(isSupervisor, currentUserUid);
+    }
+
+    private void clearLocalFinanceData() {
+        executor.execute(() -> database.runInTransaction(() -> {
+            database.revenueDao().deleteAll();
+            database.expenseDao().deleteAll();
+            database.syncDao().deleteByEntityType("revenues");
+            database.syncDao().deleteByEntityType("expenses");
+        }));
     }
 
     /**

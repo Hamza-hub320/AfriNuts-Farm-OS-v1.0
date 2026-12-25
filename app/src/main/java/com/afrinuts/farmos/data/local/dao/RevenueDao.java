@@ -30,6 +30,9 @@ public interface RevenueDao {
     @Query("DELETE FROM revenues WHERE id = :id")
     void deleteById(long id);
 
+    @Query("DELETE FROM revenues")
+    void deleteAll();
+
     @Query("SELECT * FROM revenues WHERE id = :id")
     RevenueEntity getRevenueById(long id);
 

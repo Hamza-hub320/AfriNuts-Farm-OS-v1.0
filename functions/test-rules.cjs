@@ -1,5 +1,8 @@
 // Run only against the local Firestore emulator.
 const assert=require('node:assert/strict');
+let assertionCount=0;
+const strictEqual=assert.equal.bind(assert);
+assert.equal=(...args)=>{assertionCount++;return strictEqual(...args);};
 const host=process.env.FIRESTORE_EMULATOR_HOST;
 if(!host)throw Error('FIRESTORE_EMULATOR_HOST is required');
 const project='demo-afrinuts-warehouse';
@@ -14,6 +17,7 @@ async function put(path,fields,token){
     body:JSON.stringify({fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,value(v)]))})});
 }
 async function get(path,token){return fetch(base+path,{headers:{Authorization:'Bearer '+token}});}
+async function remove(path,token){return fetch(base+path,{method:'DELETE',headers:{Authorization:'Bearer '+token}});}
 async function main(){
   await put('users/qc',{role:'QC_OFFICER',farmId:1,isActive:true},'owner');
   await put('users/field',{role:'FIELD_OFFICER',farmId:1,isActive:true},'owner');
@@ -151,6 +155,109 @@ async function main(){
   assert.equal((await fetch(base+cancelPath,{method:'DELETE',headers:{Authorization:'Bearer '+auth('realowner')}})).status,403);
   await put('farms/1/rcn_quality_batches/9201',{...live,id:9201,locationCode:'RCN-C01-01-1'},'owner');
   assert.equal((await put('farms/1/rcn_quality_batches/9201',{...pending,id:9201,locationCode:'RCN-C01-01-1'},auth('realowner'))).status,403,'occupied denied');
-  console.log('Delivery, supplier activation, warehouse and cancellation rules passed');
+
+  const d91Roles={
+    d91owner:{role:'OWNER'}, d91ceo:{role:'CEO'}, d91cfo:{role:'MANAGER',businessRoles:['CFO']},
+    d91cd:{role:'MANAGER',businessRoles:['COMMERCIAL_DIRECTOR']}, d91manager:{role:'MANAGER'},
+    d91ndc:{role:'MANAGER',businessRoles:['NDC_MANAGER']}, d91compliance:{role:'COMPLIANCE_OFFICER'},
+    d91supervisor:{role:'SUPERVISOR'}, d91field:{role:'FIELD_OFFICER'}, d91qc:{role:'QC_OFFICER'},
+    d91operator:{role:'OPERATOR'}, d91forklift:{role:'FORKLIFT_OPERATOR'},
+  };
+  for(const [uid,user] of Object.entries(d91Roles))
+    await put('users/'+uid,{...user,farmId:'1',isActive:true},'owner');
+  const chiefUids=['d91owner','d91ceo','d91cfo'];
+  const nonChiefUids=['d91cd','d91manager','d91ndc','d91compliance','d91supervisor','d91field','d91qc','d91operator','d91forklift'];
+  const cfoSale={status:'ACCEPTED',buyerId:'buyer-1',createdBy:'d91cfo',batchIds:['LOT-D91']};
+  const cdSale={status:'ACCEPTED',buyerId:'buyer-2',createdBy:'d91cd',batchIds:['LOT-D91-CD']};
+  await put('farms/1/sale_offers/d91-cfo-sale',cfoSale,'owner');
+  await put('farms/1/sale_offers/d91-cd-sale',cdSale,'owner');
+  await put('farms/1/buyers/d91-buyer',{companyName:'Private buyer'},'owner');
+  await put('farms/1/finance_counters/invoice',{next:10},'owner');
+
+  assert.equal((await put('farms/1/warehouse_parts/d91-supervisor-part',
+    {id:'d91-supervisor-part',farmId:1,batchId:9100,code:'DISPATCH-D91',kg:20},auth('d91supervisor'))).status,200,
+    'Supervisor warehouse confirmation remains allowed');
+
+  // Legacy finance rows: every chief can read/create/update/delete; every other role is denied all operations.
+  for(const collection of ['revenues','expenses']){
+    for(const uid of chiefUids){
+      const token=auth(uid), path=`farms/1/${collection}/d91-${uid}`;
+      assert.equal((await put(path,{id:`d91-${uid}`,amount:20,totalAmount:20},token)).status,200,`${uid} creates ${collection}`);
+      assert.equal((await get(path,token)).status,200,`${uid} reads ${collection}`);
+      assert.equal((await get(`farms/1/${collection}`,token)).status,200,`${uid} lists ${collection}`);
+      assert.equal((await put(path,{id:`d91-${uid}`,amount:21,totalAmount:21},token)).status,200,`${uid} updates ${collection}`);
+      assert.equal((await remove(path,token)).status,200,`${uid} deletes ${collection}`);
+    }
+    const protectedPath=`farms/1/${collection}/d91-protected`;
+    await put(protectedPath,{id:'d91-protected',amount:10,totalAmount:10},'owner');
+    for(const uid of nonChiefUids){
+      const token=auth(uid), createPath=`farms/1/${collection}/d91-create-${uid}`;
+      assert.equal((await get(protectedPath,token)).status,403,`${uid} cannot get ${collection}`);
+      assert.equal((await get(`farms/1/${collection}`,token)).status,403,`${uid} cannot list ${collection}`);
+      assert.equal((await put(createPath,{id:`d91-create-${uid}`,amount:1,totalAmount:1},token)).status,403,`${uid} cannot create ${collection}`);
+      assert.equal((await put(protectedPath,{id:'d91-protected',amount:11,totalAmount:11},token)).status,403,`${uid} cannot update ${collection}`);
+      assert.equal((await remove(protectedPath,token)).status,403,`${uid} cannot delete ${collection}`);
+    }
+  }
+
+  // These collections intentionally have no direct client access, including for finance chiefs.
+  for(const collection of ['sale_offers','buyers','finance_counters']){
+    const protectedPath=`farms/1/${collection}/d91-protected`;
+    await put(protectedPath,{id:'d91-protected',status:'ACCEPTED',buyerId:'buyer-1',createdBy:'d91cfo',next:1},'owner');
+    for(const uid of Object.keys(d91Roles)){
+      const token=auth(uid), createPath=`farms/1/${collection}/d91-create-${uid}`;
+      assert.equal((await get(protectedPath,token)).status,403,`${uid} cannot get ${collection}`);
+      assert.equal((await get(`farms/1/${collection}`,token)).status,403,`${uid} cannot list ${collection}`);
+      assert.equal((await put(createPath,{id:`d91-create-${uid}`,status:'ACCEPTED'},token)).status,403,`${uid} cannot create ${collection}`);
+      assert.equal((await put(protectedPath,{id:'d91-protected',status:'REJECTED'},token)).status,403,`${uid} cannot update ${collection}`);
+      assert.equal((await remove(protectedPath,token)).status,403,`${uid} cannot delete ${collection}`);
+    }
+  }
+
+  // Server-style get() from financeBase remains usable while sale_offers is client-denied.
+  const receipt={id:'d91-receipt',actorUid:'d91cfo',saleId:'d91-cfo-sale',buyerId:'buyer-1',createdAt:1,
+    kind:'RECEIPT',amountFcfa:100,bankReference:'D91-REF',valueDate:'2026-12-25'};
+  assert.equal((await put('farms/1/payment_receipts/d91-receipt',receipt,auth('d91cfo'))).status,200,'CFO receipt create can evaluate denied sale offer');
+  const d91Delivery={id:'d91-delivery',actorUid:'d91cd',saleId:'d91-cd-sale',buyerId:'buyer-2',createdAt:2,
+    kind:'DELIVERY',evidenceType:'BUYER_CONFIRMATION',evidenceNote:'Buyer confirmed receipt',deliveryDate:'2026-12-25',dispatched:true};
+  assert.equal((await put('farms/1/sale_deliveries/d91-delivery',d91Delivery,auth('d91cd'))).status,200,'CD own-sale delivery can evaluate denied sale offer');
+  assert.equal((await put('farms/1/sale_deliveries/d91-delivery-other',{...d91Delivery,id:'d91-delivery-other',saleId:'d91-cfo-sale'},auth('d91cd'))).status,403,'CD cannot deliver another manager sale');
+  const waiver={id:'d91-waiver-owner',actorUid:'d91owner',saleId:'d91-cfo-sale',buyerId:'buyer-1',createdAt:3,kind:'WAIVER',reason:'test'};
+  assert.equal((await put('farms/1/gate_waivers/d91-waiver-owner',waiver,auth('d91owner'))).status,200,'Owner waiver allowed');
+  assert.equal((await put('farms/1/gate_waivers/d91-waiver-ceo',{...waiver,id:'d91-waiver-ceo',actorUid:'d91ceo'},auth('d91ceo'))).status,200,'CEO waiver allowed');
+  assert.equal((await put('farms/1/gate_waivers/d91-waiver-cfo',{...waiver,id:'d91-waiver-cfo',actorUid:'d91cfo'},auth('d91cfo'))).status,403,'CFO waiver denied');
+
+  // Non-chief trace writers may preserve operational work but cannot add finance or buyer fields.
+  const traceFinanceKeys={buyer:'Private buyer',destination:'Abidjan',pricePerKg:5,totalAmount:500,revenueId:'d91-revenue'};
+  for(const collection of ['batch_traceability','master_traceability']){
+    for(const uid of ['d91manager','d91compliance']){
+      const token=auth(uid), safePath=`farms/1/${collection}/d91-safe-${uid}`;
+      const safe={id:`d91-safe-${uid}`,farmId:1,status:'ACTIVE',buyer:null,destination:null,pricePerKg:0,totalAmount:0,revenueId:null};
+      assert.equal((await put(safePath,safe,token)).status,200,`${uid} creates clean ${collection}`);
+      assert.equal((await put(safePath,{...safe,status:'REVIEWED'},token)).status,200,`${uid} updates operational ${collection} field`);
+      for(const [key,value] of Object.entries(traceFinanceKeys)){
+        assert.equal((await put(safePath,{...safe,[key]:value},token)).status,403,`${uid} cannot update ${key} on ${collection}`);
+        const createPath=`farms/1/${collection}/d91-priced-${uid}-${key}`;
+        assert.equal((await put(createPath,{...safe,id:createPath.split('/').pop(),[key]:value},token)).status,403,`${uid} cannot create ${collection} with ${key}`);
+      }
+    }
+    const chiefPath=`farms/1/${collection}/d91-chief-price`;
+    await put(chiefPath,{id:'d91-chief-price',farmId:1,status:'ACTIVE',buyer:null,destination:null,pricePerKg:0,totalAmount:0,revenueId:null},'owner');
+    assert.equal((await put(chiefPath,{id:'d91-chief-price',farmId:1,status:'ACTIVE',buyer:'Buyer',destination:'Port',pricePerKg:500,totalAmount:1000,revenueId:'d91-revenue'},auth('d91cfo'))).status,200,`CFO may update ${collection} finance fields`);
+  }
+
+  // Supervisor DISPATCH_BLOCKED event is deliberately buyer- and amount-free; own get works, unfiltered list and receipt event do not.
+  const blockedEvent={id:'d91-supervisor-blocked',saleId:'d91-cfo-sale',actorUid:'d91supervisor',actorName:'Supervisor',
+    capacity:'SUPERVISOR',createdAt:4,kind:'DISPATCH_BLOCKED',isSimulation:false};
+  assert.equal(Object.keys(blockedEvent).some(k=>/buyer|amount|price|outstanding|received|shortfall|upfront/i.test(k)),false,'blocked audit fixture has no buyer or money fields');
+  assert.equal((await put('farms/1/finance_audit_events/d91-supervisor-blocked',blockedEvent,auth('d91supervisor'))).status,200,'Supervisor may create own amount-free blocked event');
+  const receiptAudit={id:'d91-receipt-audit',saleId:'d91-cfo-sale',buyerId:'buyer-1',actorUid:'d91cfo',createdAt:5,
+    kind:'RECEIPT_RECORDED',amountFcfa:100,bankReference:'D91-REF',valueDate:'2026-12-25'};
+  await put('farms/1/finance_audit_events/d91-receipt-audit',receiptAudit,'owner');
+  assert.equal((await get('farms/1/finance_audit_events/d91-supervisor-blocked',auth('d91supervisor'))).status,200,'Supervisor reads own blocked event');
+  assert.equal((await get('farms/1/finance_audit_events/d91-receipt-audit',auth('d91supervisor'))).status,403,'Supervisor cannot read receipt event');
+  assert.equal((await get('farms/1/finance_audit_events',auth('d91supervisor'))).status,403,'unfiltered audit list is denied to Supervisor');
+
+  console.log(`Firestore rules passed: ${assertionCount} assertions (legacy finance roles, direct denies, trace fields, Finance F1, warehouse and QC regressions)`);
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

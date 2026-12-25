@@ -323,6 +323,16 @@ service cloud.firestore {
         ((r is list && 'COMMERCIAL_DIRECTOR' in r) || (r is string && r.matches('(?i)(^|.*,)[ ]*COMMERCIAL_DIRECTOR[ ]*(,.*|$)')));
     }
     function financeChief() { return isOwner() || hasRole('CEO') || financeCfo(); }
+    function financeTraceFieldsClean(data) {
+      return data.get('buyer', null) == null && data.get('destination', null) == null
+        && data.get('revenueId', null) == null && data.get('pricePerKg', 0) == 0
+        && data.get('totalAmount', 0) == 0;
+    }
+    function financeTraceFieldsUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'buyer','destination','pricePerKg','totalAmount','revenueId'
+      ]);
+    }
     function financeSale(farmId, saleId) {
       return get(/databases/$(database)/documents/farms/$(farmId)/sale_offers/$(saleId)).data;
     }
@@ -331,7 +341,9 @@ service cloud.firestore {
       return financeMember(farmId) && d.get('actorUid', '') == request.auth.uid
         && d.get('id', '') is string && d.get('saleId', '') is string
         && financeSale(farmId, d.saleId).get('status', '') == 'ACCEPTED'
-        && d.get('buyerId', '') == financeSale(farmId, d.saleId).get('buyerId', '')
+        && (d.get('buyerId', '') == financeSale(farmId, d.saleId).get('buyerId', '')
+          || (d.get('kind', '') == 'DISPATCH_BLOCKED' && warehouseMember(farmId)
+            && !d.keys().hasAny(['buyerId'])))
         && d.get('createdAt', 0) is int && d.createdAt > 0;
     }
     function financeOwnSale(farmId) {
@@ -340,6 +352,19 @@ service cloud.firestore {
     match /farms/{farmId} {
       allow read: if isInternal() || isFieldOfficer();
       allow write: if isOwner() || isManager();
+
+      // Sale offers are accessed through the authenticated portal API, not directly by clients.
+      match /sale_offers/{id} {
+        allow read, write: if false;
+      }
+      // Buyer records stay behind the authenticated portal API.
+      match /buyers/{id} {
+        allow read, write: if false;
+      }
+      // Invoice counters are server-managed and never client-readable.
+      match /finance_counters/{id} {
+        allow read, write: if false;
+      }
 
       match /payment_receipts/{id} {
         allow get: if financeMember(farmId) && !exists(/databases/$(database)/documents/farms/$(farmId)/payment_receipts/$(id));
@@ -613,23 +638,30 @@ service cloud.firestore {
 
       match /batch_traceability/{traceabilityId} {
         allow create: if validQcTrace(farmId, traceabilityId)
-          || (isInternal() && !cancelledWarehouseBatch(farmId, request.resource.data.get('qualityBatchId', 0)));
+          || (isInternal() && !cancelledWarehouseBatch(farmId, request.resource.data.get('qualityBatchId', 0))
+            && ((financeMember(farmId) && financeChief()) || financeTraceFieldsClean(request.resource.data)));
         allow read: if isInternal();
         allow update: if isInternal() && resource.data.get('status', '') != 'CANCELLED'
-          && request.resource.data.get('status', '') != 'CANCELLED';
+          && request.resource.data.get('status', '') != 'CANCELLED'
+          && ((financeMember(farmId) && financeChief()) || financeTraceFieldsUnchanged());
         allow delete: if false;
       }
 
       match /master_traceability/{traceabilityId} {
-        allow read, write: if isInternal();
+        allow read: if isInternal();
+        allow create: if isInternal()
+          && ((financeMember(farmId) && financeChief()) || financeTraceFieldsClean(request.resource.data));
+        allow update: if isInternal()
+          && ((financeMember(farmId) && financeChief()) || financeTraceFieldsUnchanged());
+        allow delete: if isInternal();
       }
 
       match /revenues/{revenueId} {
-        allow read, write: if isInternal();
+        allow read, write: if financeMember(farmId) && financeChief();
       }
 
       match /expenses/{expenseId} {
-        allow read, write: if isInternal();
+        allow read, write: if financeMember(farmId) && financeChief();
       }
 
       match /certifications/{certificationId} {

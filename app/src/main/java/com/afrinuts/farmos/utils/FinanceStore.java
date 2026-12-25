@@ -70,7 +70,8 @@ public final class FinanceStore {
     public void audit(String kind,JsonObject sale,JsonObject fields) {
         JsonObject e=fields.deepCopy();
         e.addProperty("id",UUID.randomUUID().toString()); e.addProperty("kind",kind);
-        e.addProperty("saleId",FinanceState.str(sale,"offerId")); e.addProperty("buyerId",FinanceState.str(sale,"buyerId"));
+        e.addProperty("saleId",FinanceState.str(sale,"offerId"));
+        if (!"DISPATCH_BLOCKED".equals(kind)) e.addProperty("buyerId",FinanceState.str(sale,"buyerId"));
         e.addProperty("actorUid",session.getUserUid()); e.addProperty("actorName",session.getUserName());
         e.addProperty("capacity",session.getUserRole().name()); e.addProperty("createdAt",System.currentTimeMillis());
         e.addProperty("isSimulation",sale.has("isSimulation") && sale.get("isSimulation").getAsBoolean());

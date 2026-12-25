@@ -273,6 +273,11 @@ public class AutoSyncWorker extends Worker {
                 new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
         if (!session.isLoggedIn() || session.getUserRole() == null) return true;
         String type = item.getEntityType();
+        if ("revenues".equals(type) || "expenses".equals(type)) {
+            String capacity = com.afrinuts.farmos.utils.AccessMap.financeCapacity(
+                    session.getUserRole(), session.getBusinessRoles());
+            if (!"CEO".equals(capacity) && !"CFO".equals(capacity)) return true;
+        }
         if ("finance_record".equals(type)) {
             com.afrinuts.farmos.data.local.entity.FinanceRecordEntity row =
                 database.financeRecordDao().get(item.getEntityStringId());

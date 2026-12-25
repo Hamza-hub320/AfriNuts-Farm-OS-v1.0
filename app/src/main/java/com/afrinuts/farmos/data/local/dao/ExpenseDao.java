@@ -30,6 +30,9 @@ public interface ExpenseDao {
     @Query("DELETE FROM expenses WHERE id = :id")
     void deleteById(long id);
 
+    @Query("DELETE FROM expenses")
+    void deleteAll();
+
     @Query("SELECT * FROM expenses WHERE id = :id")
     ExpenseEntity getExpenseById(long id);
 
