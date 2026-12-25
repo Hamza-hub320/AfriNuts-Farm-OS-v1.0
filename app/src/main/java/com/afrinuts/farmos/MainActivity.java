@@ -414,7 +414,8 @@ public class MainActivity extends AppCompatActivity {
     private boolean usesGreenRcnHero() {
         UserEntity.UserRole role = sessionManager.getUserRole();
         return role == UserEntity.UserRole.OWNER || role == UserEntity.UserRole.CEO
-                || role == UserEntity.UserRole.MANAGER || role == UserEntity.UserRole.SUPERVISOR;
+                || role == UserEntity.UserRole.MANAGER || role == UserEntity.UserRole.SUPERVISOR
+                || role == UserEntity.UserRole.COMPLIANCE_OFFICER;
     }
 
     private void configureRcnHero() {
@@ -468,6 +469,30 @@ public class MainActivity extends AppCompatActivity {
             if (!farmTabs.contains("BLOCKS")) findViewById(R.id.homeBlockStatusCard).setVisibility(View.GONE);
             if (!farmTabs.contains("SUPPLIERS")) findViewById(R.id.homeSupplierCard).setVisibility(View.GONE);
         }
+        if (role == UserEntity.UserRole.COMPLIANCE_OFFICER) {
+            View date = findViewById(R.id.overviewDateText);
+            if (date == null || !(date.getParent() instanceof View)
+                    || !(((View) date.getParent()).getParent() instanceof View)
+                    || !(((View) date.getParent()).getParent().getParent() instanceof LinearLayout)) return;
+            LinearLayout content = (LinearLayout) ((View) date.getParent()).getParent().getParent();
+            View roleCard = getLayoutInflater().inflate(R.layout.view_forklift_overview, content, false);
+            content.addView(roleCard, Math.min(2, content.getChildCount()));
+            View hero = roleCard.findViewById(R.id.forkliftHero);
+            ((TextView) roleCard.findViewById(R.id.roleOverviewTitle)).setText("Compliance Officer");
+            ((TextView) roleCard.findViewById(R.id.roleOverviewPurpose))
+                    .setText("Keep certification evidence ready — publish only what is proven.");
+            ImageView icon = roleCard.findViewById(R.id.roleOverviewIcon);
+            icon.setImageResource(R.drawable.ic_overview_shield_check);
+            icon.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+            ((TextView) roleCard.findViewById(R.id.roleOverviewAction)).setText("Open Certs ›");
+            ((TextView) roleCard.findViewById(R.id.roleOverviewFirstLabel)).setText("Certification programmes");
+            ((TextView) roleCard.findViewById(R.id.roleOverviewSecondLabel)).setText("Checks due");
+            ((TextView) roleCard.findViewById(R.id.forkliftOccupiedCaption)).setText("Loading local work…");
+            ((TextView) roleCard.findViewById(R.id.forkliftTasksCaption)).setText("Loading local work…");
+            hero.setOnClickListener(v -> navigateToCompliance());
+            refreshComplianceRoleOverview(roleCard);
+            return;
+        }
         if (role != UserEntity.UserRole.OPERATOR && role != UserEntity.UserRole.FORKLIFT_OPERATOR
                 && role != UserEntity.UserRole.QC_OFFICER && role != UserEntity.UserRole.FIELD_OFFICER) return;
         View date = findViewById(R.id.overviewDateText);
@@ -518,6 +543,56 @@ public class MainActivity extends AppCompatActivity {
         }
         if (role != UserEntity.UserRole.QC_OFFICER)
             ((TextView) cards.findViewById(R.id.forkliftTasksCaption)).setText("Warehouse tasks still open");
+    }
+
+    private void refreshComplianceRoleOverview(View roleCard) {
+        if (database == null || databaseExecutor.isShutdown()) return;
+        databaseExecutor.execute(() -> {
+            int programmeCount = -1;
+            int checksDue = -1;
+            try {
+                FarmEntity farm = database.farmDao().getFirstFarm();
+                if (farm != null) {
+                    long farmId = farm.getId();
+                    java.util.List<com.afrinuts.farmos.data.local.entity.CertificationEntity> certs =
+                            database.certificationDao().getCertificationsByFarmId(farmId);
+                    java.util.List<com.afrinuts.farmos.data.local.entity.DocumentEntity> docs =
+                            database.documentDao().getDocumentsByFarmId(farmId);
+                    java.util.List<com.afrinuts.farmos.data.local.entity.AuditEntity> audits =
+                            database.auditDao().getAuditsByFarmId(farmId);
+                    java.util.List<com.afrinuts.farmos.data.local.entity.InspectionEntity> inspections =
+                            database.inspectionDao().getInspectionsByFarmId(farmId);
+                    programmeCount = certs == null ? 0 : certs.size();
+                    java.util.List<com.afrinuts.farmos.ui.compliance.DueExpiringAdapter.Row> rows =
+                            com.afrinuts.farmos.ui.compliance.DueAlertRules.buildRows(
+                                    certs, docs, audits, inspections, System.currentTimeMillis());
+                    checksDue = 0;
+                    for (com.afrinuts.farmos.ui.compliance.DueExpiringAdapter.Row row : rows)
+                        if (row.viewType == 1) checksDue++;
+                }
+            } catch (Exception ignored) { }
+            final int finalProgrammeCount = programmeCount;
+            final int finalChecksDue = checksDue;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || roleCard == null) return;
+                TextView programmeValue = roleCard.findViewById(R.id.forkliftOccupiedValue);
+                TextView programmeCaption = roleCard.findViewById(R.id.forkliftOccupiedCaption);
+                TextView dueValue = roleCard.findViewById(R.id.forkliftTasksValue);
+                TextView dueCaption = roleCard.findViewById(R.id.forkliftTasksCaption);
+                if (finalProgrammeCount < 0) programmeCaption.setText("No data yet");
+                else {
+                    programmeValue.setText(String.valueOf(finalProgrammeCount));
+                    programmeValue.setVisibility(View.VISIBLE);
+                    programmeCaption.setText("saved certification programmes");
+                }
+                if (finalChecksDue < 0) dueCaption.setText("No data yet");
+                else {
+                    dueValue.setText(String.valueOf(finalChecksDue));
+                    dueValue.setVisibility(View.VISIBLE);
+                    dueCaption.setText("in the existing Due window");
+                }
+            });
+        });
     }
 
     private final android.os.Handler warehouseRefreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -766,7 +841,7 @@ public class MainActivity extends AppCompatActivity {
                     : new LinearLayout[]{navHome, navFarm};
         }
         if (sessionManager.getUserRole() == UserEntity.UserRole.QC_OFFICER) {
-            items = new LinearLayout[]{navHome, navPlant, navAnalytics};
+            items = new LinearLayout[]{navHome, navPlant, navAnalytics, navCompliance};
         }
         if (sessionManager.getUserRole() == UserEntity.UserRole.FIELD_OFFICER) {
             items = new LinearLayout[]{navHome, navFarm};

@@ -106,6 +106,7 @@ public class EditDocumentDialog extends FarmDialogFragment {
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        if (!CertsEditGuard.canEdit(requireContext())) return CertsEditGuard.deniedDialog(requireContext());
         View view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_edit_document, null);
 
         initViews(view);
@@ -114,7 +115,10 @@ public class EditDocumentDialog extends FarmDialogFragment {
 
         btnCancel.setOnClickListener(v -> dismiss());
         btnSave.setOnClickListener(v -> saveDocument());
-        btnUploadFile.setOnClickListener(v -> pickDocument.launch("*/*"));
+        btnUploadFile.setOnClickListener(v -> {
+            if (!CertsEditGuard.canEdit(getContext())) { CertsEditGuard.showDenied(getContext()); return; }
+            pickDocument.launch("*/*");
+        });
 
         return new MaterialAlertDialogBuilder(requireContext())
                 .setView(view)
@@ -135,6 +139,7 @@ public class EditDocumentDialog extends FarmDialogFragment {
     }
 
     private void uploadPickedDocument(Uri uri) {
+        if (!CertsEditGuard.canEdit(getContext())) { CertsEditGuard.showDenied(getContext()); return; }
         if (uri == null) return;
         if (document == null) {
             Toast.makeText(getContext(), "Document is still loading", Toast.LENGTH_SHORT).show();
@@ -342,6 +347,7 @@ public class EditDocumentDialog extends FarmDialogFragment {
     }
 
     private void saveDocument() {
+        if (!CertsEditGuard.canEdit(getContext())) { CertsEditGuard.showDenied(getContext()); return; }
         String typeStr = etDocumentType.getText().toString().trim();
         DocumentEntity.DocumentType type = getTypeFromDisplay(typeStr);
 

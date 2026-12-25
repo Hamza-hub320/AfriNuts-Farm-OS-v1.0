@@ -177,6 +177,7 @@ public class CertificationDetailFragment extends Fragment {
         btnDelete.setOnClickListener(v -> confirmDelete());
         btnChangeStatus.setOnClickListener(v -> showChangeStatusDialog());
         MaterialButton addAudit = view.findViewById(R.id.btnAddAudit);
+        addAudit.setVisibility(sessionManager.canEditCerts() ? View.VISIBLE : View.GONE);
         addAudit.setOnClickListener(v -> showAddAuditDialog());
         styleTabletActions(addAudit);
     }
@@ -376,6 +377,10 @@ public class CertificationDetailFragment extends Fragment {
         });
     }
     private void showAddOrganicInputDialog() {
+        if (!sessionManager.canEditCerts()) {
+            CertsEditGuard.showDenied(requireContext());
+            return;
+        }
         AddOrganicInputDialog dialog = AddOrganicInputDialog.newInstance(farmId, certificationId);
         dialog.setOnOrganicInputAddedListener(() -> {
             loadOrganicInputs();
@@ -420,10 +425,10 @@ public class CertificationDetailFragment extends Fragment {
         tvCreatedAt.setText(dateFormat.format(certification.getCreatedAt()));
         tvUpdatedAt.setText(dateFormat.format(certification.getUpdatedAt()));
         renderStatusHistory(certification.getStatusHistory());
-        if (!sessionManager.canEditData()) {
+        if (!sessionManager.canEditCerts()) {
             btnEdit.setVisibility(View.GONE);
-            btnDelete.setVisibility(View.GONE);
         }
+        btnDelete.setVisibility(sessionManager.canDeleteCerts() ? View.VISIBLE : View.GONE);
         if (!sessionManager.canChangeCertificationStatus()) {
             btnChangeStatus.setVisibility(View.GONE);
         }
@@ -545,7 +550,7 @@ public class CertificationDetailFragment extends Fragment {
 
     private void confirmDelete() {
         if (certification == null) return;
-        if (!sessionManager.isOwner()) { Snackbar.make(requireView(), "Only owners can delete certifications", Snackbar.LENGTH_SHORT).show(); return; }
+        if (!sessionManager.canDeleteCerts()) { Snackbar.make(requireView(), "Only Owners and the CEO can delete certifications", Snackbar.LENGTH_SHORT).show(); return; }
         new MaterialAlertDialogBuilder(requireContext()).setTitle("Delete Certification")
                 .setMessage("Are you sure you want to delete " + certification.getCertificationName() + "?")
                 .setPositiveButton("Delete", (dialog, which) -> deleteCertification()).setNegativeButton("Cancel", null).show();
@@ -559,6 +564,10 @@ public class CertificationDetailFragment extends Fragment {
     }
 
     private void showAddAuditDialog() {
+        if (!sessionManager.canEditCerts()) {
+            CertsEditGuard.showDenied(requireContext());
+            return;
+        }
         if (certification == null) return;
         AddAuditDialog dialog = AddAuditDialog.newInstance(farmId, certificationId);
         dialog.setOnAuditAddedListener(() -> { loadRelatedRecordsCounts(); Toast.makeText(requireContext(), "Audit added for " + certification.getCertificationName(), Toast.LENGTH_SHORT).show(); });

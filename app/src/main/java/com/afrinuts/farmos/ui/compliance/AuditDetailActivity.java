@@ -111,6 +111,9 @@ public class AuditDetailActivity extends BaseActivity {
         tvSuperseded = findViewById(R.id.tvSuperseded);
 
         btnCorrect = findViewById(R.id.btnCorrect);
+        boolean canEdit = sessionManager.canEditCerts();
+        btnCorrect.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        findViewById(R.id.btnEdit).setVisibility(canEdit ? View.VISIBLE : View.GONE);
         btnCorrect.setOnClickListener(v -> openCorrectionDialog());
 
         loadSupersededState();
@@ -341,7 +344,7 @@ public class AuditDetailActivity extends BaseActivity {
             tvFindingStatus.setTextColor(textColor);
 
             // ✅ Make the status clickable to update it
-            tvFindingStatus.setOnClickListener(v -> showStatusUpdateDialog(finding, position));
+            if (sessionManager.canEditCerts()) tvFindingStatus.setOnClickListener(v -> showStatusUpdateDialog(finding, position));
 
             findingsContainer.addView(findingView);
             if (i < findings.size() - 1) {
@@ -354,6 +357,7 @@ public class AuditDetailActivity extends BaseActivity {
     }
 
     private void showStatusUpdateDialog(AuditEntity.Finding finding, int position) {
+        if (!sessionManager.canEditCerts()) return;
         String currentStatus = finding.status != null ? finding.status.toUpperCase() : "OPEN";
         UpdateActionStatusDialog dialog = UpdateActionStatusDialog.newInstance(
                 currentStatus, "Update finding status");
@@ -362,6 +366,7 @@ public class AuditDetailActivity extends BaseActivity {
     }
 
     private void updateFindingStatus(AuditEntity.Finding finding, int position, String newStatus) {
+        if (!sessionManager.canEditCerts()) return;
         // Update the finding status
         finding.status = newStatus;
 
@@ -397,6 +402,7 @@ public class AuditDetailActivity extends BaseActivity {
     }
 
     private void openCorrectionDialog() {
+        if (!sessionManager.canEditCerts()) return;
         AddAuditDialog correction = AddAuditDialog.newInstanceCorrection(farmId, audit.getAuditId());
         correction.setOnAuditAddedListener(this::loadAuditData);
         correction.show(getSupportFragmentManager(), "AddAuditCorrectionDialog");

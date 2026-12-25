@@ -83,7 +83,7 @@ public class VerificationDetailFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         verificationId = getArguments() == null ? null : getArguments().getString(ARG_VERIFICATION_ID);
         database = AppDatabase.getInstance(requireContext());
-        canEdit = new SessionManager(requireContext()).canEditData();
+        canEdit = new SessionManager(requireContext()).canEditCerts();
         bindViews(view);
         View scroll = ((ViewGroup) view).getChildAt(1);
         if (scroll instanceof android.widget.ScrollView) {

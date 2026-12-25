@@ -122,6 +122,7 @@ public class AddVerificationDialog extends FarmDialogFragment {
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        if (!CertsEditGuard.canEdit(requireContext())) return CertsEditGuard.deniedDialog(requireContext());
         View view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_add_verification, null);
 
         initViews(view);
@@ -418,6 +419,7 @@ public class AddVerificationDialog extends FarmDialogFragment {
     }
 
     private void saveVerification() {
+        if (!CertsEditGuard.canEdit(getContext())) { CertsEditGuard.showDenied(getContext()); return; }
         String certDisplay = etCertification.getText().toString().trim();
         if (TextUtils.isEmpty(certDisplay)) {
             etCertification.setError("Please select a certification");

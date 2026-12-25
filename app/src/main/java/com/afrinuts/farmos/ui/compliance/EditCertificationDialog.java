@@ -109,6 +109,7 @@ public class EditCertificationDialog extends FarmDialogFragment {
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        if (!CertsEditGuard.canEdit(requireContext())) return CertsEditGuard.deniedDialog(requireContext());
         View view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_edit_certification, null);
 
         initViews(view);
@@ -273,6 +274,7 @@ public class EditCertificationDialog extends FarmDialogFragment {
     }
 
     private void saveCertification() {
+        if (!CertsEditGuard.canEdit(getContext())) { CertsEditGuard.showDenied(getContext()); return; }
         String name = etCertificationName.getText().toString().trim();
         if (TextUtils.isEmpty(name)) {
             etCertificationName.setError("Certification name required");

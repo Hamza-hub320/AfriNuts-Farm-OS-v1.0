@@ -134,7 +134,7 @@ public class InspectionDetailFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         inspectionId = getArguments() == null ? null : getArguments().getString(ARG_INSPECTION_ID);
         database = AppDatabase.getInstance(requireContext());
-        canEdit = new SessionManager(requireContext()).canEditData();
+        canEdit = new SessionManager(requireContext()).canEditCerts();
         bindViews(view);
         View scroll = ((ViewGroup) view).getChildAt(1);
         if (scroll instanceof android.widget.ScrollView) {

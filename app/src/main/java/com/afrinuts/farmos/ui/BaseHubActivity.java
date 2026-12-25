@@ -317,11 +317,13 @@ public abstract class BaseHubActivity extends BaseActivity {
                 || navigationPresentationRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR) {
             items = new android.widget.LinearLayout[]{navHome, navPlant};
         }
-        if (sessionManager.isNdcSupervisor()) {
-            items = new android.widget.LinearLayout[]{navHome, navFarm, navPlant};
+        if (navigationPresentationRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR) {
+            items = sessionManager.isNdcSupervisor()
+                    ? new android.widget.LinearLayout[]{navHome, navFarm, navPlant}
+                    : new android.widget.LinearLayout[]{navHome, navFarm};
         }
         if (navigationPresentationRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER) {
-            items = new android.widget.LinearLayout[]{navHome, navPlant, navAnalytics};
+            items = new android.widget.LinearLayout[]{navHome, navPlant, navAnalytics, navCompliance};
         }
         if (navigationPresentationRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FIELD_OFFICER) {
             items = new android.widget.LinearLayout[]{navHome, navFarm};

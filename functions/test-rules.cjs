@@ -169,6 +169,37 @@ async function main(){
   };
   for(const [uid,user] of Object.entries(d91Roles))
     await put('users/'+uid,{...user,farmId:'1',isActive:true},'owner');
+
+  // Fix 95 Certs matrix: QC reads; Manager reads only; Owner/CEO/Compliance create and update;
+  // delete remains Owner/CEO only. Exercise both primary collections for every role.
+  const d95Readers=new Set(['d91owner','d91ceo','d91compliance','d91manager','d91qc']);
+  const d95Editors=new Set(['d91owner','d91ceo','d91compliance']);
+  const d95Deleters=new Set(['d91owner','d91ceo']);
+  for(const collection of ['certifications','documents']){
+    for(const uid of ['d91owner','d91ceo','d91compliance','d91manager','d91qc','d91supervisor','d91field']){
+      const token=auth(uid), seed=`farms/1/${collection}/d95-seed-${uid}`;
+      const create=`farms/1/${collection}/d95-create-${uid}`;
+      await put(seed,{id:`d95-seed-${uid}`,farmId:1,status:'NOT_STARTED'},'owner');
+      assert.equal((await get(seed,token)).status,d95Readers.has(uid)?200:403,`${uid} Certs ${collection} read matrix`);
+      assert.equal((await put(create,{id:`d95-create-${uid}`,farmId:1,status:'NOT_STARTED'},token)).status,
+        d95Editors.has(uid)?200:403,`${uid} Certs ${collection} create matrix`);
+      assert.equal((await put(seed,{id:`d95-seed-${uid}`,farmId:1,status:'CERTIFIED'},token)).status,
+        d95Editors.has(uid)?200:403,`${uid} Certs ${collection} update/status matrix`);
+      assert.equal((await remove(seed,token)).status,d95Deleters.has(uid)?200:403,`${uid} Certs ${collection} delete matrix`);
+    }
+  }
+  const evidencePath='farms/1/photos/d95-inspection-evidence';
+  const evidence={farmId:1,inspectionId:'d95-inspection',photoType:'INSPECTION',downloadUrl:'https://example.test/evidence.jpg'};
+  await put(evidencePath,evidence,'owner');
+  assert.equal((await get(evidencePath,auth('d91qc'))).status,200,'QC reads Certs evidence metadata');
+  assert.equal((await get(evidencePath,auth('d91manager'))).status,200,'Manager reads Certs evidence metadata');
+  assert.equal((await put(evidencePath,{...evidence,downloadUrl:'https://example.test/manager.jpg'},auth('d91manager'))).status,403,
+    'Manager cannot replace Certs evidence metadata');
+  assert.equal((await put('farms/1/photos/d95-manager-evidence',evidence,auth('d91manager'))).status,403,
+    'Manager cannot create Certs evidence metadata');
+  assert.equal((await remove(evidencePath,auth('d91compliance'))).status,403,'Compliance cannot delete Certs evidence metadata');
+  assert.equal((await remove(evidencePath,auth('d91ceo'))).status,200,'CEO may delete Certs evidence metadata');
+
   const chiefUids=['d91owner','d91ceo','d91cfo'];
   const nonChiefUids=['d91cd','d91manager','d91ndc','d91compliance','d91supervisor','d91field','d91qc','d91operator','d91forklift'];
   const cfoSale={status:'ACCEPTED',buyerId:'buyer-1',createdBy:'d91cfo',batchIds:['LOT-D91']};
@@ -276,6 +307,6 @@ async function main(){
   assert.equal((await get('farms/1/finance_audit_events/d91-receipt-audit',auth('d91supervisor'))).status,403,'Supervisor cannot read receipt event');
   assert.equal((await get('farms/1/finance_audit_events',auth('d91supervisor'))).status,403,'unfiltered audit list is denied to Supervisor');
 
-  console.log(`Firestore rules passed: ${assertionCount} assertions (Supervisor area matrix, scoped tasks, supplier/warehouse gates, legacy finance roles, trace fields and QC regressions)`);
+  console.log(`Firestore rules passed: ${assertionCount} assertions (Certs role matrix, evidence metadata, Supervisor area matrix, scoped tasks, supplier/warehouse gates, finance roles and trace fields)`);
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

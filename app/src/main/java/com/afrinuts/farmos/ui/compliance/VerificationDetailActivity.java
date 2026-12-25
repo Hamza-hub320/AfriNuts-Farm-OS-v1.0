@@ -104,6 +104,9 @@ public class VerificationDetailActivity extends BaseActivity {
         loadSupersededState();
 
         btnCorrect = findViewById(R.id.btnCorrect);
+        boolean canEdit = sessionManager.canEditCerts();
+        btnCorrect.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        findViewById(R.id.btnEdit).setVisibility(canEdit ? View.VISIBLE : View.GONE);
         btnCorrect.setOnClickListener(v -> openCorrectionDialog());
         tvSuperseded = findViewById(R.id.tvSuperseded);
     }
@@ -248,6 +251,7 @@ public class VerificationDetailActivity extends BaseActivity {
     }
 
     private void openCorrectionDialog() {
+        if (!sessionManager.canEditCerts()) return;
         AddVerificationDialog correction = AddVerificationDialog.newInstanceCorrection(farmId, verification.getVerificationId());
         correction.setOnVerificationAddedListener(this::loadVerificationData);
         correction.show(getSupportFragmentManager(), "AddVerificationCorrectionDialog");

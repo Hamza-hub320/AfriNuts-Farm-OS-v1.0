@@ -55,6 +55,7 @@ public class AddOrganicInputDialog extends FarmDialogFragment {
     public void setOnOrganicInputAddedListener(OnOrganicInputAddedListener listener){this.listener=listener;}
     @Override public void onCreate(@Nullable Bundle state){super.onCreate(state); if(getArguments()!=null){farmId=getArguments().getLong(ARG_FARM);certificationId=getArguments().getString(ARG_CERT);} repository=new OrganicInputRepository(requireContext(),farmId);}
     @NonNull @Override public Dialog onCreateDialog(@Nullable Bundle state){
+        if(!CertsEditGuard.canEdit(requireContext()))return CertsEditGuard.deniedDialog(requireContext());
         form=LayoutInflater.from(requireContext()).inflate(R.layout.dialog_add_organic_input,null);
         bind(); setUpChoices(); setDate(applicationDate,appDate,false); setDate(approvalDate,approval,true);
         save.setText("Save"); save.setOnClickListener(v->submit()); form.findViewById(R.id.btnCancel).setOnClickListener(v->dismiss());
@@ -75,6 +76,7 @@ public class AddOrganicInputDialog extends FarmDialogFragment {
     }
     private String format(Calendar c){return new SimpleDateFormat("MMM dd, yyyy",Locale.getDefault()).format(c.getTime());}
     private void submit(){
+        if(!CertsEditGuard.canEdit(getContext())){CertsEditGuard.showDenied(getContext());return;}
         nameLayout.setError(null); applicationLayout.setError(null); quantityLayout.setError(null);
         String inputName=text(name);
         if(inputName.isEmpty()){nameLayout.setError("Input name required");return;}

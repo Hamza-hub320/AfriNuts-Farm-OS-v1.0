@@ -112,8 +112,8 @@ public class DocumentDetailFragment extends Fragment {
         moveHeaderIntoHero();
         styleKpis();
         styleTabletActions();
-        btnEdit.setVisibility(sessionManager.canEditData() ? View.VISIBLE : View.GONE);
-        btnDelete.setVisibility(sessionManager.canEditData() ? View.VISIBLE : View.GONE);
+        btnEdit.setVisibility(sessionManager.canEditCerts() ? View.VISIBLE : View.GONE);
+        btnDelete.setVisibility(sessionManager.canDeleteCerts() ? View.VISIBLE : View.GONE);
         btnEdit.setOnClickListener(v -> showEditDialog());
         btnDelete.setOnClickListener(v -> confirmDelete());
         btnOpenFile.setOnClickListener(v -> openDocumentFile());
@@ -223,7 +223,7 @@ public class DocumentDetailFragment extends Fragment {
         btnOpenFile.setInsetTop(0);
         btnOpenFile.setInsetBottom(0);
         row.addView(btnOpenFile, new LinearLayout.LayoutParams(dp(172), dp(58)));
-        edit.setVisibility(sessionManager.canEditData() ? View.VISIBLE : View.GONE);
+        edit.setVisibility(sessionManager.canEditCerts() ? View.VISIBLE : View.GONE);
     }
 
     private void loadDocumentData() {
@@ -267,8 +267,8 @@ public class DocumentDetailFragment extends Fragment {
         boolean hasFile = document.getFileUrl() != null && !document.getFileUrl().trim().isEmpty();
         btnOpenFile.setEnabled(hasFile);
         btnOpenFile.setAlpha(hasFile ? 1f : 0.45f);
-        btnEdit.setVisibility(sessionManager.canEditData() ? View.VISIBLE : View.GONE);
-        btnDelete.setVisibility(sessionManager.canEditData() ? View.VISIBLE : View.GONE);
+        btnEdit.setVisibility(sessionManager.canEditCerts() ? View.VISIBLE : View.GONE);
+        btnDelete.setVisibility(sessionManager.canDeleteCerts() ? View.VISIBLE : View.GONE);
     }
 
     private String statusLabel() {
@@ -350,7 +350,7 @@ public class DocumentDetailFragment extends Fragment {
     }
 
     private void showEditDialog() {
-        if (document == null || !sessionManager.canEditData()) return;
+        if (document == null || !sessionManager.canEditCerts()) return;
         EditDocumentDialog dialog = EditDocumentDialog.newInstance(documentId);
         dialog.setOnDocumentUpdatedListener(this::loadDocumentData);
         dialog.show(getParentFragmentManager(), "EditDocumentDialog");
@@ -358,8 +358,8 @@ public class DocumentDetailFragment extends Fragment {
 
     private void confirmDelete() {
         if (document == null) return;
-        if (!sessionManager.isOwner()) {
-            Snackbar.make(requireView(), "Only owners can delete documents", Snackbar.LENGTH_SHORT).show();
+        if (!sessionManager.canDeleteCerts()) {
+            Snackbar.make(requireView(), "Only Owners and the CEO can delete documents", Snackbar.LENGTH_SHORT).show();
             return;
         }
         new MaterialAlertDialogBuilder(requireContext()).setTitle("Delete Document")

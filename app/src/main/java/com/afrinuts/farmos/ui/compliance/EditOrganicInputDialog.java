@@ -54,6 +54,7 @@ public class EditOrganicInputDialog extends FarmDialogFragment {
     public void setOnOrganicInputUpdatedListener(OnOrganicInputUpdatedListener listener){this.listener=listener;}
     @Override public void onCreate(@Nullable Bundle state){super.onCreate(state);if(getArguments()!=null)inputId=getArguments().getString(ARG_ID);}
     @NonNull @Override public Dialog onCreateDialog(@Nullable Bundle state){
+        if(!CertsEditGuard.canEdit(requireContext()))return CertsEditGuard.deniedDialog(requireContext());
         form=LayoutInflater.from(requireContext()).inflate(R.layout.dialog_edit_organic_input,null);
         bind(); ((TextView)form.findViewById(R.id.tvDialogTitle)).setText("Edit input");
         save.setText("Save");form.findViewById(R.id.btnCancel).setOnClickListener(v->dismiss());save.setOnClickListener(v->submit());
@@ -87,6 +88,7 @@ public class EditOrganicInputDialog extends FarmDialogFragment {
     private void pickDate(Calendar c,TextInputEditText field,boolean optional){new DatePickerDialog(requireContext(),(p,y,m,d)->{c.set(y,m,d,0,0,0);c.set(Calendar.MILLISECOND,0);field.setText(format(c));if(optional)hasApproval=true;},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show();}
     private String format(Calendar c){return new SimpleDateFormat("MMM dd, yyyy",Locale.getDefault()).format(c.getTime());}
     private void submit(){
+        if(!CertsEditGuard.canEdit(getContext())){CertsEditGuard.showDenied(getContext());return;}
         nameLayout.setError(null);applicationLayout.setError(null);quantityLayout.setError(null);
         String nm=text(name);if(nm.isEmpty()){nameLayout.setError("Input name required");return;}if(item==null||appDate.getTimeInMillis()<=0){applicationLayout.setError("Please select an application date");return;}
         Double amount=null;String q=text(quantity);if(!q.isEmpty())try{amount=Double.parseDouble(q);}catch(NumberFormatException e){quantityLayout.setError("Quantity must be a number");return;}final Double parsed=amount;

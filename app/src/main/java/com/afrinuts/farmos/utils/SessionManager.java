@@ -110,6 +110,9 @@ public class SessionManager {
     public boolean canManageUsers() { return AccessMap.canManageUsers(getUserRole()); }
 
     public boolean canEditData() { return AccessMap.canEditData(getUserRole()); }
+    public boolean canOpenCerts() { return AccessMap.canOpenCerts(getUserRole()); }
+    public boolean canEditCerts() { return AccessMap.canEditCerts(getUserRole()); }
+    public boolean canDeleteCerts() { return AccessMap.canDeleteCerts(getUserRole()); }
     public boolean canChangeCertificationStatus() { return AccessMap.canChangeCertificationStatus(getUserRole()); }
     public boolean canOnboardSuppliers() { return AccessMap.canOnboardSuppliers(getUserRole()); }
     public boolean canManageAccounts() { return AccessMap.canManageAccounts(getUserRole()); }

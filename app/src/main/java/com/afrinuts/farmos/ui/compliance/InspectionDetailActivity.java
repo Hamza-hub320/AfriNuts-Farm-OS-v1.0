@@ -143,6 +143,10 @@ public class InspectionDetailActivity extends BaseActivity {
         tvSuperseded = findViewById(R.id.tvSuperseded);
 
         btnCorrect = findViewById(R.id.btnCorrect);
+        boolean canEdit = sessionManager.canEditCerts();
+        btnCorrect.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        findViewById(R.id.btnEdit).setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        findViewById(R.id.btnAddPhoto).setVisibility(canEdit ? View.VISIBLE : View.GONE);
         btnCorrect.setOnClickListener(v -> openCorrectionDialog());
         findViewById(R.id.btnAddPhoto).setOnClickListener(v -> showPhotoSourceDialog());
 
@@ -239,6 +243,7 @@ public class InspectionDetailActivity extends BaseActivity {
     }
 
     private void showPhotoSourceDialog() {
+        if (!sessionManager.canEditCerts()) return;
         PhotoSourceDialog dialog = new PhotoSourceDialog();
         dialog.setListener(source -> {
             if (source == PhotoSourceDialog.SOURCE_CAMERA) dispatchTakePictureIntent();
@@ -513,13 +518,14 @@ public class InspectionDetailActivity extends BaseActivity {
 
             // Make the status clickable to update it
             final int position = i;
-            tvActionStatus.setOnClickListener(v -> showStatusUpdateDialog(action, position));
+            if (sessionManager.canEditCerts()) tvActionStatus.setOnClickListener(v -> showStatusUpdateDialog(action, position));
 
             actionsContainer.addView(actionView);
         }
     }
 
     private void showStatusUpdateDialog(InspectionEntity.CorrectiveAction action, int position) {
+        if (!sessionManager.canEditCerts()) return;
         String currentStatus = action.status != null ? action.status.toUpperCase() : "OPEN";
         UpdateActionStatusDialog dialog = UpdateActionStatusDialog.newInstance(currentStatus);
         dialog.setListener(newStatus -> updateActionStatus(position, newStatus));
@@ -527,6 +533,7 @@ public class InspectionDetailActivity extends BaseActivity {
     }
 
     private void updateActionStatus(int position, String newStatus) {
+        if (!sessionManager.canEditCerts()) return;
         List<InspectionEntity.CorrectiveAction> actions = inspection.getCorrectiveActions();
 
         if (position >= 0 && position < actions.size()) {
@@ -563,6 +570,7 @@ public class InspectionDetailActivity extends BaseActivity {
     }
 
     private void openCorrectionDialog() {
+        if (!sessionManager.canEditCerts()) return;
         AddInspectionDialog correction = AddInspectionDialog.newInstanceCorrection(farmId, inspection.getInspectionId());
         correction.setOnInspectionAddedListener(this::loadInspectionData);
         correction.show(getSupportFragmentManager(), "AddInspectionCorrectionDialog");

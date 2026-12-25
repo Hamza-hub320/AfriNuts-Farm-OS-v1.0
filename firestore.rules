@@ -30,6 +30,28 @@ service cloud.firestore {
       in ['OWNER', 'CEO', 'COMPLIANCE_OFFICER', 'MANAGER'];
     }
 
+    function certsReader(farmId) {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isActiveUser() && string(u.get('farmId', '')) == farmId
+        && u.get('role', '') in ['OWNER', 'CEO', 'COMPLIANCE_OFFICER', 'MANAGER', 'QC_OFFICER'];
+    }
+    function certsEditor(farmId) {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isActiveUser() && string(u.get('farmId', '')) == farmId
+        && u.get('role', '') in ['OWNER', 'CEO', 'COMPLIANCE_OFFICER'];
+    }
+    function certsDeleter(farmId) {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isActiveUser() && string(u.get('farmId', '')) == farmId
+        && u.get('role', '') in ['OWNER', 'CEO'];
+    }
+    function certEvidencePhoto(data) {
+      return (data.get('certificationId', '') is string && data.get('certificationId', '').size() > 0)
+        || (data.get('auditId', '') is string && data.get('auditId', '').size() > 0)
+        || (data.get('inspectionId', '') is string && data.get('inspectionId', '').size() > 0)
+        || (data.get('verificationId', '') is string && data.get('verificationId', '').size() > 0);
+    }
+
     function cancelFields() {
       return ['batchStatus','cancelledBy','cancelledByName','cancelledByRole','cancelledAt','cancelRequestedAt','cancelReason','cancelRejectedReason'];
     }
@@ -545,15 +567,19 @@ service cloud.firestore {
         function requestedPhotoTask() {
           return get(/databases/$(database)/documents/farms/$(farmId)/tasks/$(request.resource.data.taskId)).data;
         }
-        allow read: if isInternal() || (hasRole('SUPERVISOR')
+        allow read: if (certEvidencePhoto(resource.data) && certsReader(farmId))
+          || (!certEvidencePhoto(resource.data) && isInternal()) || (hasRole('SUPERVISOR')
           && exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(resource.data.taskId))
           && (isUnassignedSupervisor(farmId) || (isFieldSupervisor(farmId) && (photoTask().get('workArea', '') == '' || photoTask().get('workArea', '') == 'FIELD'))
             || (isNdcSupervisor(farmId) && (photoTask().get('workArea', '') == '' || photoTask().get('workArea', '') == 'NDC'))));
-        allow create: if isInternal() || (hasRole('SUPERVISOR')
+        allow create: if (certEvidencePhoto(request.resource.data) && certsEditor(farmId))
+          || (!certEvidencePhoto(request.resource.data) && isInternal()) || (hasRole('SUPERVISOR')
           && exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(request.resource.data.taskId))
           && ((isFieldSupervisor(farmId) && requestedPhotoTask().get('workArea', '') == 'FIELD')
             || (isNdcSupervisor(farmId) && requestedPhotoTask().get('workArea', '') == 'NDC')));
-        allow update, delete: if isInternal();
+        allow update: if (certEvidencePhoto(resource.data) && certEvidencePhoto(request.resource.data) && certsEditor(farmId))
+          || (!certEvidencePhoto(resource.data) && !certEvidencePhoto(request.resource.data) && isInternal());
+        allow delete: if certEvidencePhoto(resource.data) ? certsDeleter(farmId) : isInternal();
       }
 
       match /quality_batches/{batchId} {
@@ -748,27 +774,39 @@ service cloud.firestore {
       }
 
       match /certifications/{certificationId} {
-        allow read, write: if isInternal();
+        allow read: if certsReader(farmId);
+        allow create, update: if certsEditor(farmId);
+        allow delete: if certsDeleter(farmId);
       }
 
       match /audits/{auditId} {
-        allow read, write: if isInternal();
+        allow read: if certsReader(farmId);
+        allow create, update: if certsEditor(farmId);
+        allow delete: if certsDeleter(farmId);
       }
 
       match /inspections/{inspectionId} {
-        allow read, write: if isInternal();
+        allow read: if certsReader(farmId);
+        allow create, update: if certsEditor(farmId);
+        allow delete: if certsDeleter(farmId);
       }
 
       match /verifications/{verificationId} {
-        allow read, write: if isInternal();
+        allow read: if certsReader(farmId);
+        allow create, update: if certsEditor(farmId);
+        allow delete: if certsDeleter(farmId);
       }
 
       match /documents/{documentId} {
-        allow read, write: if isInternal();
+        allow read: if certsReader(farmId);
+        allow create, update: if certsEditor(farmId);
+        allow delete: if certsDeleter(farmId);
       }
 
       match /organic_inputs/{inputId} {
-        allow read, write: if isInternal();
+        allow read: if certsReader(farmId);
+        allow create, update: if certsEditor(farmId);
+        allow delete: if certsDeleter(farmId);
       }
 
       match /employees/{employeeId} {

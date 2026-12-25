@@ -153,10 +153,10 @@ public class DocumentDetailActivity extends BaseActivity {
         btnOpenFile.setEnabled(hasFile);
         btnOpenFile.setAlpha(hasFile ? 1f : 0.45f);
 
-        if (!sessionManager.canEditData()) {
+        if (!sessionManager.canEditCerts()) {
             btnEdit.setVisibility(View.GONE);
-            btnDelete.setVisibility(View.GONE);
         }
+        btnDelete.setVisibility(sessionManager.canDeleteCerts() ? View.VISIBLE : View.GONE);
     }
 
     private void populateDetailsRows(String statusLabel) {
@@ -310,9 +310,9 @@ public class DocumentDetailActivity extends BaseActivity {
     }
 
     private void confirmDelete() {
-        if (!sessionManager.isOwner()) {
+        if (!sessionManager.canDeleteCerts()) {
             Snackbar.make(findViewById(android.R.id.content),
-                    "Only owners can delete documents", Snackbar.LENGTH_SHORT).show();
+                    "Only Owners and the CEO can delete documents", Snackbar.LENGTH_SHORT).show();
             return;
         }
 

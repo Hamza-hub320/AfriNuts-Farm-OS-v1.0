@@ -97,6 +97,8 @@ public class ComplianceHubFragment extends Fragment {
 
     private void setupFab(View view) {
         MaterialButton btnAddCertification = view.findViewById(R.id.btnAddCertification);
+        btnAddCertification.setVisibility(new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditCerts()
+                ? View.VISIBLE : View.GONE);
         btnAddCertification.setOnClickListener(v -> showAddCertificationDialog());
     }
 
@@ -166,6 +168,10 @@ public class ComplianceHubFragment extends Fragment {
     }
 
     private void showAddCertificationDialog() {
+        if (!new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditCerts()) {
+            CertsEditGuard.showDenied(requireContext());
+            return;
+        }
         AddCertificationDialog dialog = AddCertificationDialog.newInstance(farmId);
         dialog.setOnCertificationAddedListener(() -> {
             loadDashboardData();

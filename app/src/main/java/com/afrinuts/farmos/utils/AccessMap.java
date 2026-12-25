@@ -27,10 +27,9 @@ public final class AccessMap {
             case "FinanceHubActivity":
                 return canOpenFinance(role, businessRoles);
             case "ComplianceHubActivity":
-                return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
-                        || role == UserRole.COMPLIANCE_OFFICER;
+                return canOpenCerts(role);
             case "PlantHubActivity":
-                return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
+                return role == UserRole.OWNER || role == UserRole.CEO
                         || isNdcSupervisor(role, businessRoles) || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
                         || role == UserRole.FORKLIFT_OPERATOR || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             case "LotDetailActivity":
@@ -63,7 +62,7 @@ public final class AccessMap {
             case "InspectionDetailActivity":
             case "VerificationDetailActivity":
             case "CertificationDetailActivity":
-                return management(role) || role == UserRole.COMPLIANCE_OFFICER;
+                return canOpenCerts(role);
             case "TraceabilityDetailActivity":
             case "MasterTraceabilityDetailActivity":
                 return canViewTraceability(role, businessRoles);
@@ -99,6 +98,19 @@ public final class AccessMap {
     public static boolean canManageAccounts(UserRole role) { return role == UserRole.OWNER; }
     public static boolean canEditData(UserRole role) {
         return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
+    }
+    public static boolean canOpenCerts(UserRole role) {
+        return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
+                || role == UserRole.MANAGER || role == UserRole.QC_OFFICER;
+    }
+    public static boolean canEditCerts(UserRole role) {
+        return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER;
+    }
+    public static boolean canDeleteCerts(UserRole role) {
+        return role == UserRole.OWNER || role == UserRole.CEO;
+    }
+    public static String certsEditDeniedMessage() {
+        return "Certification records are edited by the Compliance Officer.";
     }
     public static boolean canRecordAttendance(UserRole role) {
         return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
@@ -258,9 +270,8 @@ public final class AccessMap {
                     || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR;
             case 2: return canOpenFinance(role, businessRoles);
             case 3: return canOpenReportsHub(role, businessRoles);
-            case 4: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
-                    || role == UserRole.COMPLIANCE_OFFICER;
-            case 5: return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
+            case 4: return canOpenCerts(role);
+            case 5: return role == UserRole.OWNER || role == UserRole.CEO
                     || isNdcSupervisor(role, businessRoles) || role == UserRole.QC_OFFICER || role == UserRole.OPERATOR
                     || role == UserRole.FORKLIFT_OPERATOR || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             default: return false;
@@ -272,8 +283,8 @@ public final class AccessMap {
             case 3: return "Reports are not available for your role";
             case 1: return "Farm operations are only accessible to Owners, Managers, CEO, Workers, and Field Officers";
             case 2: return "Finance is available to CEO, Owner, CFO and Commercial Directors for their own sales";
-            case 4: return "Compliance is only accessible to Owners, Managers, CEO and Compliance Officers";
-            case 5: return "Plant is only accessible to Owners, CEO, Compliance Officers, Supervisors, QC Officers, Operators and Forklift Operators";
+            case 4: return "Certs is only accessible to Owners, CEO, Compliance Officers, Managers and QC Officers.";
+            case 5: return "Plant is only accessible to Owners, CEO, Supervisors, QC Officers, Operators and Forklift Operators";
             default: return "You don't have permission to access this section";
         }
     }
@@ -373,7 +384,7 @@ public final class AccessMap {
             case "ADD_INSPECTION":
             case "ADD_VERIFICATION":
             case "ADD_DOCUMENT":
-                return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
+                return canEditCerts(role);
             case "ADD_REVENUE":
             case "ADD_EXPENSE":
                 return canManageFinancialRecords(role, businessRoles);
@@ -449,7 +460,6 @@ public final class AccessMap {
     }
 
     public static boolean canEditOrganicInputs(UserRole role) {
-        return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
-                || role == UserRole.MANAGER;
+        return canEditCerts(role);
     }
 }

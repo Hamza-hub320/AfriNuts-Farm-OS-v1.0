@@ -279,6 +279,9 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
 
     private String plantRoleExplanation() {
         UserEntity.UserRole role = sessionManager.getUserRole();
+        if (role == UserEntity.UserRole.COMPLIANCE_OFFICER) {
+            return "Compliance Officers work with certification and compliance — the Plant hub isn't shown for this role.";
+        }
         if (role == UserEntity.UserRole.FIELD_OFFICER) {
             return "Field Officers work with suppliers — the Plant hub isn't shown for this role.";
         }

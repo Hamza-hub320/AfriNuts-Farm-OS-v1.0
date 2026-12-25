@@ -110,6 +110,7 @@ public class AddDocumentDialog extends FarmDialogFragment {
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        if (!CertsEditGuard.canEdit(requireContext())) return CertsEditGuard.deniedDialog(requireContext());
         View view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_add_document, null);
 
         initViews(view);
@@ -118,7 +119,10 @@ public class AddDocumentDialog extends FarmDialogFragment {
 
         btnCancel.setOnClickListener(v -> dismiss());
         btnSave.setOnClickListener(v -> saveDocument());
-        btnUploadFile.setOnClickListener(v -> pickDocument.launch("*/*"));
+        btnUploadFile.setOnClickListener(v -> {
+            if (!CertsEditGuard.canEdit(getContext())) { CertsEditGuard.showDenied(getContext()); return; }
+            pickDocument.launch("*/*");
+        });
 
         return new MaterialAlertDialogBuilder(requireContext())
                 .setView(view)
@@ -140,6 +144,7 @@ public class AddDocumentDialog extends FarmDialogFragment {
     }
 
     private void uploadPickedDocument(Uri uri) {
+        if (!CertsEditGuard.canEdit(getContext())) { CertsEditGuard.showDenied(getContext()); return; }
         if (uri == null) return;
         if (!DocumentUploadHelper.isSupported(requireContext(), uri)) {
             Toast.makeText(getContext(), "Choose a PDF or image", Toast.LENGTH_SHORT).show();
@@ -358,6 +363,7 @@ public class AddDocumentDialog extends FarmDialogFragment {
     }
 
     private void saveDocument() {
+        if (!CertsEditGuard.canEdit(getContext())) { CertsEditGuard.showDenied(getContext()); return; }
         String certDisplay = etCertification.getText().toString().trim();
         if (TextUtils.isEmpty(certDisplay)) {
             etCertification.setError("Please select a certification");

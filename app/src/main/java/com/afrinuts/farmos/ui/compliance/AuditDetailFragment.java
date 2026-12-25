@@ -115,6 +115,8 @@ public class AuditDetailFragment extends Fragment {
         cardFindings = view.findViewById(R.id.cardFindings);
         tvSuperseded = view.findViewById(R.id.tvSuperseded);
         btnCorrect = view.findViewById(R.id.btnCorrect);
+        boolean canEdit = new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditCerts();
+        btnCorrect.setVisibility(canEdit ? View.VISIBLE : View.GONE);
 
         View btnBack = view.findViewById(R.id.btnBack);
         View btnEdit = view.findViewById(R.id.btnEdit);
@@ -122,6 +124,7 @@ public class AuditDetailFragment extends Fragment {
         phoneHeader.removeView(btnEdit);
         phoneHeader.setVisibility(View.GONE);
         moveHeaderIntoHero((ImageButton) btnEdit);
+        btnEdit.setVisibility(canEdit ? View.VISIBLE : View.GONE);
         styleTabletKpis(tvStatDate);
         styleTabletText(view);
         styleTabletActions(btnCorrect);
@@ -417,7 +420,8 @@ public class AuditDetailFragment extends Fragment {
             pill.setCornerRadius(dp(999));
             status.setBackground(pill);
             status.setTextColor(statusForeground);
-            status.setOnClickListener(v -> showStatusUpdateDialog(finding, position));
+            if (new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditCerts())
+                status.setOnClickListener(v -> showStatusUpdateDialog(finding, position));
             findingsContainer.addView(row);
             if (i < findings.size() - 1) {
                 View divider = new View(requireContext());
@@ -428,6 +432,7 @@ public class AuditDetailFragment extends Fragment {
     }
 
     private void showStatusUpdateDialog(AuditEntity.Finding finding, int position) {
+        if (!new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditCerts()) return;
         String current = finding.status == null ? "OPEN" : finding.status.toUpperCase(Locale.ROOT);
         UpdateActionStatusDialog dialog = UpdateActionStatusDialog.newInstance(current, "Update finding status");
         dialog.setListener(newStatus -> updateFindingStatus(finding, position, newStatus));
@@ -435,6 +440,7 @@ public class AuditDetailFragment extends Fragment {
     }
 
     private void updateFindingStatus(AuditEntity.Finding finding, int position, String newStatus) {
+        if (!new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditCerts()) return;
         finding.status = newStatus;
         List<AuditEntity.Finding> findings = audit.getFindings();
         if (findings != null && position < findings.size()) {
@@ -455,6 +461,7 @@ public class AuditDetailFragment extends Fragment {
     }
 
     private void openCorrectionDialog() {
+        if (!new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditCerts()) return;
         if (audit == null) return;
         AddAuditDialog correction = AddAuditDialog.newInstanceCorrection(farmId, audit.getAuditId());
         correction.setOnAuditAddedListener(this::loadAuditData);

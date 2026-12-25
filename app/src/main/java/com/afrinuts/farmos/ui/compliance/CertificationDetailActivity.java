@@ -151,6 +151,7 @@ public class CertificationDetailActivity extends BaseActivity {
         btnEdit = findViewById(R.id.btnEdit);
         btnDelete = findViewById(R.id.btnDelete);
         btnAddAudit = findViewById(R.id.btnAddAudit);
+        btnAddAudit.setVisibility(sessionManager.canEditCerts() ? View.VISIBLE : View.GONE);
         btnAddInput = findViewById(R.id.btnAddInput);
         cardOrganicInputs = findViewById(R.id.cardOrganicInputs);
         tvOrganicInputCount = findViewById(R.id.tvOrganicInputCount);
@@ -288,6 +289,10 @@ public class CertificationDetailActivity extends BaseActivity {
         });
     }
     private void showAddOrganicInputDialog() {
+        if (!sessionManager.canEditCerts()) {
+            CertsEditGuard.showDenied(this);
+            return;
+        }
         AddOrganicInputDialog dialog = AddOrganicInputDialog.newInstance(farmId, certificationId);
         dialog.setOnOrganicInputAddedListener(() -> {
             loadOrganicInputs();
@@ -306,6 +311,10 @@ public class CertificationDetailActivity extends BaseActivity {
     }
 
     private void showAddAuditDialog() {
+        if (!sessionManager.canEditCerts()) {
+            CertsEditGuard.showDenied(this);
+            return;
+        }
         if (certification == null) return;
 
         AddAuditDialog dialog = AddAuditDialog.newInstance(farmId, certification.getCertificationId());
@@ -349,10 +358,10 @@ public class CertificationDetailActivity extends BaseActivity {
         renderStatusHistory(history);
 
         // Role-based UI
-        if (!sessionManager.canEditData()) {
+        if (!sessionManager.canEditCerts()) {
             btnEdit.setVisibility(View.GONE);
-            btnDelete.setVisibility(View.GONE);
         }
+        btnDelete.setVisibility(sessionManager.canDeleteCerts() ? View.VISIBLE : View.GONE);
         if (!sessionManager.canChangeCertificationStatus()) {
             btnChangeStatus.setVisibility(View.GONE);
         }
@@ -575,9 +584,9 @@ public class CertificationDetailActivity extends BaseActivity {
     }
 
     private void confirmDelete() {
-        if (!sessionManager.isOwner()) {
+        if (!sessionManager.canDeleteCerts()) {
             Snackbar.make(findViewById(android.R.id.content),
-                    "Only owners can delete certifications", Snackbar.LENGTH_SHORT).show();
+                    "Only Owners and the CEO can delete certifications", Snackbar.LENGTH_SHORT).show();
             return;
         }
 

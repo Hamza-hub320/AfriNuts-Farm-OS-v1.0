@@ -692,7 +692,7 @@ public class ComplianceHubActivity extends BaseHubActivity
 
     @Override
     protected String getAccessDeniedMessage() {
-        return "Compliance is only accessible to Owners, Managers and CEO";
+        return com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(4);
     }
 
     // Tab types

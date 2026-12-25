@@ -93,6 +93,7 @@ public class AddCertificationDialog extends FarmDialogFragment {
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        if (!CertsEditGuard.canEdit(requireContext())) return CertsEditGuard.deniedDialog(requireContext());
         View view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_add_certification, null);
 
         initViews(view);
@@ -130,12 +131,8 @@ public class AddCertificationDialog extends FarmDialogFragment {
     }
 
     private void setupStatusDropdown() {
-        // Get the display names directly from the enum
-        String[] statusNames = new String[CertificationEntity.CertificationStatus.values().length];
-        int i = 0;
-        for (CertificationEntity.CertificationStatus status : CertificationEntity.CertificationStatus.values()) {
-            statusNames[i++] = status.getDisplayName();
-        }
+        // New programmes enter through the evidence path; status changes use ChangeStatusDialog.
+        String[] statusNames = {CertificationEntity.CertificationStatus.NOT_STARTED.getDisplayName()};
 
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
                 requireContext(),
@@ -145,6 +142,7 @@ public class AddCertificationDialog extends FarmDialogFragment {
 
         etStatus.setAdapter(adapter);
         etStatus.setText(statusNames[0], false);
+        etStatus.setEnabled(false);
     }
 
     private void setupDatePickers() {
@@ -254,6 +252,7 @@ public class AddCertificationDialog extends FarmDialogFragment {
     }
 
     private void saveCertification() {
+        if (!CertsEditGuard.canEdit(getContext())) { CertsEditGuard.showDenied(getContext()); return; }
         String name = etCertificationName.getText().toString().trim();
         if (TextUtils.isEmpty(name)) {
             etCertificationName.setError("Certification name required");
@@ -267,7 +266,7 @@ public class AddCertificationDialog extends FarmDialogFragment {
         }
 
         String statusStr = etStatus.getText().toString().trim();
-        CertificationEntity.CertificationStatus status = getStatusFromDisplay(statusStr);
+        CertificationEntity.CertificationStatus status = CertificationEntity.CertificationStatus.NOT_STARTED;
 
         String scope = etScope.getText().toString().trim();
         String standardsStr = etStandards.getText().toString().trim();
