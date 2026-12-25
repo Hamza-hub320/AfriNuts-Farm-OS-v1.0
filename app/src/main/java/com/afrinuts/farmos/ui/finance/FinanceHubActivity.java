@@ -778,13 +778,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         List<String> titles=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
         List<JsonObject> receipts=activeReceipts(sale);
         if(chief()&&!receipts.isEmpty()){
-            titles.add("Reverse receipt");actions.add(()->{
-                String[] names=new String[receipts.size()];
-                for(int i=0;i<names.length;i++)names[i]=joined(money(FinanceDisplay.number(receipts.get(i),"amountFcfa")),
-                    FinanceState.str(receipts.get(i),"bankReference"),displayWhen(receipts.get(i),"valueDate"));
-                new AlertDialog.Builder(this).setTitle("Reverse receipt").setItems(names,(d,i)->
-                    reasonDialog(sale,receipts.get(i),"RECEIPT_REVERSAL","RECEIPT_REVERSED")).setNegativeButton("Cancel",null).show();
-            });
+            titles.add("Reverse receipt");actions.add(()->reverseReceiptPicker(sale,receipts));
         }
         if(FinanceDisplay.number(sale,"dispatchedAt")>0 && (chief() ||
             ("COMMERCIAL_DIRECTOR".equals(capacity) && sessionManager.getUserUid().equals(FinanceState.str(sale,"createdBy"))))){
@@ -1528,6 +1522,34 @@ public class FinanceHubActivity extends BaseHubActivity {
         }).start();
     }
     private interface Save { boolean save(); }
+    private void reverseReceiptPicker(JsonObject sale,List<JsonObject> receipts){
+        LinearLayout rows=column();
+        List<Runnable> choices=new ArrayList<>();
+        for(int i=0;i<receipts.size();i++){
+            JsonObject receipt=receipts.get(i);
+            String choice=joined(money(FinanceDisplay.number(receipt,"amountFcfa")),
+                FinanceState.str(receipt,"bankReference"),displayWhen(receipt,"valueDate"));
+            TextView row=label(choice,16,INK,true);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinHeight(dp(56));
+            row.setPadding(dp(16),dp(10),dp(16),dp(10));
+            GradientDrawable surface=bg(WHITE,16);
+            android.content.res.ColorStateList ripple=android.content.res.ColorStateList.valueOf(0x220E6B3C);
+            row.setBackground(new android.graphics.drawable.RippleDrawable(ripple,surface,null));
+            LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);
+            rows.addView(row,rowParams);
+            choices.add(()->reasonDialog(sale,receipt,"RECEIPT_REVERSAL","RECEIPT_REVERSED"));
+            if(i<receipts.size()-1){
+                View divider=new View(this);divider.setBackgroundColor(0xffe9e1cf);
+                LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(-1,dp(1));
+                dividerParams.setMargins(dp(12),dp(5),dp(12),dp(5));
+                rows.addView(divider,dividerParams);
+            }
+        }
+        FinanceFormDialog dialog=new FinanceFormDialog();
+        dialog.title="Reverse receipt";dialog.form=rows;dialog.choiceActions=choices;dialog.choiceMode=true;
+        dialog.show(getSupportFragmentManager(),"reverse-receipt-picker");
+    }
     private void showForm(String title,LinearLayout form,String confirm,Save save){
         FinanceFormDialog dialog=new FinanceFormDialog();
         dialog.title=title; dialog.form=form; dialog.confirm=confirm; dialog.save=save;
@@ -1538,12 +1560,14 @@ public class FinanceHubActivity extends BaseHubActivity {
         private String title,confirm;
         private LinearLayout form;
         private Save save;
+        private boolean choiceMode;
+        private List<Runnable> choiceActions;
         private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
         @Override protected int pinnedHeaderChildCount(){return 1;}
         @Override protected boolean shouldSeparateSheetActions(){return true;}
         @Override protected int maxSheetBodyHeightDp(){return 720;}
         @Override public Dialog onCreateDialog(Bundle state){
-            if(form==null || save==null){
+            if(form==null || (!choiceMode&&save==null)){
                 return new Dialog(requireContext());
             }
             LinearLayout body=new LinearLayout(requireContext());
@@ -1554,22 +1578,45 @@ public class FinanceHubActivity extends BaseHubActivity {
             body.addView(heading);
             body.addView(form,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout actions=new LinearLayout(requireContext());
-            Button cancel=new Button(requireContext()),submit=new Button(requireContext());
-            cancel.setText("Cancel");submit.setText(confirm);
-            actions.addView(cancel,new LinearLayout.LayoutParams(0,dp(60),1));
-            LinearLayout.LayoutParams primary=new LinearLayout.LayoutParams(0,dp(60),1);
-            primary.leftMargin=dp(12);
-            actions.addView(submit,primary);
+            Button cancel=new Button(requireContext());
+            cancel.setText("Cancel");
+            if(choiceMode){
+                actions.addView(cancel,new LinearLayout.LayoutParams(-1,dp(60)));
+            }else{
+                Button submit=new Button(requireContext());submit.setText(confirm);
+                actions.addView(cancel,new LinearLayout.LayoutParams(0,dp(60),1));
+                LinearLayout.LayoutParams primary=new LinearLayout.LayoutParams(0,dp(60),1);
+                primary.leftMargin=dp(12);
+                actions.addView(submit,primary);
+                submit.setOnClickListener(v->{if(save.save())dismiss();});
+            }
             LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,-2);
             actionParams.topMargin=dp(24);
             body.addView(actions,actionParams);
             cancel.setOnClickListener(v->dismiss());
-            submit.setOnClickListener(v->{if(save.save())dismiss();});
+            if(choiceMode&&choiceActions!=null){
+                for(int i=0;i<form.getChildCount();i++){
+                    View child=form.getChildAt(i);
+                    if(!(child instanceof TextView))continue;
+                    final int choiceIndex=choicesForChild(form,i);
+                    if(choiceIndex<0||choiceIndex>=choiceActions.size())continue;
+                    child.setOnClickListener(v->{
+                        Runnable choice=choiceActions.get(choiceIndex);
+                        dismiss();
+                        new android.os.Handler(android.os.Looper.getMainLooper()).post(choice);
+                    });
+                }
+            }
             return new MaterialAlertDialogBuilder(requireContext()).setView(body).create();
+        }
+        private int choicesForChild(LinearLayout parent,int childIndex){
+            int row=0;
+            for(int i=0;i<=childIndex;i++)if(parent.getChildAt(i) instanceof TextView)row++;
+            return row-1;
         }
         @Override public void onStart(){
             super.onStart();
-            if(form==null || save==null)dismissAllowingStateLoss();
+            if(form==null || (!choiceMode&&save==null))dismissAllowingStateLoss();
         }
     }
     private void stylePicker(Spinner picker,List<String> names){

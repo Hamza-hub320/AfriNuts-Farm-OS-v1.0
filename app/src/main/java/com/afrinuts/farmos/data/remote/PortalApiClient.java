@@ -345,7 +345,8 @@ public class PortalApiClient {
                     for(com.google.gson.JsonElement item:response.getAsJsonArray("dispatches")){
                         if(!item.isJsonObject())continue;JsonObject row=item.getAsJsonObject();
                         SaleOfferBatch batch=new SaleOfferBatch(stringValue(row,"batchId"),stringValue(row,"buyerId"),
-                            stringValue(row,"offerReference"),null,0,stringValue(row,"buyerName"),"ACCEPTED",0);
+                            emptyIfNull(stringValue(row,"offerReference")),null,0,
+                            emptyIfNull(stringValue(row,"buyerName")),"ACCEPTED",0);
                         batch.saleId=stringValue(row,"saleId");
                         result.add(batch);
                     }
@@ -507,6 +508,8 @@ public class PortalApiClient {
     }
 
     private static String firstNonBlank(String... values) { for (String value : values) if (value != null && !value.trim().isEmpty()) return value.trim(); return null; }
+
+    private static String emptyIfNull(String value) { return value == null ? "" : value; }
 
     private static String stringValue(JsonObject object, String key) {
         return object.has(key) && !object.get(key).isJsonNull()

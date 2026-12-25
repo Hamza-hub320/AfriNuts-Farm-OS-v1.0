@@ -464,7 +464,6 @@ public final class WarehouseNotificationRuntime implements Application.ActivityL
                 stagingMargin(box,row,8);
             }
         }catch(RuntimeException ignored){}
-        stagingMargin(box,bannerText(a,WarehouseTaskNotice.value(d,"buyer","")+" · "+WarehouseTaskNotice.value(d,"offer",""),14,0xFFE1EEE5,false),10);
         StagingFlow actions=new StagingFlow(a);
         TextView confirm=bannerPill(a,"Confirm dispatch  →",0xFFFFFFFF,0xFF0A5530);
         confirm.setMinHeight(dp(a,48));
