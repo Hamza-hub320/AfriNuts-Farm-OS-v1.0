@@ -123,6 +123,12 @@ service cloud.firestore {
         && !((roles is list && roles.hasAny(['FIELD_SUPERVISOR','NDC_SUPERVISOR']))
           || (roles is string && roles.split(',').hasAny(['FIELD_SUPERVISOR','NDC_SUPERVISOR','field_supervisor','ndc_supervisor',' FIELD_SUPERVISOR',' NDC_SUPERVISOR','FIELD_SUPERVISOR ','NDC_SUPERVISOR '])));
     }
+    function taskTypeMatchesArea(data) {
+      return (data.get('workArea', '') == 'FIELD'
+          && data.get('type', '') in ['CLEARING','PLOWING','PLANTING','REPLACEMENT','FERTILIZING','PRUNING','WEEDING','HARVEST','IRRIGATION','MAINTENANCE','OTHER'])
+        || (data.get('workArea', '') == 'NDC'
+          && data.get('type', '') in ['LOADING','UNLOADING','CLEANING','MAINTENANCE','CONTRACTOR_WORK','OTHER']);
+    }
     function fieldSupplierRecorder(farmId) {
       return (isFieldOfficer() && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId)
         || isFieldSupervisor(farmId);
@@ -520,18 +526,17 @@ service cloud.firestore {
       match /tasks/{taskId} {
         allow read: if isInternal() || (isActiveUser()
           && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
-          && hasRole('SUPERVISOR') && (isUnassignedSupervisor(farmId) || resource.data.get('workArea', '') == ''
-            || (isFieldSupervisor(farmId) && resource.data.workArea == 'FIELD')
-            || (isNdcSupervisor(farmId) && resource.data.workArea == 'NDC')));
-        allow create: if isInternal() || (isActiveUser() && request.resource.data.farmId == int(farmId)
+          && hasRole('SUPERVISOR') && ((isFieldSupervisor(farmId) && resource.data.get('workArea', '') == 'FIELD')
+            || (isNdcSupervisor(farmId) && resource.data.get('workArea', '') == 'NDC')));
+        allow create: if taskTypeMatchesArea(request.resource.data) && (isInternal() || (isActiveUser() && request.resource.data.farmId == int(farmId)
           && ((isFieldSupervisor(farmId) && request.resource.data.workArea == 'FIELD')
             || (isNdcSupervisor(farmId) && request.resource.data.workArea == 'NDC'))
-          && request.resource.data.createdByUid == request.auth.uid);
-        allow update: if isInternal() || (isActiveUser() && resource.data.farmId == int(farmId)
+          && request.resource.data.createdByUid == request.auth.uid));
+        allow update: if taskTypeMatchesArea(request.resource.data) && (isInternal() || (isActiveUser() && resource.data.farmId == int(farmId)
           && request.resource.data.farmId == int(farmId)
           && ((isFieldSupervisor(farmId) && resource.data.get('workArea', '') == 'FIELD' && request.resource.data.workArea == 'FIELD')
             || (isNdcSupervisor(farmId) && resource.data.get('workArea', '') == 'NDC' && request.resource.data.workArea == 'NDC'))
-          && request.resource.data.createdByUid == resource.data.createdByUid);
+          && request.resource.data.createdByUid == resource.data.createdByUid));
         allow delete: if isOwner() || hasRole('CEO') || hasRole('COMPLIANCE_OFFICER') || (isActiveUser() && resource.data.farmId == int(farmId)
           && resource.data.createdByUid == request.auth.uid
           && ((isFieldSupervisor(farmId) && resource.data.get('workArea', '') == 'FIELD')
@@ -550,10 +555,12 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(resource.data.taskId))
           && (isUnassignedSupervisor(farmId) || (isFieldSupervisor(farmId) && assignmentTask().get('workArea', '') == 'FIELD')
             || (isNdcSupervisor(farmId) && assignmentTask().get('workArea', '') == 'NDC')));
-        allow create, update: if isInternal() || (isActiveUser() && request.resource.data.farmId == int(farmId)
+        allow create, update: if exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(request.resource.data.taskId))
+          && request.resource.data.get('workArea', '') == requestAssignmentTask().get('workArea', '')
+          && (isInternal() || (isActiveUser() && request.resource.data.farmId == int(farmId)
           && exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(request.resource.data.taskId))
           && ((isFieldSupervisor(farmId) && requestAssignmentTask().get('workArea', '') == 'FIELD')
-            || (isNdcSupervisor(farmId) && requestAssignmentTask().get('workArea', '') == 'NDC')));
+            || (isNdcSupervisor(farmId) && requestAssignmentTask().get('workArea', '') == 'NDC'))));
         allow delete: if isInternal() || (isActiveUser()
           && exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(resource.data.taskId))
           && ((isFieldSupervisor(farmId) && assignmentTask().get('workArea', '') == 'FIELD')

@@ -20,6 +20,7 @@ import com.afrinuts.farmos.data.local.entity.FarmEntity;
 import com.afrinuts.farmos.data.local.entity.TaskAssignmentHistoryEntity;
 import com.afrinuts.farmos.data.local.entity.TaskEntity;
 import com.afrinuts.farmos.data.repository.TaskAssignmentRepository;
+import com.afrinuts.farmos.utils.SessionManager;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -103,13 +104,17 @@ public class WorkerDetailFragment extends Fragment {
         List<TaskAssignmentHistoryEntity> snapshot = new ArrayList<>(assignments);
         executor.execute(() -> {
             tasksById.clear();
+            SessionManager session = new SessionManager(requireContext());
+            List<TaskAssignmentHistoryEntity> visible = new ArrayList<>();
             for (TaskAssignmentHistoryEntity assignment : snapshot) {
                 TaskEntity task = database.taskDao().getTaskById(assignment.getTaskId());
-                if (task != null) tasksById.put(assignment.getTaskId(), task);
+                if (!com.afrinuts.farmos.utils.TaskAreaScope.canView(session.getUserRole(), session.getBusinessRoles(), task)) continue;
+                tasksById.put(assignment.getTaskId(), task);
+                visible.add(assignment);
             }
             if (!isAdded()) return;
             requireActivity().runOnUiThread(() -> {
-                if (isAdded()) render(snapshot);
+                if (isAdded()) render(visible);
             });
         });
     }
@@ -210,7 +215,7 @@ public class WorkerDetailFragment extends Fragment {
     }
 
     private String blockLabel(TaskEntity task) {
-        if (task.getBlockId() == null) return "Farm-Wide";
+        if (task.getBlockId() == null) return task.getBlockDisplay();
         String block = blockNames.get(task.getBlockId());
         return block == null ? "Unknown Block" : block.startsWith("Block ") ? block : "Block " + block;
     }

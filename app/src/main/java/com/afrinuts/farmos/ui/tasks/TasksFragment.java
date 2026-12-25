@@ -271,10 +271,8 @@ public class TasksFragment extends Fragment {
     private void processTasks(List<TaskEntity> tasks, Map<Long, String> assignedNames) {
         allTasks.clear();
         com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
-        String supervisorArea = session.getSupervisorArea();
         for (TaskEntity task : tasks) {
-            if (session.isSupervisor() && supervisorArea != null && task.getWorkArea() != null
-                    && !task.getWorkArea().trim().isEmpty() && !supervisorArea.equalsIgnoreCase(task.getWorkArea().trim())) continue;
+            if (!com.afrinuts.farmos.utils.TaskAreaScope.canView(session.getUserRole(), session.getBusinessRoles(), task)) continue;
             String blockName = null;
             if (task.getBlockId() != null) {
                 blockName = blockNameMap.get(task.getBlockId());

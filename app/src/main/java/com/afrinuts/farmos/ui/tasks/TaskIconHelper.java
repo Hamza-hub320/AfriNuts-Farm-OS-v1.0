@@ -40,6 +40,13 @@ public class TaskIconHelper {
                 return R.drawable.ic_download;
             case IRRIGATION:
                 return R.drawable.ic_water_drop;
+            case LOADING:
+                return R.drawable.ic_download;
+            case UNLOADING:
+                return R.drawable.ic_upload;
+            case CLEANING:
+            case CONTRACTOR_WORK:
+                return R.drawable.ic_construction;
             case MAINTENANCE:
                 return R.drawable.ic_construction;
             case OTHER:

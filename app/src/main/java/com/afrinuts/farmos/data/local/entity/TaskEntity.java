@@ -77,6 +77,10 @@ public class TaskEntity {
         WEEDING("Weeding", "Remove weeds"),
         HARVEST("Harvest", "Harvest cashews"),
         IRRIGATION("Irrigation", "Water management"),
+        LOADING("Loading", "Load goods at the NDC"),
+        UNLOADING("Unloading", "Unload goods at the NDC"),
+        CLEANING("Cleaning", "Clean NDC areas and equipment"),
+        CONTRACTOR_WORK("Contractor Work", "Temporary or contractor work"),
         MAINTENANCE("Maintenance", "General maintenance"),
         OTHER("Other", "Miscellaneous tasks");
 
@@ -90,6 +94,30 @@ public class TaskEntity {
 
         public String getDisplayName() { return displayName; }
         public String getDescription() { return description; }
+        @Override public String toString() { return displayName; }
+
+        public static TaskType[] forArea(String area) {
+            if ("NDC".equalsIgnoreCase(area == null ? "" : area.trim())) {
+                return new TaskType[]{LOADING, UNLOADING, CLEANING, MAINTENANCE, CONTRACTOR_WORK, OTHER};
+            }
+            return new TaskType[]{CLEARING, PLOWING, PLANTING, REPLACEMENT, FERTILIZING,
+                    PRUNING, WEEDING, HARVEST, IRRIGATION, MAINTENANCE, OTHER};
+        }
+
+        public static boolean belongsToArea(TaskType type, String area) {
+            if (type == null) return false;
+            for (TaskType allowed : forArea(area)) if (allowed == type) return true;
+            return false;
+        }
+
+        public static TaskType fromStoredName(String value, String source) {
+            if (value != null) {
+                try { return valueOf(value); }
+                catch (IllegalArgumentException ignored) { }
+            }
+            android.util.Log.w("TaskEntity", "Unknown task type '" + value + "' from " + source + "; displaying as OTHER");
+            return OTHER;
+        }
     }
 
     // Constructor
@@ -187,7 +215,7 @@ public class TaskEntity {
 
     public String getBlockDisplay() {
         if (blockId == null) {
-            return "Farm-Wide";
+            return "NDC".equalsIgnoreCase(workArea == null ? "" : workArea.trim()) ? "NDC-Wide" : "Farm-Wide";
         } else {
             return "Block #" + blockId;
         }

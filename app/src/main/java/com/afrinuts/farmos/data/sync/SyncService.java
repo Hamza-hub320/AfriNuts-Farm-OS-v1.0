@@ -582,7 +582,7 @@ public class SyncService extends Service {
                     blockId,
                     title,
                     description,
-                    TaskEntity.TaskType.valueOf(type),
+                    TaskEntity.TaskType.fromStoredName(type, "SyncService"),
                     TaskEntity.TaskStatus.valueOf(status),
                     dueDate
             );

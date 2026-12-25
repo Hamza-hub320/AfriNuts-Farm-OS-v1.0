@@ -32,7 +32,7 @@ public class TaskWithBlockName {
 
     public String getScopeDisplay() {
         if (isFarmWide()) {
-            return "Farm-Wide";
+            return task.getBlockDisplay();
         } else {
             return "Block " + blockName;
         }

@@ -195,13 +195,10 @@ public class WorkerDashboardFragment extends Fragment {
                 // Group by worker
                 Map<String, List<TaskAssignmentHistoryEntity>> workerAssignments = new HashMap<>();
                 com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
-                String supervisorArea = session.getSupervisorArea();
                 for (TaskAssignmentHistoryEntity assignment : allAssignments) {
                     if (session.isSupervisor()) {
                         TaskEntity assignedTask = database.taskDao().getTaskById(assignment.getTaskId());
-                        if (assignedTask == null || (supervisorArea != null && assignedTask.getWorkArea() != null
-                                && !assignedTask.getWorkArea().trim().isEmpty()
-                                && !supervisorArea.equalsIgnoreCase(assignedTask.getWorkArea().trim()))) continue;
+                        if (!com.afrinuts.farmos.utils.TaskAreaScope.canView(session.getUserRole(), session.getBusinessRoles(), assignedTask)) continue;
                     }
                     String worker = assignment.getAssignedTo();
                     if (!workerAssignments.containsKey(worker)) {
@@ -456,10 +453,16 @@ public class WorkerDashboardFragment extends Fragment {
         FirebaseFirestore db = FirebaseFirestore.getInstance();
         String farmIdStr = String.valueOf(currentFarm.getId());
 
-        db.collection("farms")
+        com.google.firebase.firestore.Query query = db.collection("farms")
                 .document(farmIdStr)
-                .collection("task_assignments")
-                .get()
+                .collection("task_assignments");
+        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        if (session.isSupervisor()) {
+            String area = session.getSupervisorArea();
+            if (area == null) { loadWorkerData(); return; }
+            query = query.whereEqualTo("workArea", area);
+        }
+        query.get()
                 .addOnSuccessListener(queryDocumentSnapshots -> {
                     // ✅ Run database operations on background thread
                     executor.execute(() -> {

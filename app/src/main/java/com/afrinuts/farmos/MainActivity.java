@@ -2030,7 +2030,7 @@ public class MainActivity extends AppCompatActivity {
                     if (count >= 3) break;
                     if (task.getUpdatedAt() >= oneWeekAgo) {
                         String blockName = getBlockName(task.getBlockId());
-                        String subtitle = blockName != null ? "Block " + blockName : "Farm-Wide";
+                        String subtitle = blockName != null ? "Block " + blockName : task.getBlockDisplay();
 
                         addActivityItem(
                                 task.getTitle(),
@@ -2486,7 +2486,7 @@ public class MainActivity extends AppCompatActivity {
             long dueDate = doc.getLong("dueDate");
             Long completedDate = doc.contains("completedDate") ? doc.getLong("completedDate") : null;
             return new TaskEntity(farmId, blockId, title, description,
-                    TaskEntity.TaskType.valueOf(type), TaskEntity.TaskStatus.valueOf(status), dueDate);
+                    TaskEntity.TaskType.fromStoredName(type, "MainActivity"), TaskEntity.TaskStatus.valueOf(status), dueDate);
         } catch (Exception e) {
             Log.e(TAG, "Error converting document to task", e);
             return null;
@@ -2525,6 +2525,10 @@ public class MainActivity extends AppCompatActivity {
             case WEEDING: return R.drawable.ic_grass;
             case HARVEST: return R.drawable.ic_download;
             case IRRIGATION: return R.drawable.ic_water_drop;
+            case LOADING: return R.drawable.ic_download;
+            case UNLOADING: return R.drawable.ic_upload;
+            case CLEANING:
+            case CONTRACTOR_WORK: return R.drawable.ic_construction;
             case MAINTENANCE: return R.drawable.ic_construction;
             default: return R.drawable.ic_note;
         }

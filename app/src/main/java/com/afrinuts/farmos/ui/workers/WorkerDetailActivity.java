@@ -179,36 +179,32 @@ public class WorkerDetailActivity extends AppCompatActivity {
                         return;
                     }
 
-                    // Create WorkerPerformance object
-                    workerPerformance = new WorkerPerformance(workerName);
-
-                    long joinedAt = Long.MAX_VALUE;
-                    for (TaskAssignmentHistoryEntity assignment : assignments) {
-                        joinedAt = Math.min(joinedAt, assignment.getAssignedAt());
-                    }
-                    final String joinedLabel = "Worker · Joined " + new SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(new Date(joinedAt));
-
-                    // Load tasks into cache
                     executor.execute(() -> {
+                        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(WorkerDetailActivity.this);
+                        List<TaskAssignmentHistoryEntity> visibleAssignments = new ArrayList<>();
                         for (TaskAssignmentHistoryEntity assignment : assignments) {
+                            TaskEntity task = database.taskDao().getTaskById(assignment.getTaskId());
+                            if (com.afrinuts.farmos.utils.TaskAreaScope.canView(session.getUserRole(), session.getBusinessRoles(), task)) visibleAssignments.add(assignment);
+                        }
+                        if (visibleAssignments.isEmpty()) { runOnUiThread(this::showEmptyState); return; }
+                        workerPerformance = new WorkerPerformance(workerName);
+                        long joinedAt = Long.MAX_VALUE;
+                        for (TaskAssignmentHistoryEntity assignment : visibleAssignments) {
+                            joinedAt = Math.min(joinedAt, assignment.getAssignedAt());
                             workerPerformance.addAssignment(assignment);
-
                             TaskEntity task = database.taskDao().getTaskById(assignment.getTaskId());
                             if (task != null) {
                                 taskCache.put(assignment.getTaskId(), task);
-
-                                // Add task type
-                                if (!workerPerformance.getTaskTypes().contains(task.getType().getDisplayName())) {
-                                    workerPerformance.getTaskTypes().add(task.getType().getDisplayName());
-                                }
+                                if (!workerPerformance.getTaskTypes().contains(task.getType().getDisplayName())) workerPerformance.getTaskTypes().add(task.getType().getDisplayName());
                             }
                         }
+                        final String joinedLabel = "Worker · Joined " + new SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(new Date(joinedAt));
 
                         runOnUiThread(() -> {
                             workerStatsText.setText(joinedLabel);
                             displayStats();
                             displayTaskTypes();
-                            displayRecentTasks(assignments);
+                            displayRecentTasks(visibleAssignments);
                         });
                     });
                 });
@@ -329,7 +325,7 @@ public class WorkerDetailActivity extends AppCompatActivity {
             taskBlockInfo.setEllipsize(android.text.TextUtils.TruncateAt.END);
             taskTitle.setText(task.getTitle() + " — " + (task.getBlockId() != null
                     ? "Block " + blockNameMap.getOrDefault(task.getBlockId(), "Unknown Block")
-                    : "Farm-Wide"));
+                    : task.getBlockDisplay()));
             taskTitle.setMaxLines(1);
             taskTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
             taskDate.setText(task.getStatus() == TaskEntity.TaskStatus.COMPLETED ? "COMPLETED" : task.getStatus().name().replace('_', ' '));

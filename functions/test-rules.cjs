@@ -212,13 +212,25 @@ async function main(){
   assert.equal((await put('farms/1/warehouse_parts/d91-supervisor-part',
     {id:'d91-supervisor-part',farmId:1,batchId:9100,code:'DISPATCH-D91',kg:20},auth('d91supervisor'))).status,200,
     'NDC Supervisor warehouse confirmation remains allowed');
-  const d94Task={id:'d94-field-task',farmId:1,workArea:'FIELD',createdByUid:'d94field',title:'Field work'};
+  const d94Task={id:'d94-field-task',farmId:1,workArea:'FIELD',type:'HARVEST',createdByUid:'d94field',title:'Field work'};
   assert.equal((await put('farms/1/tasks/d94-field-task',d94Task,auth('d94field'))).status,200,'Field Supervisor creates own-area task');
   assert.equal((await get('farms/1/tasks/d94-field-task',auth('d94field'))).status,200,'Field Supervisor reads own-area task');
   assert.equal((await get('farms/1/tasks/d94-field-task',auth('d91supervisor'))).status,403,'NDC Supervisor cannot read Field task');
   assert.equal((await put('farms/1/tasks/d94-wrong-area',{...d94Task,id:'d94-wrong-area',workArea:'NDC'},auth('d94field'))).status,403,'Field Supervisor cannot create NDC task');
   assert.equal((await put('farms/1/tasks/d94-unset-task',{...d94Task,id:'d94-unset-task'},auth('d94unset'))).status,403,'unassigned Supervisor cannot create task');
   assert.equal((await put('farms/1/tasks/d94-conflict-task',{...d94Task,id:'d94-conflict-task'},auth('d94conflict'))).status,403,'conflicted Supervisor cannot create task');
+  assert.equal((await get('farms/1/tasks/d94-field-task',auth('d94unset'))).status,403,'unassigned Supervisor cannot read legacy or scoped task');
+  assert.equal((await put('farms/1/tasks/d96-field-loading',{...d94Task,id:'d96-field-loading',type:'LOADING'},auth('d94field'))).status,403,'Field Supervisor cannot create NDC-only task type');
+  const d96NdcTask={id:'d96-ndc-loading',farmId:1,workArea:'NDC',type:'LOADING',createdByUid:'d91supervisor',title:'NDC loading'};
+  assert.equal((await put('farms/1/tasks/d96-ndc-loading',d96NdcTask,auth('d91supervisor'))).status,200,'NDC Supervisor creates NDC task type');
+  assert.equal((await put('farms/1/tasks/d96-ndc-harvest',{...d96NdcTask,id:'d96-ndc-harvest',type:'HARVEST'},auth('d91supervisor'))).status,403,'NDC Supervisor cannot create Field-only task type');
+  assert.equal((await put('farms/1/tasks/d96-internal-mismatch',{...d94Task,id:'d96-internal-mismatch',createdByUid:'d91owner',type:'LOADING'},auth('d91owner'))).status,403,'internal role cannot write mismatched area/type pair');
+  for(const [area,type] of [['FIELD','MAINTENANCE'],['FIELD','OTHER'],['NDC','MAINTENANCE'],['NDC','OTHER']]){
+    assert.equal((await put(`farms/1/tasks/d96-shared-${area}-${type}`,{id:`d96-shared-${area}-${type}`,farmId:1,workArea:area,type,createdByUid:'d91owner',title:'Shared type'},auth('d91owner'))).status,200,`${type} is shared with ${area}`);
+  }
+  const d96FieldAssignment={id:'d96-field-assignment',farmId:1,taskId:'d94-field-task',assignedTo:'Worker One',assignedAt:10,workArea:'FIELD'};
+  assert.equal((await put('farms/1/task_assignments/d96-field-assignment',d96FieldAssignment,auth('d91owner'))).status,200,'assignment area matching parent is accepted');
+  assert.equal((await put('farms/1/task_assignments/d96-forged-assignment',{...d96FieldAssignment,id:'d96-forged-assignment',workArea:'NDC'},auth('d91owner'))).status,403,'forged assignment area differing from parent is denied');
   assert.equal((await put('farms/1/warehouse_parts/d94-field-part',
     {id:'d94-field-part',farmId:1,batchId:9100,code:'DISPATCH-D94-FIELD',kg:20},auth('d94field'))).status,403,'Field Supervisor cannot confirm warehouse work');
   assert.equal((await put('farms/1/warehouse_parts/d94-unset-part',

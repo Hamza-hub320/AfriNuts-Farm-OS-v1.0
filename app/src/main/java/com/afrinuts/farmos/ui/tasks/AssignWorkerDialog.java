@@ -90,7 +90,20 @@ public class AssignWorkerDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
             // Load existing workers
             List<TaskDao.WorkerTaskCount> workerCounts = database.taskDao().getWorkerTaskCounts();
             existingWorkers = new java.util.ArrayList<>();
+            com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
             for (TaskDao.WorkerTaskCount wc : workerCounts) {
+                if (session.isSupervisor()) {
+                    boolean visibleWorker = false;
+                    for (TaskAssignmentHistoryEntity assignment : database.taskDao().getAllAssignments()) {
+                        if (!wc.assignedTo.equals(assignment.getAssignedTo())) continue;
+                        TaskEntity assignedTask = database.taskDao().getTaskById(assignment.getTaskId());
+                        if (com.afrinuts.farmos.utils.TaskAreaScope.canView(session.getUserRole(), session.getBusinessRoles(), assignedTask)) {
+                            visibleWorker = true;
+                            break;
+                        }
+                    }
+                    if (!visibleWorker) continue;
+                }
                 existingWorkers.add(wc.assignedTo);
             }
 
@@ -152,6 +165,12 @@ public class AssignWorkerDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     }
 
     private void assignWorker() {
+        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        if (!com.afrinuts.farmos.utils.TaskAreaScope.canView(session.getUserRole(), session.getBusinessRoles(), task)) {
+            Toast.makeText(requireContext(), com.afrinuts.farmos.utils.AccessMap.taskAreaDeniedMessage(), Toast.LENGTH_LONG).show();
+            dismiss();
+            return;
+        }
         // Check if repository is ready
         if (assignmentRepository == null) {
             Toast.makeText(getContext(), "Still loading, please try again", Toast.LENGTH_SHORT).show();
@@ -207,6 +226,9 @@ public class AssignWorkerDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
 
                 // Close the current assignment if one exists.
                 if (currentAssignment != null) {
+                    if (currentAssignment.getWorkArea() == null || currentAssignment.getWorkArea().trim().isEmpty())
+                        currentAssignment.setWorkArea(task == null ? null : task.getWorkArea());
+                    currentAssignment.setUpdatedAt(System.currentTimeMillis());
                     if (taskAlreadyCompleted) {
                         // Past work: the previous worker's window ends when the
                         // work ended, not today.
@@ -221,7 +243,6 @@ public class AssignWorkerDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                         Log.d("AssignWorkerDialog",
                                 "Completed existing assignment: " + currentAssignment.getId());
                     }
-
                     // Queue the update for sync (unchanged)
                     syncManager.queueForSync("assignments", currentAssignment.getId(),
                             SyncEntity.SyncAction.UPDATE);
@@ -236,6 +257,7 @@ public class AssignWorkerDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                         workerName,
                         taskAlreadyCompleted ? taskStart : System.currentTimeMillis()
                 );
+                newAssignment.setWorkArea(task == null ? null : task.getWorkArea());
 
                 if (taskAlreadyCompleted) {
                     newAssignment.setUnassignedAt(taskEnd);

@@ -373,6 +373,11 @@ public class TaskDetailActivity extends BaseActivity {
             @Override
             public void onChanged(TaskEntity loadedTask) {
                 if (loadedTask != null) {
+                    if (!com.afrinuts.farmos.utils.TaskAreaScope.canView(sessionManager.getUserRole(), sessionManager.getBusinessRoles(), loadedTask)) {
+                        Toast.makeText(TaskDetailActivity.this, com.afrinuts.farmos.utils.AccessMap.taskAreaDeniedMessage(), Toast.LENGTH_LONG).show();
+                        finish();
+                        return;
+                    }
                     task = loadedTask;
                     displayTaskData();
                     loadAssignmentHistory();
@@ -822,7 +827,7 @@ public class TaskDetailActivity extends BaseActivity {
                 String blockName = getBlockName(task.getBlockId());
                 actvBlock.setText(blockName, false);
             } else {
-                actvBlock.setText("Farm-Wide", false);
+                actvBlock.setText(task.getBlockDisplay(), false);
             }
 
             // §3: start row is always visible in edit mode (so a pre-42 task
@@ -902,7 +907,7 @@ public class TaskDetailActivity extends BaseActivity {
             String blockName = getBlockName(task.getBlockId());
             tvBlockName.setText("Block " + blockName);
         } else {
-            tvBlockName.setText("Farm-Wide");
+            tvBlockName.setText(task.getBlockDisplay());
         }
 
         tvDueDate.setText(dateFormat.format(new Date(task.getDueDate())));
@@ -938,6 +943,10 @@ public class TaskDetailActivity extends BaseActivity {
             case WEEDING: return R.drawable.ic_grass;
             case HARVEST: return R.drawable.ic_download;
             case IRRIGATION: return R.drawable.ic_water_drop;
+            case LOADING: return R.drawable.ic_download;
+            case UNLOADING: return R.drawable.ic_upload;
+            case CLEANING:
+            case CONTRACTOR_WORK: return R.drawable.ic_construction;
             case MAINTENANCE: return R.drawable.ic_construction;
             case OTHER: return R.drawable.ic_more_horiz;
             default: return R.drawable.ic_more_horiz;
@@ -1021,7 +1030,8 @@ public class TaskDetailActivity extends BaseActivity {
 
         // Block
         tvBlockName.setVisibility(editable ? View.GONE : View.VISIBLE);
-        layoutBlock.setVisibility(editable ? View.VISIBLE : View.GONE);
+        boolean ndcTask = task != null && "NDC".equalsIgnoreCase(task.getWorkArea());
+        layoutBlock.setVisibility(editable && !ndcTask ? View.VISIBLE : View.GONE);
     }
 
     // ---------- Date pickers (edit mode) ----------
@@ -1077,11 +1087,9 @@ public class TaskDetailActivity extends BaseActivity {
     // ---------- Type / block dropdowns (edit mode) ----------
 
     private void setupTypeDropdown() {
-        TaskEntity.TaskType[] types = TaskEntity.TaskType.values();
-        String[] labels = new String[types.length];
-        for (int i = 0; i < types.length; i++) labels[i] = types[i].getDisplayName();
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_dropdown_item_1line, labels);
+        TaskEntity.TaskType[] types = TaskEntity.TaskType.forArea(task.getWorkArea());
+        ArrayAdapter<TaskEntity.TaskType> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_dropdown_item_1line, types);
         actvTaskType.setAdapter(adapter);
         actvTaskType.setOnItemClickListener((p, v, pos, id) -> {
             editSelectedType = types[pos];
@@ -1091,7 +1099,15 @@ public class TaskDetailActivity extends BaseActivity {
 
     private void setupBlockDropdown() {
         List<String> labels = new ArrayList<>();
-        labels.add("Farm-Wide");
+        boolean ndc = "NDC".equalsIgnoreCase(task.getWorkArea());
+        labels.add(ndc ? "NDC-Wide" : "Farm-Wide");
+        if (ndc) {
+            editSelectedBlockId = null;
+            actvBlock.setText("NDC-Wide", false);
+            actvBlock.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, labels));
+            layoutBlock.setVisibility(View.GONE);
+            return;
+        }
         if (allBlocks != null) {
             for (BlockEntity b : allBlocks) labels.add(b.getBlockName());
         }
@@ -1135,7 +1151,12 @@ public class TaskDetailActivity extends BaseActivity {
             return;
         }
 
-        // Apply to entity
+        if (editSelectedType != null && !TaskEntity.TaskType.belongsToArea(editSelectedType, task.getWorkArea())) {
+            Toast.makeText(this, "That task type belongs to the other area.", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        // Apply to entity only after all task-type checks pass.
         task.setTitle(newTitle);
         String desc = etDescription.getText() == null ? "" : etDescription.getText().toString().trim();
         task.setDescription(desc.isEmpty() ? null : desc);

@@ -30,6 +30,15 @@ public interface TaskAssignmentDao {
     @Query("DELETE FROM task_assignments WHERE id = :id")
     void deleteById(long id);
 
+    @Query("UPDATE task_assignments SET workArea = (SELECT upper(trim(tasks.workArea)) FROM tasks WHERE tasks.id = task_assignments.taskId AND tasks.farmId = task_assignments.farmId) WHERE farmId = :farmId AND EXISTS (SELECT 1 FROM tasks WHERE tasks.id = task_assignments.taskId AND tasks.farmId = task_assignments.farmId AND upper(trim(tasks.workArea)) = :workArea) AND (workArea IS NULL OR trim(workArea) = '' OR upper(trim(workArea)) != :workArea)")
+    void backfillLocalAssignmentAreasFromTasks(long farmId, String workArea);
+
+    @Query("DELETE FROM task_assignments WHERE farmId = :farmId AND (workArea IS NULL OR trim(workArea) = '' OR upper(trim(workArea)) != :workArea)")
+    void deleteAssignmentsOutsideWorkArea(long farmId, String workArea);
+
+    @Query("DELETE FROM task_assignments WHERE farmId = :farmId")
+    void deleteAllForFarm(long farmId);
+
     @Query("SELECT * FROM task_assignments WHERE id = :id")
     TaskAssignmentHistoryEntity getAssignmentById(long id);
 

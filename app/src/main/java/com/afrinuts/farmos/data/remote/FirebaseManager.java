@@ -529,6 +529,7 @@ public class FirebaseManager {
     // ========================================
 
     public void saveAssignment(TaskAssignmentHistoryEntity assignment, String farmId) throws Exception {
+        assignment.setWorkArea(readParentTaskArea(farmId, assignment.getTaskId()));
         Map<String, Object> assignmentMap = new HashMap<>();
         assignmentMap.put("id", assignment.getId());
         assignmentMap.put("taskId", assignment.getTaskId());
@@ -536,6 +537,7 @@ public class FirebaseManager {
         assignmentMap.put("assignedAt", assignment.getAssignedAt());
         assignmentMap.put("unassignedAt", assignment.getUnassignedAt());
         assignmentMap.put("farmId", farmId);
+        assignmentMap.put("workArea", assignment.getWorkArea());
         assignmentMap.put("updatedAt", System.currentTimeMillis());
 
         try {
@@ -1357,6 +1359,7 @@ public class FirebaseManager {
     }
 
     public void saveTaskAssignment(TaskAssignmentHistoryEntity assignment, String farmId) throws Exception {
+        assignment.setWorkArea(readParentTaskArea(farmId, assignment.getTaskId()));
         Map<String, Object> assignmentMap = new HashMap<>();
         assignmentMap.put("id", assignment.getId());
         assignmentMap.put("taskId", assignment.getTaskId());
@@ -1364,6 +1367,7 @@ public class FirebaseManager {
         assignmentMap.put("assignedAt", assignment.getAssignedAt());
         assignmentMap.put("unassignedAt", assignment.getUnassignedAt());
         assignmentMap.put("farmId", farmId);
+        assignmentMap.put("workArea", assignment.getWorkArea());
         assignmentMap.put("createdAt", assignment.getCreatedAt());
         assignmentMap.put("updatedAt", System.currentTimeMillis());
 
@@ -1379,6 +1383,16 @@ public class FirebaseManager {
             Log.e(TAG, "❌ Error saving assignment", e);
             throw new Exception("Failed to save assignment to Firestore", e);
         }
+    }
+
+    private String readParentTaskArea(String farmId, long taskId) throws Exception {
+        com.google.firebase.firestore.DocumentSnapshot parent = Tasks.await(db.collection(COLLECTION_FARMS)
+                .document(farmId).collection("tasks").document(String.valueOf(taskId)).get());
+        String area = parent == null ? null : parent.getString("workArea");
+        if (!"FIELD".equals(area) && !"NDC".equals(area)) {
+            throw new IllegalStateException("Parent task has no valid workArea; cannot save assignment");
+        }
+        return area;
     }
 
     // In FirebaseManager.java - add logging

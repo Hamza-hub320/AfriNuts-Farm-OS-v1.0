@@ -22,7 +22,6 @@ import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.BlockEntity;
 import com.afrinuts.farmos.data.local.entity.ExpenseEntity;
 import com.afrinuts.farmos.data.local.entity.FarmEntity;
-import com.afrinuts.farmos.data.local.entity.TaskEntity;
 import com.afrinuts.farmos.data.local.entity.RevenueEntity;
 import com.afrinuts.farmos.data.repository.ExpenseRepository;
 import com.afrinuts.farmos.ui.BaseSyncActivity;
@@ -374,9 +373,6 @@ public class ExpensesListActivity extends BaseSyncActivity {
     @Override protected void handleRevenueAdded(RevenueEntity r) {}
     @Override protected void handleRevenueModified(RevenueEntity r) {}
     @Override protected void handleRevenueRemoved(RevenueEntity r) {}
-    @Override protected void handleTaskAdded(TaskEntity t) {}
-    @Override protected void handleTaskModified(TaskEntity t) {}
-    @Override protected void handleTaskRemoved(TaskEntity t) {}
 
     private void showToast(String message) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();

@@ -452,6 +452,11 @@ public class FarmHubActivity extends BaseHubActivity implements
         Toast.makeText(this, "Task deleted", Toast.LENGTH_SHORT).show();
     }
 
+    @Override public void onTaskAccessDenied() {
+        showDetailPlaceholder();
+        Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.taskAreaDeniedMessage(), Toast.LENGTH_LONG).show();
+    }
+
     @Override public boolean onWorkerSelected(String workerName) {
         if (detailContainer == null || workerName == null) return false;
         if (!isCurrentTabletTab(TabType.WORKERS)) return true;

@@ -358,32 +358,34 @@ public class FirestoreHelper {
     // ========================================
 
     public Task<Void> uploadAssignment(TaskAssignmentHistoryEntity assignment) {
-        Map<String, Object> data = EntityMapper.assignmentToMap(assignment);
-
-        return db.collection(COLLECTION_FARMS)
-                .document(String.valueOf(farmId))
-                .collection(SUBCOLLECTION_TASK_ASSIGNMENTS)
-                .document(String.valueOf(assignment.getId()))
-                .set(data)
-                .addOnSuccessListener(aVoid ->
-                        Log.d(TAG, "Assignment uploaded: " + assignment.getId()))
-                .addOnFailureListener(e ->
-                        Log.e(TAG, "Error uploading assignment", e));
+        return parentTaskRef(assignment.getTaskId()).get().continueWithTask(parent -> {
+            if (!parent.isSuccessful() || parent.getResult() == null || !parent.getResult().exists())
+                throw new IllegalStateException("Parent task missing; assignment cannot be stamped");
+            assignment.setWorkArea(parent.getResult().getString("workArea"));
+            Map<String, Object> data = EntityMapper.assignmentToMap(assignment);
+            return db.collection(COLLECTION_FARMS).document(String.valueOf(farmId))
+                    .collection(SUBCOLLECTION_TASK_ASSIGNMENTS).document(String.valueOf(assignment.getId())).set(data);
+        }).addOnSuccessListener(aVoid -> Log.d(TAG, "Assignment uploaded: " + assignment.getId()))
+                .addOnFailureListener(e -> Log.e(TAG, "Error uploading assignment", e));
     }
 
     public Task<Void> updateAssignment(TaskAssignmentHistoryEntity assignment) {
-        Map<String, Object> updates = new HashMap<>();
-        updates.put("unassignedAt", assignment.getUnassignedAt());
+        return parentTaskRef(assignment.getTaskId()).get().continueWithTask(parent -> {
+            if (!parent.isSuccessful() || parent.getResult() == null || !parent.getResult().exists())
+                throw new IllegalStateException("Parent task missing; assignment cannot be stamped");
+            assignment.setWorkArea(parent.getResult().getString("workArea"));
+            Map<String, Object> updates = new HashMap<>();
+            updates.put("unassignedAt", assignment.getUnassignedAt());
+            updates.put("workArea", assignment.getWorkArea());
+            return db.collection(COLLECTION_FARMS).document(String.valueOf(farmId))
+                    .collection(SUBCOLLECTION_TASK_ASSIGNMENTS).document(String.valueOf(assignment.getId())).update(updates);
+        }).addOnSuccessListener(aVoid -> Log.d(TAG, "Assignment updated: " + assignment.getId()))
+                .addOnFailureListener(e -> Log.e(TAG, "Error updating assignment", e));
+    }
 
-        return db.collection(COLLECTION_FARMS)
-                .document(String.valueOf(farmId))
-                .collection(SUBCOLLECTION_TASK_ASSIGNMENTS)
-                .document(String.valueOf(assignment.getId()))
-                .update(updates)
-                .addOnSuccessListener(aVoid ->
-                        Log.d(TAG, "Assignment updated: " + assignment.getId()))
-                .addOnFailureListener(e ->
-                        Log.e(TAG, "Error updating assignment", e));
+    private com.google.firebase.firestore.DocumentReference parentTaskRef(long taskId) {
+        return db.collection(COLLECTION_FARMS).document(String.valueOf(farmId))
+                .collection(SUBCOLLECTION_TASKS).document(String.valueOf(taskId));
     }
 
     public Task<Void> deleteAssignment(long assignmentId) {

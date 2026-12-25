@@ -20,6 +20,7 @@ public class TaskAssignmentHistoryEntity {
 
     private long farmId;
     private long taskId;
+    @androidx.annotation.Nullable private String workArea;
     private String assignedTo;  // Worker name/ID
     private long assignedAt;
     private Long unassignedAt;  // null if still assigned
@@ -53,6 +54,8 @@ public class TaskAssignmentHistoryEntity {
 
     public long getTaskId() { return taskId; }
     public void setTaskId(long taskId) { this.taskId = taskId; }
+    @androidx.annotation.Nullable public String getWorkArea() { return workArea; }
+    public void setWorkArea(@androidx.annotation.Nullable String workArea) { this.workArea = workArea; }
 
     public String getAssignedTo() { return assignedTo; }
     public void setAssignedTo(String assignedTo) { this.assignedTo = assignedTo; }

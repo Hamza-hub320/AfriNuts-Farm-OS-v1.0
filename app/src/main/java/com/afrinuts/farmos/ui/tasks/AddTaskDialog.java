@@ -63,6 +63,8 @@ public class AddTaskDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
     private MaterialAutoCompleteTextView etBlock;
     private MaterialAutoCompleteTextView etTaskArea;
     private View layoutTaskArea;
+    private TextView tvTaskScopeTitle;
+    private String selectedTaskArea = "FIELD";
     private TextInputEditText etDueDate;
     private TextInputEditText etStatus;
     private Button btnCancel;
@@ -174,16 +176,25 @@ public class AddTaskDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
         etBlock = view.findViewById(R.id.etBlock);
         etTaskArea = view.findViewById(R.id.etTaskArea);
         layoutTaskArea = view.findViewById(R.id.layoutTaskArea);
+        tvTaskScopeTitle = view.findViewById(R.id.tvTaskScopeTitle);
         com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
-        String supervisorArea = session.getSupervisorArea();
-        if (session.isSupervisor()) {
-            layoutTaskArea.setVisibility(View.GONE);
-        } else {
+        com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = session.getUserRole();
+        selectedTaskArea = com.afrinuts.farmos.utils.AccessMap.taskCreationArea(role, session.getBusinessRoles());
+        if (com.afrinuts.farmos.utils.AccessMap.canChooseTaskArea(role)) {
             layoutTaskArea.setVisibility(View.VISIBLE);
             etTaskArea.setAdapter(new ArrayAdapter<>(requireContext(), android.R.layout.simple_list_item_1,
                     new String[]{"FIELD", "NDC"}));
-            etTaskArea.setText("FIELD", false);
+            etTaskArea.setText(selectedTaskArea, false);
+            etTaskArea.setOnItemClickListener((parent, row, position, id) -> {
+                String area = position == 1 ? "NDC" : "FIELD";
+                if (!area.equals(selectedTaskArea)) {
+                    applyTaskArea(area, true);
+                }
+            });
+        } else {
+            layoutTaskArea.setVisibility(View.GONE);
         }
+        applyTaskArea(selectedTaskArea, false);
         etDueDate = view.findViewById(R.id.etDueDate);
         etStatus = view.findViewById(R.id.etStatus);
         btnCancel = view.findViewById(R.id.btnCancel);
@@ -205,7 +216,7 @@ public class AddTaskDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
     }
 
     private void setupTaskTypeDropdown() {
-        TaskEntity.TaskType[] types = TaskEntity.TaskType.values();
+        TaskEntity.TaskType[] types = TaskEntity.TaskType.forArea(selectedTaskArea);
 
         // Create a custom adapter that shows vector icons and text
         ArrayAdapter<TaskEntity.TaskType> adapter = new ArrayAdapter<TaskEntity.TaskType>(
@@ -246,8 +257,32 @@ public class AddTaskDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
 
         // Set item click listener to capture the selected type
         etTaskType.setOnItemClickListener((parent, view, position, id) -> {
-            selectedTaskType = types[position];
+            selectedTaskType = (TaskEntity.TaskType) parent.getItemAtPosition(position);
         });
+    }
+
+    private void applyTaskArea(String area, boolean clearSelection) {
+        selectedTaskArea = "NDC".equalsIgnoreCase(area) ? "NDC" : "FIELD";
+        if (clearSelection) {
+            selectedTaskType = null;
+            etTaskType.setText("", false);
+            etBlock.setText("", false);
+        }
+        if ("NDC".equals(selectedTaskArea)) {
+            tvTaskScopeTitle.setText("NDC-Wide");
+            toggleTaskScope.setVisibility(View.GONE);
+            layoutBlockSelector.setVisibility(View.GONE);
+            isFarmWide = true;
+        } else {
+            tvTaskScopeTitle.setText("Task Scope");
+            toggleTaskScope.setVisibility(View.VISIBLE);
+            btnFarmWide.setText("Farm-Wide");
+            btnPerBlock.setVisibility(View.VISIBLE);
+            toggleTaskScope.check(R.id.btnFarmWide);
+            layoutBlockSelector.setVisibility(View.GONE);
+            isFarmWide = true;
+        }
+        setupTaskTypeDropdown();
     }
 
     private int getIconForTaskType(TaskEntity.TaskType type) {
@@ -270,6 +305,13 @@ public class AddTaskDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
                 return R.drawable.ic_download;
             case IRRIGATION:
                 return R.drawable.ic_water_drop;
+            case LOADING:
+                return R.drawable.ic_download;
+            case UNLOADING:
+                return R.drawable.ic_upload;
+            case CLEANING:
+            case CONTRACTOR_WORK:
+                return R.drawable.ic_construction;
             case MAINTENANCE:
                 return R.drawable.ic_construction;
             case OTHER:
@@ -456,6 +498,11 @@ public class AddTaskDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
             return;
         }
 
+        if (!TaskEntity.TaskType.belongsToArea(selectedTaskType, selectedTaskArea)) {
+            Toast.makeText(requireContext(), "That task type belongs to the other area.", Toast.LENGTH_LONG).show();
+            return;
+        }
+
         // Validate block if per block
         Long blockId = null;
         if (!isFarmWide) {
@@ -525,8 +572,9 @@ public class AddTaskDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
                 dueDate
         );
         com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
-        String taskArea = session.isSupervisor() ? session.getSupervisorArea()
-                : ("NDC".equalsIgnoreCase(etTaskArea.getText() == null ? "" : etTaskArea.getText().toString().trim()) ? "NDC" : "FIELD");
+        String taskArea = com.afrinuts.farmos.utils.AccessMap.canChooseTaskArea(session.getUserRole())
+                ? ("NDC".equalsIgnoreCase(etTaskArea.getText() == null ? "" : etTaskArea.getText().toString().trim()) ? "NDC" : "FIELD")
+                : com.afrinuts.farmos.utils.AccessMap.taskCreationArea(session.getUserRole(), session.getBusinessRoles());
         if (taskArea == null) {
             android.widget.Toast.makeText(requireContext(), com.afrinuts.farmos.utils.AccessMap.supervisorAreaDeniedMessage(), Toast.LENGTH_LONG).show();
             return;

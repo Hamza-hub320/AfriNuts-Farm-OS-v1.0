@@ -184,7 +184,12 @@ public class WorkerDashboardActivity extends BaseActivity {
 
                 // Group by worker
                 Map<String, List<TaskAssignmentHistoryEntity>> workerAssignments = new HashMap<>();
+                com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(WorkerDashboardActivity.this);
                 for (TaskAssignmentHistoryEntity assignment : allAssignments) {
+                    if (session.isSupervisor()) {
+                        TaskEntity assignedTask = database.taskDao().getTaskById(assignment.getTaskId());
+                        if (!com.afrinuts.farmos.utils.TaskAreaScope.canView(session.getUserRole(), session.getBusinessRoles(), assignedTask)) continue;
+                    }
                     String worker = assignment.getAssignedTo();
                     if (!workerAssignments.containsKey(worker)) {
                         workerAssignments.put(worker, new ArrayList<>());

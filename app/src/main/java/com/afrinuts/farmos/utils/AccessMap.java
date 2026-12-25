@@ -166,6 +166,20 @@ public final class AccessMap {
         return "Your supervisor area is not set yet. Ask the Owner to set Field or NDC in user admin.";
     }
 
+    public static boolean canChooseTaskArea(UserRole role) {
+        return role == UserRole.OWNER || role == UserRole.CEO;
+    }
+
+    public static String taskCreationArea(UserRole role, String businessRoles) {
+        if (role == UserRole.SUPERVISOR) return supervisorArea(role, businessRoles);
+        if (role == UserRole.MANAGER && hasBusinessRole(businessRoles, "NDC_MANAGER")) return "NDC";
+        return "FIELD";
+    }
+
+    public static String taskAreaDeniedMessage() {
+        return "This task belongs to the other supervisor area.";
+    }
+
     public static String fieldFarmOnlyMessage() {
         return "Plant is the NDC Supervisor's area. Field Supervisors work from Farm — Blocks, Suppliers, Tasks, Crew and Staff.";
     }

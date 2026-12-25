@@ -54,7 +54,10 @@ import java.io.OutputStream;
 /** Tablet detail pane for a task; phone navigation remains in TaskDetailActivity. */
 public class TaskDetailFragment extends Fragment {
     private static final String ARG_TASK_ID = "task_id";
-    public interface Listener { void onTaskDeleted(long taskId); }
+    public interface Listener {
+        void onTaskDeleted(long taskId);
+        default void onTaskAccessDenied() { }
+    }
     public static TaskDetailFragment newInstance(long taskId) {
         TaskDetailFragment fragment = new TaskDetailFragment();
         Bundle args = new Bundle(); args.putLong(ARG_TASK_ID, taskId); fragment.setArguments(args); return fragment;
@@ -175,6 +178,12 @@ public class TaskDetailFragment extends Fragment {
                 taskRepository.getTaskById(id).observe(getViewLifecycleOwner(), new Observer<TaskEntity>() {
                     @Override public void onChanged(TaskEntity value) {
                         if (value == null) return;
+                        SessionManager currentSession = new SessionManager(requireContext());
+                        if (!com.afrinuts.farmos.utils.TaskAreaScope.canView(currentSession.getUserRole(), currentSession.getBusinessRoles(), value)) {
+                            Toast.makeText(requireContext(), com.afrinuts.farmos.utils.AccessMap.taskAreaDeniedMessage(), Toast.LENGTH_LONG).show();
+                            if (listener != null) listener.onTaskAccessDenied();
+                            return;
+                        }
                         task = value;
                         applyTaskPermissions();
                         displayTask();
@@ -219,11 +228,11 @@ public class TaskDetailFragment extends Fragment {
         ((View) root.findViewById(R.id.taskStatusChipDot)).setBackground(makeOval(0xFF0E6B3C));
         updateStepper();
         detailsRows.removeAllViews();
-        String block = "Farm-Wide";
+        String block = task.getBlockDisplay();
         if (task.getBlockId() != null) {
             synchronized (blockNames) { block = blockNames.getOrDefault(task.getBlockId(), "—"); }
         }
-        addDetailRow("Block", task.getBlockId() == null ? "Farm-Wide" : (block.startsWith("Block ") ? block : "Block " + block));
+        addDetailRow("Block", task.getBlockId() == null ? task.getBlockDisplay() : (block.startsWith("Block ") ? block : "Block " + block));
         addDetailRow("Due Date", dateFormat.format(new Date(task.getDueDate())));
         addDetailRow("Completed", task.getCompletedDate() == null ? "—" : dateFormat.format(new Date(task.getCompletedDate())));
         addDetailRow("Started", task.getStartDate() == null || task.getStartDate() <= 0 ? "—" : dateFormat.format(new Date(task.getStartDate())));

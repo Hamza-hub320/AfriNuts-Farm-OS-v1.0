@@ -43,6 +43,8 @@ import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.Query;
+import com.google.firebase.firestore.WriteBatch;
+import com.google.android.gms.tasks.Tasks;
 import com.afrinuts.farmos.data.local.entity.SupplierEntity;
 
 import java.util.ArrayList;
@@ -160,6 +162,14 @@ public class FirestoreSyncManager {
         Log.d(TAG, "Starting Firestore listeners for farm: " + farmId);
         warehouseReadSync.start(farmId);
         if (!financeChief) clearLocalFinanceData();
+        String supervisorArea = com.afrinuts.farmos.utils.AccessMap.supervisorArea(role, businessRoles);
+        if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR) {
+            executor.execute(() -> purgeLocalSupervisorTaskArea(farmId, supervisorArea));
+        }
+        if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OWNER
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.CEO) {
+            executor.execute(() -> backfillLegacySupervisorAreas(farmId));
+        }
         if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR
                 || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR
                 || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER) {
@@ -171,8 +181,8 @@ public class FirestoreSyncManager {
             listenToStageOne();
             listenToProcessingPicks();
             listenToSuppliers();
-            listenToTasks();
-            listenToAssignments();
+            listenToTasks(null);
+            listenToAssignments(null);
             return;
         }
 
@@ -181,14 +191,18 @@ public class FirestoreSyncManager {
             listenToExpenses();
             listenToRevenues();
         }
-        listenToTasks();
+        if (role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR || supervisorArea != null)
+            listenToTasks(role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR ? supervisorArea : null);
+        else Log.w(TAG, "Supervisor has no assigned area; task listener is disabled (least-access scope)");
         listenToPhotos();
         if (isOwner) {
             listenToUsers();
         } else if (currentUserUid != null && !currentUserUid.isEmpty()) {
             listenToCurrentUser(currentUserUid);
         }
-        listenToAssignments();
+        if (role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR || supervisorArea != null)
+            listenToAssignments(role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR ? supervisorArea : null);
+        else Log.w(TAG, "Supervisor has no assigned area; assignment listener is disabled (least-access scope)");
         qualityBatchesListener = listenToQualityBatches("rcn_quality_batches");
         kernelQualityBatchesListener = listenToQualityBatches("kernel_quality_batches");
         listenToSuppliers();
@@ -513,15 +527,114 @@ public class FirestoreSyncManager {
         });
     }
 
+    private void purgeLocalSupervisorTaskArea(String listeningFarmId, String area) {
+        try {
+            long numericFarmId = Long.parseLong(listeningFarmId);
+            database.runInTransaction(() -> {
+                if (area == null) {
+                    database.taskDao().deleteAllForFarm(numericFarmId);
+                    database.taskAssignmentDao().deleteAllForFarm(numericFarmId);
+                } else {
+                    database.taskAssignmentDao().backfillLocalAssignmentAreasFromTasks(numericFarmId, area);
+                    database.taskDao().deleteTasksOutsideWorkArea(numericFarmId, area);
+                    database.taskAssignmentDao().deleteAssignmentsOutsideWorkArea(numericFarmId, area);
+                }
+            });
+            Log.i(TAG, "Purged local task cache to supervisor area=" + area);
+        } catch (Exception e) {
+            Log.e(TAG, "Could not scope local task cache for supervisor", e);
+        }
+    }
+
+    /** Idempotently stamps legacy missing task areas and derives assignment areas from their parents. */
+    private void backfillLegacySupervisorAreas(String listeningFarmId) {
+        try {
+            List<DocumentSnapshot> taskDocs = Tasks.await(db.collection("farms")
+                    .document(listeningFarmId).collection("tasks").get()).getDocuments();
+            Map<String, String> taskAreas = new HashMap<>();
+            List<Map.Entry<DocumentSnapshot, String>> taskUpdates = new ArrayList<>();
+            long now = System.currentTimeMillis();
+            for (DocumentSnapshot doc : taskDocs) {
+                String area = doc.getString("workArea");
+                if (area == null || area.trim().isEmpty()) {
+                    area = "FIELD";
+                    taskUpdates.add(new java.util.AbstractMap.SimpleEntry<>(doc, area));
+                } else area = area.trim().toUpperCase(java.util.Locale.ROOT);
+                if ("FIELD".equals(area) || "NDC".equals(area)) taskAreas.put(doc.getId(), area);
+            }
+            int taskCount = commitAreaUpdates(taskUpdates, now);
+            for (Map.Entry<DocumentSnapshot, String> update : taskUpdates) {
+                TaskEntity local = EntityMapper.fromFirestoreTask(update.getKey());
+                if (local != null) {
+                    local.setWorkArea(update.getValue());
+                    long old = update.getKey().getLong("updatedAt") == null ? 0 : update.getKey().getLong("updatedAt");
+                    local.setUpdatedAt(Math.max(now, old + 1));
+                    database.taskDao().insertOrUpdate(local);
+                }
+            }
+
+            List<DocumentSnapshot> assignmentDocs = Tasks.await(db.collection("farms").document(listeningFarmId)
+                    .collection("task_assignments").get()).getDocuments();
+            List<Map.Entry<DocumentSnapshot, String>> assignmentUpdates = new ArrayList<>();
+            for (DocumentSnapshot doc : assignmentDocs) {
+                Long taskId = doc.getLong("taskId");
+                String parentArea = taskId == null ? null : taskAreas.get(String.valueOf(taskId));
+                if (parentArea == null) continue;
+                String assignedArea = doc.getString("workArea");
+                if (!parentArea.equals(assignedArea == null ? "" : assignedArea.trim().toUpperCase(java.util.Locale.ROOT))) {
+                    assignmentUpdates.add(new java.util.AbstractMap.SimpleEntry<>(doc, parentArea));
+                }
+            }
+            int assignmentCount = commitAreaUpdates(assignmentUpdates, now);
+            long numericFarmId = Long.parseLong(listeningFarmId);
+            database.runInTransaction(() -> {
+                database.taskAssignmentDao().backfillLocalAssignmentAreasFromTasks(numericFarmId, "FIELD");
+                database.taskAssignmentDao().backfillLocalAssignmentAreasFromTasks(numericFarmId, "NDC");
+                for (Map.Entry<DocumentSnapshot, String> update : assignmentUpdates) {
+                    TaskAssignmentHistoryEntity local = EntityMapper.fromFirestoreAssignment(update.getKey());
+                    if (local != null) {
+                        local.setWorkArea(update.getValue());
+                        long old = update.getKey().getLong("updatedAt") == null ? 0 : update.getKey().getLong("updatedAt");
+                        local.setUpdatedAt(Math.max(now, old + 1));
+                        database.taskAssignmentDao().insertOrUpdate(local);
+                    }
+                }
+            });
+            Log.i(TAG, "Supervisor area backfill: tasks stamped=" + taskCount + ", assignments stamped=" + assignmentCount);
+        } catch (Exception e) {
+            Log.e(TAG, "Legacy supervisor area backfill failed", e);
+        }
+    }
+
+    private int commitAreaUpdates(List<Map.Entry<DocumentSnapshot, String>> updates, long now) throws Exception {
+        int committed = 0;
+        for (int start = 0; start < updates.size(); start += 450) {
+            WriteBatch batch = db.batch();
+            int end = Math.min(updates.size(), start + 450);
+            for (int i = start; i < end; i++) {
+                DocumentSnapshot doc = updates.get(i).getKey();
+                Long old = doc.getLong("updatedAt");
+                Map<String, Object> fields = new HashMap<>();
+                fields.put("workArea", updates.get(i).getValue());
+                fields.put("updatedAt", Math.max(now, (old == null ? 0 : old) + 1));
+                batch.update(doc.getReference(), fields);
+            }
+            Tasks.await(batch.commit());
+            committed += end - start;
+        }
+        return committed;
+    }
+
     // ========================================
     // TASKS LISTENER with Conflict Resolution
     // ========================================
 
-    private void listenToTasks() {
-        tasksListener = db.collection("farms")
+    private void listenToTasks(String scopedArea) {
+        Query query = db.collection("farms")
                 .document(farmId)
-                .collection("tasks")
-                .addSnapshotListener((snapshots, error) -> {
+                .collection("tasks");
+        if (scopedArea != null) query = query.whereEqualTo("workArea", scopedArea);
+        tasksListener = query.addSnapshotListener((snapshots, error) -> {
                     if (error != null) {
                         Log.e(TAG, "Tasks listener failed", error);
                         return;
@@ -2327,12 +2440,13 @@ public class FirestoreSyncManager {
     // TASK ASSIGNMENTS LISTENER with Conflict Resolution
     // ========================================
 
-    private void listenToAssignments() {
+    private void listenToAssignments(String scopedArea) {
         // Listen directly to the task_assignments subcollection
-        assignmentsListener = db.collection(COLLECTION_FARMS)
+        Query query = db.collection(COLLECTION_FARMS)
                 .document(farmId)
-                .collection("task_assignments")
-                .addSnapshotListener((snapshots, error) -> {
+                .collection("task_assignments");
+        if (scopedArea != null) query = query.whereEqualTo("workArea", scopedArea);
+        assignmentsListener = query.addSnapshotListener((snapshots, error) -> {
                     if (error != null) {
                         Log.e(TAG, "Assignments listener failed", error);
                         return;

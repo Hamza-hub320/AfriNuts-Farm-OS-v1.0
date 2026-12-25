@@ -712,7 +712,7 @@ public class EntityMapper {
                     blockId,
                     title,
                     description,
-                    TaskEntity.TaskType.valueOf(typeStr),
+                    TaskEntity.TaskType.fromStoredName(typeStr, "EntityMapper"),
                     TaskEntity.TaskStatus.valueOf(statusStr),
                     dueDate
             );
@@ -743,6 +743,7 @@ public class EntityMapper {
         map.put("assignedAt", assignment.getAssignedAt());
         map.put("unassignedAt", assignment.getUnassignedAt());
         map.put("farmId", assignment.getFarmId());
+        map.put("workArea", assignment.getWorkArea());
         map.put("createdAt", assignment.getCreatedAt());
         map.put("updatedAt", assignment.getUpdatedAt());
         return map;
@@ -765,6 +766,7 @@ public class EntityMapper {
             );
             assignment.setId(id);
             assignment.setUnassignedAt(unassignedAt);
+            assignment.setWorkArea(getStringSafe(doc, "workArea"));
             assignment.setCreatedAt(getLongSafe(doc, "createdAt"));
             long updatedAt = getLongSafe(doc, "updatedAt");
             assignment.setUpdatedAt(updatedAt > 0 ? updatedAt : assignedAt);

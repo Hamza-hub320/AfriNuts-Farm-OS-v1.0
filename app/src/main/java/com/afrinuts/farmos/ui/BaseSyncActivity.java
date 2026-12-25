@@ -10,7 +10,6 @@ import com.afrinuts.farmos.data.local.entity.BlockEntity;
 import com.afrinuts.farmos.data.local.entity.ExpenseEntity;
 import com.afrinuts.farmos.data.local.entity.FarmEntity;
 import com.afrinuts.farmos.data.local.entity.RevenueEntity;
-import com.afrinuts.farmos.data.local.entity.TaskEntity;
 import com.afrinuts.farmos.data.remote.EntityMapper;
 import com.google.firebase.firestore.DocumentChange;
 import com.google.firebase.firestore.DocumentSnapshot;
@@ -32,7 +31,6 @@ public abstract class BaseSyncActivity extends BaseActivity {
     private ListenerRegistration blocksListener;
     private ListenerRegistration expensesListener;
     private ListenerRegistration revenuesListener;
-    private ListenerRegistration tasksListener;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -177,50 +175,6 @@ public abstract class BaseSyncActivity extends BaseActivity {
                 });
     }
 
-    protected void startListeningForTasks() {
-        if (currentFarm == null) return;
-
-        String farmId = String.valueOf(currentFarm.getId());
-
-        // FIX: Listen to subcollection under farms
-        tasksListener = firestore.collection("farms")
-                .document(farmId)
-                .collection("tasks")
-                .addSnapshotListener((snapshots, error) -> {
-                    if (error != null) {
-                        Log.e(TAG, "Tasks listener failed", error);
-                        return;
-                    }
-
-                    if (snapshots != null) {
-                        for (DocumentChange dc : snapshots.getDocumentChanges()) {
-                            DocumentSnapshot doc = dc.getDocument();
-
-                            switch (dc.getType()) {
-                                case ADDED:
-                                    TaskEntity newTask = documentToTask(doc);
-                                    if (newTask != null) {
-                                        handleTaskAdded(newTask);
-                                    }
-                                    break;
-                                case MODIFIED:
-                                    TaskEntity modifiedTask = documentToTask(doc);
-                                    if (modifiedTask != null) {
-                                        handleTaskModified(modifiedTask);
-                                    }
-                                    break;
-                                case REMOVED:
-                                    TaskEntity removedTask = documentToTask(doc);
-                                    if (removedTask != null) {
-                                        handleTaskRemoved(removedTask);
-                                    }
-                                    break;
-                            }
-                        }
-                    }
-                });
-    }
-
     // Helper methods to convert Firestore documents to entities
     private BlockEntity documentToBlock(DocumentSnapshot doc) {
         try {
@@ -324,33 +278,6 @@ public abstract class BaseSyncActivity extends BaseActivity {
         }
     }
 
-    private TaskEntity documentToTask(DocumentSnapshot doc) {
-        try {
-            long id = doc.getLong("id");
-            long farmId = doc.getLong("farmId");
-            Long blockId = doc.contains("blockId") ? doc.getLong("blockId") : null;
-            String title = doc.getString("title");
-            String description = doc.getString("description");
-            long dueDate = doc.getLong("dueDate");
-
-            TaskEntity task = new TaskEntity(
-                    farmId,
-                    blockId,
-                    title,
-                    description,
-                    TaskEntity.TaskType.valueOf(doc.getString("type")),
-                    TaskEntity.TaskStatus.valueOf(doc.getString("status")),
-                    dueDate
-            );
-            task.setId(id);
-            task.setCompletedDate(doc.getLong("completedDate"));
-            return task;
-        } catch (Exception e) {
-            Log.e(TAG, "Error converting task document", e);
-            return null;
-        }
-    }
-
     // Abstract methods for activities to implement
     protected abstract void handleBlockAdded(BlockEntity block);
     protected abstract void handleBlockModified(BlockEntity block);
@@ -364,15 +291,10 @@ public abstract class BaseSyncActivity extends BaseActivity {
     protected abstract void handleRevenueModified(RevenueEntity revenue);
     protected abstract void handleRevenueRemoved(RevenueEntity revenue);
 
-    protected abstract void handleTaskAdded(TaskEntity task);
-    protected abstract void handleTaskModified(TaskEntity task);
-    protected abstract void handleTaskRemoved(TaskEntity task);
-
     protected void stopAllListeners() {
         if (blocksListener != null) blocksListener.remove();
         if (expensesListener != null) expensesListener.remove();
         if (revenuesListener != null) revenuesListener.remove();
-        if (tasksListener != null) tasksListener.remove();
     }
 
     @Override

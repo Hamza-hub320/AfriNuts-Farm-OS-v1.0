@@ -32,6 +32,12 @@ public interface TaskDao {
     @Query("DELETE FROM tasks WHERE id = :id")
     void deleteTaskById(long id);
 
+    @Query("DELETE FROM tasks WHERE farmId = :farmId AND (workArea IS NULL OR trim(workArea) = '' OR upper(trim(workArea)) != :workArea)")
+    void deleteTasksOutsideWorkArea(long farmId, String workArea);
+
+    @Query("DELETE FROM tasks WHERE farmId = :farmId")
+    void deleteAllForFarm(long farmId);
+
     @Query("SELECT * FROM tasks WHERE id = :id")
     TaskEntity getTaskById(long id);
 

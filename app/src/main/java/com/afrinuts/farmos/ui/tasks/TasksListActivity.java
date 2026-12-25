@@ -280,10 +280,8 @@ public class TasksListActivity extends BaseActivity {
 
     private void processTasks(List<TaskEntity> tasks) {
         allTasks.clear();
-        String supervisorArea = sessionManager.getSupervisorArea();
         for (TaskEntity task : tasks) {
-            if (sessionManager.isSupervisor() && supervisorArea != null && task.getWorkArea() != null
-                    && !task.getWorkArea().trim().isEmpty() && !supervisorArea.equalsIgnoreCase(task.getWorkArea().trim())) continue;
+            if (!com.afrinuts.farmos.utils.TaskAreaScope.canView(sessionManager.getUserRole(), sessionManager.getBusinessRoles(), task)) continue;
             String blockName = null;
             if (task.getBlockId() != null) {
                 blockName = blockNameMap.get(task.getBlockId());

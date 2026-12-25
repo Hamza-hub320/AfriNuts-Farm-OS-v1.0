@@ -252,6 +252,7 @@
 
         <!-- Task Scope Card -->
         <androidx.cardview.widget.CardView
+            android:id="@+id/cardTaskScope"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
@@ -288,6 +289,7 @@
                 android:background="@color/surface">
 
                 <TextView
+                    android:id="@+id/tvTaskScopeTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Task Scope"
