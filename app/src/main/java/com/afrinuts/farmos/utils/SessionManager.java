@@ -110,7 +110,7 @@ public class SessionManager {
     public boolean canChangeCertificationStatus() { return AccessMap.canChangeCertificationStatus(getUserRole()); }
     public boolean canOnboardSuppliers() { return AccessMap.canOnboardSuppliers(getUserRole()); }
     public boolean canManageAccounts() { return AccessMap.canManageAccounts(getUserRole()); }
-    public boolean canViewAnalytics() { return AccessMap.canViewAnalytics(getUserRole()); }
+    public boolean canViewAnalytics() { return AccessMap.canOpenReportsHub(getUserRole(), getBusinessRoles()); }
 
     public void logout() {
         com.afrinuts.farmos.data.notifications.WarehousePushTokens.unregister(context);

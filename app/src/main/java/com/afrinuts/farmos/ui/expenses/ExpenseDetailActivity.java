@@ -134,7 +134,7 @@ public class ExpenseDetailActivity extends BaseActivity {
     @Override
     protected boolean checkRoleAccess() {
         return com.afrinuts.farmos.utils.AccessMap.canOpenScreen(
-                getClass().getSimpleName(), sessionManager.getUserRole());
+                getClass().getSimpleName(), sessionManager.getUserRole(), sessionManager.getBusinessRoles());
     }
 
     @Override
@@ -865,7 +865,7 @@ public class ExpenseDetailActivity extends BaseActivity {
     }
 
     private void enableEditMode(boolean enable) {
-        if (!sessionManager.canEditData()) {
+        if (!com.afrinuts.farmos.utils.AccessMap.canManageFinancialRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             Snackbar.make(findViewById(android.R.id.content),
                     "You don't have permission to edit", Snackbar.LENGTH_SHORT).show();
             return;
@@ -944,7 +944,7 @@ public class ExpenseDetailActivity extends BaseActivity {
     }
 
     private void showBlockSelectorDialog() {
-        if (!sessionManager.canEditData()) {
+        if (!com.afrinuts.farmos.utils.AccessMap.canManageFinancialRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             Toast.makeText(this, "You don't have permission to change block",
                     Toast.LENGTH_SHORT).show();
             return;

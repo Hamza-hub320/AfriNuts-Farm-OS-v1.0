@@ -127,7 +127,7 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
     @Override
     protected boolean checkRoleAccess() {
         return com.afrinuts.farmos.utils.AccessMap.canOpenScreen(
-                getClass().getSimpleName(), sessionManager.getUserRole());
+                getClass().getSimpleName(), sessionManager.getUserRole(), sessionManager.getBusinessRoles());
     }
 
     private void initViews() {
@@ -146,7 +146,7 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
 
     private void setupViewPager() {
         pagerAdapter = new AnalyticsPagerAdapter(this,
-                com.afrinuts.farmos.utils.AccessMap.hubTabs(3, sessionManager.getUserRole()));
+                com.afrinuts.farmos.utils.AccessMap.hubTabs(3, sessionManager.getUserRole(), sessionManager.getBusinessRoles()));
         viewPager.setAdapter(pagerAdapter);
 
         new TabLayoutMediator(tabLayout, viewPager, (tab, position) -> {
@@ -206,11 +206,13 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
 
     private void updateFabForTab(int position) {
         boolean qualityTab = "QUALITY".equals(pagerAdapter.getTabKey(position));
-        boolean canEditAnalytics = com.afrinuts.farmos.utils.AccessMap.canUseFab(
-                "ANALYTICS_EDIT", sessionManager.getUserRole());
-        boolean canRecordQuality = qualityTab && com.afrinuts.farmos.utils.AccessMap.canRecordKernelQc(
-                sessionManager.getUserRole(), businessRoles);
-        if (!canEditAnalytics && !canRecordQuality) {
+        String tabKey = pagerAdapter.getTabKey(position);
+        boolean canEditAnalytics = "TRACEABILITY".equals(tabKey)
+                && com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole());
+        boolean canRecordQuality = qualityTab && com.afrinuts.farmos.utils.AccessMap.canCreateIntakeQc(sessionManager.getUserRole());
+        boolean canCreateBulk = "BULK".equals(tabKey)
+                && com.afrinuts.farmos.utils.AccessMap.canCreateMasterTraceability(sessionManager.getUserRole());
+        if (!canEditAnalytics && !canRecordQuality && !canCreateBulk) {
             fabAction.hide();
             fabAction.setOnClickListener(null);
             fabAction.setOnLongClickListener(null);
@@ -218,41 +220,25 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
         }
         int fabTint = findViewById(R.id.detailContainer) == null ? R.color.primary : R.color.accent;
         if (qualityTab) {
-            // Quality tab — kernel batch on tap, RCN intake on long-press
+            // Quality + records RCN intake only; Kernel QC doors elsewhere stay unchanged.
             fabAction.show();
             fabAction.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                     androidx.core.content.ContextCompat.getColor(this, fabTint)));
             fabAction.setImageResource(R.drawable.ic_add);
 
             fabAction.setOnClickListener(v -> {
-                if (sessionManager.getUserRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER && !businessRolesLoaded) {
-                    Toast.makeText(this, "Loading your access details. Try again in a moment.", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                if (!com.afrinuts.farmos.utils.AccessMap.canRecordKernelQc(sessionManager.getUserRole(), businessRoles)) {
-                    Toast.makeText(this, "Only QC Officers, Owners, the CEO, and CFO/COO Managers can record Kernel QC.", Toast.LENGTH_LONG).show();
+                if (!com.afrinuts.farmos.utils.AccessMap.canCreateIntakeQc(sessionManager.getUserRole())) {
+                    Toast.makeText(this, "Only QC Officers, the CEO and the Owner can record intake QC.", Toast.LENGTH_LONG).show();
                     return;
                 }
                 if (qualityMetricsFragment != null && qualityMetricsFragment.getFarmId() > 0) {
-                    QualityBatchDialog dialog = QualityBatchDialog.newInstance(
-                            qualityMetricsFragment.getFarmId());
-                    dialog.setOnBatchAddedListener(() -> {
-                        if (qualityMetricsFragment != null) {
-                            qualityMetricsFragment.refreshData();
-                        }
-                    });
-                    dialog.show(getSupportFragmentManager(), "AddQualityBatch");
+                    qualityMetricsFragment.openRcnIntakeDialog();
                 } else {
                     Toast.makeText(this, "Loading farm data...", Toast.LENGTH_SHORT).show();
                 }
             });
 
-            fabAction.setOnLongClickListener(v -> {
-                if (qualityMetricsFragment != null) {
-                    qualityMetricsFragment.openRcnIntakeDialog();
-                }
-                return true;
-            });
+            fabAction.setOnLongClickListener(null);
 
         } else if ("TRACEABILITY".equals(pagerAdapter.getTabKey(position))) {
             fabAction.show();
@@ -265,7 +251,7 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
                     traceabilityFragment.showTraceabilityOptions();
                 }
             });
-        } else if ("BULK".equals(pagerAdapter.getTabKey(position))) {
+        } else if ("BULK".equals(pagerAdapter.getTabKey(position)) && canCreateBulk) {
             fabAction.show();
             fabAction.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                     androidx.core.content.ContextCompat.getColor(this, fabTint)));
@@ -465,6 +451,10 @@ public class AnalyticsHubActivity extends BaseHubActivity implements QualityMetr
     }
 
     public void showCreateMasterDialog() {
+        if (!com.afrinuts.farmos.utils.AccessMap.canCreateMasterTraceability(sessionManager.getUserRole())) {
+            Toast.makeText(this, "Only the CEO and Owner can create master traceability.", Toast.LENGTH_LONG).show();
+            return;
+        }
         CreateMasterTraceabilityDialog dialog = CreateMasterTraceabilityDialog.newInstance();
         dialog.setOnMasterTraceabilityCreatedListener(master -> {
             Toast.makeText(this, "Master created: " + master.getMasterBatchNumber(), Toast.LENGTH_LONG).show();

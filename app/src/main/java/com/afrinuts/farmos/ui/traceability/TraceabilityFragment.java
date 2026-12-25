@@ -145,6 +145,8 @@ public class TraceabilityFragment extends Fragment {
     }
 
     public void showTraceabilityOptions() {
+        if (!com.afrinuts.farmos.utils.AccessMap.canEditTraceability(
+                new com.afrinuts.farmos.utils.SessionManager(requireContext()).getUserRole())) return;
         View view = LayoutInflater.from(requireContext())
                 .inflate(R.layout.dialog_traceability_options, null);
         androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())

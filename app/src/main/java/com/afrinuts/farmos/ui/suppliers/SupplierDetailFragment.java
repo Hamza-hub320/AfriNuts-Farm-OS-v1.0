@@ -121,7 +121,7 @@ public class SupplierDetailFragment extends Fragment {
         root.findViewById(R.id.btnAddCommitment).setOnClickListener(v -> addCommitment());
         root.findViewById(R.id.btnAddInspection).setOnClickListener(v -> addInspection());
         root.findViewById(R.id.chipStatus).setOnClickListener(v -> {
-            if (new SessionManager(requireContext()).canEditData()) changeStatus();
+            if (com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(new SessionManager(requireContext()).getUserRole(), new SessionManager(requireContext()).getBusinessRoles())) changeStatus();
         });
 
         supplierRepository = new SupplierRepository(requireContext(), farmId);
@@ -255,10 +255,10 @@ public class SupplierDetailFragment extends Fragment {
         }
         ((MaterialButton) root.findViewById(R.id.btnShowMap)).setVisibility(!TextUtils.isEmpty(value.getLocation()) || value.hasLocation() ? View.VISIBLE : View.GONE);
         SessionManager session = new SessionManager(requireContext());
-        root.findViewById(R.id.btnDelete).setVisibility(session.canEditData() ? View.VISIBLE : View.GONE);
-        root.findViewById(R.id.btnEditSupplier).setVisibility(session.canEditData() ? View.VISIBLE : View.GONE);
-        root.findViewById(R.id.btnPaneEditBatch).setVisibility(session.canEditData() ? View.VISIBLE : View.GONE);
-        root.findViewById(R.id.chipStatus).setClickable(session.canEditData());
+        root.findViewById(R.id.btnDelete).setVisibility(com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(session.getUserRole(), session.getBusinessRoles()) ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.btnEditSupplier).setVisibility(com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(session.getUserRole(), session.getBusinessRoles()) ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.btnPaneEditBatch).setVisibility(com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(session.getUserRole(), session.getBusinessRoles()) ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.chipStatus).setClickable(com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(session.getUserRole(), session.getBusinessRoles()));
     }
 
     private void loadBatchCount() {
@@ -436,7 +436,7 @@ public class SupplierDetailFragment extends Fragment {
         commitmentRepository.getDeliveredKg(commitment.getId()).thenAccept(kg -> onUi(() ->
                 delivered.setText(String.format(Locale.getDefault(), "Delivered: %,.0f kg", kg))));
 
-        boolean canEdit = new SessionManager(requireContext()).canEditData();
+        boolean canEdit = com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(new SessionManager(requireContext()).getUserRole(), new SessionManager(requireContext()).getBusinessRoles());
         if (!canEdit) {
             revise.setVisibility(View.GONE);
             linkBatches.setVisibility(View.GONE);

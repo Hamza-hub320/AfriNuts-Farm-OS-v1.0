@@ -742,7 +742,7 @@ public class SupplierDetailActivity extends BaseActivity {
             layoutCertification.setVisibility(View.GONE);
         }
 
-        if (!sessionManager.canEditData()) {
+        if (!com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             btnDelete.setVisibility(View.GONE);
         }
 
@@ -1134,7 +1134,7 @@ public class SupplierDetailActivity extends BaseActivity {
         View btnLink        = row.findViewById(R.id.btnLinkBatches);
         View btnClose       = row.findViewById(R.id.btnCloseCommitment);
         View btnDispute     = row.findViewById(R.id.btnDisputeCommitment);
-        if (!sessionManager.canEditData()) {
+        if (!com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             btnRev.setVisibility(View.GONE);
             btnLink.setVisibility(View.GONE);
             btnClose.setVisibility(View.GONE);

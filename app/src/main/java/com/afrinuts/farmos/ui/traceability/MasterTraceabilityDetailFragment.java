@@ -97,11 +97,9 @@ public class MasterTraceabilityDetailFragment extends Fragment {
         btnShare.setOnClickListener(v -> shareMasterTraceability());
         btnDelete.setOnClickListener(v -> confirmDelete());
         btnGenerateQRBottom.setOnClickListener(v -> generateQRCode());
-        if (!sessionManager.canEditData()) {
-            btnDelete.setVisibility(View.GONE);
-            btnShare.setVisibility(View.GONE);
-            btnGenerateQRBottom.setVisibility(View.GONE);
-        }
+        btnDelete.setVisibility(com.afrinuts.farmos.utils.AccessMap.canDeleteTraceability(sessionManager.getUserRole()) ? View.VISIBLE : View.GONE);
+        btnShare.setVisibility(View.VISIBLE);
+        btnGenerateQRBottom.setVisibility(com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole()) ? View.VISIBLE : View.GONE);
     }
 
     private void loadData() {

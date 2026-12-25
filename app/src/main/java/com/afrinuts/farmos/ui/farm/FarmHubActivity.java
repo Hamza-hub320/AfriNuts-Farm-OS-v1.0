@@ -520,7 +520,7 @@ public class FarmHubActivity extends BaseHubActivity implements
         fabAdd.setOnClickListener(null);
 
         // Set FAB based on tab type
-        if (tabItem.type == TabType.BLOCKS && com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_BLOCK", sessionManager.getUserRole())) {
+        if (tabItem.type == TabType.BLOCKS && com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_BLOCK", sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             fabAdd.setImageResource(R.drawable.ic_add);
             fabAdd.setOnClickListener(v -> {
                 Fragment fragment = pagerAdapter.getFragment(position);
@@ -532,7 +532,7 @@ public class FarmHubActivity extends BaseHubActivity implements
             });
             fabAdd.show();
         }
-        else if (tabItem.type == TabType.TASKS && com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_TASK", sessionManager.getUserRole())) {
+        else if (tabItem.type == TabType.TASKS && com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_TASK", sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             fabAdd.setImageResource(R.drawable.ic_add);
             fabAdd.setOnClickListener(v -> {
                 Fragment fragment = pagerAdapter.getFragment(position);
@@ -544,7 +544,7 @@ public class FarmHubActivity extends BaseHubActivity implements
             });
             fabAdd.show();
         }
-        else if (tabItem.type == TabType.SUPPLIERS && com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_SUPPLIER", sessionManager.getUserRole())) {
+        else if (tabItem.type == TabType.SUPPLIERS && com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_SUPPLIER", sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             fabAdd.setImageResource(R.drawable.ic_add);
             fabAdd.setOnClickListener(v -> {
                 Fragment fragment = pagerAdapter.getFragment(position);

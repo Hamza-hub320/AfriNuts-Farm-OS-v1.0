@@ -228,6 +228,11 @@ public class SuppliersFragment extends Fragment {
     }
 
     public void showAddSupplierDialog() {
+        com.afrinuts.farmos.utils.SessionManager accessSession = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        if (!com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_SUPPLIER", accessSession.getUserRole(), accessSession.getBusinessRoles())) {
+            android.widget.Toast.makeText(requireContext(), "Farm records are read-only for your role.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         if (!isAdded() || getContext() == null || getView() == null) return;
         if (currentFarm == null) {
             Toast.makeText(requireContext(), "Farm is still loading. Please try again.", Toast.LENGTH_SHORT).show();

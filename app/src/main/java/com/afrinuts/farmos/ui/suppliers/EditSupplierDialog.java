@@ -127,6 +127,13 @@ public class EditSupplierDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        com.afrinuts.farmos.utils.SessionManager accessSession = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        if (!com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_SUPPLIER", accessSession.getUserRole(), accessSession.getBusinessRoles())) {
+            android.widget.Toast.makeText(requireContext(), "Farm records are read-only for your role.", android.widget.Toast.LENGTH_LONG).show();
+            return new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                    .setMessage("Farm records are read-only for your role.")
+                    .setPositiveButton("OK", (dialog, which) -> dismissAllowingStateLoss()).create();
+        }
         View view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_edit_supplier, null);
 
         initViews(view);

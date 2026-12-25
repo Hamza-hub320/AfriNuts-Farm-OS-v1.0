@@ -260,7 +260,7 @@ public abstract class BaseHubActivity extends BaseActivity {
         setNavItemState(navFarm, navFarmIcon, navFarmText, selectedPosition == 1);
         setNavItemState(navFinance, navFinanceIcon, navFinanceText, selectedPosition == 2);
         setNavItemState(navAnalytics, navAnalyticsIcon, navAnalyticsText, selectedPosition == 3);
-        if (navAnalytics != null) navAnalytics.setVisibility(sessionManager.canViewAnalytics() ? View.VISIBLE : View.GONE);
+        if (navAnalytics != null) navAnalytics.setVisibility(showAnalyticsInNavigation() ? View.VISIBLE : View.GONE);
         setNavItemState(navCompliance, navComplianceIcon, navComplianceText, selectedPosition == 4);
         setNavItemState(navPlant, navPlantIcon, navPlantText, selectedPosition == 5);
         applyNavGeometry();

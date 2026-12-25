@@ -70,8 +70,18 @@ public class ReportsActivity extends BaseActivity {
 
     @Override
     protected boolean checkRoleAccess() {
+        String type = getIntent().getStringExtra("report_type");
+        if (type == null) type = "SUMMARY";
+        if (!com.afrinuts.farmos.utils.AccessMap.canViewFinancialReports(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) return false;
         return com.afrinuts.farmos.utils.AccessMap.canOpenScreen(
-                getClass().getSimpleName(), sessionManager.getUserRole());
+                getClass().getSimpleName(), sessionManager.getUserRole(), sessionManager.getBusinessRoles());
+    }
+
+    @Override
+    protected String getAccessDeniedMessage() {
+        String type = getIntent().getStringExtra("report_type");
+        if ("FINANCIAL".equals(type) || "SUMMARY".equals(type)) return com.afrinuts.farmos.utils.AccessMap.financialReportsDeniedMessage();
+        return "Reports are not available for your role";
     }
 
     @Override

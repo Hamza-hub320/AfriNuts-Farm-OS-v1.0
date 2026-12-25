@@ -228,6 +228,11 @@ public class QualityMetricsFragment extends Fragment {
     }
 
     public void openRcnIntakeDialog() {
+        if (!com.afrinuts.farmos.utils.AccessMap.canCreateIntakeQc(
+                new com.afrinuts.farmos.utils.SessionManager(requireContext()).getUserRole())) {
+            Toast.makeText(requireContext(), "Only QC Officers, the CEO and the Owner can record intake QC.", Toast.LENGTH_LONG).show();
+            return;
+        }
         showRcnIntakeDialog();
     }
 

@@ -17,7 +17,7 @@ public final class AccessMap {
             case "WeatherActivity":
                 return true;
             case "ReportsActivity":
-                return canViewAnalytics(role) && role != UserRole.QC_OFFICER;
+                return canOpenReportsHub(role, businessRoles);
             case "IntegrityCenterActivity":
                 return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER
                         || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.FIELD_OFFICER
@@ -58,7 +58,7 @@ public final class AccessMap {
             case "RevenuesListActivity":
             case "ExpenseDetailActivity":
             case "ExpensesListActivity":
-                return management(role);
+                return canViewFinancialReports(role, businessRoles);
             case "DocumentDetailActivity":
             case "AuditDetailActivity":
             case "InspectionDetailActivity":
@@ -67,8 +67,7 @@ public final class AccessMap {
                 return management(role) || role == UserRole.COMPLIANCE_OFFICER;
             case "TraceabilityDetailActivity":
             case "MasterTraceabilityDetailActivity":
-                return management(role) || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER
-                        || role == UserRole.COMPLIANCE_OFFICER;
+                return canViewTraceability(role, businessRoles);
             case "QualityBatchDetailActivity":
                 return management(role) || role == UserRole.SUPERVISOR || role == UserRole.QC_OFFICER;
             case "TasksListActivity":
@@ -125,9 +124,57 @@ public final class AccessMap {
         return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
                 || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR;
     }
+    /** Owner/CEO and Manager+CFO are the only capacities that may read money reports. */
+    public static boolean canViewFinancialReports(UserRole role, String businessRoles) {
+        return canRecordReceipt(role, businessRoles);
+    }
+
+    /** Revenue and expense record changes remain Owner/CEO only in legacy screens. */
+    public static boolean canManageFinancialRecords(UserRole role, String businessRoles) {
+        return role == UserRole.OWNER || role == UserRole.CEO;
+    }
+
+    public static String financialReportsDeniedMessage() {
+        return "Financial reports are available to the CEO and CFO.";
+    }
+
+    public static boolean canOpenReportsHub(UserRole role, String businessRoles) {
+        if (role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.QC_OFFICER
+                || role == UserRole.COMPLIANCE_OFFICER) return true;
+        if (role != UserRole.MANAGER) return false;
+        return true; // A plain Manager gets the Quality + Trace read-only hub row.
+
+    }
+
+    public static boolean canCreateIntakeQc(UserRole role) {
+        return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.QC_OFFICER;
+    }
+
+    public static boolean canViewTraceability(UserRole role, String businessRoles) {
+        return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.QC_OFFICER
+                || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR
+                || (role == UserRole.MANAGER && canOpenReportsHub(role, businessRoles));
+    }
+
+    public static boolean canEditTraceability(UserRole role) {
+        return role == UserRole.OWNER || role == UserRole.CEO;
+    }
+
+    public static boolean canCreateMasterTraceability(UserRole role) { return canEditTraceability(role); }
+    public static boolean canDeleteTraceability(UserRole role) { return role == UserRole.OWNER; }
+
+    public static boolean isFarmSeeOnly(UserRole role, String businessRoles) {
+        if (role == UserRole.COMPLIANCE_OFFICER) return true;
+        if (role != UserRole.MANAGER) return false;
+        return !hasBusinessRole(businessRoles, "FARM_DIRECTOR");
+    }
+
+    public static boolean canEditFarmRecords(UserRole role, String businessRoles) {
+        return !isFarmSeeOnly(role, businessRoles);
+    }
+
     public static boolean canViewAnalytics(UserRole role) {
-        return role != null && role != UserRole.FIELD_OFFICER && role != UserRole.SUPERVISOR
-                && role != UserRole.FORKLIFT_OPERATOR && role != UserRole.OPERATOR;
+        return canOpenReportsHub(role, "");
     }
 
     public static boolean canOpenHub(int hub, UserRole role) {
@@ -141,7 +188,7 @@ public final class AccessMap {
                     || role == UserRole.FIELD_OFFICER || role == UserRole.CEO
                     || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.SUPERVISOR;
             case 2: return canOpenFinance(role, businessRoles);
-            case 3: return canViewAnalytics(role);
+            case 3: return canOpenReportsHub(role, businessRoles);
             case 4: return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
                     || role == UserRole.COMPLIANCE_OFFICER;
             case 5: return role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.COMPLIANCE_OFFICER
@@ -185,8 +232,17 @@ public final class AccessMap {
             case 1: return farmTabs(role);
             case 2: return financeCapacity(role, businessRoles).equals("COMMERCIAL_DIRECTOR")
                     ? new String[]{"SALE_PAYMENTS"} : new String[]{"OVERVIEW", "SALE_PAYMENTS", "FINANCE_AUDIT"};
-            case 3: return role == UserRole.QC_OFFICER ? new String[]{"QUALITY"}
-                    : new String[]{"QUALITY", "TRACEABILITY", "BULK", "REPORTS"};
+            case 3:
+                if (role == UserRole.OWNER || role == UserRole.CEO || canViewFinancialReports(role, businessRoles))
+                    return new String[]{"QUALITY", "TRACEABILITY", "BULK", "REPORTS"};
+                if (role == UserRole.MANAGER && hasBusinessRole(businessRoles, "COMMERCIAL_DIRECTOR"))
+                    return new String[]{"TRACEABILITY", "BULK"};
+                if (role == UserRole.MANAGER && (hasBusinessRole(businessRoles, "FARM_DIRECTOR")
+                        || hasBusinessRole(businessRoles, "NDC_MANAGER")))
+                    return new String[]{"QUALITY", "TRACEABILITY", "BULK"};
+                if (role == UserRole.QC_OFFICER || role == UserRole.COMPLIANCE_OFFICER || role == UserRole.MANAGER)
+                    return new String[]{"QUALITY", "TRACEABILITY"};
+                return new String[0];
             case 4: return new String[]{"PROGRAMMES", "CHECKS", "DOCUMENTS", "DUE_EXPIRING"};
             case 5:
                 if (role == UserRole.FORKLIFT_OPERATOR) return new String[]{"WAREHOUSE"};
@@ -231,20 +287,22 @@ public final class AccessMap {
             case "WAIVE_DISPATCH":
                 return role == UserRole.OWNER || role == UserRole.CEO;
             case "ADD_BLOCK":
-                return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
+                return canEditFarmRecords(role, businessRoles)
+                        && (role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO);
             case "ADD_TASK":
-                return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO
-                        || role == UserRole.WORKER;
+                return canEditFarmRecords(role, businessRoles)
+                        && (role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO || role == UserRole.WORKER);
             case "ADD_SUPPLIER":
-                return canOnboardSuppliers(role);
+                return canEditFarmRecords(role, businessRoles) && canOnboardSuppliers(role);
             case "ADD_CERTIFICATION":
             case "ADD_AUDIT":
             case "ADD_INSPECTION":
             case "ADD_VERIFICATION":
             case "ADD_DOCUMENT":
+                return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
             case "ADD_REVENUE":
             case "ADD_EXPENSE":
-                return role == UserRole.OWNER || role == UserRole.MANAGER || role == UserRole.CEO;
+                return canManageFinancialRecords(role, businessRoles);
             case "RECORD_STAGE":
                 return role == UserRole.OPERATOR || role == UserRole.OWNER || role == UserRole.CEO
                         || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
@@ -255,7 +313,11 @@ public final class AccessMap {
             case "WAREHOUSE_SETUP":
                 return role == UserRole.CEO || role == UserRole.OWNER || (role == UserRole.MANAGER && canAccessPlantAsManager(businessRoles));
             case "ANALYTICS_EDIT":
-                return canEditData(role);
+                return canEditTraceability(role);
+            case "INTAKE_QC":
+                return canCreateIntakeQc(role);
+            case "BULK_CREATE":
+                return canCreateMasterTraceability(role);
             default:
                 return false;
         }

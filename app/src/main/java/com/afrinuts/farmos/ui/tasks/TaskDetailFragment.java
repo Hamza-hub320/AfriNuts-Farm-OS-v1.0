@@ -147,6 +147,12 @@ public class TaskDetailFragment extends Fragment {
         } else if (session.isManager()) {
             root.findViewById(R.id.btnDeleteTask).setVisibility(View.GONE);
         }
+        if (com.afrinuts.farmos.utils.AccessMap.isFarmSeeOnly(session.getUserRole(), session.getBusinessRoles())) {
+            root.findViewById(R.id.btnAssignWorker).setVisibility(View.GONE);
+            root.findViewById(R.id.btnUpdateStatusBottom).setVisibility(View.GONE);
+            root.findViewById(R.id.btnStatusUpdate).setVisibility(View.GONE);
+            root.findViewById(R.id.btnDeleteTask).setVisibility(View.GONE);
+        }
         load(id);
         return root;
     }

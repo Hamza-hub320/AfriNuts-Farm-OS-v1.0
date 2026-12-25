@@ -643,7 +643,7 @@ public class ComplianceHubActivity extends BaseHubActivity
         });
 
         if (navAnalytics != null) navAnalytics.setOnClickListener(v -> {
-            if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(3, sessionManager.getUserRole())) {
+            if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(3, sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
                 Toast.makeText(this, "This section is not available for your role", Toast.LENGTH_SHORT).show();
                 return;
             }

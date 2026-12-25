@@ -171,8 +171,12 @@ public class ExpenseDetailFragment extends Fragment {
             if (supplier != null) { row("Village", safe(supplier.getLocation())); row("Batches supplied", String.valueOf(supplierBatchCount)); }
         }
         View spacer = new View(requireContext()); content.addView(spacer, new LinearLayout.LayoutParams(1, dp(20)));
-        action("Edit", 0xFFF1E8D7, 0xFF1C1B1A, () -> { Intent i = new Intent(requireContext(), ExpenseDetailActivity.class); i.putExtra(ExpenseDetailActivity.EXTRA_EXPENSE_ID, e.getId()); startActivity(i); });
-        action("Delete", 0xFFF9E4DE, 0xFFB3402A, this::confirmDelete);
+        com.afrinuts.farmos.utils.SessionManager current = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        boolean canManageRecords = com.afrinuts.farmos.utils.AccessMap.canManageFinancialRecords(current.getUserRole(), current.getBusinessRoles());
+        if (canManageRecords) {
+            action("Edit", 0xFFF1E8D7, 0xFF1C1B1A, () -> { Intent i = new Intent(requireContext(), ExpenseDetailActivity.class); i.putExtra(ExpenseDetailActivity.EXTRA_EXPENSE_ID, e.getId()); startActivity(i); });
+            action("Delete", 0xFFF9E4DE, 0xFFB3402A, this::confirmDelete);
+        }
     }
 
     private void addStat(LinearLayout row, String label, String value, boolean primary) {
@@ -186,7 +190,7 @@ public class ExpenseDetailFragment extends Fragment {
     private void sectionHeading(String value) { TextView t=text(value,15,0xFF59544C,R.font.manrope_bold); margin(t,0,18,0,5); content.addView(t); }
     private void row(String label, String value) { LinearLayout r=new LinearLayout(requireContext()); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(0,dp(13),0,dp(13)); TextView l=text(label,15,0xFF59544C,R.font.manrope_semibold); r.addView(l,new LinearLayout.LayoutParams(0,-2,1)); TextView v=text(value,16,0xFF1C1B1A,R.font.manrope_bold); v.setGravity(Gravity.END); v.setMaxWidth(dp(480)); r.addView(v); View line=new View(requireContext()); line.setBackgroundColor(0xFFE9E1CF); content.addView(r); content.addView(line,new LinearLayout.LayoutParams(-1,dp(1))); }
     private void action(String title,int bg,int fg,Runnable run) { TextView b=text(title,16,fg,R.font.manrope_extrabold); b.setGravity(Gravity.CENTER); b.setBackground(background(bg,999)); b.setClickable(true); b.setFocusable(true); content.addView(b,new LinearLayout.LayoutParams(-1,dp(58))); margin(b,0,0,0,12); b.setOnClickListener(v->run.run()); }
-    private void confirmDelete() { new MaterialAlertDialogBuilder(requireContext()).setTitle("Delete expense").setMessage("Delete this expense record?").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{ ExpenseRepository repository=new ExpenseRepository(requireContext(),expense.getFarmId()); repository.deleteExpense(expense,new com.afrinuts.farmos.data.repository.BaseRepository.RepositoryCallback<Boolean>() { public void onSuccess(Boolean ok) { if(isAdded() && getActivity() instanceof Listener) ((Listener)getActivity()).onExpenseDeleted(expense.getId()); repository.shutdown(); } public void onError(String error) { repository.shutdown(); } }); }).show(); }
+    private void confirmDelete() { com.afrinuts.farmos.utils.SessionManager current = new com.afrinuts.farmos.utils.SessionManager(requireContext()); if (!com.afrinuts.farmos.utils.AccessMap.canManageFinancialRecords(current.getUserRole(), current.getBusinessRoles())) return; new MaterialAlertDialogBuilder(requireContext()).setTitle("Delete expense").setMessage("Delete this expense record?").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{ ExpenseRepository repository=new ExpenseRepository(requireContext(),expense.getFarmId()); repository.deleteExpense(expense,new com.afrinuts.farmos.data.repository.BaseRepository.RepositoryCallback<Boolean>() { public void onSuccess(Boolean ok) { if(isAdded() && getActivity() instanceof Listener) ((Listener)getActivity()).onExpenseDeleted(expense.getId()); repository.shutdown(); } public void onError(String error) { repository.shutdown(); } }); }).show(); }
     public interface Listener { void onExpenseDeleted(long id); }
     private TextView text(String s,int size,int color,int font) { TextView t=new TextView(requireContext()); t.setText(s); t.setTextSize(size); t.setTextColor(color); t.setTypeface(androidx.core.content.res.ResourcesCompat.getFont(requireContext(),font)); return t; }
     private GradientDrawable background(int color,int radius) { GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d; }

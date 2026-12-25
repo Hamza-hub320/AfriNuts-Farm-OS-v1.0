@@ -399,6 +399,11 @@ public class TasksFragment extends Fragment {
     }
 
     public void showAddTaskDialog() {
+        com.afrinuts.farmos.utils.SessionManager accessSession = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        if (!com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_TASK", accessSession.getUserRole(), accessSession.getBusinessRoles())) {
+            android.widget.Toast.makeText(requireContext(), "Farm records are read-only for your role.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         if (currentFarm != null && getView() != null) {
             AddTaskDialog dialog = AddTaskDialog.newInstance(currentFarm.getId());
             dialog.setOnTaskAddedListener(() -> {

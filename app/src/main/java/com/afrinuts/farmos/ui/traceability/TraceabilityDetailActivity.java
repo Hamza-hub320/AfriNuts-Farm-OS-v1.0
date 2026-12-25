@@ -260,9 +260,9 @@ public class TraceabilityDetailActivity extends BaseActivity {
         btnGenerateDocuments = findViewById(R.id.btnGenerateDocuments);
         btnGenerateDocuments.setOnClickListener(v -> showDocumentGenerationDialog());
 
-        boolean canEdit = sessionManager.canEditData();
-        headerShare.setVisibility(canEdit ? View.VISIBLE : View.GONE);
-        btnShareTraceability.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        boolean canEdit = com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole());
+        headerShare.setVisibility(View.VISIBLE);
+        btnShareTraceability.setVisibility(View.VISIBLE);
         btnGenerateDocuments.setVisibility(canEdit ? View.VISIBLE : View.GONE);
 
         btnViewBatch.setOnClickListener(v -> viewBatch());
@@ -433,7 +433,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
         }
 
         // Show edit buttons
-        if (sessionManager.canEditData() && !held) {
+        if (com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole()) && !held) {
             btnSetExportDate.setVisibility(View.VISIBLE);
             btnEditDestination.setVisibility(View.VISIBLE);
             btnUploadDocuments.setVisibility(View.VISIBLE);
@@ -443,8 +443,8 @@ public class TraceabilityDetailActivity extends BaseActivity {
             btnUploadDocuments.setVisibility(View.GONE);
         }
         View edit = findViewById(R.id.btnHeaderEdit);
-        if (edit != null) edit.setVisibility(sessionManager.canEditData() && !held ? View.VISIBLE : View.GONE);
-        if (btnGenerateDocuments != null) btnGenerateDocuments.setVisibility(sessionManager.canEditData() && !held ? View.VISIBLE : View.GONE);
+        if (edit != null) edit.setVisibility(com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole()) && !held ? View.VISIBLE : View.GONE);
+        if (btnGenerateDocuments != null) btnGenerateDocuments.setVisibility(com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole()) && !held ? View.VISIBLE : View.GONE);
     }
 
     private boolean isHeldOrDisposed() {
@@ -614,8 +614,8 @@ public class TraceabilityDetailActivity extends BaseActivity {
         }
 
         // Role-based UI
-        if (!sessionManager.canEditData()) {
-            btnDelete.setVisibility(View.GONE);
+        btnDelete.setVisibility(com.afrinuts.farmos.utils.AccessMap.canDeleteTraceability(sessionManager.getUserRole()) ? View.VISIBLE : View.GONE);
+        if (!com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole())) {
             findViewById(R.id.btnHeaderEdit).setVisibility(View.GONE);
         }
     }

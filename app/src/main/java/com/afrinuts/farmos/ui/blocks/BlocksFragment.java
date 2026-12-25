@@ -372,6 +372,11 @@ public class BlocksFragment extends Fragment {
      * Show the Add Block dialog with the next available block name pre-filled
      */
     public void showAddBlockDialog() {
+        com.afrinuts.farmos.utils.SessionManager accessSession = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        if (!com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_BLOCK", accessSession.getUserRole(), accessSession.getBusinessRoles())) {
+            android.widget.Toast.makeText(requireContext(), "Farm records are read-only for your role.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         if (currentFarm != null && getView() != null) {
             getNextAvailableBlockName(blockName -> {
                 requireActivity().runOnUiThread(() -> {

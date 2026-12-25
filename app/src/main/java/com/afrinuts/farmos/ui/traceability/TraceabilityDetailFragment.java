@@ -254,11 +254,11 @@ public class TraceabilityDetailFragment extends Fragment {
         actions.setOrientation(LinearLayout.VERTICAL);
         actions.setPadding(0, dp(8), 0, dp(8));
         LinearLayout footerRow = new LinearLayout(requireContext());
-        if (session.canEditData()) addAction(footerRow, "Share", () -> shareTraceability(), false);
+        if (true) addAction(footerRow, "Share", () -> shareTraceability(), false);
         addAction(footerRow, "View Batch", () -> viewBatch(), false);
         actions.addView(footerRow);
         MaterialButton delete = makeButton("Delete", false, true);
-        delete.setVisibility(session.canEditData() ? View.VISIBLE : View.GONE);
+        delete.setVisibility(com.afrinuts.farmos.utils.AccessMap.canDeleteTraceability(session.getUserRole()) ? View.VISIBLE : View.GONE);
         delete.setOnClickListener(v -> confirmDelete());
         LinearLayout.LayoutParams deleteLp = new LinearLayout.LayoutParams(-1, dp(58));
         deleteLp.topMargin = dp(8);
@@ -299,17 +299,17 @@ public class TraceabilityDetailFragment extends Fragment {
         View share = view.findViewById(R.id.btnHeaderShare);
         if (share != null) {
             share.setOnClickListener(v -> shareTraceability());
-            share.setVisibility(session.canEditData() ? View.VISIBLE : View.GONE);
+            share.setVisibility(View.VISIBLE);
         }
         View edit = view.findViewById(R.id.btnHeaderEdit);
         if (edit != null) {
-            edit.setVisibility(session.canEditData() ? View.VISIBLE : View.GONE);
+            edit.setVisibility(com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole()) ? View.VISIBLE : View.GONE);
             edit.setOnClickListener(v -> showEditDialog());
         }
         View generate = view.findViewById(R.id.btnGenerateDocuments);
         if (generate != null) {
             generate.setOnClickListener(v -> showGenerateDialog());
-            generate.setVisibility(session.canEditData() ? View.VISIBLE : View.GONE);
+            generate.setVisibility(com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole()) ? View.VISIBLE : View.GONE);
         }
         View copy = view.findViewById(R.id.ivCopyCode);
         if (copy != null) copy.setOnClickListener(v -> Toast.makeText(requireContext(), "Verification code copied", Toast.LENGTH_SHORT).show());
@@ -400,7 +400,7 @@ public class TraceabilityDetailFragment extends Fragment {
         if (docs != null) docs.setVisibility(View.VISIBLE);
         View viewBatch = root.findViewById(R.id.btnViewBatch);
         if (viewBatch != null) viewBatch.setVisibility(batch != null ? View.VISIBLE : View.GONE);
-        boolean canEdit = session.canEditData();
+        boolean canEdit = com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole());
         View headerEdit = root.findViewById(R.id.btnHeaderEdit);
         if (headerEdit != null) headerEdit.setVisibility(canEdit && !held && !disposed ? View.VISIBLE : View.GONE);
         setShippingAction(R.id.btnSetExportDate, "Set export date", canEdit && !held && !disposed, false);
@@ -502,21 +502,21 @@ public class TraceabilityDetailFragment extends Fragment {
     }
 
     private void showEditDialog() {
-        if (!session.canEditData()) return;
+        if (!com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole())) return;
         if (qualityDisposed || (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) { Toast.makeText(requireContext(), "Held — quality investigation", Toast.LENGTH_LONG).show(); return; }
         EditShippingDialog dialog = EditShippingDialog.newInstance(traceabilityId);
         dialog.setOnShippingUpdatedListener(this::loadData);
         dialog.show(getParentFragmentManager(), "TraceEditShipping");
     }
     private void showUploadDialog() {
-        if (!session.canEditData()) return;
+        if (!com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole())) return;
         if (qualityDisposed || (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) { Toast.makeText(requireContext(), "Held — quality investigation", Toast.LENGTH_LONG).show(); return; }
         UploadDocumentDialog dialog = UploadDocumentDialog.newInstance(traceabilityId);
         dialog.setOnDocumentUploadedListener(this::loadData);
         dialog.show(getParentFragmentManager(), "TraceUploadDocuments");
     }
     private void showGenerateDialog() {
-        if (!session.canEditData()) return;
+        if (!com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole())) return;
         if (qualityDisposed || (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) { Toast.makeText(requireContext(), "Held — quality investigation", Toast.LENGTH_LONG).show(); return; }
         GenerateDocumentDialog dialog = GenerateDocumentDialog.newInstance();
         dialog.setListener(this::generateDocument);
@@ -524,7 +524,7 @@ public class TraceabilityDetailFragment extends Fragment {
     }
 
     private void generateDocument(String type) {
-        if (!session.canEditData()) return;
+        if (!com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole())) return;
         if (traceability == null || qualityBatch == null) {
             Toast.makeText(requireContext(), "Batch details are not available", Toast.LENGTH_SHORT).show();
             return;

@@ -205,7 +205,7 @@ public class TasksListActivity extends BaseActivity {
     private void setupFab() {
         FloatingActionButton fab = findViewById(R.id.fabAddTask);
 
-        if (sessionManager.canEditData()) {
+        if (com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_TASK", sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             fab.setVisibility(View.VISIBLE);
             fab.setOnClickListener(v -> {
                 if (currentFarm != null) {

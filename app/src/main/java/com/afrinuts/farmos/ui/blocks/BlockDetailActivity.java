@@ -341,8 +341,8 @@ public class BlockDetailActivity extends BaseActivity {
                 if (loadedBlock != null) {
                     block = loadedBlock;
 
-                    findViewById(R.id.farmDetailEdit).setVisibility(
-                            sessionManager.isInvestor() ? View.GONE : View.VISIBLE);
+                    boolean canEditFarm = com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles());
+                    findViewById(R.id.farmDetailEdit).setVisibility(canEditFarm ? View.VISIBLE : View.GONE);
 
                     long correctFarmId = block.getFarmId();
                     if (correctFarmId != farmId) {
@@ -356,7 +356,7 @@ public class BlockDetailActivity extends BaseActivity {
                     loadPhotoCount();
                     setFieldsEditable(false);
 
-                    if (sessionManager.isInvestor()) {
+                    if (!canEditFarm) {
                         btnEdit.setVisibility(View.GONE);
                         btnDelete.setVisibility(View.GONE);
                     }
@@ -621,7 +621,7 @@ public class BlockDetailActivity extends BaseActivity {
     }
 
     private void handleStatusBadgeClick() {
-        if (!sessionManager.canEditData()) {
+        if (!com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             Snackbar.make(findViewById(android.R.id.content),
                     "You don't have permission to edit", Snackbar.LENGTH_SHORT).show();
             return;
@@ -661,7 +661,7 @@ public class BlockDetailActivity extends BaseActivity {
     }
 
     private void enableEditMode(boolean enable) {
-        if (!sessionManager.canEditData()) {
+        if (!com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             Snackbar.make(findViewById(android.R.id.content),
                     "You don't have permission to edit", Snackbar.LENGTH_SHORT).show();
             return;
@@ -672,7 +672,7 @@ public class BlockDetailActivity extends BaseActivity {
         btnEdit.setVisibility(enable ? View.GONE : View.VISIBLE);
         btnSave.setVisibility(enable ? View.VISIBLE : View.GONE);
         findViewById(R.id.farmDetailEdit).setVisibility(
-                enable || sessionManager.isInvestor() ? View.GONE : View.VISIBLE);
+                enable || !com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles()) ? View.GONE : View.VISIBLE);
 
         statusBadge.setMinHeight(dp(48));
         statusBadge.setClickable(true);

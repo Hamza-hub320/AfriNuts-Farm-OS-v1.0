@@ -399,7 +399,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void navigateToAnalytics() {
-        if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(3, sessionManager.getUserRole())) {
+        if (!com.afrinuts.farmos.utils.AccessMap.canOpenHub(3, sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             android.widget.Toast.makeText(this, com.afrinuts.farmos.utils.AccessMap.hubDeniedMessage(3), android.widget.Toast.LENGTH_LONG).show();
             return;
         }

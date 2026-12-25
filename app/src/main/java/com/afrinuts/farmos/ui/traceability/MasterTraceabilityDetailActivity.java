@@ -104,12 +104,11 @@ public class MasterTraceabilityDetailActivity extends BaseActivity {
         btnDelete.setOnClickListener(v -> confirmDelete());
         btnGenerateQR.setOnClickListener(v -> generateQRCode());
         btnGenerateQRBottom.setOnClickListener(v -> generateQRCode());
-        if (!sessionManager.canEditData()) {
-            headerShare.setVisibility(View.GONE);
-            btnShare.setVisibility(View.GONE);
-            btnGenerateQR.setVisibility(View.GONE);
-            btnGenerateQRBottom.setVisibility(View.GONE);
-        }
+        boolean canEditTrace = com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole());
+        headerShare.setVisibility(View.VISIBLE);
+        btnShare.setVisibility(View.VISIBLE);
+        btnGenerateQR.setVisibility(canEditTrace ? View.VISIBLE : View.GONE);
+        btnGenerateQRBottom.setVisibility(canEditTrace ? View.VISIBLE : View.GONE);
     }
 
     private void loadData() {
@@ -166,7 +165,7 @@ public class MasterTraceabilityDetailActivity extends BaseActivity {
         populateMasterBatchRows();
 
         // Role-based UI
-        if (!sessionManager.canEditData()) {
+        if (!com.afrinuts.farmos.utils.AccessMap.canDeleteTraceability(sessionManager.getUserRole())) {
             btnDelete.setVisibility(View.GONE);
         }
     }

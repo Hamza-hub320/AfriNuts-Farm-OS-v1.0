@@ -70,7 +70,7 @@ public class BlockDetailFragment extends Fragment {
         statusBadge.setFocusable(true);
         statusBadge.setOnClickListener(v -> {
             if (block == null) return;
-            if (!session.canEditData()) {
+            if (!com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(session.getUserRole(), session.getBusinessRoles())) {
                 Snackbar.make(root, "You don't have permission to edit", Snackbar.LENGTH_SHORT).show();
                 return;
             }
@@ -114,7 +114,7 @@ public class BlockDetailFragment extends Fragment {
     private void text(int id,String value){((android.widget.TextView)root.findViewById(id)).setText(value);}
     private String date(Long value){return value==null||value<=0?"Not recorded":new SimpleDateFormat("MMM dd, yyyy",Locale.getDefault()).format(new Date(value));}
     private void loadFarmName(long id){executor.execute(()->{FarmEntity f=AppDatabase.getInstance(requireContext()).farmDao().getFarmById(id);if(!isAdded()||f==null)return;requireActivity().runOnUiThread(()->{if(root!=null)text(R.id.farmInfoText,String.format(Locale.getDefault(),"%s · Size: %.1f ha",f.getName(),block.getHectareSize()));});});}
-    private void setEditing(boolean value){if(!session.canEditData()){Snackbar.make(root,"You don't have permission to edit",Snackbar.LENGTH_SHORT).show();return;}editing=value;edit.setVisibility(value?View.GONE:View.VISIBLE);save.setVisibility(value?View.VISIBLE:View.GONE);survival.setEnabled(value);replacements.setEnabled(value);notes.setEnabled(value);}
+    private void setEditing(boolean value){if(!com.afrinuts.farmos.utils.AccessMap.canEditFarmRecords(session.getUserRole(), session.getBusinessRoles())){Snackbar.make(root,"You don't have permission to edit",Snackbar.LENGTH_SHORT).show();return;}editing=value;edit.setVisibility(value?View.GONE:View.VISIBLE);save.setVisibility(value?View.VISIBLE:View.GONE);survival.setEnabled(value);replacements.setEnabled(value);notes.setEnabled(value);}
     private void showStatusUpdate() {
         StatusUpdateDialog dialog = StatusUpdateDialog.newInstance(block);
         dialog.setOnStatusUpdatedListener(updated -> blocks.updateBlock(updated).thenRun(() -> {

@@ -89,6 +89,10 @@ public class ReportDetailFragment extends Fragment {
     }
 
     @Nullable @Override public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle state) {
+        if (isFinancialType(reportType) && !canReadFinancialReports()) {
+            Toast.makeText(requireContext(), com.afrinuts.farmos.utils.AccessMap.financialReportsDeniedMessage(), Toast.LENGTH_LONG).show();
+            return new View(requireContext());
+        }
         View root = inflater.inflate(R.layout.fragment_report_detail_tablet, container, false);
         database = AppDatabase.getInstance(requireContext());
         title = root.findViewById(R.id.tvReportTitle); subtitle = root.findViewById(R.id.tvReportSubtitle);
@@ -100,17 +104,22 @@ public class ReportDetailFragment extends Fragment {
         root.findViewById(R.id.btnThisYear).setOnClickListener(v -> setRange(R.id.btnThisYear));
         root.findViewById(R.id.btnThisMonth).setOnClickListener(v -> setRange(R.id.btnThisMonth));
         startDate.setOnClickListener(v -> pickDate(true)); endDate.setOnClickListener(v -> pickDate(false));
-        boolean mayGenerate = new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditData();
+        boolean mayGenerate = canReadFinancialReports();
         generateButton.setVisibility(mayGenerate ? View.VISIBLE : View.GONE);
         generateButton.setOnClickListener(v -> { if (mayGenerate) generate(); });
         downloadButton.setOnClickListener(v -> savePdf()); shareButton.setOnClickListener(v -> sharePdf());
         setRangeStyles(R.id.btnAllTime); updateLabels(); updateTypeUi();
         downloadButton.setEnabled(false); shareButton.setEnabled(false); downloadButton.setAlpha(.5f); shareButton.setAlpha(.5f);
-        loadData();
+        if (isFinancialType(reportType) && canReadFinancialReports()) loadData();
+        else if (!isFinancialType(reportType)) loadData();
         return root;
     }
 
     public void setReportType(String type) {
+        if (isFinancialType(type) && !canReadFinancialReports()) {
+            if (getContext() != null) Toast.makeText(requireContext(), com.afrinuts.farmos.utils.AccessMap.financialReportsDeniedMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
         if (!reportType.equals(type)) {
             generatedFile = null;
             if (downloadButton != null) { downloadButton.setEnabled(false); downloadButton.setAlpha(.5f); }
@@ -170,13 +179,20 @@ public class ReportDetailFragment extends Fragment {
         subtitle.setText("Generated report · " + dateFormat.format(start.getTime()) + " – " + dateFormat.format(end.getTime()));
     }
 
+    private boolean isFinancialType(String type) { return "FINANCIAL".equals(type) || "SUMMARY".equals(type); }
+    private boolean canReadFinancialReports() {
+        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        return com.afrinuts.farmos.utils.AccessMap.canViewFinancialReports(session.getUserRole(), session.getBusinessRoles());
+    }
+
     private void loadData() {
+        if (isFinancialType(reportType) && !canReadFinancialReports()) return;
         executor.execute(() -> {
             FarmEntity loadedFarm = database.farmDao().getFirstFarm();
             if (loadedFarm == null || !isAdded()) return;
             List<BlockEntity> loadedBlocks = database.blockDao().getBlocksByFarmId(loadedFarm.getId());
-            List<ExpenseEntity> loadedExpenses = database.expenseDao().getExpensesByFarmId(loadedFarm.getId());
-            List<RevenueEntity> loadedRevenues = database.revenueDao().getRevenuesByFarmId(loadedFarm.getId());
+            List<ExpenseEntity> loadedExpenses = canReadFinancialReports() ? database.expenseDao().getExpensesByFarmId(loadedFarm.getId()) : new ArrayList<>();
+            List<RevenueEntity> loadedRevenues = canReadFinancialReports() ? database.revenueDao().getRevenuesByFarmId(loadedFarm.getId()) : new ArrayList<>();
             List<TaskEntity> loadedTasks = database.taskDao().getTasksByFarmId(loadedFarm.getId());
             List<QualityBatchEntity> loadedQuality = database.qualityBatchDao().getActiveBatchesByFarmId(loadedFarm.getId());
             for (QualityBatchEntity batch : loadedQuality) if (batch.getSupplierId() != null) {
@@ -211,7 +227,7 @@ public class ReportDetailFragment extends Fragment {
     }
 
     private void generate() {
-        if (!new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditData()) return;
+        if (isFinancialType(reportType) && !canReadFinancialReports()) { Toast.makeText(requireContext(), com.afrinuts.farmos.utils.AccessMap.financialReportsDeniedMessage(), Toast.LENGTH_LONG).show(); return; }
         if (farm == null) { Snackbar.make(requireView(), "Loading report data…", Snackbar.LENGTH_SHORT).show(); return; }
         if (start.after(end)) { Snackbar.make(requireView(), "Start date cannot be after end date", Snackbar.LENGTH_SHORT).show(); return; }
         generateButton.setEnabled(false); ((TextView) generateButton).setText("Generating…");
@@ -334,10 +350,12 @@ public class ReportDetailFragment extends Fragment {
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
 
     private void savePdf(){
+        if (isFinancialType(reportType) && !canReadFinancialReports()) { Toast.makeText(requireContext(), com.afrinuts.farmos.utils.AccessMap.financialReportsDeniedMessage(), Toast.LENGTH_LONG).show(); return; }
         if(generatedFile==null)return;
         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/pdf");intent.putExtra(Intent.EXTRA_TITLE,generatedFile.getName());savePdfLauncher.launch(intent);
     }
     private void sharePdf(){
+        if (isFinancialType(reportType) && !canReadFinancialReports()) { Toast.makeText(requireContext(), com.afrinuts.farmos.utils.AccessMap.financialReportsDeniedMessage(), Toast.LENGTH_LONG).show(); return; }
         if(generatedFile==null)return;
         try{Uri uri=FileProvider.getUriForFile(requireContext(),"com.afrinuts.farmos.fileprovider",generatedFile);Intent send=new Intent(Intent.ACTION_SEND);send.setType("application/pdf");send.putExtra(Intent.EXTRA_STREAM,uri);send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(send,"Share PDF"));}
         catch(Exception e){Toast.makeText(requireContext(),"Could not share PDF: "+e.getMessage(),Toast.LENGTH_LONG).show();}

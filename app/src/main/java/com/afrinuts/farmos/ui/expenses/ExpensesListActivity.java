@@ -63,7 +63,7 @@ public class ExpensesListActivity extends BaseSyncActivity {
     @Override
     protected boolean checkRoleAccess() {
         return com.afrinuts.farmos.utils.AccessMap.canOpenScreen(
-                getClass().getSimpleName(), sessionManager.getUserRole());
+                getClass().getSimpleName(), sessionManager.getUserRole(), sessionManager.getBusinessRoles());
     }
 
     @Override
@@ -112,7 +112,7 @@ public class ExpensesListActivity extends BaseSyncActivity {
         FloatingActionButton fabAdd = findViewById(R.id.fabAddExpense);
 
         // Only show FAB if user can edit (Owners and Managers can edit)
-        if (sessionManager.canEditData()) {
+        if (com.afrinuts.farmos.utils.AccessMap.canManageFinancialRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             fabAdd.setVisibility(View.VISIBLE);
             fabAdd.setOnClickListener(v -> {
                 if (currentFarm != null) {

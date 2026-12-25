@@ -140,6 +140,12 @@ public class CreateMasterTraceabilityDialog extends com.afrinuts.farmos.ui.farm.
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        com.afrinuts.farmos.utils.SessionManager accessSession = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        if (!com.afrinuts.farmos.utils.AccessMap.canCreateMasterTraceability(accessSession.getUserRole())) {
+            android.widget.Toast.makeText(requireContext(), "Only the CEO and Owner can create master traceability.", android.widget.Toast.LENGTH_LONG).show();
+            dismissAllowingStateLoss();
+            return super.onCreateDialog(savedInstanceState);
+        }
         View view = LayoutInflater.from(getContext()).inflate(R.layout.dialog_create_master_traceability, null);
 
         initViews(view);

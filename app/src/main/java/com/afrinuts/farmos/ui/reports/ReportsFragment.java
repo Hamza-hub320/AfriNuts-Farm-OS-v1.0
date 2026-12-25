@@ -53,6 +53,7 @@ public class ReportsFragment extends Fragment {
     private OnReportSelectedListener reportSelectedListener;
     private boolean tabletMode;
     private boolean qcOfficer;
+    private boolean canReadFinancial;
 
     private AppDatabase database;
     private FarmEntity currentFarm;
@@ -89,7 +90,9 @@ public class ReportsFragment extends Fragment {
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
         tabletMode = getResources().getConfiguration().smallestScreenWidthDp >= 600;
-        qcOfficer = new SessionManager(requireContext()).isQCOfficer();
+        SessionManager session = new SessionManager(requireContext());
+        qcOfficer = session.isQCOfficer();
+        canReadFinancial = com.afrinuts.farmos.utils.AccessMap.canViewFinancialReports(session.getUserRole(), session.getBusinessRoles());
         View view = inflater.inflate(R.layout.fragment_reports, container, false);
 
         database = AppDatabase.getInstance(requireContext());
@@ -118,6 +121,8 @@ public class ReportsFragment extends Fragment {
 
     private void setupTabletReportList() {
         isDateRangeValid = true;
+        cardFarmSummary.setVisibility(canReadFinancial ? View.VISIBLE : View.GONE);
+        cardFinancialStatement.setVisibility(canReadFinancial ? View.VISIBLE : View.GONE);
         CardView[] tabletCards = {cardFarmSummary, cardFinancialStatement, cardQualityReport, cardTraceabilityReport};
         for (CardView card : tabletCards) { card.setEnabled(true); card.setAlpha(1f); }
         cardFarmSummary.setOnClickListener(v -> selectTabletReport("SUMMARY", cardFarmSummary));
@@ -149,11 +154,8 @@ public class ReportsFragment extends Fragment {
         cardFinancialStatement = view.findViewById(R.id.cardFinancialStatement);
         cardQualityReport = view.findViewById(R.id.cardQualityReport);
         cardTraceabilityReport = view.findViewById(R.id.cardTraceabilityReport);
-        if (qcOfficer) {
-            cardFarmSummary.setVisibility(View.GONE);
-            cardFinancialStatement.setVisibility(View.GONE);
-            cardTraceabilityReport.setVisibility(View.GONE);
-        }
+        cardFarmSummary.setVisibility(canReadFinancial ? View.VISIBLE : View.GONE);
+        cardFinancialStatement.setVisibility(canReadFinancial ? View.VISIBLE : View.GONE);
         toggleDateRange = view.findViewById(R.id.toggleDateRange);
         etStartDate = view.findViewById(R.id.etStartDate);
         etEndDate = view.findViewById(R.id.etEndDate);
@@ -289,8 +291,8 @@ public class ReportsFragment extends Fragment {
             FarmEntity farm = database.farmDao().getFirstFarm();
             if (farm != null) {
                 List<BlockEntity> blocks = database.blockDao().getBlocksByFarmId(farm.getId());
-                List<ExpenseEntity> expenses = database.expenseDao().getExpensesByFarmId(farm.getId());
-                List<RevenueEntity> revenues = database.revenueDao().getRevenuesByFarmId(farm.getId());
+                List<ExpenseEntity> expenses = canReadFinancial ? database.expenseDao().getExpensesByFarmId(farm.getId()) : java.util.Collections.emptyList();
+                List<RevenueEntity> revenues = canReadFinancial ? database.revenueDao().getRevenuesByFarmId(farm.getId()) : java.util.Collections.emptyList();
                 List<TaskEntity> tasks = database.taskDao().getTasksByFarmId(farm.getId());
                 List<QualityBatchEntity> qualityBatches = database.qualityBatchDao().getActiveBatchesByFarmId(farm.getId());
                 for (QualityBatchEntity batch : qualityBatches) {
@@ -322,7 +324,14 @@ public class ReportsFragment extends Fragment {
     }
 
     private void generateReport() {
-        if (!new com.afrinuts.farmos.utils.SessionManager(requireContext()).canEditData()) {
+        if (("SUMMARY".equals(selectedReportType) || "FINANCIAL".equals(selectedReportType)) && !canReadFinancial) {
+            Toast.makeText(requireContext(), com.afrinuts.farmos.utils.AccessMap.financialReportsDeniedMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!canReadFinancial && !"QUALITY".equals(selectedReportType) && !"TRACEABILITY".equals(selectedReportType)) return;
+        boolean canManageRecords = com.afrinuts.farmos.utils.AccessMap.canManageFinancialRecords(
+                new SessionManager(requireContext()).getUserRole(), new SessionManager(requireContext()).getBusinessRoles());
+        if (tabletMode || !canManageRecords) {
             if (getResources().getConfiguration().smallestScreenWidthDp >= 600 && reportSelectedListener != null)
                 reportSelectedListener.onReportSelected(selectedReportType);
             else {

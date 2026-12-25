@@ -62,7 +62,7 @@ public class RevenuesListActivity extends BaseActivity {
     @Override
     protected boolean checkRoleAccess() {
         return com.afrinuts.farmos.utils.AccessMap.canOpenScreen(
-                getClass().getSimpleName(), sessionManager.getUserRole());
+                getClass().getSimpleName(), sessionManager.getUserRole(), sessionManager.getBusinessRoles());
     }
 
     @Override
@@ -168,7 +168,7 @@ public class RevenuesListActivity extends BaseActivity {
     private void setupFab() {
         FloatingActionButton fab = findViewById(R.id.fabAddRevenue);
 
-        if (sessionManager.canEditData()) {
+        if (com.afrinuts.farmos.utils.AccessMap.canManageFinancialRecords(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) {
             fab.setVisibility(View.VISIBLE);
             fab.setOnClickListener(v -> {
                 if (currentFarm != null) {

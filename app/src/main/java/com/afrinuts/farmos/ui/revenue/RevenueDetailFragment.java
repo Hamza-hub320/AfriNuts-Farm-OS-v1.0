@@ -136,10 +136,13 @@ public class RevenueDetailFragment extends Fragment {
             View supplierAction = root.findViewById(R.id.btnViewSupplier);
             if (supplierAction != null) supplierAction.setVisibility(item.getSupplierId() == null ? View.GONE : View.VISIBLE);
         }
+        boolean canManageRecords = com.afrinuts.farmos.utils.AccessMap.canManageFinancialRecords(
+                new com.afrinuts.farmos.utils.SessionManager(requireContext()).getUserRole(),
+                new com.afrinuts.farmos.utils.SessionManager(requireContext()).getBusinessRoles());
         View delete = root.findViewById(R.id.btnDelete);
-        if (delete != null) delete.setOnClickListener(v -> confirmDelete());
+        if (delete != null) { delete.setVisibility(canManageRecords ? View.VISIBLE : View.GONE); delete.setOnClickListener(v -> confirmDelete()); }
         View edit = root.findViewById(R.id.btnEdit);
-        if (edit != null) edit.setOnClickListener(v -> openPhoneDetail());
+        if (edit != null) { edit.setVisibility(canManageRecords ? View.VISIBLE : View.GONE); edit.setOnClickListener(v -> openPhoneDetail()); }
         View batch = root.findViewById(R.id.btnViewBatch);
         if (batch != null) batch.setOnClickListener(v -> openBatch());
         View supplierAction = root.findViewById(R.id.btnViewSupplier);
@@ -185,6 +188,8 @@ public class RevenueDetailFragment extends Fragment {
         intent.putExtra(SupplierDetailActivity.EXTRA_SUPPLIER_ID, revenue.getSupplierId()); startActivity(intent);
     }
     private void confirmDelete() {
+        com.afrinuts.farmos.utils.SessionManager current = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        if (!com.afrinuts.farmos.utils.AccessMap.canManageFinancialRecords(current.getUserRole(), current.getBusinessRoles())) return;
         new MaterialAlertDialogBuilder(requireContext()).setTitle("Delete revenue")
                 .setMessage("Delete this revenue record?").setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete", (d, w) -> {
