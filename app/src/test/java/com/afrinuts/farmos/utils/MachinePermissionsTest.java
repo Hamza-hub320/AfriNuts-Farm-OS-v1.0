@@ -14,7 +14,13 @@ public class MachinePermissionsTest {
         assertFalse(AccessMap.canManageMachines(UserRole.MANAGER, "Sales"));
     }
     @Test public void operatingRolesHaveScopedPermissions() {
-        for (UserRole role : new UserRole[]{UserRole.SUPERVISOR, UserRole.OPERATOR}) {
+        assertFalse(AccessMap.canViewMachines(UserRole.SUPERVISOR, ""));
+        assertFalse(AccessMap.canRecordDowntime(UserRole.SUPERVISOR, ""));
+        assertTrue(AccessMap.canViewMachines(UserRole.SUPERVISOR, "NDC_SUPERVISOR"));
+        assertTrue(AccessMap.canRecordDowntime(UserRole.SUPERVISOR, "NDC_SUPERVISOR"));
+        assertFalse(AccessMap.canViewMachines(UserRole.SUPERVISOR, "FIELD_SUPERVISOR"));
+        assertFalse(AccessMap.canRecordDowntime(UserRole.SUPERVISOR, "FIELD_SUPERVISOR"));
+        for (UserRole role : new UserRole[]{UserRole.OPERATOR}) {
             assertTrue(AccessMap.canViewMachines(role, ""));
             assertTrue(AccessMap.canRecordDowntime(role, ""));
             assertFalse(AccessMap.canManageMachines(role, ""));
@@ -51,7 +57,8 @@ public class MachinePermissionsTest {
         u.setPlantStage(4);
         assertTrue(MachineStore.canEditDowntime(u,d));
         d.createdById="other";assertFalse(MachineStore.canEditDowntime(u,d));
-        u.setRole(UserRole.SUPERVISOR);assertTrue(MachineStore.canEditDowntime(u,d));
+        u.setRole(UserRole.SUPERVISOR);assertFalse(MachineStore.canEditDowntime(u,d));
+        u.setBusinessRoles("NDC_SUPERVISOR");assertTrue(MachineStore.canEditDowntime(u,d));
         u.setRole(UserRole.OWNER);assertTrue(MachineStore.canEditDowntime(u,d));
         u.setFarmId(2);assertFalse(MachineStore.canEditDowntime(u,d));
         u.setFarmId(1);d.deletedAt=1;assertFalse(MachineStore.canEditDowntime(u,d));

@@ -10,6 +10,7 @@ public class WarehouseSupervisorOverrideTest {
     @Test public void supervisorRequiresTypedReason() {
         SessionManager session=mock(SessionManager.class);
         when(session.getUserRole()).thenReturn(UserRole.SUPERVISOR);
+        when(session.isNdcSupervisor()).thenReturn(true);
         assertFalse(WarehouseSupervisorOverride.valid(session,null));
         assertFalse(WarehouseSupervisorOverride.valid(session,"Directed putaway"));
         assertFalse(WarehouseSupervisorOverride.valid(session,"Supervisor override:  "));
@@ -18,6 +19,13 @@ public class WarehouseSupervisorOverrideTest {
         assertTrue(reason.contains("Forklift unavailable"));
         assertTrue(reason.contains("Role: SUPERVISOR"));
         assertFalse(WarehouseSupervisorOverride.valid(session,"Supervisor override:  · Role: SUPERVISOR"));
+    }
+    @Test public void fieldAndUnassignedSupervisorsDoNotNeedWarehouseOverride() {
+        SessionManager session=mock(SessionManager.class);
+        when(session.getUserRole()).thenReturn(UserRole.SUPERVISOR);
+        when(session.isNdcSupervisor()).thenReturn(false);
+        assertTrue(WarehouseSupervisorOverride.valid(session,null));
+        assertTrue(WarehouseSupervisorOverride.valid(session,"Directed putaway"));
     }
     @Test public void driverDoesNotNeedOverride() {
         SessionManager session=mock(SessionManager.class);

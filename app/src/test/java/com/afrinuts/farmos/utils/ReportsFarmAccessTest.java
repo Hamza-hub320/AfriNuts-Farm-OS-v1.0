@@ -66,13 +66,17 @@ public class ReportsFarmAccessTest {
         assertTrue(AccessMap.isFarmSeeOnly(UserRole.COMPLIANCE_OFFICER, ""));
         assertFalse(AccessMap.isFarmSeeOnly(UserRole.MANAGER, "FARM_DIRECTOR"));
         assertFalse(AccessMap.isFarmSeeOnly(UserRole.CEO, ""));
-        for (String action : new String[]{"ADD_BLOCK", "ADD_TASK", "ADD_SUPPLIER"}) {
+        for (String action : new String[]{"ADD_BLOCK", "ADD_SUPPLIER"}) {
             assertFalse(action, AccessMap.canUseFab(action, UserRole.MANAGER, "CFO"));
             assertFalse(action, AccessMap.canUseFab(action, UserRole.MANAGER, "COMMERCIAL_DIRECTOR"));
             assertFalse(action, AccessMap.canUseFab(action, UserRole.MANAGER, "NDC_MANAGER"));
             assertFalse(action, AccessMap.canUseFab(action, UserRole.MANAGER, ""));
             assertFalse(action, AccessMap.canUseFab(action, UserRole.COMPLIANCE_OFFICER, ""));
         }
+        for (String role : new String[]{"CFO", "COMMERCIAL_DIRECTOR", "NDC_MANAGER", ""})
+            assertTrue("Managers may create tasks in their assigned/default area",
+                    AccessMap.canUseFab("ADD_TASK", UserRole.MANAGER, role));
+        assertFalse(AccessMap.canUseFab("ADD_TASK", UserRole.COMPLIANCE_OFFICER, ""));
         assertTrue(AccessMap.canUseFab("ADD_BLOCK", UserRole.MANAGER, "FARM_DIRECTOR"));
         assertTrue(AccessMap.canUseFab("ADD_SUPPLIER", UserRole.FIELD_OFFICER, ""));
         assertTrue(AccessMap.canUseFab("ADD_TASK", UserRole.WORKER, ""));

@@ -27,10 +27,12 @@ public class PlantAccessTest {
         assertFalse(AccessMap.canManageMachines(UserRole.MANAGER, "NDC_MANAGER"));
         assertArrayEquals(new String[]{"WAREHOUSE"}, AccessMap.hubTabs(5, UserRole.FORKLIFT_OPERATOR));
         assertFalse(AccessMap.canOpenHub(5, UserRole.FIELD_OFFICER));
-        assertTrue(AccessMap.canOpenHub(5, UserRole.COMPLIANCE_OFFICER));
+        assertFalse(AccessMap.canOpenHub(5, UserRole.COMPLIANCE_OFFICER));
         assertTrue(AccessMap.canOpenHub(5, UserRole.OWNER));
         assertTrue(AccessMap.canOpenHub(5, UserRole.CEO));
-        assertTrue(AccessMap.canOpenHub(5, UserRole.SUPERVISOR));
+        assertFalse(AccessMap.canOpenHub(5, UserRole.SUPERVISOR));
+        assertTrue(AccessMap.canOpenHub(5, UserRole.SUPERVISOR, "NDC_SUPERVISOR"));
+        assertFalse(AccessMap.canOpenHub(5, UserRole.SUPERVISOR, "FIELD_SUPERVISOR"));
         assertTrue(AccessMap.canOpenHub(5, UserRole.QC_OFFICER));
         assertTrue(AccessMap.canOpenHub(5, UserRole.OPERATOR));
     }
