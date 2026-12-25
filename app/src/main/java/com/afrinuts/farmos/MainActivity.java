@@ -96,6 +96,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean isBound = false;
     private SyncStatusReceiver syncReceiver;
     private boolean isSyncInitialized = false;
+    private String lastPermissionDeniedSyncToast;
 
     private static ExecutorService backgroundExecutor;
 
@@ -414,8 +415,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean usesGreenRcnHero() {
         UserEntity.UserRole role = sessionManager.getUserRole();
         return role == UserEntity.UserRole.OWNER || role == UserEntity.UserRole.CEO
-                || role == UserEntity.UserRole.MANAGER || role == UserEntity.UserRole.SUPERVISOR
-                || role == UserEntity.UserRole.COMPLIANCE_OFFICER;
+                || role == UserEntity.UserRole.MANAGER || role == UserEntity.UserRole.SUPERVISOR;
     }
 
     private void configureRcnHero() {
@@ -475,8 +475,9 @@ public class MainActivity extends AppCompatActivity {
                     || !(((View) date.getParent()).getParent() instanceof View)
                     || !(((View) date.getParent()).getParent().getParent() instanceof LinearLayout)) return;
             LinearLayout content = (LinearLayout) ((View) date.getParent()).getParent().getParent();
+            for (int i = 1; i < content.getChildCount(); i++) content.getChildAt(i).setVisibility(View.GONE);
             View roleCard = getLayoutInflater().inflate(R.layout.view_forklift_overview, content, false);
-            content.addView(roleCard, Math.min(2, content.getChildCount()));
+            content.addView(roleCard, Math.min(1, content.getChildCount()));
             View hero = roleCard.findViewById(R.id.forkliftHero);
             ((TextView) roleCard.findViewById(R.id.roleOverviewTitle)).setText("Compliance Officer");
             ((TextView) roleCard.findViewById(R.id.roleOverviewPurpose))
@@ -2236,8 +2237,15 @@ public class MainActivity extends AppCompatActivity {
                     if (btnToolbarSync != null) {
                         animateSyncButton(btnToolbarSync, false);
                     }
-                    Toast.makeText(MainActivity.this,
-                            "Sync failed: " + error, Toast.LENGTH_SHORT).show();
+                    if (error != null && error.startsWith("PERMISSION_DENIED")) {
+                        if (!error.equals(lastPermissionDeniedSyncToast)) {
+                            lastPermissionDeniedSyncToast = error;
+                            Toast.makeText(MainActivity.this, "Sync failed: " + error, Toast.LENGTH_SHORT).show();
+                        }
+                    } else {
+                        Toast.makeText(MainActivity.this,
+                                "Sync failed: " + error, Toast.LENGTH_SHORT).show();
+                    }
                 });
             }
 

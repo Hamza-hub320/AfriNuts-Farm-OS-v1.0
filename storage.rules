@@ -1,0 +1,127 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function user() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
+    }
+    function active() { return signedIn() && user().get('isActive', true) != false; }
+    function sameFarm(farmId) { return active() && string(user().get('farmId', '')) == farmId; }
+    function roleIs(role) { return active() && user().get('role', '') == role; }
+    function businessRole(role) {
+      let r = user().get('businessRoles', []);
+      return (r is list && r.hasAny([role]))
+        || (r is string && r.matches('(?i)(^|.*,)[ ]*' + role + '[ ]*(,.*|$)'));
+    }
+    function internal(farmId) {
+      return sameFarm(farmId) && user().get('role', '') in ['OWNER', 'CEO', 'COMPLIANCE_OFFICER', 'MANAGER'];
+    }
+    function chief(farmId) {
+      return sameFarm(farmId) && (user().get('role', '') in ['OWNER', 'CEO']
+        || (user().get('role', '') == 'MANAGER' && businessRole('CFO')));
+    }
+    function commercial(farmId) {
+      return sameFarm(farmId) && user().get('role', '') == 'MANAGER' && businessRole('COMMERCIAL_DIRECTOR');
+    }
+    function certsReader(farmId) {
+      return sameFarm(farmId) && user().get('role', '') in ['OWNER', 'CEO', 'COMPLIANCE_OFFICER', 'MANAGER', 'QC_OFFICER'];
+    }
+    function certsEditor(farmId) {
+      return sameFarm(farmId) && user().get('role', '') in ['OWNER', 'CEO', 'COMPLIANCE_OFFICER'];
+    }
+    function certsDeleter(farmId) {
+      return sameFarm(farmId) && user().get('role', '') in ['OWNER', 'CEO'];
+    }
+    function fieldSupervisor(farmId) {
+      return sameFarm(farmId) && roleIs('SUPERVISOR') && businessRole('FIELD_SUPERVISOR')
+        && !businessRole('NDC_SUPERVISOR');
+    }
+    function ndcSupervisor(farmId) {
+      return sameFarm(farmId) && roleIs('SUPERVISOR') && businessRole('NDC_SUPERVISOR')
+        && !businessRole('FIELD_SUPERVISOR');
+    }
+    function sizeOk() { return request.resource.size <= 25 * 1024 * 1024; }
+    function photoTypeOk() { return request.resource.contentType == 'image/jpeg'; }
+    function certPhoto(farmId, photoName) {
+      let photoId = photoName.replace('.jpg', '');
+      let p = firestore.get(/databases/(default)/documents/farms/$(farmId)/photos/$(photoId)).data;
+      return p.keys().hasAny(['certificationId', 'auditId', 'inspectionId', 'verificationId']);
+    }
+
+    match /farms/{farmId}/photos/{photoName} {
+      allow get: if certsReader(farmId) || internal(farmId);
+      allow list: if false;
+      allow create, update: if (certsEditor(farmId) || internal(farmId)) && sizeOk() && photoTypeOk();
+      allow delete: if certPhoto(farmId, photoName)
+        ? certsDeleter(farmId) : internal(farmId);
+    }
+    match /farms/{farmId}/blocks/{blockId}/photos/{photoName} {
+      allow get: if internal(farmId);
+      allow list: if false;
+      allow create, update: if internal(farmId) && sizeOk() && photoTypeOk();
+      allow delete: if internal(farmId);
+    }
+    match /farms/{farmId}/tasks/{taskId}/photos/{photoName} {
+      function task() { return firestore.get(/databases/(default)/documents/farms/$(farmId)/tasks/$(taskId)).data; }
+      function taskRead() {
+        return internal(farmId) || (sameFarm(farmId) && user().get('role', '') == 'SUPERVISOR'
+          && ((fieldSupervisor(farmId) && task().get('workArea', '') in ['', 'FIELD'])
+            || (ndcSupervisor(farmId) && task().get('workArea', '') in ['', 'NDC'])));
+      }
+      function taskWrite() {
+        return internal(farmId) || (sameFarm(farmId) && user().get('role', '') == 'SUPERVISOR'
+          && ((fieldSupervisor(farmId) && task().get('workArea', '') == 'FIELD')
+            || (ndcSupervisor(farmId) && task().get('workArea', '') == 'NDC')));
+      }
+      allow get: if taskRead();
+      allow list: if false;
+      allow create, update: if taskWrite() && sizeOk() && photoTypeOk();
+      allow delete: if internal(farmId);
+    }
+    match /farms/{farmId}/expenses/{expenseId}/photos/{photoName} {
+      allow get: if chief(farmId);
+      allow list: if false;
+      allow create, update: if chief(farmId) && sizeOk() && photoTypeOk();
+      allow delete: if chief(farmId);
+    }
+    match /farms/{farmId}/supplier_inspections/{id}/evidence/{name} {
+      allow get: if internal(farmId) || (sameFarm(farmId) && (roleIs('FIELD_OFFICER') || fieldSupervisor(farmId)));
+      allow list: if false;
+      allow create, update: if (internal(farmId) || (sameFarm(farmId) && (roleIs('FIELD_OFFICER') || fieldSupervisor(farmId)))) && sizeOk();
+      allow delete: if internal(farmId);
+    }
+    match /farms/{farmId}/supplier_disputes/{id}/evidence/{name} {
+      allow get: if internal(farmId);
+      allow list: if false;
+      allow create, update: if internal(farmId) && sizeOk();
+      allow delete: if internal(farmId);
+    }
+    match /farms/{farmId}/certification_documents/{documentId}/{name} {
+      allow get: if certsReader(farmId);
+      allow list: if false;
+      allow create, update: if certsEditor(farmId) && sizeOk();
+      allow delete: if certsDeleter(farmId);
+    }
+    match /farms/{farmId}/compliance_verifications/{id}/evidence/{name} {
+      allow get: if certsReader(farmId);
+      allow list: if false;
+      allow create, update: if certsEditor(farmId) && sizeOk();
+      allow delete: if certsDeleter(farmId);
+    }
+    match /farms/{farmId}/documents/finance/{name} {
+      allow get: if chief(farmId) || commercial(farmId);
+      allow list: if false;
+      allow create, update: if (chief(farmId) || commercial(farmId)) && sizeOk();
+      allow delete: if false;
+    }
+    match /farms/{farmId}/documents/{name} {
+      allow get: if internal(farmId);
+      allow list: if false;
+      allow create, update: if internal(farmId) && sizeOk();
+      allow delete: if false;
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

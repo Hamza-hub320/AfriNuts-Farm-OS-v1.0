@@ -387,11 +387,12 @@ service cloud.firestore {
     function financeTraceFieldsClean(data) {
       return data.get('buyer', null) == null && data.get('destination', null) == null
         && data.get('revenueId', null) == null && data.get('pricePerKg', 0) == 0
-        && data.get('totalAmount', 0) == 0;
+        && data.get('totalAmount', 0) == 0 && data.get('receivedBy', null) == null
+        && data.get('shipmentName', null) == null;
     }
     function financeTraceFieldsUnchanged() {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-        'buyer','destination','pricePerKg','totalAmount','revenueId'
+        'buyer','destination','pricePerKg','totalAmount','revenueId','receivedBy','shipmentName'
       ]);
     }
     function financeSale(farmId, saleId) {
@@ -473,7 +474,7 @@ service cloud.firestore {
         allow update, delete: if false;
       }
       match /suppliers/{supplierId} {
-        allow read: if isInternal() || fieldSupplierRecorder(farmId);
+        allow read: if isInternal() || fieldSupplierRecorder(farmId) || qcMember(farmId);
         allow create: if isInternal() || (fieldSupplierRecorder(farmId) && hasNoValidationStamps());
         allow update: if isInternal() || (isFieldOfficer()
           && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
@@ -519,7 +520,8 @@ service cloud.firestore {
       }
 
       match /blocks/{blockId} {
-        allow read: if isInternal() || isFieldSupervisor(farmId);
+        allow read: if isInternal() || isFieldSupervisor(farmId)
+          || (isFieldOfficer() && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId);
         allow create, update, delete: if isInternal();
       }
 
@@ -755,21 +757,24 @@ service cloud.firestore {
       match /batch_traceability/{traceabilityId} {
         allow create: if validQcTrace(farmId, traceabilityId)
           || (isInternal() && !cancelledWarehouseBatch(farmId, request.resource.data.get('qualityBatchId', 0))
-            && ((financeMember(farmId) && financeChief()) || financeTraceFieldsClean(request.resource.data)));
-        allow read: if isInternal();
+            && financeTraceFieldsClean(request.resource.data));
+        allow read: if isInternal() || qcMember(farmId);
         allow update: if isInternal() && resource.data.get('status', '') != 'CANCELLED'
           && request.resource.data.get('status', '') != 'CANCELLED'
-          && ((financeMember(farmId) && financeChief()) || financeTraceFieldsUnchanged());
+          && financeTraceFieldsUnchanged();
         allow delete: if false;
       }
 
       match /master_traceability/{traceabilityId} {
         allow read: if isInternal();
-        allow create: if isInternal()
-          && ((financeMember(farmId) && financeChief()) || financeTraceFieldsClean(request.resource.data));
+        allow create: if isInternal() && financeTraceFieldsClean(request.resource.data);
         allow update: if isInternal()
-          && ((financeMember(farmId) && financeChief()) || financeTraceFieldsUnchanged());
+          && financeTraceFieldsUnchanged();
         allow delete: if isInternal();
+      }
+
+      match /traceability_finance/{traceId} {
+        allow read, write: if financeMember(farmId) && financeChief();
       }
 
       match /revenues/{revenueId} {

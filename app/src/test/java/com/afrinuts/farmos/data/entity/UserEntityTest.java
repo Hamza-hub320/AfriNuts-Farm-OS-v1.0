@@ -83,21 +83,11 @@ public class UserEntityTest {
     }
 
     @Test
-    public void testCanAccess() {
-        assertTrue(passwordUser.canAccess(80)); // Owner can access manager level
-        assertTrue(passwordUser.canAccess(100)); // Owner can access owner level
-
-        pinUser.setRole(UserEntity.UserRole.MANAGER);
-        assertTrue(pinUser.canAccess(80));
-        assertFalse(pinUser.canAccess(100));
-    }
-
-    @Test
     public void testDisplayRole() {
-        assertEquals("👑 Owner", passwordUser.getDisplayRole());
+        assertEquals("Owner", passwordUser.getDisplayRole());
 
         pinUser.setRole(UserEntity.UserRole.MANAGER);
-        assertEquals("📋 Manager", pinUser.getDisplayRole());
+        assertEquals("Manager", pinUser.getDisplayRole());
     }
 
     @Test

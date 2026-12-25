@@ -224,7 +224,10 @@ public class CertificationListFragment extends Fragment {
 
         if (show) {
             tvEmptyTitle.setText("No Certifications");
-            tvEmptySubtitle.setText("Tap + to add your first certification");
+            com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+            boolean canEdit = com.afrinuts.farmos.utils.AccessMap.canEditCerts(session.getUserRole());
+            tvEmptySubtitle.setText(canEdit ? "Tap + to add your first certification"
+                    : "Certification records are maintained by the Compliance Officer.");
         }
     }
 

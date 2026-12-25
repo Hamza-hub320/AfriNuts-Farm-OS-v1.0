@@ -41,7 +41,7 @@ public class ReportDataTest {
                 50000, System.currentTimeMillis() - 86400000, "Test expense"));
 
         revenues = new ArrayList<>();
-        revenues.add(new RevenueEntity(1L, 1L, System.currentTimeMillis(),
+        revenues.add(new RevenueEntity(1L, 1L, null, System.currentTimeMillis(),
                 100.0, 1500.0, "Test Buyer", RevenueEntity.QualityGrade.PREMIUM, null));
 
         Calendar cal = Calendar.getInstance();
@@ -115,9 +115,9 @@ public class ReportDataTest {
         ReportData report = new ReportData(farm, blocks, expenses, revenues,
                 new ArrayList<>(), startDate, endDate);
 
-        assertEquals("150,000 XAF", report.getFormattedTotalRevenue());
-        assertEquals("50,000 XAF", report.getFormattedTotalExpenses());
-        assertEquals("100,000 XAF", report.getFormattedNetProfit());
+        assertEquals("150,000 XOF", report.getFormattedTotalRevenue());
+        assertEquals("50,000 XOF", report.getFormattedTotalExpenses());
+        assertEquals("100,000 XOF", report.getFormattedNetProfit());
         assertEquals("66.7%", report.getFormattedProfitMargin());
     }
 }

@@ -19,7 +19,8 @@ public class RevenueEntityTest {
         testDate = Calendar.getInstance().getTimeInMillis();
         revenue = new RevenueEntity(
                 1L, // farmId
-                2L, // blockId
+                2L, // batchId
+                3L, // supplierId
                 testDate,
                 350.5, // kg
                 1500.0, // price per kg
@@ -33,8 +34,9 @@ public class RevenueEntityTest {
     public void testRevenueCreation() {
         assertNotNull(revenue);
         assertEquals(1L, revenue.getFarmId());
-        assertEquals(2L, revenue.getBlockId().longValue());
-        assertEquals(testDate, revenue.getHarvestDate());
+        assertEquals(Long.valueOf(2L), revenue.getBatchId());
+        assertEquals(Long.valueOf(3L), revenue.getSupplierId());
+        assertEquals(testDate, revenue.getCreatedAt());
         assertEquals(350.5, revenue.getQuantityKg(), 0.01);
         assertEquals(1500.0, revenue.getPricePerKg(), 0.01);
         assertEquals(525750.0, revenue.getTotalAmount(), 0.01); // 350.5 * 1500
@@ -58,16 +60,17 @@ public class RevenueEntityTest {
 
     @Test
     public void testFormattedMethods() {
-        assertEquals("525,750 XAF", revenue.getFormattedTotal());
+        assertEquals("525,750 XOF", revenue.getFormattedTotal());
         assertEquals("350.5 kg", revenue.getFormattedQuantity());
-        assertEquals("1,500 XAF/kg", revenue.getFormattedPrice());
+        assertEquals("1,500 XOF/kg", revenue.getFormattedPrice());
     }
 
     @Test
     public void testProcessingCenterRevenue() {
         RevenueEntity processingRevenue = new RevenueEntity(
                 1L,
-                null, // no blockId = processing center
+                null,
+                null,
                 testDate,
                 1000.0,
                 800.0,
@@ -76,7 +79,8 @@ public class RevenueEntityTest {
                 null
         );
 
-        assertTrue(processingRevenue.isFarmWide());
+        assertFalse(processingRevenue.isProcurementRelated());
         assertEquals(RevenueEntity.QualityGrade.PROCESSING, processingRevenue.getQuality());
+        assertTrue(revenue.isProcurementRelated());
     }
 }

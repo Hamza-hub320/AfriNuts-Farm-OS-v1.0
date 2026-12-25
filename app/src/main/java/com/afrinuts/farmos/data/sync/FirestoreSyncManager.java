@@ -53,6 +53,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.Collections;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.ToLongFunction;
@@ -88,6 +89,9 @@ public class FirestoreSyncManager {
     private ListenerRegistration suppliersListener;
     private ListenerRegistration batchTraceabilityListener;
     private ListenerRegistration masterTraceabilityListener;
+    private ListenerRegistration traceabilityFinanceListener;
+    private final Map<String, Map<String, Object>> traceFinanceCache =
+            Collections.synchronizedMap(new HashMap<>());
     private ListenerRegistration certificationsListener;
     private ListenerRegistration auditsListener;
     private ListenerRegistration organicInputsListener;
@@ -160,9 +164,18 @@ public class FirestoreSyncManager {
         listeningKey = key;
         this.farmId = farmId;
         Log.d(TAG, "Starting Firestore listeners for farm: " + farmId);
-        warehouseReadSync.start(farmId);
+        boolean plantRead = role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OWNER
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.CEO
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR
+                || com.afrinuts.farmos.utils.AccessMap.isNdcSupervisor(role, businessRoles)
+                || (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER
+                    && com.afrinuts.farmos.utils.AccessMap.canAccessPlantAsManager(businessRoles));
+        if (plantRead) warehouseReadSync.start(farmId);
         if (!financeChief) clearLocalFinanceData();
         String supervisorArea = com.afrinuts.farmos.utils.AccessMap.supervisorArea(role, businessRoles);
+        if (!financeChief) traceFinanceCache.clear();
         if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR) {
             executor.execute(() -> purgeLocalSupervisorTaskArea(farmId, supervisorArea));
         }
@@ -170,59 +183,71 @@ public class FirestoreSyncManager {
                 || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.CEO) {
             executor.execute(() -> backfillLegacySupervisorAreas(farmId));
         }
-        if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR
-                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR
-                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER) {
-            if (currentUserUid != null && !currentUserUid.isEmpty()) listenToCurrentUser(currentUserUid);
+        if (currentUserUid != null && !currentUserUid.isEmpty()) listenToCurrentUser(currentUserUid);
+        if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.WORKER
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.INVESTOR) return;
+
+        if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER) {
             qualityBatchesListener = listenToQualityBatches("rcn_quality_batches");
             kernelQualityBatchesListener = listenToQualityBatches("kernel_quality_batches");
             listenToBatchTraceability();
-            listenToStageRecords();
-            listenToStageOne();
-            listenToProcessingPicks();
             listenToSuppliers();
-            listenToTasks(null);
-            listenToAssignments(null);
+            listenToCertifications(); listenToAudits(); listenToInspections();
+            listenToVerifications(); listenToDocuments(); listenToOrganicInputs();
+            listenToStageRecords(); listenToStageOne();
+            return;
+        }
+        if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OPERATOR
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FORKLIFT_OPERATOR) {
+            qualityBatchesListener = listenToQualityBatches("rcn_quality_batches");
+            kernelQualityBatchesListener = listenToQualityBatches("kernel_quality_batches");
+            listenToStageRecords(); listenToStageOne(); listenToProcessingPicks();
+            return;
+        }
+        if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR) {
+            if (supervisorArea == null) {
+                Log.w(TAG, "Supervisor has no assigned area; task and assignment listeners are disabled");
+                return;
+            }
+            listenToTasks(supervisorArea);
+            listenToAssignments(supervisorArea);
+            if ("FIELD".equals(supervisorArea)) {
+                listenToBlocks(); listenToSuppliers();
+                listenToSupplierCommitments(); listenToSupplierInspections();
+            } else {
+                qualityBatchesListener = listenToQualityBatches("rcn_quality_batches");
+                kernelQualityBatchesListener = listenToQualityBatches("kernel_quality_batches");
+                listenToStageRecords(); listenToStageOne(); listenToProcessingPicks();
+            }
+            return;
+        }
+        if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.FIELD_OFFICER) {
+            listenToBlocks(); listenToSuppliers(); listenToSupplierCommitments(); listenToSupplierInspections();
             return;
         }
 
+        boolean internalRole = role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OWNER
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.CEO
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.COMPLIANCE_OFFICER
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER;
+        if (!internalRole) return;
         listenToBlocks();
-        if (financeChief) {
-            listenToExpenses();
-            listenToRevenues();
-        }
-        if (role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR || supervisorArea != null)
-            listenToTasks(role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR ? supervisorArea : null);
-        else Log.w(TAG, "Supervisor has no assigned area; task listener is disabled (least-access scope)");
-        listenToPhotos();
-        if (isOwner) {
-            listenToUsers();
-        } else if (currentUserUid != null && !currentUserUid.isEmpty()) {
-            listenToCurrentUser(currentUserUid);
-        }
-        if (role != com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR || supervisorArea != null)
-            listenToAssignments(role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR ? supervisorArea : null);
-        else Log.w(TAG, "Supervisor has no assigned area; assignment listener is disabled (least-access scope)");
+        if (financeChief) { listenToExpenses(); listenToRevenues(); listenToTraceabilityFinance(); }
+        listenToTasks(null); listenToPhotos(); listenToAssignments(null);
+        if (isOwner) listenToUsers();
         qualityBatchesListener = listenToQualityBatches("rcn_quality_batches");
         kernelQualityBatchesListener = listenToQualityBatches("kernel_quality_batches");
-        listenToSuppliers();
-        listenToMasterTraceability();
-        listenToBatchTraceability();
-        listenToCertifications();
-        listenToAudits();
-        listenToOrganicInputs();
-        listenToStageRecords();
-        listenToStageOne();
-        listenToProcessingPicks();
-        listenToEmployees();
-        listenToAttendance();
-        listenToInspections();
-        listenToVerifications();
-        listenToDocuments();
-        listenToSupplierCommitments();
-        listenToSupplierInspections();
-        listenToSupplierDisputes();
-        listenToScoreHistory();
+        listenToSuppliers(); listenToMasterTraceability(); listenToBatchTraceability();
+        listenToCertifications(); listenToAudits(); listenToOrganicInputs();
+        listenToStageRecords(); listenToStageOne();
+        listenToEmployees(); listenToAttendance(); listenToInspections();
+        listenToVerifications(); listenToDocuments(); listenToSupplierCommitments();
+        listenToSupplierInspections(); listenToSupplierDisputes(); listenToScoreHistory();
+        if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OWNER
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.CEO
+                || (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER
+                    && com.afrinuts.farmos.utils.AccessMap.canAccessPlantAsManager(businessRoles)))
+            listenToProcessingPicks();
         listenToIntegrityFindings(isSupervisor, currentUserUid);
     }
 
@@ -232,7 +257,63 @@ public class FirestoreSyncManager {
             database.expenseDao().deleteAll();
             database.syncDao().deleteByEntityType("revenues");
             database.syncDao().deleteByEntityType("expenses");
+            for (BatchTraceabilityEntity trace : database.batchTraceabilityDao().getAll()) {
+                trace.setBuyer(null); trace.setDestination(null); trace.setRevenueId(null);
+                trace.setPricePerKg(0); trace.setTotalAmount(0);
+                database.batchTraceabilityDao().update(trace);
+            }
+            for (MasterBatchTraceabilityEntity master : database.masterTraceabilityDao().getAll()) {
+                master.setBuyer(null); master.setDestination(null);
+                master.setShipmentName("Master shipment");
+                database.masterTraceabilityDao().update(master);
+            }
         }));
+    }
+
+    private void listenToTraceabilityFinance() {
+        traceabilityFinanceListener = db.collection("farms").document(farmId)
+                .collection("traceability_finance").addSnapshotListener((snapshots, error) -> {
+                    if (error != null) { Log.e(TAG, "Traceability finance listener failed", error); return; }
+                    if (snapshots == null) return;
+                    for (DocumentChange change : snapshots.getDocumentChanges()) {
+                        DocumentSnapshot doc = change.getDocument();
+                        String kind = doc.getString("kind");
+                        long id;
+                        try { id = Long.parseLong(doc.getString("traceId")); }
+                        catch (Exception ignored) { continue; }
+                        String key = kind + ":" + id;
+                        if (change.getType() == DocumentChange.Type.REMOVED) traceFinanceCache.remove(key);
+                        else traceFinanceCache.put(key, doc.getData() == null ? new HashMap<>() : doc.getData());
+                        executor.execute(() -> mergeCachedTraceFinance(kind, id));
+                    }
+                });
+    }
+
+    private void mergeCachedTraceFinance(String kind, long id) {
+        Map<String, Object> finance = traceFinanceCache.get(kind + ":" + id);
+        if (finance == null) return;
+        if ("batch".equals(kind)) {
+            BatchTraceabilityEntity local = database.batchTraceabilityDao().getById(id);
+            if (local == null) return;
+            local.setBuyer((String) finance.get("buyer"));
+            local.setDestination((String) finance.get("destination"));
+            local.setPricePerKg(numberValue(finance.get("pricePerKg")));
+            local.setTotalAmount(numberValue(finance.get("totalAmount")));
+            Object revenueId = finance.get("revenueId");
+            local.setRevenueId(revenueId instanceof Number ? ((Number) revenueId).longValue() : null);
+            database.batchTraceabilityDao().update(local);
+        } else if ("master".equals(kind)) {
+            MasterBatchTraceabilityEntity local = database.masterTraceabilityDao().getById(id);
+            if (local == null) return;
+            local.setBuyer((String) finance.get("buyer"));
+            local.setDestination((String) finance.get("destination"));
+            if (finance.get("shipmentName") instanceof String) local.setShipmentName((String) finance.get("shipmentName"));
+            database.masterTraceabilityDao().update(local);
+        }
+    }
+
+    private double numberValue(Object value) {
+        return value instanceof Number ? ((Number) value).doubleValue() : 0;
     }
 
     /**
@@ -240,6 +321,7 @@ public class FirestoreSyncManager {
      */
     public void stopListening() {
         listeningKey = null;
+        traceFinanceCache.clear();
         warehouseReadSync.stop();
         if (blocksListener != null) blocksListener.remove();
         if (expensesListener != null) expensesListener.remove();
@@ -254,6 +336,7 @@ public class FirestoreSyncManager {
         if (suppliersListener != null) suppliersListener.remove();
         if (batchTraceabilityListener != null) batchTraceabilityListener.remove();
         if (masterTraceabilityListener != null) masterTraceabilityListener.remove();
+        if (traceabilityFinanceListener != null) traceabilityFinanceListener.remove();
         if (certificationsListener != null) certificationsListener.remove();
         if (auditsListener != null) auditsListener.remove();
         if (organicInputsListener != null) organicInputsListener.remove();
@@ -1613,6 +1696,7 @@ public class FirestoreSyncManager {
                                             Log.d(TAG, "⏭️ Skipped traceability (local newer): " +
                                                     remoteTraceability.getBatchNumber());
                                         }
+                                        mergeCachedTraceFinance("batch", remoteTraceability.getId());
                                     } catch (android.database.sqlite.SQLiteConstraintException e) {
                                         Log.w(TAG, "Traceability " + remoteTraceability.getBatchNumber()
                                                 + " rejected by FK constraint — skipped", e);
@@ -1681,6 +1765,7 @@ public class FirestoreSyncManager {
                                             database.masterTraceabilityDao().update(remoteMaster);
                                             Log.d(TAG, "📥 Updated master traceability: " + remoteMaster.getMasterBatchNumber());
                                         }
+                                        mergeCachedTraceFinance("master", remoteMaster.getId());
                                     } catch (android.database.sqlite.SQLiteConstraintException e) {
                                         Log.w(TAG, "Master traceability " + remoteMaster.getMasterBatchNumber()
                                                 + " rejected by FK constraint — skipped", e);

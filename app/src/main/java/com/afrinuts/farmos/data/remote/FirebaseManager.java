@@ -627,12 +627,26 @@ public class FirebaseManager {
         com.google.firebase.firestore.DocumentSnapshot batch = Tasks.await(db.collection(COLLECTION_FARMS)
                 .document(farmId).collection(SUBCOLLECTION_RCN_QUALITY_BATCHES)
                 .document(String.valueOf(trace.getQualityBatchId())).get(com.google.firebase.firestore.Source.SERVER));
+        com.google.firebase.firestore.QuerySnapshot existing = Tasks.await(db.collection(COLLECTION_FARMS)
+                .document(farmId).collection("batch_traceability")
+                .whereEqualTo("qualityBatchId", trace.getQualityBatchId()).limit(1)
+                .get(com.google.firebase.firestore.Source.SERVER));
+        if (!existing.isEmpty()) {
+            Log.i(TAG, "QC trace already exists for quality batch " + trace.getQualityBatchId() + "; not overwriting it");
+            return;
+        }
         Map<String, Object> fields = EntityMapper.batchTraceabilityToMap(trace);
+        fields.remove("duplicateOfTraceId");
+        fields.remove("status");
         fields.put("supplierId", batch.get("supplierId"));
         fields.put("revenueId", null); fields.put("buyer", null); fields.put("destination", null);
         fields.put("pricePerKg", 0); fields.put("totalAmount", 0);
         fields.put("kernelWeightKg", 0); fields.put("yieldPercentage", 0);
         fields.put("weightKg", batch.get("weightKg"));
+        fields.put("rawWeightKg", batch.get("weightKg"));
+        fields.put("batchNumber", batch.get("batchNumber"));
+        fields.put("farmId", batch.get("farmId"));
+        fields.put("qualityGrade", batch.get("intakeGrade"));
         Tasks.await(db.collection(COLLECTION_FARMS).document(farmId).collection("batch_traceability")
                 .document(String.valueOf(trace.getId())).set(fields));
     }
@@ -775,8 +789,11 @@ public class FirebaseManager {
                     .collection("batch_traceability")
                     .document(String.valueOf(traceability.getId()))
                     .set(traceabilityMap, SetOptions.merge()));
+            saveTraceFinance(farmId, "batch", traceability.getId(), traceability.getBatchNumber(), null,
+                    traceability.getBuyer(), traceability.getDestination(), traceability.getPricePerKg(),
+                    traceability.getTotalAmount(), traceability.getRevenueId(), null);
             Log.d(TAG, "Batch traceability saved: " + traceability.getBatchNumber());
-        } catch (ExecutionException | InterruptedException e) {
+        } catch (Exception e) {
             Log.e(TAG, "Error saving batch traceability", e);
             throw new Exception("Failed to save batch traceability to Firestore", e);
         }
@@ -1003,11 +1020,43 @@ public class FirebaseManager {
                     .collection("master_traceability")
                     .document(String.valueOf(master.getId()))
                     .set(masterMap, SetOptions.merge()));
+            saveTraceFinance(farmId, "master", master.getId(), null, master.getMasterBatchNumber(),
+                    master.getBuyer(), master.getDestination(), 0, 0, null, master.getShipmentName());
             Log.d(TAG, "Master traceability saved: " + master.getMasterBatchNumber());
-        } catch (ExecutionException | InterruptedException e) {
+        } catch (Exception e) {
             Log.e(TAG, "Error saving master traceability", e);
             throw new Exception("Failed to save master traceability to Firestore", e);
         }
+    }
+
+    private void saveTraceFinance(String farmId, String kind, long id, String batchNumber,
+                                  String masterBatchNumber, String buyer, String destination,
+                                  double pricePerKg, double totalAmount, Long revenueId,
+                                  String shipmentName) throws Exception {
+        com.google.firebase.auth.FirebaseUser current = auth.getCurrentUser();
+        if (current == null) return;
+        com.google.firebase.firestore.DocumentSnapshot profile = Tasks.await(
+                db.collection(COLLECTION_USERS).document(current.getUid()).get());
+        if (!profile.exists() || Boolean.FALSE.equals(profile.getBoolean("isActive"))) return;
+        String profileFarm = String.valueOf(profile.get("farmId"));
+        if (!farmId.equals(profileFarm)) return;
+        String role = profile.getString("role");
+        Object rolesValue = profile.get("businessRoles");
+        boolean cfo = false;
+        if (rolesValue instanceof java.util.List) cfo = ((java.util.List<?>) rolesValue).contains("CFO");
+        else if (rolesValue instanceof String) cfo = java.util.Arrays.stream(((String) rolesValue).split(","))
+                .anyMatch(value -> "CFO".equalsIgnoreCase(value.trim()));
+        if (!"OWNER".equals(role) && !"CEO".equals(role) && !("MANAGER".equals(role) && cfo)) return;
+        Map<String, Object> finance = new HashMap<>();
+        finance.put("id", kind + "-" + id); finance.put("kind", kind); finance.put("farmId", farmId);
+        finance.put("traceId", String.valueOf(id)); finance.put("batchNumber", batchNumber);
+        finance.put("masterBatchNumber", masterBatchNumber); finance.put("buyer", buyer);
+        finance.put("destination", destination); finance.put("pricePerKg", pricePerKg);
+        finance.put("totalAmount", totalAmount); finance.put("revenueId", revenueId);
+        finance.put("shipmentName", shipmentName);
+        finance.put("updatedAt", System.currentTimeMillis());
+        Tasks.await(db.collection(COLLECTION_FARMS).document(farmId).collection("traceability_finance")
+                .document(kind + "-" + id).set(finance, SetOptions.merge()));
     }
 
     public void deleteMasterTraceability(String farmId, long masterId) throws Exception {

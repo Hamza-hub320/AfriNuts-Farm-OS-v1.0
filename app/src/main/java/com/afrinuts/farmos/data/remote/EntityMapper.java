@@ -1661,7 +1661,6 @@ public class EntityMapper {
         map.put("id", traceability.getId());
         map.put("batchNumber", traceability.getBatchNumber());
         map.put("farmId", traceability.getFarmId());
-        map.put("revenueId", traceability.getRevenueId());
         map.put("harvestYear", traceability.getHarvestYear());
         map.put("qualityBatchId", traceability.getQualityBatchId());
         map.put("supplierId", traceability.getSupplierId());
@@ -1686,12 +1685,8 @@ public class EntityMapper {
 
         map.put("processingDate", traceability.getProcessingDate());
         map.put("exportDate", traceability.getExportDate());
-        map.put("buyer", traceability.getBuyer());
-        map.put("destination", traceability.getDestination());
         map.put("weightKg", traceability.getWeightKg());
         map.put("grade", traceability.getGrade());
-        map.put("pricePerKg", traceability.getPricePerKg());
-        map.put("totalAmount", traceability.getTotalAmount());
         map.put("documents", traceability.getDocuments());
         map.put("traceabilityUrl", traceability.getTraceabilityUrl());
         map.put("masterBatchId", traceability.getMasterBatchId());
@@ -1737,12 +1732,12 @@ public class EntityMapper {
 
             long processingDate = getLongSafe(doc, "processingDate");
             Long exportDate = getNullableLong(doc, "exportDate");
-            String buyer = doc.getString("buyer");
-            String destination = doc.getString("destination");
+            String buyer = null;
+            String destination = null;
             double weightKg = getDoubleSafe(doc, "weightKg");
             String grade = getStringSafe(doc, "grade");
-            double pricePerKg = getDoubleSafe(doc, "pricePerKg");
-            double totalAmount = getDoubleSafe(doc, "totalAmount");
+            double pricePerKg = 0;
+            double totalAmount = 0;
             String processingLocation = doc.getString("processingLocation");
             String processingMethod = doc.getString("processingMethod");
             String processingFacility = doc.getString("processingFacility");
@@ -1841,7 +1836,7 @@ public class EntityMapper {
         map.put("id", master.getId());
         map.put("farmId", master.getFarmId());
         map.put("masterBatchNumber", master.getMasterBatchNumber());
-        map.put("shipmentName", master.getShipmentName());
+        map.put("shipmentName", "Master shipment");
         map.put("shipmentId", master.getShipmentId());
         map.put("totalWeightKg", master.getTotalWeightKg());
         map.put("totalBatches", master.getTotalBatches());
@@ -1849,8 +1844,6 @@ public class EntityMapper {
         map.put("certifications", master.getCertifications());
         map.put("batchNumbers", master.getBatchNumbersJson());
         map.put("batchTraceabilityIds", master.getBatchTraceabilityIdsJson());
-        map.put("buyer", master.getBuyer());
-        map.put("destination", master.getDestination());
         map.put("exportDate", master.getExportDate());
         map.put("traceabilityUrl", master.getTraceabilityUrl());
         map.put("createdAt", master.getCreatedAt());
@@ -1864,7 +1857,7 @@ public class EntityMapper {
         try {
             long id = doc.getLong("id");
             String masterBatchNumber = doc.getString("masterBatchNumber");
-            String shipmentName = doc.getString("shipmentName");
+            String shipmentName = "Master shipment";
 
             MasterBatchTraceabilityEntity master =
                     new MasterBatchTraceabilityEntity(masterBatchNumber, shipmentName);
@@ -1885,8 +1878,8 @@ public class EntityMapper {
             master.setCertifications(doc.getString("certifications"));
             master.setBatchNumbersJson(doc.getString("batchNumbers"));
             master.setBatchTraceabilityIdsJson(doc.getString("batchTraceabilityIds"));
-            master.setBuyer(doc.getString("buyer"));
-            master.setDestination(doc.getString("destination"));
+            master.setBuyer(null);
+            master.setDestination(null);
 
             Long exportDate = doc.getLong("exportDate");
             if (exportDate != null) master.setExportDate(exportDate);

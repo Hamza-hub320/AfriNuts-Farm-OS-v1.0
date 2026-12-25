@@ -18,6 +18,10 @@ async function put(path,fields,token){
 }
 async function get(path,token){return fetch(base+path,{headers:{Authorization:'Bearer '+token}});}
 async function remove(path,token){return fetch(base+path,{method:'DELETE',headers:{Authorization:'Bearer '+token}});}
+async function list(collection,token){
+  return fetch(base+'farms/1:runQuery',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({structuredQuery:{from:[{collectionId:collection}]}})});
+}
 async function main(){
   await put('users/qc',{role:'QC_OFFICER',farmId:1,isActive:true},'owner');
   await put('users/field',{role:'FIELD_OFFICER',farmId:1,isActive:true},'owner');
@@ -289,7 +293,7 @@ async function main(){
   assert.equal((await put('farms/1/gate_waivers/d91-waiver-cfo',{...waiver,id:'d91-waiver-cfo',actorUid:'d91cfo'},auth('d91cfo'))).status,403,'CFO waiver denied');
 
   // Non-chief trace writers may preserve operational work but cannot add finance or buyer fields.
-  const traceFinanceKeys={buyer:'Private buyer',destination:'Abidjan',pricePerKg:5,totalAmount:500,revenueId:'d91-revenue'};
+  const traceFinanceKeys={buyer:'Private buyer',destination:'Abidjan',pricePerKg:5,totalAmount:500,revenueId:'d91-revenue',receivedBy:'buyer-1',shipmentName:'Private shipment'};
   for(const collection of ['batch_traceability','master_traceability']){
     for(const uid of ['d91manager','d91compliance']){
       const token=auth(uid), safePath=`farms/1/${collection}/d91-safe-${uid}`;
@@ -303,9 +307,25 @@ async function main(){
       }
     }
     const chiefPath=`farms/1/${collection}/d91-chief-price`;
-    await put(chiefPath,{id:'d91-chief-price',farmId:1,status:'ACTIVE',buyer:null,destination:null,pricePerKg:0,totalAmount:0,revenueId:null},'owner');
-    assert.equal((await put(chiefPath,{id:'d91-chief-price',farmId:1,status:'ACTIVE',buyer:'Buyer',destination:'Port',pricePerKg:500,totalAmount:1000,revenueId:'d91-revenue'},auth('d91cfo'))).status,200,`CFO may update ${collection} finance fields`);
+    await put(chiefPath,{id:'d91-chief-price',farmId:1,status:'ACTIVE',buyer:null,destination:null,pricePerKg:0,totalAmount:0,revenueId:null,receivedBy:null,shipmentName:null},'owner');
+    assert.equal((await put(chiefPath,{id:'d91-chief-price',farmId:1,status:'ACTIVE',buyer:'Buyer',destination:'Port',pricePerKg:500,totalAmount:1000,revenueId:'d91-revenue'},auth('d91cfo'))).status,403,`CFO cannot put finance fields back on ${collection}`);
   }
+  const traceFinanceDoc='farms/1/traceability_finance/batch-9101';
+  assert.equal((await put(traceFinanceDoc,{id:'batch-9101',kind:'batch',farmId:1,traceId:'9101',buyer:'Buyer'},auth('d91cfo'))).status,200,'CFO writes trace finance sidecar');
+  assert.equal((await get(traceFinanceDoc,auth('d91manager'))).status,403,'plain Manager cannot read trace finance');
+  assert.equal((await get(traceFinanceDoc,auth('d91compliance'))).status,403,'Compliance cannot read trace finance');
+  assert.equal((await get(traceFinanceDoc,auth('d91cfo'))).status,200,'CFO reads trace finance sidecar');
+  assert.equal((await get('farms/1/batch_traceability/9101',auth('qc'))).status,200,'QC reads farm trace operational fields');
+  assert.equal((await get('farms/1/suppliers/14',auth('qc'))).status,200,'QC reads supplier records');
+  assert.equal((await list('batch_traceability',auth('qc'))).status,200,'QC may list farm trace operational fields');
+  assert.equal((await list('suppliers',auth('qc'))).status,200,'QC may list farm suppliers');
+  assert.equal((await list('master_traceability',auth('qc'))).status,403,'QC cannot list master traces');
+  assert.equal((await list('traceability_finance',auth('d91manager'))).status,403,'Manager cannot list trace finance');
+  assert.equal((await list('traceability_finance',auth('d91cfo'))).status,200,'CFO may list trace finance');
+  await put('farms/1/blocks/d97-block',{id:'d97-block',farmId:1,name:'Test block'},'owner');
+  assert.equal((await get('farms/1/blocks/d94-block',auth('field'))).status,200,'Field Officer reads blocks');
+  assert.equal((await list('blocks',auth('field'))).status,200,'Field Officer may list farm blocks');
+  assert.equal((await get('farms/1/blocks/d97-block',auth('otherfield'))).status,403,'Field Officer cannot read cross-farm blocks');
 
   // Supervisor DISPATCH_BLOCKED event is deliberately buyer- and amount-free; own get works, unfiltered list and receipt event do not.
   const blockedEvent={id:'d91-supervisor-blocked',saleId:'d91-cfo-sale',actorUid:'d91supervisor',actorName:'Supervisor',
