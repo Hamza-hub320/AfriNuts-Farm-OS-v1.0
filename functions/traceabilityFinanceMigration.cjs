@@ -25,11 +25,15 @@ async function loadCollection(farmId, collection, kind) {
 }
 
 async function main() {
-    const farms = await db.collection('farms').get();
+    // Farm documents may be implicit parents (for example when the only
+    // stored documents are in farms/{farmId}/subcollections). A normal
+    // collection get() omits those parents, while listDocuments() returns
+    // every collection document reference, including phantom parents.
+    const farmRefs = await db.collection('farms').listDocuments();
     const rows = [];
-    for (const farm of farms.docs) {
-        rows.push(...await loadCollection(farm.id, 'batch_traceability', 'batch'));
-        rows.push(...await loadCollection(farm.id, 'master_traceability', 'master'));
+    for (const farmRef of farmRefs) {
+        rows.push(...await loadCollection(farmRef.id, 'batch_traceability', 'batch'));
+        rows.push(...await loadCollection(farmRef.id, 'master_traceability', 'master'));
     }
     const candidates = rows.filter(row => hasMovedData(row.data));
     const sums = candidates.reduce((out, row) => {
@@ -37,7 +41,7 @@ async function main() {
         out.totalAmount += numeric(row.data.totalAmount);
         return out;
     }, { pricePerKg: 0, totalAmount: 0 });
-    console.log(JSON.stringify({ mode: backfill ? 'backfill' : strip ? 'strip' : 'dry-run', farms: farms.size,
+    console.log(JSON.stringify({ mode: backfill ? 'backfill' : strip ? 'strip' : 'dry-run', farms: farmRefs.length,
         traceDocuments: rows.length, candidates: candidates.length,
         batch: candidates.filter(x => x.kind === 'batch').length,
         master: candidates.filter(x => x.kind === 'master').length, sums }, null, 2));
