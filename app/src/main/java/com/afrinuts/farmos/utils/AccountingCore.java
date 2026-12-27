@@ -105,6 +105,11 @@ public final class AccountingCore {
         if(db.accountingDao().deactivate(farm,code)==0)throw new IllegalArgumentException("Account not found.");
         db.syncDao().insert(new SyncEntity("accounting_account","account:"+farm+":"+code,String.valueOf(farm),SyncEntity.SyncAction.UPDATE));SyncManager.getInstance(context).triggerAutoSync();
     }
+    public void reactivateAccount(String code) {
+        if(!chief())throw new SecurityException("CFO or CEO required");
+        if(db.accountingDao().reactivate(farm,code)==0)throw new IllegalArgumentException("Account not found.");
+        db.syncDao().insert(new SyncEntity("accounting_account","account:"+farm+":"+code,String.valueOf(farm),SyncEntity.SyncAction.UPDATE));SyncManager.getInstance(context).triggerAutoSync();
+    }
     public List<Entry> entries(boolean includeSimulation) {
         List<Entry> out=new ArrayList<>();
         for(JournalEntryEntity r:db.accountingDao().entries(farm)){Entry e=entryModel(r,db.accountingDao().lines(farm,r.id));if(includeSimulation||!e.simulation)out.add(e);}return out;

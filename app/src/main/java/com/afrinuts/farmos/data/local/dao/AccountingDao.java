@@ -18,6 +18,7 @@ public abstract class AccountingDao {
     @Insert(onConflict=OnConflictStrategy.IGNORE) public abstract long insertAccount(AccountEntity a);
     @Insert(onConflict=OnConflictStrategy.REPLACE) public abstract void replaceAccount(AccountEntity a);
     @Query("UPDATE account_ledger SET active=0 WHERE farmId=:farm AND code=:code") public abstract int deactivate(long farm,String code);
+    @Query("UPDATE account_ledger SET active=1 WHERE farmId=:farm AND code=:code") public abstract int reactivate(long farm,String code);
     @Query("UPDATE account_ledger SET posted=1 WHERE farmId=:farm AND code=:code") public abstract int markPosted(long farm,String code);
     @Query("SELECT * FROM journal_entries_local WHERE farmId=:farm ORDER BY date DESC, postedAt DESC") public abstract List<JournalEntryEntity> entries(long farm);
     @Query("SELECT * FROM journal_entries_local WHERE farmId=:farm AND id=:id LIMIT 1") public abstract JournalEntryEntity entry(long farm,String id);

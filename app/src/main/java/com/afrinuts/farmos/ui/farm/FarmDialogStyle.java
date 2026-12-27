@@ -36,7 +36,7 @@ public final class FarmDialogStyle {
         // Chips inherit Button but reject Button's multiline and background styling.
         if(button==null || button instanceof com.google.android.material.chip.Chip)return;
         float density=context.getResources().getDisplayMetrics().density;
-        int fill=destructive?0xFFF8E4DD:primary?0xFF0E6B3C:0xFFF3EAD8;
+        int fill=destructive?0xFFF5DFD9:primary?0xFF0E6B3C:0xFFF3EAD8;
         if(button instanceof MaterialButton) {
             MaterialButton material=(MaterialButton)button;
             material.setBackgroundTintList(ColorStateList.valueOf(fill));

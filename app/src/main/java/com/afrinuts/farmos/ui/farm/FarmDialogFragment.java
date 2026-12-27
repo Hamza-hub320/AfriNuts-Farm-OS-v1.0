@@ -397,7 +397,7 @@ public abstract class FarmDialogFragment extends DialogFragment {
         if (view instanceof Button && !(view instanceof com.google.android.material.chip.Chip) && !(view instanceof android.widget.CompoundButton) && !(view.getParent() instanceof com.google.android.material.button.MaterialButtonToggleGroup)) {
             Button button = (Button) view;
             String label = button.getText() == null ? "" : button.getText().toString().trim();
-            boolean destructive = label.matches("(?i).*(delete|remove|discard).*" );
+            boolean destructive = label.matches("(?i).*(delete|remove|discard|deactivate).*" );
             boolean primary = destructive || label.matches("(?i).*(save|add|create|record|confirm|update|assign|submit|intake|generate|link|revise|close commitment).*" );
             styleAction(button, primary, density, destructive);
         }
