@@ -144,6 +144,7 @@ public class MainActivity extends AppCompatActivity {
 
     // Data
     private AppDatabase database;
+    private View complianceRoleCard;
     private FarmEntity currentFarm;
     private List<BlockEntity> allBlocks;
     private SessionManager sessionManager;
@@ -195,12 +196,14 @@ public class MainActivity extends AppCompatActivity {
         }
 
 
+        // Role-specific overview setup can immediately schedule local data reads.
+        // Make the database available before configureRoleOverview() runs.
+        database = AppDatabase.getInstance(this);
+
         initViews();
         setupBottomNavigation();
         setupToolbar();
         setupProfileButton();
-
-        database = AppDatabase.getInstance(this);
 
         long defaultFarmId = 1L;
         blockRepository = new BlockRepository(this, defaultFarmId);
@@ -226,6 +229,11 @@ public class MainActivity extends AppCompatActivity {
         refreshWarehouseRoleOverview();
         refreshQcOverview();
         refreshFieldOfficerOverview();
+        if (sessionManager != null
+                && sessionManager.getUserRole() == UserEntity.UserRole.COMPLIANCE_OFFICER
+                && complianceRoleCard != null) {
+            refreshComplianceRoleOverview(complianceRoleCard);
+        }
 
         if (sessionManager.isLoggedIn()) {
             loadCurrentUser();
@@ -477,6 +485,7 @@ public class MainActivity extends AppCompatActivity {
             LinearLayout content = (LinearLayout) ((View) date.getParent()).getParent().getParent();
             for (int i = 1; i < content.getChildCount(); i++) content.getChildAt(i).setVisibility(View.GONE);
             View roleCard = getLayoutInflater().inflate(R.layout.view_forklift_overview, content, false);
+            complianceRoleCard = roleCard;
             content.addView(roleCard, Math.min(1, content.getChildCount()));
             View hero = roleCard.findViewById(R.id.forkliftHero);
             ((TextView) roleCard.findViewById(R.id.roleOverviewTitle)).setText("Compliance Officer");
@@ -551,6 +560,7 @@ public class MainActivity extends AppCompatActivity {
         databaseExecutor.execute(() -> {
             int programmeCount = -1;
             int checksDue = -1;
+            boolean workUnavailable = false;
             try {
                 FarmEntity farm = database.farmDao().getFirstFarm();
                 if (farm != null) {
@@ -571,22 +581,28 @@ public class MainActivity extends AppCompatActivity {
                     for (com.afrinuts.farmos.ui.compliance.DueExpiringAdapter.Row row : rows)
                         if (row.viewType == 1) checksDue++;
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception error) {
+                workUnavailable = true;
+                Log.w(TAG, "Unable to load Compliance overview counts", error);
+            }
             final int finalProgrammeCount = programmeCount;
             final int finalChecksDue = checksDue;
+            final boolean finalWorkUnavailable = workUnavailable;
             runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed() || roleCard == null) return;
+                if (isFinishing() || isDestroyed() || roleCard == null || !roleCard.isAttachedToWindow()) return;
                 TextView programmeValue = roleCard.findViewById(R.id.forkliftOccupiedValue);
                 TextView programmeCaption = roleCard.findViewById(R.id.forkliftOccupiedCaption);
                 TextView dueValue = roleCard.findViewById(R.id.forkliftTasksValue);
                 TextView dueCaption = roleCard.findViewById(R.id.forkliftTasksCaption);
-                if (finalProgrammeCount < 0) programmeCaption.setText("No data yet");
+                if (finalProgrammeCount < 0) programmeCaption.setText(finalWorkUnavailable
+                        ? "Work data unavailable" : "No data yet");
                 else {
                     programmeValue.setText(String.valueOf(finalProgrammeCount));
                     programmeValue.setVisibility(View.VISIBLE);
                     programmeCaption.setText("saved certification programmes");
                 }
-                if (finalChecksDue < 0) dueCaption.setText("No data yet");
+                if (finalChecksDue < 0) dueCaption.setText(finalWorkUnavailable
+                        ? "Work data unavailable" : "No data yet");
                 else {
                     dueValue.setText(String.valueOf(finalChecksDue));
                     dueValue.setVisibility(View.VISIBLE);
