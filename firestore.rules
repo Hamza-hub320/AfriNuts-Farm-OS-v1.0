@@ -554,9 +554,8 @@ service cloud.firestore {
         }
         allow read: if isInternal() || (hasRole('SUPERVISOR') && isActiveUser()
           && string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('farmId', '')) == farmId
-          && exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(resource.data.taskId))
-          && (isUnassignedSupervisor(farmId) || (isFieldSupervisor(farmId) && assignmentTask().get('workArea', '') == 'FIELD')
-            || (isNdcSupervisor(farmId) && assignmentTask().get('workArea', '') == 'NDC')));
+          && ((isFieldSupervisor(farmId) && resource.data.get('workArea', '') == 'FIELD')
+            || (isNdcSupervisor(farmId) && resource.data.get('workArea', '') == 'NDC')));
         allow create, update: if exists(/databases/$(database)/documents/farms/$(farmId)/tasks/$(request.resource.data.taskId))
           && request.resource.data.get('workArea', '') == requestAssignmentTask().get('workArea', '')
           && (isInternal() || (isActiveUser() && request.resource.data.farmId == int(farmId)

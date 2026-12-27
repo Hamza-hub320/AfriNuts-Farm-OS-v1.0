@@ -22,6 +22,11 @@ async function list(collection,token){
   return fetch(base+'farms/1:runQuery',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:JSON.stringify({structuredQuery:{from:[{collectionId:collection}]}})});
 }
+async function listWhere(collection,field,expected,token){
+  return fetch(base+'farms/1:runQuery',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({structuredQuery:{from:[{collectionId:collection}],where:{fieldFilter:{
+      field:{fieldPath:field},op:'EQUAL',value:value(expected)}}}})});
+}
 async function main(){
   await put('users/qc',{role:'QC_OFFICER',farmId:1,isActive:true},'owner');
   await put('users/field',{role:'FIELD_OFFICER',farmId:1,isActive:true},'owner');
@@ -235,6 +240,14 @@ async function main(){
   const d96FieldAssignment={id:'d96-field-assignment',farmId:1,taskId:'d94-field-task',assignedTo:'Worker One',assignedAt:10,workArea:'FIELD'};
   assert.equal((await put('farms/1/task_assignments/d96-field-assignment',d96FieldAssignment,auth('d91owner'))).status,200,'assignment area matching parent is accepted');
   assert.equal((await put('farms/1/task_assignments/d96-forged-assignment',{...d96FieldAssignment,id:'d96-forged-assignment',workArea:'NDC'},auth('d91owner'))).status,403,'forged assignment area differing from parent is denied');
+  const d96NdcAssignment={id:'d96-ndc-assignment',farmId:1,taskId:'d96-ndc-loading',assignedTo:'Worker Two',assignedAt:11,workArea:'NDC'};
+  assert.equal((await put('farms/1/task_assignments/d96-ndc-assignment',d96NdcAssignment,auth('d91owner'))).status,200,'NDC assignment area matching parent is accepted');
+  assert.equal((await listWhere('task_assignments','workArea','FIELD',auth('d94field'))).status,200,'Field Supervisor may run own-area assignment query');
+  assert.equal((await listWhere('task_assignments','workArea','NDC',auth('d94field'))).status,403,'Field Supervisor cannot run NDC assignment query');
+  assert.equal((await listWhere('task_assignments','workArea','NDC',auth('d91supervisor'))).status,200,'NDC Supervisor may run own-area assignment query');
+  assert.equal((await get('farms/1/task_assignments/d96-field-assignment',auth('d91supervisor'))).status,403,'NDC Supervisor cannot get a Field assignment');
+  assert.equal((await listWhere('task_assignments','workArea','FIELD',auth('d94unset'))).status,403,'unassigned Supervisor cannot query assignments');
+  assert.equal((await get('farms/1/task_assignments/d96-field-assignment',auth('d94unset'))).status,403,'unassigned Supervisor cannot get assignments');
   assert.equal((await put('farms/1/warehouse_parts/d94-field-part',
     {id:'d94-field-part',farmId:1,batchId:9100,code:'DISPATCH-D94-FIELD',kg:20},auth('d94field'))).status,403,'Field Supervisor cannot confirm warehouse work');
   assert.equal((await put('farms/1/warehouse_parts/d94-unset-part',

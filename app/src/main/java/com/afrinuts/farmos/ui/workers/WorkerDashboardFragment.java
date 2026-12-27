@@ -3,7 +3,10 @@ package com.afrinuts.farmos.ui.workers;
 import static android.content.ContentValues.TAG;
 
 import android.content.Intent;
+import android.content.Context;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -51,6 +54,7 @@ public class WorkerDashboardFragment extends Fragment {
     private long farmId = 1;
     private FarmEntity currentFarm;  // ADD THIS FIELD
     private ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     // UI Elements
     private SwipeRefreshLayout swipeRefreshLayout;
@@ -156,6 +160,8 @@ public class WorkerDashboardFragment extends Fragment {
     }
 
     private void loadFarmData() {
+        Context context = getContext();
+        if (context == null) return;
         executor.execute(() -> {
             FarmEntity farm = database.farmDao().getFirstFarm();
             if (farm != null) {
@@ -164,110 +170,66 @@ public class WorkerDashboardFragment extends Fragment {
             }
 
             // Initialize repositories
-            assignmentRepository = new TaskAssignmentRepository(requireContext(), farmId);
-            taskRepository = new TaskRepository(requireContext(), farmId);
+            assignmentRepository = new TaskAssignmentRepository(context, farmId);
+            taskRepository = new TaskRepository(context, farmId);
 
-            if (getActivity() != null) {
-                getActivity().runOnUiThread(this::loadWorkerData);
-            }
+            mainHandler.post(() -> { if (isAdded() && getView() != null) loadWorkerData(); });
         });
     }
 
     private void loadWorkerData() {
+        if (!isAdded() || getView() == null || assignmentRepository == null) return;
         showLoading(true);
+        Context context = getContext();
+        if (context == null) return;
+        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(context);
 
         assignmentRepository.getAllAssignments(new BaseRepository.RepositoryCallback<List<TaskAssignmentHistoryEntity>>() {
             @Override
             public void onSuccess(List<TaskAssignmentHistoryEntity> allAssignments) {
-                if (allAssignments == null || allAssignments.isEmpty()) {
-                    if (getActivity() != null) {
-                        getActivity().runOnUiThread(() -> {
-                            showLoading(false);
-                            if (swipeRefreshLayout != null) {
-                                swipeRefreshLayout.setRefreshing(false);
+                if (!isAdded() || getView() == null) return;
+                WorkerCrewLoader.load(executor, database.taskDao(), allAssignments,
+                        session.getUserRole(), session.getBusinessRoles(), new WorkerCrewLoader.Callback() {
+                            @Override public void onLoaded(List<WorkerPerformance> performances) {
+                                mainHandler.post(() -> {
+                                    if (!isAdded() || getView() == null) return;
+                                    workerPerformances.clear();
+                                    workerPerformances.addAll(performances);
+                                    finishWorkerLoad();
+                                });
                             }
-                            showEmpty(true);
-                        });
-                    }
-                    return;
-                }
 
-                // Group by worker
-                Map<String, List<TaskAssignmentHistoryEntity>> workerAssignments = new HashMap<>();
-                com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
-                for (TaskAssignmentHistoryEntity assignment : allAssignments) {
-                    if (session.isSupervisor()) {
-                        TaskEntity assignedTask = database.taskDao().getTaskById(assignment.getTaskId());
-                        if (!com.afrinuts.farmos.utils.TaskAreaScope.canView(session.getUserRole(), session.getBusinessRoles(), assignedTask)) continue;
-                    }
-                    String worker = assignment.getAssignedTo();
-                    if (!workerAssignments.containsKey(worker)) {
-                        workerAssignments.put(worker, new ArrayList<>());
-                    }
-                    workerAssignments.get(worker).add(assignment);
-                }
-
-                // Calculate performance for each worker
-                List<WorkerPerformance> performances = new ArrayList<>();
-                for (Map.Entry<String, List<TaskAssignmentHistoryEntity>> entry :
-                        workerAssignments.entrySet()) {
-                    WorkerPerformance performance = new WorkerPerformance(entry.getKey());
-
-                    for (TaskAssignmentHistoryEntity assignment : entry.getValue()) {
-                        performance.addAssignment(assignment);
-
-                        // Get task type for this worker
-                        executor.execute(() -> {
-                            TaskEntity task = database.taskDao().getTaskById(assignment.getTaskId());
-                            if (task != null && !performance.getTaskTypes().contains(
-                                    task.getType().getDisplayName())) {
-                                performance.getTaskTypes().add(task.getType().getDisplayName());
+                            @Override public void onError(RuntimeException error) {
+                                Log.e(TAG, "Failed to load Crew from local data", error);
+                                mainHandler.post(() -> {
+                                    if (!isAdded() || getView() == null) return;
+                                    finishWorkerLoad();
+                                });
                             }
                         });
-                    }
-                    performances.add(performance);
-                }
-
-                // Sort by completed tasks (descending)
-                Collections.sort(performances,
-                        (w1, w2) -> Integer.compare(w2.getCompletedTasks(), w1.getCompletedTasks()));
-
-                final List<WorkerPerformance> finalPerformances = performances;
-
-                if (getActivity() != null) {
-                    getActivity().runOnUiThread(() -> {
-                        workerPerformances.clear();
-                        workerPerformances.addAll(finalPerformances);
-
-                        showLoading(false);
-                        if (swipeRefreshLayout != null) {
-                            swipeRefreshLayout.setRefreshing(false);
-                        }
-
-                        if (workerPerformances.isEmpty()) {
-                            showEmpty(true);
-                        } else {
-                            showEmpty(false);
-                            updateOverallStats();
-                            displayWorkerCards();
-                        }
-                    });
-                }
             }
 
             @Override
             public void onError(String error) {
-                if (getActivity() != null) {
-                    getActivity().runOnUiThread(() -> {
-                        showLoading(false);
-                        if (swipeRefreshLayout != null) {
-                            swipeRefreshLayout.setRefreshing(false);
-                        }
-                        showEmpty(true);
-                    });
-                }
+                mainHandler.post(() -> {
+                    if (!isAdded() || getView() == null) return;
+                    Log.e(TAG, "Failed to load local assignments: " + error);
+                    finishWorkerLoad();
+                });
             }
         });
+    }
+
+    private void finishWorkerLoad() {
+        showLoading(false);
+        if (swipeRefreshLayout != null) swipeRefreshLayout.setRefreshing(false);
+        if (workerPerformances.isEmpty()) {
+            showEmpty(true);
+        } else {
+            showEmpty(false);
+            updateOverallStats();
+            displayWorkerCards();
+        }
     }
 
     private void updateOverallStats() {
@@ -443,6 +405,7 @@ public class WorkerDashboardFragment extends Fragment {
     }
 
     private void forceRefreshWorkerData() {
+        if (!isAdded() || getView() == null) return;
         if (currentFarm == null) {
             Log.d(TAG, "currentFarm is null, loading from local DB only");
             loadWorkerData();
@@ -456,7 +419,9 @@ public class WorkerDashboardFragment extends Fragment {
         com.google.firebase.firestore.Query query = db.collection("farms")
                 .document(farmIdStr)
                 .collection("task_assignments");
-        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(requireContext());
+        Context context = getContext();
+        if (context == null) { loadWorkerData(); return; }
+        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(context);
         if (session.isSupervisor()) {
             String area = session.getSupervisorArea();
             if (area == null) { loadWorkerData(); return; }
@@ -464,6 +429,7 @@ public class WorkerDashboardFragment extends Fragment {
         }
         query.get()
                 .addOnSuccessListener(queryDocumentSnapshots -> {
+                    if (!isAdded() || getView() == null) return;
                     // ✅ Run database operations on background thread
                     executor.execute(() -> {
                         int updatedCount = 0;
@@ -489,16 +455,12 @@ public class WorkerDashboardFragment extends Fragment {
                         Log.d(TAG, "Force refresh: Updated " + updatedCount + " assignments");
 
                         // ✅ Back to UI thread to reload data
-                        if (getActivity() != null) {
-                            getActivity().runOnUiThread(() -> loadWorkerData());
-                        }
+                        mainHandler.post(() -> { if (isAdded() && getView() != null) loadWorkerData(); });
                     });
                 })
                 .addOnFailureListener(e -> {
                     Log.e(TAG, "Failed to force refresh assignments", e);
-                    if (getActivity() != null) {
-                        getActivity().runOnUiThread(() -> loadWorkerData());
-                    }
+                    mainHandler.post(() -> { if (isAdded() && getView() != null) loadWorkerData(); });
                 });
     }
 
