@@ -213,19 +213,10 @@ public class FirestoreHelper {
     // ========================================
 
     public Task<Void> uploadTask(TaskEntity task) {
-        Map<String, Object> data = new HashMap<>();
-        data.put("id", task.getId());
-        data.put("farmId", farmId);
-        data.put("blockId", task.getBlockId());
-        data.put("title", task.getTitle());
-        data.put("description", task.getDescription());
-        data.put("status", task.getStatus().name());
-        data.put("type", task.getType().name());
-        data.put("dueDate", task.getDueDate());
-        data.put("startDate", task.getStartDate());
-        data.put("completedDate", task.getCompletedDate());
-        data.put("createdAt", task.getCreatedAt());
-        data.put("updatedAt", System.currentTimeMillis());
+        if (task.getFarmId() != farmId) {
+            throw new IllegalArgumentException("Task farmId does not match Firestore farm path");
+        }
+        Map<String, Object> data = EntityMapper.taskToMap(task);
 
         return db.collection(COLLECTION_FARMS)
                 .document(String.valueOf(farmId))
@@ -239,9 +230,17 @@ public class FirestoreHelper {
     }
 
     public Task<Void> updateTask(TaskEntity task) {
+        if (task.getFarmId() != farmId) {
+            throw new IllegalArgumentException("Task farmId does not match Firestore farm path");
+        }
         Map<String, Object> updates = new HashMap<>();
+        updates.put("farmId", task.getFarmId());
+        if (task.getWorkArea() != null && !task.getWorkArea().trim().isEmpty())
+            updates.put("workArea", task.getWorkArea());
+        if (task.getCreatedByUid() != null && !task.getCreatedByUid().trim().isEmpty())
+            updates.put("createdByUid", task.getCreatedByUid());
         updates.put("status", task.getStatus().name());
-        updates.put("type", task.getType() != null ? task.getType().name() : null);  // 42: added
+        if (task.getType() != null) updates.put("type", task.getType().name());
         updates.put("title", task.getTitle());
         updates.put("blockId", task.getBlockId());                                     // 42: added
         updates.put("description", task.getDescription());

@@ -503,6 +503,11 @@ public class AutoSyncWorker extends Worker {
             return batch != null && batch.isKernel() ? "kernel_quality_batches" : "rcn_quality_batches";
         }
         switch (item.getEntityType()) {
+            case "tasks": return "tasks";
+            case "task": return "tasks";
+            case "assignment":
+            case "assignments":
+            case "task_assignments": return "task_assignments";
             case "finance_record": return "finance_records";
             case "integrity_finding":
                 return SyncCollectionNames.integrity();

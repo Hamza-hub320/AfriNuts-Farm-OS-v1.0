@@ -232,6 +232,16 @@ async function main(){
   assert.equal((await put('farms/1/tasks/d96-field-loading',{...d94Task,id:'d96-field-loading',type:'LOADING'},auth('d94field'))).status,403,'Field Supervisor cannot create NDC-only task type');
   const d96NdcTask={id:'d96-ndc-loading',farmId:1,workArea:'NDC',type:'LOADING',createdByUid:'d91supervisor',title:'NDC loading'};
   assert.equal((await put('farms/1/tasks/d96-ndc-loading',d96NdcTask,auth('d91supervisor'))).status,200,'NDC Supervisor creates NDC task type');
+  const d99ContractorTask={id:'d99-ndc-contractor',farmId:1,workArea:'NDC',type:'CONTRACTOR_WORK',createdByUid:'d91supervisor',title:'Contractor Work'};
+  assert.equal((await put('farms/1/tasks/d99-ndc-contractor',d99ContractorTask,auth('d91supervisor'))).status,200,'NDC Supervisor creates contractor task with numeric app farmId');
+  assert.equal((await put('farms/1/tasks/d99-string-farm', {...d99ContractorTask,id:'d99-string-farm',farmId:'1'},auth('d91supervisor'))).status,403,'NDC task rejects string farmId');
+  const {workArea: ignoredArea, ...d99MissingAreaTask}=d99ContractorTask;
+  assert.equal((await put('farms/1/tasks/d99-missing-area',{...d99MissingAreaTask,id:'d99-missing-area'},auth('d91supervisor'))).status,403,'NDC task rejects missing workArea');
+  assert.equal((await put('farms/1/tasks/d99-ndc-contractor',{...d99ContractorTask,status:'COMPLETED',completedDate:13,updatedAt:13},auth('d91supervisor'))).status,200,'NDC Supervisor update retains numeric farm, area, creator and task type contract');
+  assert.equal((await get('farms/1/tasks/d99-ndc-contractor',auth('d94field'))).status,403,'Field Supervisor cannot read NDC contractor task');
+  const d99ContractorAssignment={id:'d99-typed-contractor',farmId:1,taskId:'d99-ndc-contractor',assignedTo:'Typed contractor: Kader',assignedAt:12,workArea:'NDC'};
+  assert.equal((await put('farms/1/task_assignments/d99-typed-contractor',d99ContractorAssignment,auth('d91supervisor'))).status,200,'NDC Supervisor assigns a typed contractor using numeric farmId');
+  assert.equal((await get('farms/1/task_assignments/d99-typed-contractor',auth('d94field'))).status,403,'Field Supervisor cannot read NDC typed-contractor assignment');
   assert.equal((await put('farms/1/tasks/d96-ndc-harvest',{...d96NdcTask,id:'d96-ndc-harvest',type:'HARVEST'},auth('d91supervisor'))).status,403,'NDC Supervisor cannot create Field-only task type');
   assert.equal((await put('farms/1/tasks/d96-internal-mismatch',{...d94Task,id:'d96-internal-mismatch',createdByUid:'d91owner',type:'LOADING'},auth('d91owner'))).status,403,'internal role cannot write mismatched area/type pair');
   for(const [area,type] of [['FIELD','MAINTENANCE'],['FIELD','OTHER'],['NDC','MAINTENANCE'],['NDC','OTHER']]){

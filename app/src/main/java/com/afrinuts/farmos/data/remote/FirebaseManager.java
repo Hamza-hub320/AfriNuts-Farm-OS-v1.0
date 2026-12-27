@@ -344,21 +344,11 @@ public class FirebaseManager {
     // ========================================
 
     public void saveTask(TaskEntity task, String farmId) throws Exception {
-        Map<String, Object> taskMap = new HashMap<>();
-        taskMap.put("id", task.getId());
-        taskMap.put("farmId", farmId);
-        taskMap.put("blockId", task.getBlockId());
-        taskMap.put("title", task.getTitle());
-        taskMap.put("description", task.getDescription());
-        taskMap.put("status", task.getStatus().name());
-        taskMap.put("type", task.getType().name());
-        taskMap.put("dueDate", task.getDueDate());
-        taskMap.put("startDate", task.getStartDate());
-        taskMap.put("workArea", task.getWorkArea());
-        taskMap.put("createdByUid", task.getCreatedByUid());
-        taskMap.put("completedDate", task.getCompletedDate());
-        taskMap.put("createdAt", task.getCreatedAt());
-        taskMap.put("updatedAt", System.currentTimeMillis());
+        long numericFarmId = Long.parseLong(farmId);
+        if (task.getFarmId() != numericFarmId) {
+            throw new IllegalArgumentException("Task farmId does not match Firestore farm path");
+        }
+        Map<String, Object> taskMap = EntityMapper.taskToMap(task);
 
         try {
             Tasks.await(db.collection(COLLECTION_FARMS)
@@ -1408,6 +1398,7 @@ public class FirebaseManager {
     }
 
     public void saveTaskAssignment(TaskAssignmentHistoryEntity assignment, String farmId) throws Exception {
+        long numericFarmId = Long.parseLong(farmId);
         assignment.setWorkArea(readParentTaskArea(farmId, assignment.getTaskId()));
         Map<String, Object> assignmentMap = new HashMap<>();
         assignmentMap.put("id", assignment.getId());
@@ -1415,7 +1406,7 @@ public class FirebaseManager {
         assignmentMap.put("assignedTo", assignment.getAssignedTo());
         assignmentMap.put("assignedAt", assignment.getAssignedAt());
         assignmentMap.put("unassignedAt", assignment.getUnassignedAt());
-        assignmentMap.put("farmId", farmId);
+        assignmentMap.put("farmId", numericFarmId);
         assignmentMap.put("workArea", assignment.getWorkArea());
         assignmentMap.put("createdAt", assignment.getCreatedAt());
         assignmentMap.put("updatedAt", System.currentTimeMillis());

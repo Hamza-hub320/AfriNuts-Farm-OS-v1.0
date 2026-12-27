@@ -784,6 +784,12 @@ public class FirestoreSyncManager {
 
                                     case REMOVED:
                                         try {
+                                            if (TaskSyncRetentionPolicy.shouldRetain(
+                                                    database.syncDao().getByEntity("tasks", remoteTask.getId()))) {
+                                                Log.w(TAG, "Keeping task " + remoteTask.getId()
+                                                        + " locally because its create/update is still queued");
+                                                break;
+                                            }
                                             TaskEntity taskToDelete = database.taskDao().getTaskById(remoteTask.getId());
                                             if (taskToDelete != null) {
                                                 database.taskDao().deleteTask(taskToDelete);

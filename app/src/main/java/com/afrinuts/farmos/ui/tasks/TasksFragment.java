@@ -281,13 +281,13 @@ public class TasksFragment extends Fragment {
         }
 
         showLoading(false);
+        updateSummaryCounts();
 
         if (allTasks.isEmpty()) {
             boolean mayCreate = com.afrinuts.farmos.utils.AccessMap.canUseFab("ADD_TASK", session.getUserRole(), session.getBusinessRoles());
             showEmpty(true, "No tasks yet", mayCreate ? "Tap + to create your first task" : "No tasks yet");
         } else {
             showEmpty(false, null, null);
-            updateSummaryCounts();
             applyFilter();
         }
     }
