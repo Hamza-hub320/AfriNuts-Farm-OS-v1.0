@@ -1407,7 +1407,6 @@ public class AutoSyncWorker extends Worker {
     }
 
     private void syncFinanceRecord(SyncEntity item) throws Exception {
-        if (item.getAction() != SyncEntity.SyncAction.CREATE) throw new IllegalStateException("Financial records are append-only");
         com.afrinuts.farmos.data.local.entity.FinanceRecordEntity row = database.financeRecordDao().get(item.getEntityStringId());
         if (row == null || row.farmId != Long.parseLong(item.getFarmId())) throw new IllegalStateException("Financial record missing");
         String collection = "AUDIT".equals(row.kind) ? "finance_audit_events" : com.afrinuts.farmos.utils.FinanceStore.collection(row.kind);
@@ -1426,6 +1425,15 @@ public class AutoSyncWorker extends Worker {
         java.util.Map<String,Object> payload=new java.util.HashMap<>();
         java.util.Iterator<String> keys=json.keys();
         while(keys.hasNext()) { String key=keys.next(); Object value=json.get(key); payload.put(key,value==org.json.JSONObject.NULL?null:value); }
+        if (item.getAction() == SyncEntity.SyncAction.UPDATE) {
+            if (!"ACCOUNT".equals(row.kind)) throw new IllegalStateException("Posted financial records are append-only");
+            Tasks.await(FirebaseFirestore.getInstance().runTransaction(tx->{
+                DocumentSnapshot existing=tx.get(ref);if(!existing.exists())throw new IllegalStateException("Account missing");
+                tx.update(ref,"active",false);return null;
+            }),60,TimeUnit.SECONDS);
+            database.financeRecordDao().markSynced(row.id);return;
+        }
+        if (item.getAction() != SyncEntity.SyncAction.CREATE) throw new IllegalStateException("Posted financial records are append-only");
         Tasks.await(FirebaseFirestore.getInstance().runTransaction(tx->{
             DocumentSnapshot existing=tx.get(ref);
             if (!existing.exists()) tx.set(ref,payload);

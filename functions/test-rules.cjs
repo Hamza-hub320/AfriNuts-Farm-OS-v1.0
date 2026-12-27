@@ -11,7 +11,7 @@ const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 function auth(uid){return enc({alg:'none',typ:'JWT'})+'.'+enc({aud:project,iss:'https://securetoken.google.com/'+project,
   sub:uid,user_id:uid,iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600,
   firebase:{sign_in_provider:'custom',identities:{}}})+'.';}
-const value=x=>x===null?{nullValue:null}:Array.isArray(x)?{arrayValue:{values:x.map(value)}}:typeof x==='boolean'?{booleanValue:x}:typeof x==='number'?{integerValue:String(x)}:{stringValue:x};
+const value=x=>x===null?{nullValue:null}:Array.isArray(x)?{arrayValue:{values:x.map(value)}}:typeof x==='boolean'?{booleanValue:x}:typeof x==='number'?{integerValue:String(x)}:x&&typeof x==='object'?{mapValue:{fields:Object.fromEntries(Object.entries(x).map(([k,v])=>[k,value(v)]))}}:{stringValue:x};
 async function put(path,fields,token){
   return fetch(base+path,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:JSON.stringify({fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,value(v)]))})});
@@ -211,6 +211,20 @@ async function main(){
 
   const chiefUids=['d91owner','d91ceo','d91cfo'];
   const nonChiefUids=['d91cd','d91manager','d91ndc','d91compliance','d91supervisor','d91field','d91qc','d91operator','d91forklift'];
+  const f2Account={id:'f2-account-411',kind:'ACCOUNT',code:'411',name:'Buyers who owe us',label:'Clients',className:'4 · Who owes whom',type:'4',active:true};
+  assert.equal((await put('farms/1/accounts/f2-account-411',f2Account,auth('d91cfo'))).status,200,'CFO may create chart account');
+  assert.equal((await get('farms/1/accounts/f2-account-411',auth('d91owner'))).status,200,'Owner reads chart account');
+  assert.equal((await get('farms/1/accounts/f2-account-411',auth('d91cd'))).status,403,'Commercial Director cannot read chart');
+  assert.equal((await get('farms/1/accounts/f2-account-411',auth('d91supervisor'))).status,403,'Supervisor cannot read chart');
+  assert.equal((await put('farms/1/accounts/f2-account-411',{...f2Account,active:false},auth('d91cfo'))).status,200,'CFO may deactivate account');
+  assert.equal((await put('farms/1/accounts/f2-account-411',{...f2Account,name:'changed'},auth('d91cfo'))).status,403,'chart account labels cannot be overwritten');
+  const f2Journal={id:'f2-journal-balanced',kind:'JOURNAL',journal:'OD',number:'OD-2026-001',total:40000,debitTotal:40000,creditTotal:40000,lines:[{code:'661',debit:40000,credit:0},{code:'521',debit:0,credit:40000}]};
+  assert.equal((await put('farms/1/journal_entries/f2-journal-balanced',f2Journal,auth('d91cfo'))).status,200,'balanced journal accepted for CFO');
+  assert.equal((await get('farms/1/journal_entries/f2-journal-balanced',auth('d91ceo'))).status,200,'CEO reads journal entry');
+  assert.equal((await get('farms/1/journal_entries/f2-journal-balanced',auth('d91cd'))).status,403,'Commercial Director cannot read journal');
+  assert.equal((await put('farms/1/journal_entries/f2-journal-unbalanced',{...f2Journal,id:'f2-journal-unbalanced',creditTotal:39999},auth('d91cfo'))).status,403,'unbalanced journal rejected in rules');
+  assert.equal((await put('farms/1/journal_entries/f2-journal-nonchief',{...f2Journal,id:'f2-journal-nonchief'},auth('d91supervisor'))).status,403,'Supervisor cannot create journal entry');
+  assert.equal((await remove('farms/1/journal_entries/f2-journal-balanced',auth('d91owner'))).status,403,'posted journal cannot be deleted');
   const cfoSale={status:'ACCEPTED',buyerId:'buyer-1',createdBy:'d91cfo',batchIds:['LOT-D91']};
   const cdSale={status:'ACCEPTED',buyerId:'buyer-2',createdBy:'d91cd',batchIds:['LOT-D91-CD']};
   await put('farms/1/sale_offers/d91-cfo-sale',cfoSale,'owner');

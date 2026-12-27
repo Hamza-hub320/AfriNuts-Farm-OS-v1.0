@@ -331,7 +331,7 @@ public final class AccessMap {
         switch (hub) {
             case 1: return farmTabs(role, businessRoles);
             case 2: return financeCapacity(role, businessRoles).equals("COMMERCIAL_DIRECTOR")
-                    ? new String[]{"SALE_PAYMENTS"} : new String[]{"OVERVIEW", "SALE_PAYMENTS", "FINANCE_AUDIT"};
+                    ? new String[]{"SALE_PAYMENTS"} : new String[]{"OVERVIEW", "SALE_PAYMENTS", "ACCOUNTING", "FINANCE_AUDIT"};
             case 3:
                 if (role == UserRole.OWNER || role == UserRole.CEO || canViewFinancialReports(role, businessRoles))
                     return new String[]{"QUALITY", "TRACEABILITY", "BULK", "REPORTS"};

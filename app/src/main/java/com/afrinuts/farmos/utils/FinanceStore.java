@@ -20,6 +20,8 @@ public final class FinanceStore {
     }
     public static String collection(String kind) {
         switch(kind) {
+            case "ACCOUNT": return "accounts";
+            case "JOURNAL": return "journal_entries";
             case "RECEIPT": case "RECEIPT_REVERSAL": return "payment_receipts";
             case "WAIVER": return "gate_waivers";
             case "DELIVERY": case "DELIVERY_REVERSAL": return "sale_deliveries";
