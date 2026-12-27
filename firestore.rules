@@ -444,6 +444,21 @@ service cloud.firestore {
           && request.resource.data.get('active', true) == false;
         allow delete: if false;
       }
+      match /finance_counters/{id} {
+        allow read: if id.matches('^journal-[A-Z]{2,3}-[0-9]{4}$') && financeMember(farmId) && financeChief();
+        allow create: if financeMember(farmId) && financeChief()
+          && id.matches('^journal-[A-Z]{2,3}-[0-9]{4}$')
+          && request.resource.data.id == id
+          && request.resource.data.journal is string
+          && request.resource.data.fiscalYear is int
+          && request.resource.data.sequence is int && request.resource.data.sequence > 0;
+        allow update: if id.matches('^journal-[A-Z]{2,3}-[0-9]{4}$') && financeMember(farmId) && financeChief()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sequence', 'updatedAt'])
+          && request.resource.data.journal == resource.data.journal
+          && request.resource.data.fiscalYear == resource.data.fiscalYear
+          && request.resource.data.sequence == resource.data.sequence + 1;
+        allow delete: if false;
+      }
       match /journal_entries/{id} {
         allow read: if financeMember(farmId) && financeChief();
         allow create: if financeMember(farmId) && financeChief()

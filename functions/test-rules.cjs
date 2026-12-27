@@ -225,6 +225,11 @@ async function main(){
   assert.equal((await put('farms/1/journal_entries/f2-journal-unbalanced',{...f2Journal,id:'f2-journal-unbalanced',creditTotal:39999},auth('d91cfo'))).status,403,'unbalanced journal rejected in rules');
   assert.equal((await put('farms/1/journal_entries/f2-journal-nonchief',{...f2Journal,id:'f2-journal-nonchief'},auth('d91supervisor'))).status,403,'Supervisor cannot create journal entry');
   assert.equal((await remove('farms/1/journal_entries/f2-journal-balanced',auth('d91owner'))).status,403,'posted journal cannot be deleted');
+  const f2Counter={id:'journal-OD-2026',journal:'OD',fiscalYear:2026,sequence:1,updatedAt:1};
+  assert.equal((await put('farms/1/finance_counters/journal-OD-2026',f2Counter,auth('d91supervisor'))).status,403,'non-chief cannot allocate journal numbers');
+  assert.equal((await put('farms/1/finance_counters/journal-OD-2026',f2Counter,auth('d91cfo'))).status,200,'chief may initialize journal sequence');
+  assert.equal((await put('farms/1/finance_counters/journal-OD-2026',{...f2Counter,sequence:2,updatedAt:2},auth('d91cfo'))).status,200,'journal sequence may increment by one');
+  assert.equal((await put('farms/1/finance_counters/journal-OD-2026',{...f2Counter,sequence:1,updatedAt:3},auth('d91cfo'))).status,403,'journal sequence cannot reset or decrement');
   const cfoSale={status:'ACCEPTED',buyerId:'buyer-1',createdBy:'d91cfo',batchIds:['LOT-D91']};
   const cdSale={status:'ACCEPTED',buyerId:'buyer-2',createdBy:'d91cd',batchIds:['LOT-D91-CD']};
   await put('farms/1/sale_offers/d91-cfo-sale',cfoSale,'owner');

@@ -77,6 +77,9 @@ import com.afrinuts.farmos.data.local.entity.WarehousePartEntity;
 @Database(
         entities = {
                 com.afrinuts.farmos.data.local.entity.FinanceRecordEntity.class,
+                com.afrinuts.farmos.data.local.entity.AccountEntity.class,
+                com.afrinuts.farmos.data.local.entity.JournalEntryEntity.class,
+                com.afrinuts.farmos.data.local.entity.JournalLineEntity.class,
                 FarmEntity.class,
                 BlockEntity.class,
                 ExpenseEntity.class,
@@ -120,7 +123,7 @@ import com.afrinuts.farmos.data.local.entity.WarehousePartEntity;
                 com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity.class,
 
         },
-        version = 78,
+        version = 79,
         exportSchema = true
 )
 @TypeConverters({Converters.class})
@@ -144,6 +147,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract PhotoDao photoDao();
 
     public abstract com.afrinuts.farmos.data.local.dao.FinanceRecordDao financeRecordDao();
+    public abstract com.afrinuts.farmos.data.local.dao.AccountingDao accountingDao();
 
     public abstract SyncDao syncDao();
 
@@ -251,7 +255,7 @@ public abstract class AppDatabase extends RoomDatabase {
                                     new Migration64To65(),
                                     new Migration65To66(),
                                     new Migration66To67(),
-                                    new Migration67To68(), new Migration68To69(), new Migration69To70(), new Migration70To71(), new Migration71To72(), new Migration72To73(), new Migration73To74(), new Migration74To75(), new Migration75To76(), new Migration76To77(), new Migration77To78()
+                                    new Migration67To68(), new Migration68To69(), new Migration69To70(), new Migration70To71(), new Migration71To72(), new Migration72To73(), new Migration73To74(), new Migration74To75(), new Migration75To76(), new Migration76To77(), new Migration77To78(), new Migration78To79()
 
                             )
                             .build();

@@ -99,6 +99,12 @@ public class QualityBatchEntity {
     // "RCN" or "KERNEL". Defaults to "KERNEL" for legacy rows (see migration).
     private String productType;
     private String locationCode;
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    private long purchasePricePerKgFcfa;
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    private long purchaseAmountFcfa;
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    private boolean simulation;
 
     // ✅ Step 1: RCN-only fields (null/0 for KERNEL batches)
     private double mouldyRate;           // %
@@ -283,6 +289,12 @@ public class QualityBatchEntity {
     public void setProductType(String productType) {
         this.productType = productType;
     }
+    public long getPurchasePricePerKgFcfa() { return purchasePricePerKgFcfa; }
+    public void setPurchasePricePerKgFcfa(long value) { purchasePricePerKgFcfa = value; }
+    public long getPurchaseAmountFcfa() { return purchaseAmountFcfa; }
+    public void setPurchaseAmountFcfa(long value) { purchaseAmountFcfa = value; }
+    public boolean isSimulation() { return simulation; }
+    public void setSimulation(boolean value) { simulation = value; }
     public String getLocationCode() { return locationCode; }
     public void setLocationCode(String locationCode) { this.locationCode = locationCode; }
 

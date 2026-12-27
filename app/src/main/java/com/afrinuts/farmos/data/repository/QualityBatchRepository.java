@@ -226,6 +226,7 @@ public class QualityBatchRepository {
             try {
                 boolean qcOfficer = new com.afrinuts.farmos.utils.SessionManager(context).getUserRole()
                         == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.QC_OFFICER;
+                QualityBatchEntity previous = database.qualityBatchDao().getBatchById(batch.getId());
                 QualityBatchEntity target = batch;
                 if (qcOfficer && batch.isRcn()) {
                     target = database.qualityBatchDao().getBatchById(batch.getId());
@@ -237,6 +238,17 @@ public class QualityBatchRepository {
                 }
                 // ✅ Step 2: recompute grade before persisting
                 applyComputedGrade(target, mode, regradeNote, regradeBy);
+
+                boolean hadRecordedPurchaseRate = target.getPurchasePricePerKgFcfa() > 0
+                        || (previous != null && previous.getPurchasePricePerKgFcfa() > 0);
+                if (target.getPurchasePricePerKgFcfa() <= 0 && previous != null && previous.getPurchasePricePerKgFcfa() > 0)
+                    target.setPurchasePricePerKgFcfa(previous.getPurchasePricePerKgFcfa());
+                if (target.getPurchasePricePerKgFcfa() <= 0 && target.getIntakeGrade() != null
+                        && target.getIntakeGrade() != QualityBatchEntity.QualityGrade.REJECT)
+                    target.setPurchasePricePerKgFcfa(com.afrinuts.farmos.utils.AccountingCore.purchaseRate(context,farmId,target.getIntakeGrade()));
+                target.setSimulation(target.isSimulation() || (target.getBatchNumber()!=null && target.getBatchNumber().toUpperCase(java.util.Locale.ROOT).startsWith("SIM")));
+                if (target.getWeightKg() > 0 && target.getPurchasePricePerKgFcfa() > 0)
+                    target.setPurchaseAmountFcfa(Math.round(target.getWeightKg() * target.getPurchasePricePerKgFcfa()));
 
                 database.qualityBatchDao().update(target);
                 Log.d(TAG, "Quality batch updated locally: " + batch.getId()
@@ -269,6 +281,11 @@ public class QualityBatchRepository {
                         throw new IllegalStateException("QC was saved, but traceability could not be created for lot "
                                 + target.getBatchNumber() + ". Please retry the QC save.", traceError);
                     }
+                }
+                boolean pathBReject = target.getIntakeGrade() == QualityBatchEntity.QualityGrade.REJECT && hadRecordedPurchaseRate;
+                if ((target.isSaleable() || pathBReject) && target.getWeightKg() > 0 && target.getPurchaseAmountFcfa() > 0) {
+                    com.afrinuts.farmos.data.local.entity.SupplierEntity supplier = target.getSupplierId()==null?null:database.supplierDao().getSupplierById(target.getSupplierId());
+                    new com.afrinuts.farmos.utils.AccountingCore(context,farmId).postIntake(target,supplier==null?"":""+supplier.getName());
                 }
                 if (!firestoreSyncManager.isRemoteUpdate()) syncManager.triggerAutoSync();
 

@@ -877,6 +877,9 @@ public class EntityMapper {
             map.put("cancelRejectedReason",batch.getCancelRejectedReason());
         }
         map.put("weightKg", batch.getWeightKg());
+        map.put("purchasePricePerKgFcfa", batch.getPurchasePricePerKgFcfa());
+        map.put("purchaseAmountFcfa", batch.getPurchaseAmountFcfa());
+        map.put("isSimulation", batch.isSimulation());
         if (batch.getBagCount() > 0) map.put("bagCount", batch.getBagCount());
         map.put("qualityGrade", batch.getQualityGrade().name());
         map.put("intakeGrade", batch.getIntakeGrade() != null ? batch.getIntakeGrade().name() : null);
@@ -1010,6 +1013,9 @@ public class EntityMapper {
             }
             batch.setProductType(productType);
             batch.setLocationCode(doc.getString("locationCode"));
+            batch.setPurchasePricePerKgFcfa(getLongSafe(doc, "purchasePricePerKgFcfa") == null ? 0 : getLongSafe(doc, "purchasePricePerKgFcfa"));
+            batch.setPurchaseAmountFcfa(getLongSafe(doc, "purchaseAmountFcfa") == null ? 0 : getLongSafe(doc, "purchaseAmountFcfa"));
+            batch.setSimulation(Boolean.TRUE.equals(doc.getBoolean("isSimulation")) || (batch.getBatchNumber()!=null && batch.getBatchNumber().toUpperCase(java.util.Locale.ROOT).startsWith("SIM")));
             batch.setBatchStatus(doc.getString("batchStatus"));
             batch.setCancelledBy(doc.getString("cancelledBy"));
             batch.setCancelledByName(doc.getString("cancelledByName"));

@@ -15,6 +15,9 @@ import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.AuditEntity;
 import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
 import com.afrinuts.farmos.data.local.entity.AttendanceEntity;
+import com.afrinuts.farmos.data.local.entity.AccountEntity;
+import com.afrinuts.farmos.data.local.entity.JournalEntryEntity;
+import com.afrinuts.farmos.data.local.entity.JournalLineEntity;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.BlockEntity;
 import com.afrinuts.farmos.data.local.entity.CertificationEntity;
@@ -273,7 +276,7 @@ public class AutoSyncWorker extends Worker {
                 new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
         if (!session.isLoggedIn() || session.getUserRole() == null) return true;
         String type = item.getEntityType();
-        if ("revenues".equals(type) || "expenses".equals(type)) {
+        if ("revenues".equals(type) || "expenses".equals(type) || "accounting_account".equals(type) || "accounting_journal".equals(type)) {
             String capacity = com.afrinuts.farmos.utils.AccessMap.financeCapacity(
                     session.getUserRole(), session.getBusinessRoles());
             if (!"CEO".equals(capacity) && !"CFO".equals(capacity)) return true;
@@ -430,6 +433,12 @@ public class AutoSyncWorker extends Worker {
                     case "finance_record":
                         syncFinanceRecord(syncItem);
                         break;
+                    case "accounting_account":
+                        syncAccountingAccount(syncItem);
+                        break;
+                    case "accounting_journal":
+                        syncAccountingJournal(syncItem);
+                        break;
                     case "integrity_finding":
                         syncIntegrityFinding(syncItem);
                         break;
@@ -509,6 +518,8 @@ public class AutoSyncWorker extends Worker {
             case "assignments":
             case "task_assignments": return "task_assignments";
             case "finance_record": return "finance_records";
+            case "accounting_account": return "accounts";
+            case "accounting_journal": return "journal_entries";
             case "integrity_finding":
                 return SyncCollectionNames.integrity();
             case "suppliers":
@@ -1405,6 +1416,49 @@ public class AutoSyncWorker extends Worker {
                 break;
         }
     }
+
+    private void syncAccountingAccount(SyncEntity item) throws Exception {
+        long farm=Long.parseLong(item.getFarmId());String id=item.getEntityStringId();
+        AccountEntity a=database.accountingDao().account(farm,id);if(a==null)throw new IllegalStateException("Account missing");
+        com.google.firebase.firestore.DocumentReference ref=FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(item.getFarmId()).collection("accounts").document(a.id);
+        Tasks.await(FirebaseFirestore.getInstance().runTransaction(tx->{
+            DocumentSnapshot existing=tx.get(ref);
+            if(item.getAction()==SyncEntity.SyncAction.UPDATE){if(!existing.exists())throw new IllegalStateException("Account missing");tx.update(ref,"active",false);}
+            else if(!existing.exists()){java.util.Map<String,Object> data=new java.util.HashMap<>();data.put("id",a.id);data.put("farmId",farm);data.put("kind","ACCOUNT");data.put("code",a.code);data.put("name",a.name);data.put("label",a.label);data.put("className",a.className);data.put("type",a.type);data.put("parent",a.parent);data.put("active",a.active);data.put("posted",a.posted);tx.set(ref,data);}
+            else if(!a.id.equals(existing.getString("id")))throw new IllegalStateException("Account conflict");return null;
+        }),60,TimeUnit.SECONDS);
+        database.financeRecordDao().markSynced("account:"+farm+":"+a.code);
+    }
+
+    private void syncAccountingJournal(SyncEntity item) throws Exception {
+        long farm=Long.parseLong(item.getFarmId());String id=item.getEntityStringId();
+        JournalEntryEntity e=database.accountingDao().entry(farm,id);if(e==null)throw new IllegalStateException("Journal entry missing");
+        List<JournalLineEntity> rows=database.accountingDao().lines(farm,id);
+        com.google.firebase.firestore.FirebaseFirestore fs=FirebaseFirestore.getInstance();
+        com.google.firebase.firestore.CollectionReference collection=fs.collection(COLLECTION_FARMS).document(item.getFarmId()).collection("journal_entries");
+        com.google.firebase.firestore.DocumentReference ref=collection.document(e.id);
+        com.google.firebase.firestore.DocumentReference counter=fs.collection(COLLECTION_FARMS).document(item.getFarmId()).collection("finance_counters").document("journal-"+e.journal+"-"+e.fiscalYear);
+        int existingMax=0;com.google.firebase.firestore.QuerySnapshot existingNumbers=Tasks.await(collection.whereEqualTo("journal",e.journal).get(),60,TimeUnit.SECONDS);
+        for(DocumentSnapshot d:existingNumbers.getDocuments()){String n=d.getString("number");if(n!=null&&n.startsWith(e.journal+"-"+e.fiscalYear+"-"))existingMax=Math.max(existingMax,parseJournalSequence(n));}
+        for(JournalEntryEntity local:database.accountingDao().entriesForSequence(farm,e.journal,e.fiscalYear))if(local.number!=null&&local.number.startsWith(e.journal+"-"+e.fiscalYear+"-"))existingMax=Math.max(existingMax,parseJournalSequence(local.number));
+        final int priorMax=existingMax;
+        final String[] assigned={e.number==null?"":e.number};
+        Tasks.await(fs.runTransaction(tx->{
+            DocumentSnapshot existing=tx.get(ref);
+            if(existing.exists()){assigned[0]=existing.getString("number");if(assigned[0]==null)assigned[0]="";return null;}
+            DocumentSnapshot counterDoc=tx.get(counter);
+            int previous=counterDoc.exists()?counterDoc.getLong("sequence")==null?0:counterDoc.getLong("sequence").intValue():0;
+            int next=counterDoc.exists()?previous+1:priorMax+1;assigned[0]=e.journal+"-"+e.fiscalYear+"-"+String.format(java.util.Locale.ROOT,"%03d",next);
+            long dr=0,cr=0;java.util.List<java.util.Map<String,Object>> linePayloads=new java.util.ArrayList<>();
+            for(JournalLineEntity line:rows){java.util.Map<String,Object> m=new java.util.HashMap<>();m.put("code",line.code);m.put("name",line.name);m.put("label",line.label);m.put("debit",line.debit);m.put("credit",line.credit);m.put("lotRef",line.lotRef);m.put("subledgerRef",line.subledgerRef);m.put("programme",line.programme);linePayloads.add(m);dr+=line.debit;cr+=line.credit;}
+            if(rows.size()<2||dr<=0||dr!=cr)throw new IllegalStateException("Unbalanced journal cannot sync");
+            java.util.Map<String,Object> data=new java.util.HashMap<>();data.put("id",e.id);data.put("kind","JOURNAL");data.put("farmId",farm);data.put("number",assigned[0]);data.put("journal",e.journal);data.put("fiscalYear",e.fiscalYear);data.put("date",e.date);data.put("postedAt",e.postedAt);data.put("narration",e.narration);data.put("sourceId",e.sourceId);data.put("sourceKind",e.sourceKind);data.put("actor",e.actor);data.put("capacity",e.capacity);data.put("reversesId",e.reversesId);data.put("reason",e.reason);data.put("total",e.total);data.put("debitTotal",dr);data.put("creditTotal",cr);data.put("simulation",e.simulation);data.put("manual",e.manual);data.put("lines",linePayloads);
+            java.util.Map<String,Object> counterData=new java.util.HashMap<>();counterData.put("id",counter.getId());counterData.put("journal",e.journal);counterData.put("fiscalYear",e.fiscalYear);counterData.put("sequence",next);counterData.put("updatedAt",System.currentTimeMillis());
+            tx.set(ref,data);tx.set(counter,counterData);return null;
+        }),60,TimeUnit.SECONDS);
+        database.accountingDao().markSynced(farm,e.id,assigned[0]);
+    }
+    private static int parseJournalSequence(String number){try{return Integer.parseInt(number.substring(number.lastIndexOf('-')+1));}catch(Exception ignored){return 0;}}
 
     private void syncFinanceRecord(SyncEntity item) throws Exception {
         com.afrinuts.farmos.data.local.entity.FinanceRecordEntity row = database.financeRecordDao().get(item.getEntityStringId());
