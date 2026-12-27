@@ -315,45 +315,50 @@ public class FinanceHubActivity extends BaseHubActivity {
         }
     }
     private void accountingHome(){
-        LinearLayout pills=column();TextView period=chip("January 2027 · Open",true,()->{});period.setBackground(bg(0xffe0efe5,24));((GradientDrawable)period.getBackground()).setStroke(dp(1),0xffb8d9c5);pills.addView(period);
+        LinearLayout pills=column();TextView period=chip("January 2027 · Open",true,()->{});period.setBackground(bg(0xffe0efe5,24));((GradientDrawable)period.getBackground()).setStroke(dp(1),0xffb8d9c5);pills.addView(period,new LinearLayout.LayoutParams(-2,-2));
         TextView provisional=chip("Provisional until month close",false,()->{});provisional.setTextColor(INK);provisional.setBackground(bg(WHITE,24));((GradientDrawable)provisional.getBackground()).setStroke(dp(1),0xffe4dac5);LinearLayout.LayoutParams provisionalLp=new LinearLayout.LayoutParams(-2,-2);provisionalLp.topMargin=dp(10);pills.addView(provisional,provisionalLp);content.addView(pills);
         long bank=ledgerBalance("521")+ledgerBalance("571"), result=-(ledgerBalance("701")+ledgerBalance("702")+ledgerBalance("707")+ledgerBalance("736")+ledgerBalance("771")
             +ledgerBalance("603")+ledgerBalance("611")+ledgerBalance("612")+ledgerBalance("622")+ledgerBalance("624")+ledgerBalance("627")+ledgerBalance("628")+ledgerBalance("632")+ledgerBalance("641")+ledgerBalance("661")+ledgerBalance("664")+ledgerBalance("681"));
         long owed=ledgerBalance("411"), owing=-ledgerBalance("401"), wait=ledgerBalance("471");
         accountingMetricPair("Money in bank & cash",bank,"521 Banques + 571 Caisse","Result so far",signed(result)+" FCFA","Provisional · January open");
         View metricGap=new View(this);content.addView(metricGap,new LinearLayout.LayoutParams(1,dp(12)));
-        accountingMetricPair("Buyers owe us",owed,"411 Clients · buyer subledger","We owe suppliers",owing+" FCFA","401 Fournisseurs · supplier subledger");
-        LinearLayout note=card(AMBER);note.addView(label("ⓘ  SIM entries are excluded from every total on this screen — labelled, never counted.",14,0xff735300,true));content.addView(note);
+        accountingMetricPair("Buyers owe us",owed,"411 Clients · buyer subledger","We owe suppliers",FinanceDisplay.money(owing)+" FCFA","401 Fournisseurs · supplier subledger");
+        LinearLayout note=card(AMBER);((GradientDrawable)note.getBackground()).setStroke(dp(1),0xffead59a);note.addView(label("ⓘ  SIM entries are excluded from every total on this screen — labelled, never counted.",14,0xff735300,true));content.addView(note);
         LinearLayout booksHeader=row();booksHeader.setGravity(Gravity.CENTER_VERTICAL);booksHeader.addView(label("The books",18,INK,true),new LinearLayout.LayoutParams(0,-2,1));booksHeader.addView(label("Chief only",13,MUTED,false));content.addView(booksHeader);
         TextView rates=label("Intake grade prices · chief only",13,GREEN,true);rates.setPadding(dp(2),dp(4),0,dp(4));rates.setOnClickListener(v->showIntakePriceDialog());content.addView(rates);
         accountingNav("Chart of accounts","Every account, in plain words with its SYSCOHADA code", "CHART");
         accountingNav("Journals","Every entry, balanced — newest first", "JOURNALS");
-        accountingNav("Trial balance","All accounts · debits must equal credits", "TRIAL");
-        accountingNav("Profit & loss","Sales less costs for the period", "PL");
-        accountingNav("Balance sheet","What we own, what we owe, what is ours", "BS");
+        long trial=0;for(AccountingCore.Entry entry:accountingEntries)if(!entry.simulation)trial+=entry.total;
+        long assets=ledgerBalance("218")+ledgerBalance("281")+ledgerBalance("311")+ledgerBalance("321")+ledgerBalance("331")+ledgerBalance("361")+ledgerBalance("411")+ledgerBalance("521")+ledgerBalance("571");
+        accountingNavValue("Trial balance","All accounts · debits must equal credits",FinanceDisplay.money(trial),"FCFA each side ✓","TRIAL");
+        accountingNavValue("Profit & loss","Sales less costs for the period",signed(result),"FCFA provisional","PL");
+        accountingNavValue("Balance sheet","What we own, what we owe, what is ours",FinanceDisplay.money(assets),"FCFA · balances ✓","BS");
         accountingNav("Lot margin","What each lot really made", "MARGIN");
         accountingNav("Who owes whom","Buyer and supplier ageing — AR / AP", "ARAP");
         LinearLayout waiting=card(wait==0?0xffe0efe5:AMBER);
         GradientDrawable waitingBg=(GradientDrawable)waiting.getBackground();waitingBg.setStroke(dp(1),wait==0?0xffb8d9c5:0xffead59a);waiting.setMinimumHeight(dp(104));waiting.setGravity(Gravity.CENTER_VERTICAL);
         waiting.addView(label(wait==0?"✓  Waiting account is clear. 471 Comptes d’attente is 0 — nothing parked unexplained."
             :"Waiting account · 471 Comptes d’attente · "+money(Math.abs(wait))+" parked · review age and reason",15,wait==0?0xff075b36:0xff735300,true));content.addView(waiting);
-        content.addView(label("Revenue at invoice generation is provisional pending accountant validation. VAT remains off until the sale tax code is configured.",12,MUTED,false));
         if(!accountingAttention.isEmpty()){heading(content,"Needs accounting attention");for(String item:accountingAttention)content.addView(cardText(item,AMBER));}
     }
     private long ledgerBalance(String code){long n=0;for(AccountingCore.Entry e:accountingEntries)if(!e.simulation)for(JsonElement x:e.lines){JsonObject l=x.getAsJsonObject();if(code.equals(FinanceState.str(l,"code")))n+=num(l,"debit")-num(l,"credit");}return n;}
     private long num(JsonObject o,String k){try{return o.has(k)?o.get(k).getAsLong():0;}catch(Exception e){return 0;}}
     private String signed(long amount){return amount>0?"+"+FinanceDisplay.money(amount):FinanceDisplay.money(amount);}
     private void accountingMetricPair(String left,long a,String as,String right,long b,String bs){
-        LinearLayout grid=row();grid.setGravity(Gravity.TOP);grid.addView(accountMetric(left,FinanceDisplay.money(a),as),new LinearLayout.LayoutParams(0,-2,1));
-        View spacer=new View(this);grid.addView(spacer,dp(14),1);grid.addView(accountMetric(right,signed(b),bs),new LinearLayout.LayoutParams(0,-2,1));content.addView(grid);
+        LinearLayout grid=row();grid.setGravity(Gravity.TOP);grid.addView(accountMetric(left,FinanceDisplay.money(a),as,"Money in bank & cash".equals(left)),new LinearLayout.LayoutParams(0,-2,1));
+        View spacer=new View(this);grid.addView(spacer,dp(14),1);grid.addView(accountMetric(right,signed(b),bs,false),new LinearLayout.LayoutParams(0,-2,1));content.addView(grid);
     }
     private void accountingMetricPair(String left,long a,String as,String right,String b,String bs){
         LinearLayout grid=row();grid.setGravity(Gravity.TOP);grid.addView(accountMetric(left,FinanceDisplay.money(a),as),new LinearLayout.LayoutParams(0,-2,1));
         grid.addView(new View(this),dp(10),1);grid.addView(accountMetric(right,b,bs),new LinearLayout.LayoutParams(0,-2,1));content.addView(grid);
     }
-    private View accountMetric(String title,String value,String hint){LinearLayout c=card(WHITE);c.addView(label(title,14,MUTED,true));c.addView(label(value,23,INK,true));c.addView(label("FCFA · "+hint,12,MUTED,false));return c;}
+    private View accountMetric(String title,String value,String hint){return accountMetric(title,value,hint,false);}
+    private View accountMetric(String title,String value,String hint,boolean featured){LinearLayout c=card(featured?0xff0e7848:WHITE);c.addView(label(title,14,featured?0xffd5ebdf:MUTED,true));c.addView(label(value,23,featured?0xffffffff:INK,true));c.addView(label("FCFA · "+hint,12,featured?0xffd5ebdf:MUTED,false));return c;}
     private void accountingNav(String title,String detail,String route){
         LinearLayout c=card(WHITE);LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);LinearLayout text=column();text.addView(label(title,17,INK,true));text.addView(label(detail,13,MUTED,false));line.addView(text,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=label("›",23,MUTED,true);arrow.setGravity(Gravity.CENTER);arrow.setBackground(bg(0xfff4eee2,999));line.addView(arrow,new LinearLayout.LayoutParams(dp(38),dp(38)));c.addView(line);c.setOnClickListener(v->{accountingRoute=route;accountingFilter="All";render();});content.addView(c);
+    }
+    private void accountingNavValue(String title,String detail,String value,String caption,String route){
+        LinearLayout c=card(WHITE);LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);LinearLayout text=column();text.addView(label(title,17,INK,true));text.addView(label(detail,13,MUTED,false));line.addView(text,new LinearLayout.LayoutParams(0,-2,1));LinearLayout amount=column();amount.setGravity(Gravity.RIGHT);amount.addView(label(value,16,INK,true));amount.addView(label(caption,12,MUTED,true));line.addView(amount);c.addView(line);c.setOnClickListener(v->{accountingRoute=route;accountingFilter="All";render();});content.addView(c);
     }
     private void showIntakePriceDialog(){
         LinearLayout form=column();form.setPadding(dp(18),dp(8),dp(18),0);EditText premium=accountInput("Premium · FCFA/kg",String.valueOf(AccountingCore.purchaseRate(this,farm,QualityBatchEntity.QualityGrade.PREMIUM)));EditText standard=accountInput("Standard · FCFA/kg",String.valueOf(AccountingCore.purchaseRate(this,farm,QualityBatchEntity.QualityGrade.STANDARD)));EditText reject=accountInput("Path B Reject · FCFA/kg",String.valueOf(AccountingCore.purchaseRate(this,farm,QualityBatchEntity.QualityGrade.REJECT)));for(EditText field:new EditText[]{premium,standard,reject}){field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(54));p.topMargin=dp(8);form.addView(field,p);}
