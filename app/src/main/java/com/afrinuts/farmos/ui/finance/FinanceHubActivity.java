@@ -187,7 +187,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         profitLossSticky=column();profitLossSticky.setPadding(0,dp(12),0,dp(8));profitLossSticky.setBackgroundColor(getColor(R.color.background));profitLossSticky.setVisibility(View.GONE);
         parent.addView(profitLossSticky,index+4,new LinearLayout.LayoutParams(-1,-2));
         parent.addView(scroll,index+5,params);
-        for(String key:keys){String text=key.equals("SALE_PAYMENTS")?"Sale payments":key.equals("FINANCE_AUDIT")?"Audit":key.equals("ACCOUNTING")?"Accounting":"Overview";TextView tabText=label(text,12,MUTED,true);tabText.setGravity(Gravity.CENTER);tabs.addTab(tabs.newTab().setCustomView(tabText));}
+        for(String key:keys){String text=key.equals("SALE_PAYMENTS")?"Sales":key.equals("FINANCE_AUDIT")?"Audit":key.equals("ACCOUNTING")?"Accounting":"Overview";TextView tabText=label(text,12,MUTED,true);tabText.setSingleLine(true);tabText.setGravity(Gravity.CENTER);tabs.addTab(tabs.newTab().setCustomView(tabText));}
         if(keys.length==1)tabs.setVisibility(View.GONE);
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
             public void onTabSelected(TabLayout.Tab t){
@@ -1174,7 +1174,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         if(ownSales){
             mySalesMetrics(all);
             LinearLayout heading=row();heading.setGravity(Gravity.CENTER_VERTICAL);heading.setPadding(0,dp(8),0,dp(4));
-            heading.addView(label("My sale payments",20,INK,true),new LinearLayout.LayoutParams(0,-2,1));
+            heading.addView(label("My sales",20,INK,true),new LinearLayout.LayoutParams(0,-2,1));
             heading.addView(label(all.size()+" "+plural(all.size(),"sale","sales"),13,MUTED,true));content.addView(heading);
         }
         int shown=0;
@@ -1183,7 +1183,7 @@ public class FinanceHubActivity extends BaseHubActivity {
             content.addView(saleCard(sale));
         }
         if(shown==0)content.addView(cardText(all.isEmpty()
-            ?(ownSales?"No sales yet — a sale you create appears here when a buyer accepts an offer.":"No sale payments yet — a sale appears here when a buyer accepts an offer.")
+            ?(ownSales?"No sales yet — a sale you create appears here when a buyer accepts an offer.":"No sales yet — a sale appears here when a buyer accepts an offer.")
             :"No sales match this filter.",WHITE));
         if(ownSales){
             LinearLayout note=row();note.setGravity(Gravity.TOP);note.setPadding(dp(2),dp(10),dp(2),dp(4));
