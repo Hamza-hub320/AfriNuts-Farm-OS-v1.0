@@ -194,6 +194,33 @@ public class FirebaseManager {
         return db.collection(COLLECTION_FARMS).document(farmId).get();
     }
 
+    public void clearLegacyPlantingYearIfUnplanted(String farmId) {
+        DocumentReference farm = db.collection(COLLECTION_FARMS).document(farmId);
+        farm.get().addOnSuccessListener(snapshot -> {
+            if (!snapshot.exists()) {
+                Log.i(TAG, "Planting year repair skipped; farm document does not exist: " + farmId);
+                return;
+            }
+            Object storedYear = snapshot.get("plantingYear");
+            if (!(storedYear instanceof Number) || ((Number) storedYear).doubleValue() != 2024.0) {
+                Log.i(TAG, "Planting year repair skipped; remote value is not legacy 2024 for farm " + farmId);
+                return;
+            }
+            farm.collection("blocks").get().addOnSuccessListener(blocks -> {
+                for (com.google.firebase.firestore.DocumentSnapshot block : blocks.getDocuments()) {
+                    Object plantedValue = block.get("plantedDate");
+                    if (plantedValue instanceof Number && ((Number) plantedValue).longValue() > 0) {
+                        Log.i(TAG, "Planting year repair skipped; a dated planted block exists for farm " + farmId);
+                        return;
+                    }
+                }
+                farm.update("plantingYear", null)
+                        .addOnSuccessListener(unused -> Log.i(TAG, "Cleared remote legacy plantingYear 2024 for farm " + farmId))
+                        .addOnFailureListener(error -> Log.w(TAG, "Could not clear remote legacy plantingYear for farm " + farmId, error));
+            }).addOnFailureListener(error -> Log.w(TAG, "Could not check remote block dates for planting year repair on farm " + farmId, error));
+        }).addOnFailureListener(error -> Log.w(TAG, "Could not read farm for planting year repair: " + farmId, error));
+    }
+
     // ========================================
 // USER OPERATIONS
 // ========================================

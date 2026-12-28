@@ -10,7 +10,7 @@
 │    │ totalHectares│       │    │ hectareSize│
 │    │ cashewHectares│      │    │ status     │
 │    │ treesPerHectare│     │    │ plantingDate│
-│    │ plantingYear│         │    │ survivalRate│
+│    │ plantingYear (legacy; derived from earliest block.plantedDate; cleared; report fallback: “Not yet planted” / “Not recorded”)│
 └─────────────────┘         │    │ replacementCount│
 │                   │    │ notes      │
 │                   └─────────────────┘

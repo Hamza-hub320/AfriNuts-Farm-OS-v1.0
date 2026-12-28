@@ -101,6 +101,49 @@ public class ReportDataTest {
     }
 
     @Test
+    public void plantingYearDisplay_isNotYetPlantedWhenNoBlockIsPlanted() {
+        blocks.get(0).setStatus(BlockEntity.BlockStatus.SEEDLING);
+
+        ReportData report = new ReportData(farm, blocks, expenses, revenues,
+                new ArrayList<>(), startDate, endDate);
+
+        assertEquals("Not yet planted", report.getPlantingYearDisplay());
+    }
+
+    @Test
+    public void plantingYearDisplay_usesEarliestDatedBlockAcrossYears() {
+        BlockEntity later = new BlockEntity(1L, "A1", 1.0, null);
+        later.setStatus(BlockEntity.BlockStatus.PLANTED);
+        later.setPlantedDate(localDate(2028, Calendar.JANUARY, 5));
+        BlockEntity earlier = new BlockEntity(1L, "A2", 1.0, null);
+        earlier.setStatus(BlockEntity.BlockStatus.PLANTED);
+        earlier.setPlantedDate(localDate(2027, Calendar.DECEMBER, 20));
+        blocks.clear();
+        blocks.add(later);
+        blocks.add(earlier);
+
+        ReportData report = new ReportData(farm, blocks, expenses, revenues,
+                new ArrayList<>(), startDate, endDate);
+
+        assertEquals("2027", report.getPlantingYearDisplay());
+    }
+
+    @Test
+    public void plantingYearDisplay_isNotRecordedForPlantedBlockWithoutDate() {
+        ReportData report = new ReportData(farm, blocks, expenses, revenues,
+                new ArrayList<>(), startDate, endDate);
+
+        assertEquals("Not recorded", report.getPlantingYearDisplay());
+    }
+
+    private long localDate(int year, int month, int day) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.clear();
+        calendar.set(year, month, day, 12, 0, 0);
+        return calendar.getTimeInMillis();
+    }
+
+    @Test
     public void testFormattedDateRange() {
         ReportData report = new ReportData(farm, blocks, expenses, revenues,
                 new ArrayList<>(), startDate, endDate);

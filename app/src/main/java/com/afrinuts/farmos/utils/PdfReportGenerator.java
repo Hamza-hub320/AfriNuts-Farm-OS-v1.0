@@ -52,7 +52,7 @@ public class PdfReportGenerator {
                     row("Farm Name:",safe(reportData.getFarm().getName())),row("Location:",safe(reportData.getFarm().getLocation())),
                     row("Total Hectares:",String.format(Locale.getDefault(),"%.0f ha",reportData.getFarm().getTotalHectares())),
                     row("Cashew Hectares:",String.format(Locale.getDefault(),"%.0f ha",reportData.getFarm().getCashewHectares())),
-                    row("Planting Year:",String.valueOf(reportData.getFarm().getPlantingYear())),row("Total Trees:",String.format(Locale.getDefault(),"%,d",reportData.getTotalTrees()))),false,20);
+                    row("Planting Year:",reportData.getPlantingYearDisplay()),row("Total Trees:",String.format(Locale.getDefault(),"%,d",reportData.getTotalTrees()))),false,20);
             section(p,"Summary Statistics");table(p,new float[]{50,50},new String[]{"Metric","Value"},rows(
                     row("Total Blocks:",String.valueOf(reportData.getTotalBlocks())),row("Planted Blocks:",reportData.getPlantedBlocks()+"/"+reportData.getTotalBlocks()),
                     row("Trees Alive:",reportData.getAliveTrees()+"/"+reportData.getTotalTrees()),row("Survival Rate:",String.format(Locale.getDefault(),"%.1f%%",reportData.getTotalTrees()>0?reportData.getAliveTrees()*100.0/reportData.getTotalTrees():0))),true,20);
