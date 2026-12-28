@@ -4,6 +4,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.pdf.PdfDocument;
 import android.net.Uri;
 import android.os.Environment;
 import android.util.Log;
@@ -12,23 +17,9 @@ import androidx.core.content.FileProvider;
 
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
-import com.afrinuts.farmos.data.local.entity.SyncEntity;
 import com.afrinuts.farmos.data.repository.BatchTraceabilityRepository;
 import com.afrinuts.farmos.data.repository.BulkWeightResolver;
-import com.itextpdf.kernel.colors.DeviceRgb;
-import com.itextpdf.kernel.geom.PageSize;
-import com.itextpdf.kernel.pdf.PdfDocument;
-import com.itextpdf.kernel.pdf.PdfWriter;
-import com.itextpdf.layout.Document;
-import com.itextpdf.layout.element.Cell;
-import com.itextpdf.layout.element.Image;
-import com.itextpdf.layout.element.Paragraph;
-import com.itextpdf.layout.element.Table;
-import com.itextpdf.layout.properties.HorizontalAlignment;
-import com.itextpdf.layout.properties.TextAlignment;
-import com.itextpdf.layout.properties.UnitValue;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.text.SimpleDateFormat;
@@ -43,7 +34,6 @@ public class BulkQRGenerator {
     private final Context context;
     private final AppDatabase database;
     private final BatchTraceabilityRepository repository;
-    private final SimpleDateFormat dateFormat = new SimpleDateFormat("MMM dd, yyyy", Locale.getDefault());
 
     public BulkQRGenerator(Context context) {
         this.context = context;
@@ -154,168 +144,128 @@ public class BulkQRGenerator {
             if (com.afrinuts.farmos.data.repository.TraceVisibility.isVisible(database, batch)) visible.add(batch);
         batches = com.afrinuts.farmos.data.repository.TraceVisibility.forDisplay(database, visible);
         if (batches.isEmpty()) throw new IllegalStateException("No live traceability records found");
-        // Create a batch-specific filename for a single code; retain shipment naming for a set.
         Date generatedAt = new Date();
         String dateStr = new SimpleDateFormat("MMMM dd, yyyy", Locale.getDefault()).format(generatedAt);
         String effectiveShipmentName = shipmentName == null ? "" : shipmentName.trim();
-        if (batches.size() > 1 && effectiveShipmentName.isEmpty()) {
-            effectiveShipmentName = "Bulk shipment — " + dateStr;
-        }
+        if (batches.size() > 1 && effectiveShipmentName.isEmpty()) effectiveShipmentName = "Bulk shipment — " + dateStr;
         String fileName;
         if (batches.size() == 1) {
             String batchNumber = batches.get(0).getBatchNumber();
             fileName = "QR_" + (batchNumber == null ? "Batch" : batchNumber.replace("/", "_").replace("\\", "_")) + ".pdf";
         } else {
-            fileName = "Bulk_QR_" + effectiveShipmentName.replace(" ", "_")
-                    .replace("/", "_").replace("\\", "_") + ".pdf";
+            fileName = "Bulk_QR_" + effectiveShipmentName.replace(" ", "_").replace("/", "_").replace("\\", "_") + ".pdf";
         }
-        File pdfFile = new File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), fileName);
-
-        // Ensure directory exists
-        if (!pdfFile.getParentFile().exists()) {
-            pdfFile.getParentFile().mkdirs();
-        }
-
-        // Initialize PDF writer
-        PdfWriter writer = new PdfWriter(new FileOutputStream(pdfFile));
-        PdfDocument pdfDoc = new PdfDocument(writer);
-        Document document = new Document(pdfDoc, PageSize.A4);
-        document.setMargins(20, 20, 20, 20);
-
-        // Add header
-        addHeader(document, batches, effectiveShipmentName, dateStr);
-
-        // Create table with 3 columns (for QR codes)
-        Table table = new Table(UnitValue.createPercentArray(new float[]{1, 1, 1}));
-        table.setWidth(UnitValue.createPercentValue(100));
-        table.setHorizontalAlignment(HorizontalAlignment.CENTER);
-
-        int total = batches.size();
-        int processed = 0;
-
-        for (BatchTraceabilityEntity batch : batches) {
-            // Generate QR code for this batch
-            String qrUrl = batch.getQrCodeUrl();
-            Bitmap qrBitmap = QRCodeGenerator.generateQRCodeWithLabel(qrUrl, batch.getBatchNumber());
-
-            if (qrBitmap != null) {
-                // Convert bitmap to byte array for iText
-                ByteArrayOutputStream stream = new ByteArrayOutputStream();
-                qrBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
-                byte[] imageData = stream.toByteArray();
-                Image qrImage = new Image(com.itextpdf.io.image.ImageDataFactory.create(imageData));
-                qrImage.setAutoScale(true);
-                qrImage.setWidth(120);
-                qrImage.setHeight(120);
-
-                // Create cell with QR code and batch info
-                Cell cell = new Cell();
-                cell.add(qrImage);
-                if (batch.getGrade() != null) {
-                    cell.add(new Paragraph("Grade: " + batch.getGrade())
-                            .setTextAlignment(TextAlignment.CENTER)
-                            .setFontSize(8)
-                            .setFontColor(new DeviceRgb(100, 100, 100)));
+        File directory = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS);
+        if (directory == null) throw new IllegalStateException("PDF storage is unavailable");
+        if (!directory.exists() && !directory.mkdirs()) throw new IllegalStateException("Could not create PDF directory");
+        File pdfFile = new File(directory, fileName);
+        PdfDocument pdf = new PdfDocument();
+        List<BatchTraceabilityEntity> placed = new ArrayList<>();
+        List<Bitmap> bitmaps = new ArrayList<>();
+        try {
+            int total = batches.size();
+            for (BatchTraceabilityEntity batch : batches) {
+                Bitmap qr = QRCodeGenerator.generateQRCodeWithLabel(batch.getQrCodeUrl(), batch.getBatchNumber());
+                if (qr == null) {
+                    Log.w(TAG, "Failed to generate QR code for batch: " + batch.getBatchNumber());
+                    continue;
                 }
-
-                double weight = BulkWeightResolver.resolve(database, batch);
-                if (weight > 0) {
-                    cell.add(new Paragraph(String.format(Locale.getDefault(), "%.0f kg", weight))
-                            .setTextAlignment(TextAlignment.CENTER)
-                            .setFontSize(8)
-                            .setFontColor(new DeviceRgb(100, 100, 100)));
-                }
-
-                cell.setPadding(8);
-                cell.setBackgroundColor(new DeviceRgb(250, 250, 250));
-                cell.setBorder(null);
-
-                table.addCell(cell);
-                processed++;
-                callback.onProgress(processed, total);
-            } else {
-                Log.w(TAG, "Failed to generate QR code for batch: " + batch.getBatchNumber());
+                placed.add(batch); bitmaps.add(qr);
             }
+
+            final int pageWidth = 595, pageHeight = 842, margin = 20, cellHeight = 158;
+            final int contentWidth = pageWidth - margin * 2, columns = 3;
+            Typeface regular = androidx.core.content.res.ResourcesCompat.getFont(context, com.afrinuts.farmos.R.font.manrope_regular);
+            Typeface bold = androidx.core.content.res.ResourcesCompat.getFont(context, com.afrinuts.farmos.R.font.manrope_bold);
+            if (regular == null) regular = Typeface.DEFAULT;
+            if (bold == null) bold = Typeface.DEFAULT_BOLD;
+            PageStart firstPage = addHeader(pdf, pageWidth, pageHeight, batches, effectiveShipmentName, dateStr, bold, regular);
+            int gridTop = firstPage.y;
+            int rowsPerPage = Math.max(1, Math.min(3, (pageHeight - margin - 54 - gridTop) / cellHeight));
+            PdfDocument.Page page = firstPage.page;
+            int pageNumber = 1;
+            Canvas canvas = page.getCanvas();
+            int itemIndex = 0, row = 0, processed = 0;
+            float cellWidth = contentWidth / (float) columns;
+            while (itemIndex < placed.size()) {
+                if (row >= rowsPerPage) {
+                    pdf.finishPage(page);
+                    page = pdf.startPage(new PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageNumber).create());
+                    canvas = page.getCanvas(); row = 0; gridTop = margin;
+                }
+                float top = gridTop + row * cellHeight;
+                for (int col = 0; col < columns && itemIndex < placed.size(); col++, itemIndex++) {
+                    float left = margin + col * cellWidth;
+                    Paint background = new Paint(Paint.ANTI_ALIAS_FLAG); background.setColor(Color.rgb(250, 250, 250));
+                    canvas.drawRect(left, top, left + cellWidth, top + cellHeight, background);
+                    Bitmap qr = bitmaps.get(itemIndex);
+                    Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                    float qrLeft = left + (cellWidth - 120) / 2f;
+                    canvas.drawBitmap(qr, null, new RectF(qrLeft, top + 8, qrLeft + 120, top + 128), imagePaint);
+                    BatchTraceabilityEntity batch = placed.get(itemIndex);
+                    if (batch.getGrade() != null && !batch.getGrade().trim().isEmpty())
+                        drawCentered(canvas, "Grade: " + batch.getGrade(), left, top + 130, Math.round(cellWidth), 8, Color.rgb(100,100,100), regular);
+                    double weight = BulkWeightResolver.resolve(database, batch);
+                    if (weight > 0) drawCentered(canvas, String.format(Locale.getDefault(), "%.0f kg", weight), left, top + 140, Math.round(cellWidth), 8, Color.rgb(100,100,100), regular);
+                    callback.onProgress(++processed, total);
+                }
+                row++;
+            }
+            String footer = "This document was generated from Farm OS - AfriNuts Export's proprietary traceability system. Data is verified and auditable. Total batches: " + total;
+            float footerHeight = textHeight(footer, 555, 8, regular);
+            float footerY = gridTop + row * cellHeight + 22;
+            if (footerY + footerHeight + 25 > pageHeight - margin) {
+                pdf.finishPage(page);
+                page = pdf.startPage(new PdfDocument.PageInfo.Builder(pageWidth, pageHeight, ++pageNumber).create());
+                canvas = page.getCanvas(); footerY = margin;
+            }
+            Paint separator = new Paint(Paint.ANTI_ALIAS_FLAG); separator.setColor(Color.rgb(200,200,200)); separator.setStrokeWidth(.7f);
+            canvas.drawLine(margin, footerY, pageWidth-margin, footerY, separator);
+            drawCentered(canvas, footer, margin, footerY + 5, contentWidth, 8, Color.rgb(150,150,150), regular);
+            drawCentered(canvas, "✓ Farm OS Verified", margin, footerY + 27, contentWidth, 8, Color.rgb(90,116,17), bold);
+            pdf.finishPage(page);
+            try (FileOutputStream out = new FileOutputStream(pdfFile)) { pdf.writeTo(out); }
+            Log.d(TAG, "PDF generated: " + pdfFile.getAbsolutePath());
+            return pdfFile;
+        } catch (Exception e) {
+            if (pdfFile.exists() && !pdfFile.delete()) pdfFile.deleteOnExit();
+            throw e;
+        } finally {
+            for (Bitmap bitmap : bitmaps) if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+            pdf.close();
         }
-
-        // Add table to document
-        document.add(table);
-
-        // Add footer
-        addFooter(document, batches);
-
-        // Close document
-        document.close();
-
-        Log.d(TAG, "PDF generated: " + pdfFile.getAbsolutePath());
-        return pdfFile;
     }
 
-    private void addHeader(Document document, List<BatchTraceabilityEntity> batches,
-                           String shipmentName, String dateStr) {
+    private static final class PageStart { final PdfDocument.Page page; final int y; PageStart(PdfDocument.Page page,int y){this.page=page;this.y=y;} }
+    private PageStart addHeader(PdfDocument document, int width, int height, List<BatchTraceabilityEntity> batches,
+                          String shipmentName, String dateStr, Typeface bold, Typeface regular) {
+        PdfDocument.Page page = document.startPage(new PdfDocument.PageInfo.Builder(width, height, 1).create());
+        Canvas canvas = page.getCanvas();
         boolean singleBatch = batches.size() == 1;
-        String titleText = singleBatch
-                ? "AfriNuts Export - Traceability QR Code"
-                : "AfriNuts Export - Bulk Traceability QR Codes";
-        Paragraph title = new Paragraph(titleText)
-                .setFontSize(18)
-                .setBold()
-                .setTextAlignment(TextAlignment.CENTER)
-                .setFontColor(new DeviceRgb(90, 116, 17)); // Primary color
-
-        String subtitleText = singleBatch
-                ? "Batch: " + batches.get(0).getBatchNumber() + " | Date: " + dateStr
-                : "Shipment: " + shipmentName + " | Date: " + dateStr
-                        + " | Total Batches: " + batches.size();
-        Paragraph subtitle = new Paragraph(subtitleText)
-                .setFontSize(12)
-                .setTextAlignment(TextAlignment.CENTER)
-                .setFontColor(new DeviceRgb(100, 100, 100));
-
-        String instructionsText = singleBatch
-                ? "Scan the QR code to view detailed traceability information for this batch."
+        String title = singleBatch ? "AfriNuts Export - Traceability QR Code" : "AfriNuts Export - Bulk Traceability QR Codes";
+        String subtitle = singleBatch ? "Batch: " + batches.get(0).getBatchNumber() + " | Date: " + dateStr
+                : "Shipment: " + shipmentName + " | Date: " + dateStr + " | Total Batches: " + batches.size();
+        String instructions = singleBatch ? "Scan the QR code to view detailed traceability information for this batch."
                 : "Scan each QR code to view detailed traceability information for each batch.";
-        Paragraph instructions = new Paragraph(instructionsText)
-                .setFontSize(10)
-                .setTextAlignment(TextAlignment.CENTER)
-                .setFontColor(new DeviceRgb(150, 150, 150))
-                .setMarginBottom(20);
-
-        document.add(title);
-        document.add(subtitle);
-        document.add(instructions);
+        int y = 20;
+        y += drawCentered(canvas, title, 20, y, width - 40, 18, Color.rgb(90,116,17), bold) + 4;
+        y += drawCentered(canvas, subtitle, 20, y, width - 40, 12, Color.rgb(100,100,100), regular) + 4;
+        y += drawCentered(canvas, instructions, 20, y, width - 40, 10, Color.rgb(150,150,150), regular) + 20;
+        return new PageStart(page,y);
     }
 
-    private void addFooter(Document document, List<BatchTraceabilityEntity> batches) {
-        // Add a line separator
-        Paragraph separator = new Paragraph("───────────────────────────────────────────────")
-                .setTextAlignment(TextAlignment.CENTER)
-                .setFontColor(new DeviceRgb(200, 200, 200))
-                .setMarginTop(20);
-        document.add(separator);
+    private static int drawCentered(Canvas canvas, String text, float x, float y, int width, float size, int color, Typeface typeface) {
+        android.text.TextPaint paint = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        paint.setTextSize(size); paint.setColor(color); paint.setTypeface(typeface);
+        android.text.StaticLayout layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length(), paint, Math.max(1,width))
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).setIncludePad(false).build();
+        canvas.save(); canvas.translate(x,y); layout.draw(canvas); canvas.restore(); return layout.getHeight();
+    }
 
-        // Footer text
-        String footerText = "This document was generated from Farm OS - AfriNuts Export's proprietary traceability system. " +
-                "Data is verified and auditable. " +
-                "Total batches: " + batches.size();
-
-        Paragraph footer = new Paragraph(footerText)
-                .setFontSize(8)
-                .setTextAlignment(TextAlignment.CENTER)
-                .setFontColor(new DeviceRgb(150, 150, 150))
-                .setMarginTop(5);
-
-        document.add(footer);
-
-        // Verification note
-        Paragraph verification = new Paragraph("✓ Farm OS Verified")
-                .setFontSize(8)
-                .setBold()
-                .setTextAlignment(TextAlignment.CENTER)
-                .setFontColor(new DeviceRgb(90, 116, 17))
-                .setMarginTop(5);
-
-        document.add(verification);
+    private static int textHeight(String text, int width, float size, Typeface typeface) {
+        android.text.TextPaint paint = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        paint.setTextSize(size); paint.setTypeface(typeface);
+        return android.text.StaticLayout.Builder.obtain(text,0,text.length(),paint,width).setIncludePad(false).build().getHeight();
     }
 
     /**

@@ -99,9 +99,6 @@ dependencies {
     implementation("com.github.bumptech.glide:glide:4.16.0")
     annotationProcessor("com.github.bumptech.glide:compiler:4.16.0")
 
-    // PDF Generation
-    implementation("com.itextpdf:itext7-core:7.2.5")
-
     // For file sharing
     implementation("androidx.core:core:1.12.0")
 
@@ -126,10 +123,6 @@ dependencies {
     // WorkManager for background sync
     implementation("androidx.work:work-runtime:2.9.0")
 
-    // Add SLF4J for iText logging
-    implementation("org.slf4j:slf4j-api:2.0.9")
-    implementation("org.slf4j:slf4j-simple:2.0.9")
-
     implementation("androidx.multidex:multidex:2.0.1")
 
     // SwipeRefreshLayout for pull-to-refresh
@@ -145,9 +138,6 @@ dependencies {
     implementation("com.google.zxing:core:3.5.2")
     // ✅ ML Kit Barcode Scanning (Alternative to ZXing)
     implementation("com.google.mlkit:barcode-scanning:17.2.0")
-
-    // ✅ PDF Generation (for bulk QR export)
-    implementation("com.itextpdf:itext7-core:7.2.5")
 
     // ✅ Image processing
     implementation("com.github.bumptech.glide:glide:4.15.1")

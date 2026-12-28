@@ -100,7 +100,7 @@ AfriNuts Farm OS started as an internal tool for a 35-hectare cashew farm in Odi
 
 ### 📊 **Analytics & Reports**
 
-- In-app Analytics hub and PDF reports (iText7)
+- In-app Analytics hub and PDF reports (Android native PdfDocument)
 - The intelligence layer lives in the **web portals**: an internal intelligence portal (analytics, trust validation and dispute queues, score recalculation) and a buyer portal (consented trace views; REJECT batches never listed)
 
 ### 🌤️ **Weather Integration**
@@ -328,7 +328,7 @@ Main Dashboard (Farm Summary, Financial Snapshot, Weather, Quick Actions)
 
 ### ✅ **Reports**
 
-- [x] PDF report generation (iText7) — farm summary and financial statements
+- [x] PDF report generation with Android native PdfDocument — farm summary, financial, quality and traceability reports
 - [x] Financial Snapshot on the home screen
 - [x] Web intelligence portal (analytics, trust validation, dispute queue) and buyer portal (consent-gated traces)
 
@@ -353,7 +353,7 @@ Main Dashboard (Farm Summary, Financial Snapshot, Weather, Quick Actions)
 | **File Storage**    | Firebase Storage                 | BoM 32.7.4 |
 | **Background Sync** | WorkManager                      | 2.9.0      |
 | **Charts**          | MPAndroidChart                   | 3.1.0      |
-| **PDF Generation**  | iText7                           | 7.2.5      |
+| **PDF Generation**  | Android native PdfDocument       | Platform   |
 | **Image Loading**   | Glide                            | 4.16.0     |
 | **Weather API**     | WeatherAPI.com                   | —          |
 | **Testing**         | JUnit + Mockito                  | —          |
@@ -439,7 +439,7 @@ Built for **AfriNuts Export SARL** cashew operations in Odienné, Côte d'Ivoire
 - Cloud infrastructure by [Firebase](https://firebase.google.com)
 - Weather data by [WeatherAPI.com](https://www.weatherapi.com)
 - Charts by [MPAndroidChart](https://github.com/PhilJay/MPAndroidChart)
-- PDF generation by [iText7](https://itextpdf.com)
+- PDF generation by Android native PdfDocument
 - Icons by [Material Design](https://material.io/icons)
 
 ---

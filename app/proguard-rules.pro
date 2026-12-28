@@ -19,9 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
-# SLF4J warnings
--dontwarn org.slf4j.impl.StaticLoggerBinder
-
 # Room
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *
@@ -66,10 +63,6 @@
 -dontwarn okhttp3.**
 -keep class okio.** { *; }
 -dontwarn okio.**
-
-# iText
--keep class com.itextpdf.** { *; }
--dontwarn com.itextpdf.**
 
 # Glide
 -keep public class * implements com.bumptech.glide.module.GlideModule
