@@ -41,6 +41,7 @@ public class FinanceHubActivity extends BaseHubActivity {
     private LinearLayout journalEntrySticky;
     private LinearLayout trialBalanceSticky;
     private LinearLayout profitLossSticky;
+    private LinearLayout balanceSheetSticky;
     private LinearLayout accountingBookList;
     private ScrollView financeScroll;
     private TabLayout tabs;
@@ -186,7 +187,9 @@ public class FinanceHubActivity extends BaseHubActivity {
         parent.addView(trialBalanceSticky,index+3,new LinearLayout.LayoutParams(-1,-2));
         profitLossSticky=column();profitLossSticky.setPadding(0,dp(12),0,dp(8));profitLossSticky.setBackgroundColor(getColor(R.color.background));profitLossSticky.setVisibility(View.GONE);
         parent.addView(profitLossSticky,index+4,new LinearLayout.LayoutParams(-1,-2));
-        parent.addView(scroll,index+5,params);
+        balanceSheetSticky=column();balanceSheetSticky.setPadding(0,dp(12),0,dp(8));balanceSheetSticky.setBackgroundColor(getColor(R.color.background));balanceSheetSticky.setVisibility(View.GONE);
+        parent.addView(balanceSheetSticky,index+5,new LinearLayout.LayoutParams(-1,-2));
+        parent.addView(scroll,index+6,params);
         for(String key:keys){String text=key.equals("SALE_PAYMENTS")?"Sales":key.equals("FINANCE_AUDIT")?"Audit":key.equals("ACCOUNTING")?"Accounting":"Overview";TextView tabText=label(text,12,MUTED,true);tabText.setSingleLine(true);tabText.setGravity(Gravity.CENTER);tabs.addTab(tabs.newTab().setCustomView(tabText));}
         if(keys.length==1)tabs.setVisibility(View.GONE);
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
@@ -274,17 +277,19 @@ public class FinanceHubActivity extends BaseHubActivity {
         boolean journalEntryPage="ACCOUNTING".equals(key)&&"ENTRY".equals(accountingRoute);
         boolean trialBalancePage="ACCOUNTING".equals(key)&&"TRIAL".equals(accountingRoute);
         boolean profitLossPage="ACCOUNTING".equals(key)&&"PL".equals(accountingRoute);
-        if(tabs!=null)tabs.setVisibility(profitLossPage||keys.length==1?View.GONE:View.VISIBLE);
+        boolean balanceSheetPage="ACCOUNTING".equals(key)&&"BS".equals(accountingRoute);
+        if(tabs!=null)tabs.setVisibility(profitLossPage||balanceSheetPage||keys.length==1?View.GONE:View.VISIBLE);
         if(accountDetailSticky!=null){accountDetailSticky.removeAllViews();accountDetailSticky.setVisibility(accountDetailPage?View.VISIBLE:View.GONE);}
         if(journalEntrySticky!=null){journalEntrySticky.removeAllViews();journalEntrySticky.setVisibility(journalEntryPage?View.VISIBLE:View.GONE);if(journalEntryPage)journalEntryTopBar();}
         if(trialBalanceSticky!=null){trialBalanceSticky.removeAllViews();trialBalanceSticky.setVisibility(trialBalancePage?View.VISIBLE:View.GONE);if(trialBalancePage)trialBalanceTopBar();}
         if(profitLossSticky!=null){profitLossSticky.removeAllViews();profitLossSticky.setVisibility(profitLossPage?View.VISIBLE:View.GONE);if(profitLossPage)profitLossTopBar();}
-        View financeHeader=findViewById(R.id.financeHeader);if(financeHeader!=null)financeHeader.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage?View.GONE:View.VISIBLE);
-        View rootContent=findViewById(R.id.financeRootContent);if(rootContent!=null)rootContent.setPadding(rootContent.getPaddingLeft(),accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage?0:dp(20),rootContent.getPaddingRight(),rootContent.getPaddingBottom());
-        tabs.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||keys.length==1?View.GONE:View.VISIBLE);
+        if(balanceSheetSticky!=null){balanceSheetSticky.removeAllViews();balanceSheetSticky.setVisibility(balanceSheetPage?View.VISIBLE:View.GONE);if(balanceSheetPage)balanceSheetTopBar();}
+        View financeHeader=findViewById(R.id.financeHeader);if(financeHeader!=null)financeHeader.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage?View.GONE:View.VISIBLE);
+        View rootContent=findViewById(R.id.financeRootContent);if(rootContent!=null)rootContent.setPadding(rootContent.getPaddingLeft(),accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage?0:dp(20),rootContent.getPaddingRight(),rootContent.getPaddingBottom());
+        tabs.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||keys.length==1?View.GONE:View.VISIBLE);
         boolean chartPage="ACCOUNTING".equals(key)&&"CHART".equals(accountingRoute);
         if(chartSticky!=null)chartSticky.setVisibility(chartPage?View.VISIBLE:View.GONE);
-        content.setPadding(0,dp(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||chartPage?0:12),0,dp(84));
+        content.setPadding(0,dp(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||chartPage?0:12),0,dp(84));
         boolean add=(key.equals("OVERVIEW")||key.equals("SALE_PAYMENTS")||("ACCOUNTING".equals(key)&&("CHART".equals(accountingRoute)||"JOURNALS".equals(accountingRoute))))&&chief();
         fab.setVisibility(add?View.VISIBLE:View.GONE);
         fab.setContentDescription("ACCOUNTING".equals(key)?("CHART".equals(accountingRoute)?"Add account":"Add journal entry"):"Record receipt");
@@ -321,7 +326,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         if("HOME".equals(accountingRoute)){accountingHome();return;}
         if("ACCOUNT".equals(accountingRoute)){accountDetailScreen();return;}
         if("CHART".equals(accountingRoute)){chartScreen();return;}
-        if(!"ENTRY".equals(accountingRoute)&&!"PL".equals(accountingRoute)){
+        if(!"ENTRY".equals(accountingRoute)&&!"PL".equals(accountingRoute)&&!"BS".equals(accountingRoute)){
             LinearLayout bar=row();bar.setGravity(Gravity.CENTER_VERTICAL);
             TextView back=label("‹  Accounting",16,GREEN,true);back.setPadding(0,dp(5),dp(12),dp(8));back.setOnClickListener(v->{if("ARAP".equals(accountingRoute)&&!arapReturnAccountCode.isEmpty()){selectedAccountCode=arapReturnAccountCode;arapReturnAccountCode="";accountingRoute="ACCOUNT";}else accountingRoute="HOME";render();});
             bar.addView(back);content.addView(bar);
@@ -654,12 +659,67 @@ public class FinanceHubActivity extends BaseHubActivity {
     private void statementScreen(String kind){
         if("TRIAL".equals(kind)){trialBalanceScreen();return;}
         if("PL".equals(kind)){profitLossScreen();return;}
-        String title="TRIAL".equals(kind)?"Trial balance":"PL".equals(kind)?"Profit & loss":"Balance sheet";heading(content,title+" · January 2027 · Open · Provisional");
-        Map<String,Long> sums=new TreeMap<>();long debits=0,credits=0;for(AccountingCore.Entry e:accountingEntries)if(!e.simulation)for(JsonElement el:e.lines){JsonObject l=el.getAsJsonObject();String code=FinanceState.str(l,"code");long d=num(l,"debit"),c=num(l,"credit");sums.put(code,sums.getOrDefault(code,0L)+d-c);debits+=d;credits+=c;}
-        if(accountingEntries.isEmpty()){content.addView(cardText("No data yet · statements appear when Farm OS posts the first journal entry.",WHITE));return;}
-        if("TRIAL".equals(kind)){for(AccountingCore.Account a:accountingAccounts){long b=sums.getOrDefault(a.code,0L);if(b==0&& !"471".equals(a.code))continue;statementLine(a.name,a.code+" · "+a.label,b>0?FinanceDisplay.money(b):"—",b<0?FinanceDisplay.money(-b):"—");}content.addView(cardText(debits==credits?"Balanced — total debits equal total credits · "+FinanceDisplay.money(debits)+" FCFA each side":"Not balanced — difference "+FinanceDisplay.money(Math.abs(debits-credits))+" FCFA · Data Integrity finding",debits==credits?0xffe0efe5:RED));}
-        else {long assets=0,liabilities=0;for(AccountingCore.Account a:accountingAccounts){long b=sums.getOrDefault(a.code,0L);if(a.code.startsWith("1")||a.code.startsWith("4")&&b<0)liabilities+=Math.abs(b);else if(a.code.startsWith("2")||a.code.startsWith("3")||a.code.startsWith("4")||a.code.startsWith("5"))assets+=b;}statementLine("What we own","Assets",FinanceDisplay.money(assets),"—");statementLine("What we owe & what is ours","Liabilities + equity",FinanceDisplay.money(liabilities),"—");content.addView(cardText("Balances · generated from posted journal lines. SIM excluded.",WHITE));}
-        TextView export=action("Export PDF",()->exportAccountingPdf(title));content.addView(export);
+        balanceSheetScreen();
+    }
+    private void balanceSheetTopBar(){
+        LinearLayout bar=row();bar.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView back=circleIcon(R.drawable.ic_finance_back_chevron,"Back to Accounting");
+        back.setOnClickListener(v->{accountingRoute="HOME";render();});bar.addView(back,dp(44),dp(44));
+        TextView title=label("Balance sheet",19,INK,true);title.setGravity(Gravity.CENTER);
+        bar.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
+        FrameLayout more=new FrameLayout(this);more.setContentDescription("Balance sheet actions");
+        GradientDrawable surface=bg(WHITE,999);surface.setStroke(dp(1),0xffe4dac5);more.setBackground(surface);
+        LinearLayout dots=row();dots.setGravity(Gravity.CENTER);for(int i=0;i<3;i++){View dot=new View(this);dot.setBackground(bg(INK,999));LinearLayout.LayoutParams dotLp=new LinearLayout.LayoutParams(dp(4),dp(4));if(i>0)dotLp.leftMargin=dp(3);dots.addView(dot,dotLp);}
+        more.addView(dots,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));more.setOnClickListener(v->showBalanceSheetMenu(more));
+        bar.addView(more,dp(44),dp(44));balanceSheetSticky.addView(bar);
+    }
+    private void showBalanceSheetMenu(View anchor){
+        LinearLayout panel=column();panel.setPadding(dp(6),dp(6),dp(6),dp(6));GradientDrawable surface=bg(WHITE,18);surface.setStroke(dp(1),0xffe4dac5);panel.setBackground(surface);
+        PopupWindow popup=new PopupWindow(panel,dp(210),-2,true);popup.setBackgroundDrawable(surface);popup.setOutsideTouchable(true);popup.setElevation(dp(8));
+        addTrialMenuItem(panel,"Export PDF",()->{popup.dismiss();exportAccountingPdf("Balance sheet");});
+        addTrialMenuItem(panel,"Trial balance",()->{popup.dismiss();accountingRoute="TRIAL";render();});
+        popup.showAsDropDown(anchor,anchor.getWidth()-dp(210),dp(4));
+    }
+    private void balanceSheetScreen(){
+        final long asOf=java.time.LocalDate.of(2027,1,14).atTime(23,59,59).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        final boolean provisional=true;
+        LinearLayout period=row();period.setGravity(Gravity.CENTER_VERTICAL);
+        TextView date=label("At 14 Jan 2027",13,0xff075b36,true);date.setGravity(Gravity.CENTER);date.setPadding(dp(14),dp(10),dp(14),dp(10));GradientDrawable dateBg=bg(0xffe0efe5,30);dateBg.setStroke(dp(1),0xffb8d9c5);date.setBackground(dateBg);period.addView(date,new LinearLayout.LayoutParams(-2,-2));
+        TextView state=label(provisional?"Provisional":"Final",13,INK,true);state.setGravity(Gravity.CENTER);state.setPadding(dp(14),dp(10),dp(14),dp(10));GradientDrawable stateBg=bg(WHITE,30);stateBg.setStroke(dp(1),0xffe4dac5);state.setBackground(stateBg);LinearLayout.LayoutParams stateLp=new LinearLayout.LayoutParams(-2,-2);stateLp.leftMargin=dp(8);period.addView(state,stateLp);LinearLayout.LayoutParams periodLp=new LinearLayout.LayoutParams(-1,-2);periodLp.bottomMargin=dp(14);content.addView(period,periodLp);
+
+        Map<String,Long> balances=new TreeMap<>();for(AccountingCore.Entry entry:accountingEntries){if(entry.simulation||entry.date>asOf)continue;for(JsonElement item:entry.lines){JsonObject line=item.getAsJsonObject();String code=FinanceState.str(line,"code");balances.put(code,balances.getOrDefault(code,0L)+num(line,"debit")-num(line,"credit"));}}
+        long assets=0,owned=0;
+        LinearLayout ownedCard=statementCard("What we own");
+        for(AccountingCore.Account account:accountingAccounts){String code=account.code;long balance=balances.getOrDefault(code,0L);if(balance==0)continue;
+            if(code.startsWith("2")){if(balance==0)continue;assets+=balance;balanceSheetLine(ownedCard,account.name,code+" "+account.label,balance,code,false);continue;}
+            if(code.startsWith("3")){long value=balance;if(value<=0)continue;assets+=value;String name="311".equals(code)?"Raw cashew in store":account.name;String lotText=code+" "+account.label;balanceSheetLine(ownedCard,name,lotText,value,code,true);continue;}
+            if("411".equals(code)||"521".equals(code)||"571".equals(code)){long value=Math.max(0,balance);if(value==0)continue;assets+=value;balanceSheetLine(ownedCard,account.name,code+" "+account.label,value,code,false);}
+        }
+        owned=assets;addJournalRule(ownedCard,true);statementTotal(ownedCard,"Total owned",owned,INK);content.addView(ownedCard);
+
+        long result=balanceSheetCurrentResult(balances),owed=0;
+        LinearLayout oursCard=statementCard("What we owe & what is ours");
+        for(AccountingCore.Account account:accountingAccounts){String code=account.code;long balance=balances.getOrDefault(code,0L);if("401".equals(code)||"162".equals(code)||"101".equals(code)||"106".equals(code)){
+                long value=Math.max(0,-balance);if(value==0)continue;owed+=value;String detail=code+" "+account.label;if("101".equals(code))detail+=" · 200 parts × 5,000";balanceSheetLine(oursCard,"101".equals(code)?"Share capital":account.name,detail,value,code,false);
+            }}
+        owed+=result;balanceSheetLine(oursCard,"Result so far","121 Résultat de l’exercice · provisional",result,"121",false);
+        addJournalRule(oursCard,true);statementTotal(oursCard,"Total owed & ours",owed,INK);
+        boolean balanced=assets==owed;
+        LinearLayout balance=row();balance.setGravity(Gravity.CENTER_VERTICAL);balance.setPadding(dp(14),dp(12),dp(14),dp(12));GradientDrawable balanceBg=bg(balanced?0xffe2f0e8:0xfffae4dd,18);balanceBg.setStroke(dp(1),balanced?0xffb8d9c5:0xffe9b6a9);balance.setBackground(balanceBg);ImageView icon=new ImageView(this);icon.setImageResource(balanced?R.drawable.ic_balance_check:R.drawable.ic_info);icon.setColorFilter(balanced?GREEN:0xffb3402a);balance.addView(icon,dp(22),dp(22));TextView message=label(balanced?"Balances — what we own equals what we owe plus what is ours.":"Not balanced — what we own differs by "+FinanceDisplay.money(Math.abs(assets-owed))+" FCFA. Data Integrity finding raised.",13,balanced?0xff075b36:0xffb3402a,true);LinearLayout.LayoutParams messageLp=new LinearLayout.LayoutParams(0,-2,1);messageLp.leftMargin=dp(12);balance.addView(message,messageLp);LinearLayout.LayoutParams balanceLp=new LinearLayout.LayoutParams(-1,-2);balanceLp.topMargin=dp(16);oursCard.addView(balance,balanceLp);content.addView(oursCard);
+        if(!balanced){String finding="Balance sheet difference · "+FinanceDisplay.money(Math.abs(assets-owed))+" FCFA · 14 Jan 2027";if(!accountingAttention.contains(finding))accountingAttention.add(finding);}
+        LinearLayout sim=row();sim.setGravity(Gravity.TOP);sim.setPadding(dp(14),dp(12),dp(14),dp(12));GradientDrawable simBg=bg(AMBER,18);simBg.setStroke(dp(1),0xffead59a);sim.setBackground(simBg);ImageView info=new ImageView(this);info.setImageResource(R.drawable.ic_info);info.setColorFilter(0xff735300);sim.addView(info,dp(20),dp(20));TextView simText=label("SIM entries are excluded from every total on this screen — labelled, never counted.",13,0xff735300,true);LinearLayout.LayoutParams simTextLp=new LinearLayout.LayoutParams(0,-2,1);simTextLp.leftMargin=dp(10);sim.addView(simText,simTextLp);LinearLayout.LayoutParams simLp=new LinearLayout.LayoutParams(-1,-2);simLp.topMargin=dp(14);content.addView(sim,simLp);
+        LinearLayout actions=row();actions.setGravity(Gravity.CENTER_VERTICAL);TextView pdf=screen5Action("Export PDF",false,()->exportAccountingPdf("Balance sheet"));TextView trial=label("Trial balance",14,WHITE,true);trial.setGravity(Gravity.CENTER);trial.setBackground(bg(GREEN,40));trial.setOnClickListener(v->{accountingRoute="TRIAL";render();});LinearLayout.LayoutParams actionLp=new LinearLayout.LayoutParams(0,dp(54),1);actions.addView(pdf,actionLp);LinearLayout.LayoutParams trialLp=new LinearLayout.LayoutParams(0,dp(54),1);trialLp.leftMargin=dp(10);actions.addView(trial,trialLp);LinearLayout.LayoutParams actionsLp=new LinearLayout.LayoutParams(-1,-2);actionsLp.topMargin=dp(14);content.addView(actions,actionsLp);
+    }
+    private long balanceSheetCurrentResult(Map<String,Long> balances){long result=0;for(AccountingCore.Account account:accountingAccounts)if(account.code.startsWith("6")||account.code.startsWith("7"))result-=balances.getOrDefault(account.code,0L);long posted=balances.getOrDefault("121",0L);return posted!=0?-posted:result;}
+    private void balanceSheetLine(LinearLayout parent,String title,String detail,long amount,String accountCode,boolean lotDrill){
+        if(parent.getChildCount()>3)addJournalRule(parent,false);
+        LinearLayout line=column();LinearLayout top=row();top.setGravity(Gravity.TOP);TextView name=label(title,15,INK,true);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));TextView value=label(amount<0?"−"+FinanceDisplay.money(Math.abs(amount)):FinanceDisplay.money(amount),15,INK,true);value.setGravity(Gravity.RIGHT);top.addView(value);line.addView(top);if(detail!=null&&!detail.isEmpty())line.addView(label(detail,12,MUTED,false));line.setPadding(0,dp(10),0,dp(10));parent.addView(line);line.setOnClickListener(v->{if(lotDrill)showBalanceSheetLots(accountCode);else{selectedAccountCode=accountCode;accountingRoute="ACCOUNT";render();}});
+    }
+    private void showBalanceSheetLots(String accountCode){
+        new Thread(()->{try{Map<String,Long> byLot=new LinkedHashMap<>();for(AccountingCore.Entry entry:accountingEntries){if(entry.simulation)continue;for(JsonElement item:entry.lines){JsonObject line=item.getAsJsonObject();if(!accountCode.equals(FinanceState.str(line,"code")))continue;String lot=FinanceState.str(line,"lotRef");if(lot.isEmpty())continue;byLot.put(lot,byLot.getOrDefault(lot,0L)+num(line,"debit")-num(line,"credit"));}}
+            List<String> lots=new ArrayList<>();List<Long> values=new ArrayList<>();for(Map.Entry<String,Long> entry:byLot.entrySet())if(entry.getValue()>0){lots.add(entry.getKey());values.add(entry.getValue());}
+            runOnUiThread(()->{if(lots.isEmpty()){Toast.makeText(this,"No in-store lot balances are posted.",Toast.LENGTH_LONG).show();return;}String[] rows=new String[lots.size()];for(int i=0;i<rows.length;i++)rows[i]=lots.get(i)+" · "+FinanceDisplay.money(values.get(i))+" FCFA";new MaterialAlertDialogBuilder(this).setTitle("Lots in store · carrying cost").setItems(rows,(dialog,which)->openLotFromEntry(lots.get(which))).setNegativeButton("Close",null).show();});
+        }catch(Exception ignored){runOnUiThread(()->Toast.makeText(this,"Could not load lot balances.",Toast.LENGTH_LONG).show());}}).start();
     }
     private void profitLossScreen(){
         boolean provisional=isTrialPeriodOpen();
