@@ -66,6 +66,7 @@ import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
 import com.afrinuts.farmos.data.local.entity.SupplierEntity;
 import com.afrinuts.farmos.ui.theme.HomeChartView;
 import com.afrinuts.farmos.data.local.entity.UserEntity;
+import com.afrinuts.farmos.data.remote.FirebaseManager;
 import com.afrinuts.farmos.utils.SessionManager;
 import com.afrinuts.farmos.ui.notifications.NotificationBell;
 import com.google.firebase.firestore.DocumentSnapshot;
@@ -1280,12 +1281,31 @@ public class MainActivity extends AppCompatActivity {
                         35.0,
                         35.0,
                         100,
-                        2024
+                        null
                 );
 
                 long id = database.farmDao().insert(odienneFarm);
                 Log.d(TAG, "Created farm with ID: " + id);
                 existingFarm = database.farmDao().getFirstFarm();
+            }
+
+            List<BlockEntity> farmBlocks = database.blockDao().getBlocksByFarmId(existingFarm.getId());
+            boolean hasPlantedDate = false;
+            for (BlockEntity block : farmBlocks) {
+                Long plantedDate = block.getPlantedDate();
+                if (plantedDate != null && plantedDate > 0) {
+                    hasPlantedDate = true;
+                    break;
+                }
+            }
+            if (!hasPlantedDate) {
+                if (Integer.valueOf(2024).equals(existingFarm.getPlantingYear())) {
+                    existingFarm.setPlantingYear(null);
+                    existingFarm.setUpdatedAt(System.currentTimeMillis());
+                    database.farmDao().update(existingFarm);
+                    Log.i(TAG, "Cleared legacy plantingYear 2024 for farm " + existingFarm.getId());
+                }
+                FirebaseManager.getInstance().clearLegacyPlantingYearIfUnplanted(String.valueOf(existingFarm.getId()));
             }
 
             final FarmEntity farm = existingFarm;

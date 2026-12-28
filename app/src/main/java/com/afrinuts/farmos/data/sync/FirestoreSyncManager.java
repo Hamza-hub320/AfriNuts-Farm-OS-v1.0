@@ -602,7 +602,7 @@ public class FirestoreSyncManager {
                     35.0,
                     35.0,
                     100,
-                    2024
+                    null
             );
             farm.setId(1);
             database.farmDao().insert(farm);

@@ -11,7 +11,7 @@
 | totalHectares | Double | | NO | Total farm size |
 | cashewHectares | Double | | NO | Hectares under cashew |
 | treesPerHectare | Int | | NO | Planting density |
-| plantingYear | Int | | YES | Year of initial planting |
+| plantingYear | Int | | YES | Legacy field; derived from the earliest block plantedDate and cleared from the farm record. Reports show “Not yet planted” or “Not recorded” when no dated planting exists. |
 
 ### BLOCK
 | Column | Type | Key | Null | Description |

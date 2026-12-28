@@ -10,6 +10,7 @@ import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
 import com.afrinuts.farmos.data.local.entity.MasterBatchTraceabilityEntity;
 
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -114,6 +115,24 @@ public class ReportData {
     public double getProfitMargin() { return profitMargin; }
     public int getTotalBlocks() { return totalBlocks; }
     public int getPlantedBlocks() { return plantedBlocks; }
+    public String getPlantingYearDisplay() {
+        Long earliestPlantedDate = null;
+        boolean hasPlantedBlock = false;
+        for (BlockEntity block : blocks) {
+            if (block.isPlanted()) hasPlantedBlock = true;
+            Long plantedDate = block.getPlantedDate();
+            if (plantedDate != null && plantedDate > 0
+                    && (earliestPlantedDate == null || plantedDate < earliestPlantedDate)) {
+                earliestPlantedDate = plantedDate;
+            }
+        }
+        if (earliestPlantedDate != null) {
+            Calendar calendar = Calendar.getInstance();
+            calendar.setTimeInMillis(earliestPlantedDate);
+            return String.valueOf(calendar.get(Calendar.YEAR));
+        }
+        return hasPlantedBlock ? "Not recorded" : "Not yet planted";
+    }
     public int getTotalTrees() { return totalTrees; }
     public int getAliveTrees() { return aliveTrees; }
 
