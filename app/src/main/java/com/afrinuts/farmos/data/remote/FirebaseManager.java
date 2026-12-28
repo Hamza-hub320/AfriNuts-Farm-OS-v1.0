@@ -8,6 +8,7 @@ import androidx.annotation.NonNull;
 
 import com.afrinuts.farmos.data.local.entity.AuditEntity;
 import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
+import com.afrinuts.farmos.data.model.OrganicInputDeletionAudit;
 import com.afrinuts.farmos.data.local.entity.StageRecordEntity;
 import com.afrinuts.farmos.data.local.entity.AttendanceEntity;
 import com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity;
@@ -1163,6 +1164,42 @@ public class FirebaseManager {
         } catch (ExecutionException | InterruptedException e) {
             Log.e(TAG, "Error deleting organic input", e);
             throw new Exception("Failed to delete organic input from Firestore", e);
+        }
+    }
+
+    public void saveOrganicInputDeletionAudit(OrganicInputDeletionAudit audit, String farmId) throws Exception {
+        Map<String, Object> data = new HashMap<>();
+        data.put("inputId", audit.inputId);
+        data.put("certificationId", audit.certificationId);
+        data.put("farmId", audit.farmId);
+        data.put("inputName", audit.inputName);
+        data.put("inputType", audit.inputType);
+        data.put("applicationDate", audit.applicationDate);
+        data.put("quantity", audit.quantity);
+        data.put("unit", audit.unit);
+        data.put("blockId", audit.blockId);
+        data.put("operator", audit.operator);
+        data.put("certificationCompliance", audit.certificationCompliance);
+        data.put("reason", audit.reason);
+        data.put("deletedByName", audit.deletedByName);
+        data.put("deletedByUid", audit.deletedByUid);
+        data.put("deletedByRole", audit.deletedByRole);
+        data.put("deletedAt", audit.deletedAt);
+        com.google.firebase.firestore.DocumentReference ref = db.collection(COLLECTION_FARMS)
+                .document(farmId).collection("organic_input_deletions").document(audit.inputId);
+        try {
+            DocumentSnapshot existing = Tasks.await(ref.get());
+            if (existing.exists()) {
+                if (audit.deletedByUid.equals(existing.getString("deletedByUid"))
+                        && audit.reason.equals(existing.getString("reason"))
+                        && existing.getLong("deletedAt") != null
+                        && existing.getLong("deletedAt") == audit.deletedAt) return;
+                throw new IllegalStateException("A different deletion audit already exists for this input.");
+            }
+            Tasks.await(ref.set(data));
+        } catch (ExecutionException | InterruptedException e) {
+            Log.e(TAG, "Error saving organic input deletion audit", e);
+            throw new Exception("Failed to save organic input deletion audit to Firestore", e);
         }
     }
 

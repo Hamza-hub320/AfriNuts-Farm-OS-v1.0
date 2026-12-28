@@ -11,7 +11,7 @@ public interface OrganicInputDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) long insertAbort(OrganicInputEntity input);
     @Update void update(OrganicInputEntity input);
     @Delete void delete(OrganicInputEntity input);
-    @Query("DELETE FROM organic_inputs WHERE inputId = :inputId") void deleteById(String inputId);
+    @Query("DELETE FROM organic_inputs WHERE inputId = :inputId") int deleteById(String inputId);
     @Query("SELECT * FROM organic_inputs WHERE certificationId = :certificationId ORDER BY applicationDate DESC")
     List<OrganicInputEntity> getInputsByCertificationId(String certificationId);
     @Query("SELECT * FROM organic_inputs WHERE certificationId = :certificationId ORDER BY applicationDate DESC")

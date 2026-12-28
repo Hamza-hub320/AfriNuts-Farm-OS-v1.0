@@ -38,7 +38,10 @@ public class FinanceHubActivity extends BaseHubActivity {
     private LinearLayout content;
     private LinearLayout chartSticky;
     private LinearLayout accountDetailSticky;
+    private LinearLayout journalEntrySticky;
+    private LinearLayout trialBalanceSticky;
     private LinearLayout accountingBookList;
+    private ScrollView financeScroll;
     private TabLayout tabs;
     private FloatingActionButton fab;
     private String capacity="";
@@ -53,6 +56,7 @@ public class FinanceHubActivity extends BaseHubActivity {
     private String detailMode="", detailOriginTab="";
     private String accountingRoute="HOME", accountingFilter="All", accountingQuery="", selectedAccountCode="", selectedEntryId="";
     private String arapReturnAccountCode="", arapInitialSection="BUYERS";
+    private String trialPeriod="January 2027";
     private final List<AccountingCore.Account> accountingAccounts=new ArrayList<>();
     private final List<AccountingCore.Entry> accountingEntries=new ArrayList<>();
     private int chartVisibleLimit=8;
@@ -168,14 +172,18 @@ public class FinanceHubActivity extends BaseHubActivity {
         int index=parent.indexOfChild(pager);
         ViewGroup.LayoutParams params=pager.getLayoutParams();
         parent.removeView(pager);
-        ScrollView scroll=new ScrollView(this);
+        ScrollView scroll=new ScrollView(this);financeScroll=scroll;
         content=column(); content.setPadding(0,dp(12),0,dp(84));
         scroll.addView(content);
         chartSticky=column();chartSticky.setPadding(0,dp(10),0,dp(8));chartSticky.setBackgroundColor(getColor(R.color.background));chartSticky.setVisibility(View.GONE);
         parent.addView(chartSticky,index,new LinearLayout.LayoutParams(-1,-2));
         accountDetailSticky=column();accountDetailSticky.setPadding(0,dp(12),0,dp(8));accountDetailSticky.setBackgroundColor(getColor(R.color.background));accountDetailSticky.setVisibility(View.GONE);
         parent.addView(accountDetailSticky,index+1,new LinearLayout.LayoutParams(-1,-2));
-        parent.addView(scroll,index+2,params);
+        journalEntrySticky=column();journalEntrySticky.setPadding(0,dp(12),0,dp(8));journalEntrySticky.setBackgroundColor(getColor(R.color.background));journalEntrySticky.setVisibility(View.GONE);
+        parent.addView(journalEntrySticky,index+2,new LinearLayout.LayoutParams(-1,-2));
+        trialBalanceSticky=column();trialBalanceSticky.setPadding(0,dp(12),0,dp(8));trialBalanceSticky.setBackgroundColor(getColor(R.color.background));trialBalanceSticky.setVisibility(View.GONE);
+        parent.addView(trialBalanceSticky,index+3,new LinearLayout.LayoutParams(-1,-2));
+        parent.addView(scroll,index+4,params);
         for(String key:keys){String text=key.equals("SALE_PAYMENTS")?"Sale payments":key.equals("FINANCE_AUDIT")?"Audit":key.equals("ACCOUNTING")?"Accounting":"Overview";TextView tabText=label(text,12,MUTED,true);tabText.setGravity(Gravity.CENTER);tabs.addTab(tabs.newTab().setCustomView(tabText));}
         if(keys.length==1)tabs.setVisibility(View.GONE);
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
@@ -254,18 +262,23 @@ public class FinanceHubActivity extends BaseHubActivity {
     }
     private void render(){
         if(content==null||tabs==null||keys==null)return;
+        if(financeScroll!=null)financeScroll.post(()->financeScroll.scrollTo(0,0));
         accountingBookList=null;
         content.removeAllViews();
         int pos=Math.max(0,tabs.getSelectedTabPosition());
         String key=keys[Math.min(pos,keys.length-1)];
         boolean accountDetailPage="ACCOUNTING".equals(key)&&"ACCOUNT".equals(accountingRoute);
+        boolean journalEntryPage="ACCOUNTING".equals(key)&&"ENTRY".equals(accountingRoute);
+        boolean trialBalancePage="ACCOUNTING".equals(key)&&"TRIAL".equals(accountingRoute);
         if(accountDetailSticky!=null){accountDetailSticky.removeAllViews();accountDetailSticky.setVisibility(accountDetailPage?View.VISIBLE:View.GONE);}
-        View financeHeader=findViewById(R.id.financeHeader);if(financeHeader!=null)financeHeader.setVisibility(accountDetailPage?View.GONE:View.VISIBLE);
-        View rootContent=findViewById(R.id.financeRootContent);if(rootContent!=null)rootContent.setPadding(rootContent.getPaddingLeft(),accountDetailPage?0:dp(20),rootContent.getPaddingRight(),rootContent.getPaddingBottom());
-        tabs.setVisibility(accountDetailPage||keys.length==1?View.GONE:View.VISIBLE);
+        if(journalEntrySticky!=null){journalEntrySticky.removeAllViews();journalEntrySticky.setVisibility(journalEntryPage?View.VISIBLE:View.GONE);if(journalEntryPage)journalEntryTopBar();}
+        if(trialBalanceSticky!=null){trialBalanceSticky.removeAllViews();trialBalanceSticky.setVisibility(trialBalancePage?View.VISIBLE:View.GONE);if(trialBalancePage)trialBalanceTopBar();}
+        View financeHeader=findViewById(R.id.financeHeader);if(financeHeader!=null)financeHeader.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage?View.GONE:View.VISIBLE);
+        View rootContent=findViewById(R.id.financeRootContent);if(rootContent!=null)rootContent.setPadding(rootContent.getPaddingLeft(),accountDetailPage||journalEntryPage||trialBalancePage?0:dp(20),rootContent.getPaddingRight(),rootContent.getPaddingBottom());
+        tabs.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||keys.length==1?View.GONE:View.VISIBLE);
         boolean chartPage="ACCOUNTING".equals(key)&&"CHART".equals(accountingRoute);
         if(chartSticky!=null)chartSticky.setVisibility(chartPage?View.VISIBLE:View.GONE);
-        content.setPadding(0,dp(accountDetailPage||chartPage?0:12),0,dp(84));
+        content.setPadding(0,dp(accountDetailPage||journalEntryPage||trialBalancePage||chartPage?0:12),0,dp(84));
         boolean add=(key.equals("OVERVIEW")||key.equals("SALE_PAYMENTS")||("ACCOUNTING".equals(key)&&("CHART".equals(accountingRoute)||"JOURNALS".equals(accountingRoute))))&&chief();
         fab.setVisibility(add?View.VISIBLE:View.GONE);
         fab.setContentDescription("ACCOUNTING".equals(key)?("CHART".equals(accountingRoute)?"Add account":"Add journal entry"):"Record receipt");
@@ -286,6 +299,7 @@ public class FinanceHubActivity extends BaseHubActivity {
                 content.post(()->detail(sale)); break;
             }
         }
+        if(financeScroll!=null)content.post(()->financeScroll.scrollTo(0,0));
     }
     private List<JsonObject> sales(){
         List<JsonObject> list=new ArrayList<>();
@@ -293,7 +307,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         return list;
     }
     private final class ManualLine {
-        LinearLayout box; Spinner account; EditText debit,credit,subledger,lot;
+        LinearLayout box; Spinner account; EditText debit,credit,subledger,lot; ImageView remove;
     }
 
     private void accountingScreen(){
@@ -301,9 +315,11 @@ public class FinanceHubActivity extends BaseHubActivity {
         if("HOME".equals(accountingRoute)){accountingHome();return;}
         if("ACCOUNT".equals(accountingRoute)){accountDetailScreen();return;}
         if("CHART".equals(accountingRoute)){chartScreen();return;}
-        LinearLayout bar=row();bar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back=label("‹  Accounting",16,GREEN,true);back.setPadding(0,dp(5),dp(12),dp(8));back.setOnClickListener(v->{if("ARAP".equals(accountingRoute)&&!arapReturnAccountCode.isEmpty()){selectedAccountCode=arapReturnAccountCode;arapReturnAccountCode="";accountingRoute="ACCOUNT";}else accountingRoute="HOME";render();});
-        bar.addView(back);content.addView(bar);
+        if(!"ENTRY".equals(accountingRoute)){
+            LinearLayout bar=row();bar.setGravity(Gravity.CENTER_VERTICAL);
+            TextView back=label("‹  Accounting",16,GREEN,true);back.setPadding(0,dp(5),dp(12),dp(8));back.setOnClickListener(v->{if("ARAP".equals(accountingRoute)&&!arapReturnAccountCode.isEmpty()){selectedAccountCode=arapReturnAccountCode;arapReturnAccountCode="";accountingRoute="ACCOUNT";}else accountingRoute="HOME";render();});
+            bar.addView(back);content.addView(bar);
+        }
         switch(accountingRoute){
             case "JOURNALS": journalsScreen();break;
             case "ENTRY": entryScreen();break;
@@ -480,21 +496,138 @@ public class FinanceHubActivity extends BaseHubActivity {
     private void changeAccountActiveWithReason(AccountingCore.Account account,boolean active){String verb=active?"Reactivate":"Deactivate";LinearLayout form=column();form.setPadding(dp(4),0,dp(4),0);TextView guidance=label("The account stays in history. Posted entries are unchanged. The reason is written to the finance audit trail.",14,MUTED,false);guidance.setPadding(0,0,0,dp(8));form.addView(guidance);EditText reason=input(form,"Reason (required)","",false);reason.setMinLines(2);reason.setGravity(Gravity.TOP|Gravity.START);showForm(verb+" account",form,verb,()->{String why=reason.getText().toString().trim();if(why.isEmpty()){reason.setError("A typed reason is required");return false;}new Thread(()->{try{AccountingCore core=new AccountingCore(this,farm);if(active)core.reactivateAccount(account.code);else core.deactivateAccount(account.code);JsonObject accountRef=new JsonObject();accountRef.addProperty("offerId","ACCOUNT:"+account.code);JsonObject fields=new JsonObject();fields.addProperty("accountCode",account.code);fields.addProperty("accountName",account.name);fields.addProperty("reason",why);new FinanceStore(this,farm).audit("ACCOUNT_"+(active?"REACTIVATED":"DEACTIVATED"),accountRef,fields);runOnUiThread(()->reloadAccounting());}catch(Exception ex){runOnUiThread(()->Toast.makeText(this,ex.getMessage(),Toast.LENGTH_LONG).show());}}).start();return true;});}
     private AccountingCore.Account findAccount(String code){for(AccountingCore.Account a:accountingAccounts)if(a.code.equals(code))return a;return null;}
     private void journalsScreen(){
-        LinearLayout filters=row();for(String f:new String[]{"All","ACH","VEN","BAN","CAI","OD","OUV","CLO"})filters.addView(chip(f,accountingFilter.equals(f),()->{accountingFilter=f;render();}));content.addView(filters);
-        if(accountingEntries.isEmpty()){content.addView(cardText("No data yet · the first operational or manual posting appears here.",WHITE));return;}
-        for(AccountingCore.Entry e:accountingEntries){if(!"All".equals(accountingFilter)&&!accountingFilter.equals(e.journal))continue;LinearLayout c=card(WHITE);LinearLayout header=row();header.addView(label(e.narration,15,INK,true),new LinearLayout.LayoutParams(0,-2,1));header.addView(chip(e.manual?"MANUAL · OD":"AUTO · "+e.journal,e.manual,()->{}));c.addView(header);String number=e.number==null||e.number.isEmpty()?"Number pending sync":e.number;c.addView(label(number+" · "+e.journal+" · "+new java.text.SimpleDateFormat("d MMM yyyy",Locale.ENGLISH).format(new Date(e.date)),13,MUTED,false));c.addView(label(FinanceDisplay.money(e.total)+" FCFA · balanced ✓"+(e.simulation?" · SIM · excluded":""),14,MUTED,true));c.setOnClickListener(v->{selectedEntryId=e.id;accountingRoute="ENTRY";render();});content.addView(c);}
+        String[][] filterRows={{"All journals","All","Purchases ACH","ACH","Sales VEN","VEN"},{"Bank BAN","BAN","Manual OD","OD","Cash CAI","CAI"},{"Opening OUV","OUV","Closing CLO","CLO"}};
+        LinearLayout filters=column();LinearLayout.LayoutParams filtersLp=new LinearLayout.LayoutParams(-1,-2);filtersLp.topMargin=dp(8);filtersLp.bottomMargin=dp(12);content.addView(filters,filtersLp);
+        for(String[] definitions:filterRows){LinearLayout filterRow=row();filterRow.setGravity(Gravity.CENTER_VERTICAL);for(int i=0;i<definitions.length;i+=2){String title=definitions[i],code=definitions[i+1];TextView pill=journalFilterPill(title,accountingFilter.equals(code),()->{accountingFilter=code;render();});LinearLayout.LayoutParams pillLp=new LinearLayout.LayoutParams(-2,-2);pillLp.rightMargin=dp(6);filterRow.addView(pill,pillLp);}LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);rowLp.bottomMargin=dp(7);filters.addView(filterRow,rowLp);}
+
+        List<AccountingCore.Entry> entries=new ArrayList<>();for(AccountingCore.Entry e:accountingEntries){if("OD".equals(accountingFilter)){if(e.manual&&"OD".equals(e.journal))entries.add(e);}else if("All".equals(accountingFilter)||accountingFilter.equals(e.journal))entries.add(e);}entries.sort((a,b)->Long.compare(b.date,a.date));
+        if(entries.isEmpty()){String period=new SimpleDateFormat("MMMM yyyy",Locale.ENGLISH).format(new Date()).toUpperCase(Locale.ENGLISH);content.addView(journalPeriodHeading(period+" · OPEN PERIOD"));content.addView(cardText("OD".equals(accountingFilter)?"No manual OD entries in this period.":"No journal entries in this period yet.",WHITE));return;}
+
+        String lastPeriod="";int shown=0;for(AccountingCore.Entry e:entries){String period=new SimpleDateFormat("MMMM yyyy",Locale.ENGLISH).format(new Date(e.date)).toUpperCase(Locale.ENGLISH);if(!period.equals(lastPeriod)){String periodStatus=period.equals(new SimpleDateFormat("MMMM yyyy",Locale.ENGLISH).format(new Date()).toUpperCase(Locale.ENGLISH))?" · OPEN PERIOD":" · PERIOD";content.addView(journalPeriodHeading(period+periodStatus));lastPeriod=period;}content.addView(journalEntryCard(e));shown++;}
     }
+    private TextView journalFilterPill(String text,boolean selected,Runnable onClick){TextView pill=label(text,13,selected?WHITE:MUTED,true);pill.setGravity(Gravity.CENTER);pill.setPadding(dp(12),dp(10),dp(12),dp(10));GradientDrawable surface=bg(selected?INK:getColor(R.color.background),28);if(!selected)surface.setStroke(dp(1),0xffd8ccb4);pill.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(selected?0x22ffffff:0x180e6b3c),surface,null));pill.setOnClickListener(v->onClick.run());return pill;}
+    private TextView journalPeriodHeading(String text){TextView heading=label(text,14,MUTED,true);heading.setLetterSpacing(.06f);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);lp.bottomMargin=dp(4);heading.setLayoutParams(lp);return heading;}
+    private String journalName(AccountingCore.Entry e){switch(e.journal==null?"":e.journal){case "ACH":return "Purchases";case "VEN":return "Sales";case "BAN":return "Bank";case "CAI":return "Cash";case "OD":return e.manual?"Manual OD":"Miscellaneous";case "OUV":return "Opening";case "CLO":return "Closing";case "SAL":return "Payroll";default:return e.journal==null?"Journal":e.journal;}}
+    private String journalNarration(AccountingCore.Entry e){String raw=e.narration==null?"":e.narration.trim();String[] parts=raw.split(" — ");String subject=parts.length>1?parts[1].split(" · ",2)[0].trim():"";String kind=e.sourceKind==null?"":e.sourceKind;switch(kind){case "INTAKE":case "INTAKE_CORRECTION":java.util.regex.Matcher grade=java.util.regex.Pattern.compile("\\b(PREMIUM|STANDARD|REJECT)\\b",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw);return "Cashew accepted"+(grade.find()?" — "+grade.group(1).substring(0,1)+grade.group(1).substring(1).toLowerCase(Locale.ENGLISH):"");case "SALE_INVOICE":return "Sale invoiced"+(subject.isEmpty()?"":" — "+subject);case "RECEIPT":return "Upfront received"+(subject.isEmpty()?"":" — "+subject);case "RECEIPT_REVERSAL":return "Receipt reversal"+(subject.isEmpty()?"":" — "+subject);case "DISPATCH":return "Lot dispatched";case "INTAKE_CORRECTION_REVERSAL":return "Intake cost reversed";default:java.util.regex.Matcher id=java.util.regex.Pattern.compile("AFN-[A-Za-z0-9-]+(?:-[A-Za-z0-9-]+)*").matcher(raw);String cleaned=id.replaceAll("");cleaned=cleaned.replaceAll("(?i)\\s*·\\s*(?:KOR\\s+[^·]+|ledger carrying cost|supplier\\s+[^·]+)","").trim();return cleaned.isEmpty()?"Journal entry":cleaned;}}
+    private String journalShortLot(AccountingCore.Entry e){for(JsonElement item:e.lines){String ref=FinanceState.str(item.getAsJsonObject(),"lotRef");if(!ref.isEmpty())return shortAccountRef(ref);}return "";}
+    private String journalAccountPair(AccountingCore.Entry e){List<String> debits=new ArrayList<>(),credits=new ArrayList<>();for(JsonElement item:e.lines){JsonObject line=item.getAsJsonObject();String code=FinanceState.str(line,"code");if(num(line,"debit")>0&&!debits.contains(code))debits.add(code);if(num(line,"credit")>0&&!credits.contains(code))credits.add(code);}String dr=debits.isEmpty()?"—":android.text.TextUtils.join(", ",debits);String cr=credits.isEmpty()?"—":android.text.TextUtils.join(", ",credits);return "Dr "+dr+" / Cr "+cr;}
+    private View journalEntryCard(AccountingCore.Entry e){LinearLayout c=card(WHITE);c.setPadding(dp(18),dp(14),dp(18),dp(14));c.setMinimumHeight(dp(112));LinearLayout row=row();row.setGravity(Gravity.TOP);LinearLayout details=column();LinearLayout titleRow=row();titleRow.setGravity(Gravity.TOP);TextView narration=label(journalNarration(e),16,INK,true);titleRow.addView(narration,new LinearLayout.LayoutParams(0,-2,1));if(e.simulation){TextView sim=label("SIM",12,0xff735300,true);sim.setGravity(Gravity.CENTER);sim.setPadding(dp(9),dp(4),dp(9),dp(4));sim.setBackground(bg(AMBER,20));LinearLayout.LayoutParams simLp=new LinearLayout.LayoutParams(-2,-2);simLp.leftMargin=dp(6);titleRow.addView(sim,simLp);}details.addView(titleRow);LinearLayout meta=row();meta.setGravity(Gravity.CENTER_VERTICAL);String number=e.number==null||e.number.isEmpty()?"Number pending":e.number;TextView numberPill=label(number,12,0xff80601d,true);numberPill.setGravity(Gravity.CENTER);numberPill.setPadding(dp(10),dp(4),dp(10),dp(4));numberPill.setBackground(bg(AMBER,20));meta.addView(numberPill);TextView journal=label(journalName(e),13,MUTED,true);LinearLayout.LayoutParams journalLp=new LinearLayout.LayoutParams(-2,-2);journalLp.leftMargin=dp(5);meta.addView(journal,journalLp);details.addView(meta);String lot=journalShortLot(e);String pair=journalAccountPair(e);details.addView(label((lot.isEmpty()?"":lot+" · ")+pair,12,MUTED,false));row.addView(details,new LinearLayout.LayoutParams(0,-2,1));LinearLayout amount=column();amount.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);boolean balanced=entryIsBalanced(e);amount.addView(label(e.simulation?"—":FinanceDisplay.money(e.total),18,INK,true));amount.addView(label(e.simulation?"not counted":(e.total==0?"FCFA · balanced ✓":"FCFA · "+(balanced?"balanced ✓":"imbalance")),11,MUTED,true));row.addView(amount);c.addView(row);c.setOnClickListener(v->{selectedEntryId=e.id;accountingRoute="ENTRY";render();});return c;}
+    private boolean entryIsBalanced(AccountingCore.Entry e){long debit=0,credit=0;for(JsonElement item:e.lines){debit+=num(item.getAsJsonObject(),"debit");credit+=num(item.getAsJsonObject(),"credit");}return debit==credit;}
     private AccountingCore.Entry findEntry(String id){for(AccountingCore.Entry e:accountingEntries)if(e.id.equals(id))return e;return null;}
+    private void journalEntryTopBar(){
+        LinearLayout bar=row();bar.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView back=circleIcon(R.drawable.ic_finance_back_chevron,"Back to journals");
+        back.setOnClickListener(v->{accountingRoute="JOURNALS";render();});bar.addView(back,dp(44),dp(44));
+        TextView title=label("Journal entry",19,INK,true);title.setGravity(Gravity.CENTER);
+        bar.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
+        FrameLayout more=new FrameLayout(this);more.setContentDescription("Journal entry actions");
+        GradientDrawable surface=bg(WHITE,999);surface.setStroke(dp(1),0xffe4dac5);more.setBackground(surface);
+        LinearLayout dots=row();dots.setGravity(Gravity.CENTER);for(int i=0;i<3;i++){View dot=new View(this);dot.setBackground(bg(INK,999));LinearLayout.LayoutParams dotLp=new LinearLayout.LayoutParams(dp(4),dp(4));if(i>0)dotLp.leftMargin=dp(3);dots.addView(dot,dotLp);}
+        more.addView(dots,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));more.setOnClickListener(v->showJournalEntryMenu(more));
+        bar.addView(more,dp(44),dp(44));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);journalEntrySticky.addView(bar,lp);
+    }
+    private void trialBalanceTopBar(){
+        LinearLayout bar=row();bar.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView back=circleIcon(R.drawable.ic_finance_back_chevron,"Back to Accounting");
+        back.setOnClickListener(v->{accountingRoute="HOME";render();});bar.addView(back,dp(44),dp(44));
+        TextView title=label("Trial balance",19,INK,true);title.setGravity(Gravity.CENTER);
+        bar.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
+        FrameLayout more=new FrameLayout(this);more.setContentDescription("Trial balance actions");
+        GradientDrawable surface=bg(WHITE,999);surface.setStroke(dp(1),0xffe4dac5);more.setBackground(surface);
+        LinearLayout dots=row();dots.setGravity(Gravity.CENTER);for(int i=0;i<3;i++){View dot=new View(this);dot.setBackground(bg(INK,999));LinearLayout.LayoutParams dotLp=new LinearLayout.LayoutParams(dp(4),dp(4));if(i>0)dotLp.leftMargin=dp(3);dots.addView(dot,dotLp);}
+        more.addView(dots,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));more.setOnClickListener(v->showTrialBalanceMenu(more));
+        bar.addView(more,dp(44),dp(44));trialBalanceSticky.addView(bar);
+    }
+    private void showTrialBalanceMenu(View anchor){
+        LinearLayout panel=column();panel.setPadding(dp(6),dp(6),dp(6),dp(6));GradientDrawable surface=bg(WHITE,18);surface.setStroke(dp(1),0xffe4dac5);panel.setBackground(surface);
+        PopupWindow popup=new PopupWindow(panel,dp(210),-2,true);popup.setBackgroundDrawable(surface);popup.setOutsideTouchable(true);popup.setElevation(dp(8));
+        addTrialMenuItem(panel,"Choose period",()->{popup.dismiss();chooseTrialPeriod();});
+        addTrialMenuItem(panel,"Export PDF",()->{popup.dismiss();exportAccountingPdf("Trial balance");});
+        addTrialMenuItem(panel,"Export spreadsheet",()->{popup.dismiss();exportTrialSpreadsheet();});
+        popup.showAsDropDown(anchor,anchor.getWidth()-dp(210),dp(4));
+    }
+    private void addTrialMenuItem(LinearLayout panel,String text,Runnable action){TextView item=label(text,14,INK,true);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(14),0,dp(14),0);item.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x180e6b3c),bg(0x00000000,12),null));item.setOnClickListener(v->action.run());panel.addView(item,new LinearLayout.LayoutParams(-1,dp(44)));}
+    private void showJournalEntryMenu(View anchor){
+        AccountingCore.Entry e=findEntry(selectedEntryId);if(e==null)return;
+        LinearLayout panel=column();panel.setPadding(dp(6),dp(6),dp(6),dp(6));GradientDrawable surface=bg(WHITE,18);surface.setStroke(dp(1),0xffe4dac5);panel.setBackground(surface);
+        PopupWindow popup=new PopupWindow(panel,dp(200),-2,true);popup.setBackgroundDrawable(surface);popup.setOutsideTouchable(true);popup.setElevation(dp(8));
+        TextView item=label(entryAlreadyReversed(e)?"Entry already reversed":"Reverse entry",15,entryAlreadyReversed(e)?MUTED:0xffb3402a,true);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(14),0,dp(14),0);
+        item.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x18b3402a),bg(0x00000000,12),null));
+        if(!entryAlreadyReversed(e)&&e.reversesId.isEmpty()&&chief())item.setOnClickListener(v->{popup.dismiss();reverseEntryDialog(e);});
+        panel.addView(item,new LinearLayout.LayoutParams(-1,dp(48)));popup.showAsDropDown(anchor,anchor.getWidth()-dp(200),dp(4));
+    }
+    private boolean entryAlreadyReversed(AccountingCore.Entry e){for(AccountingCore.Entry candidate:accountingEntries)if(e.id.equals(candidate.reversesId))return true;return false;}
+    private AccountingCore.Entry reversalFor(AccountingCore.Entry e){for(AccountingCore.Entry candidate:accountingEntries)if(e.id.equals(candidate.reversesId))return candidate;return null;}
     private void entryScreen(){
         AccountingCore.Entry e=findEntry(selectedEntryId);if(e==null){content.addView(cardText("Entry not found.",WHITE));return;}
-        String displayNumber=e.number==null||e.number.isEmpty()?"Number pending sync":e.number;LinearLayout hero=card(WHITE);hero.addView(label(e.journal+" · "+displayNumber,20,INK,true));hero.addView(label(e.narration,17,MUTED,true));hero.addView(label(e.manual?"MANUAL · "+e.actor+" ("+e.capacity+")":"Posted automatically · "+e.sourceKind,13,MUTED,false));content.addView(hero);
-        long dr=0,cr=0;for(JsonElement el:e.lines){JsonObject l=el.getAsJsonObject();long d=num(l,"debit"),c=num(l,"credit");dr+=d;cr+=c;LinearLayout row=card(WHITE);row.addView(label(FinanceState.str(l,"name")+" · "+FinanceState.str(l,"code"),16,INK,true));row.addView(label(FinanceState.str(l,"label"),13,MUTED,false));row.addView(label("Debit  "+(d==0?"—":FinanceDisplay.money(d))+"      Credit  "+(c==0?"—":FinanceDisplay.money(c))+" FCFA",14,MUTED,true));content.addView(row);}
-        content.addView(cardText("Total debits "+FinanceDisplay.money(dr)+" · total credits "+FinanceDisplay.money(cr)+" · "+(dr==cr?"Balanced — debits equal credits.":"Data integrity finding: totals differ."),dr==cr?0xffe0efe5:RED));
-        if(!e.reversesId.isEmpty())content.addView(cardText("Reversal of "+e.reversesId+" · "+e.reason,AMBER));
-        if(chief()&&e.reversesId.isEmpty())content.addView(action("Reverse entry",()->reverseEntryDialog(e)));
+        String displayNumber=e.number==null||e.number.isEmpty()?"Number pending sync":e.number;
+        LinearLayout hero=card(WHITE);hero.setPadding(dp(18),dp(18),dp(18),dp(18));LinearLayout identity=row();identity.setGravity(Gravity.CENTER_VERTICAL);
+        TextView badge=label(e.journal==null?"OD":e.journal,15,GREEN,true);badge.setGravity(Gravity.CENTER);badge.setBackground(bg(0xffe1efe6,999));identity.addView(badge,dp(58),dp(58));
+        LinearLayout heroText=column();heroText.setPadding(dp(12),0,0,0);heroText.addView(label(entryTitle(e),20,INK,true));
+        String date=new SimpleDateFormat("d MMM yyyy",Locale.ENGLISH).format(new Date(e.date));String period=new SimpleDateFormat("MMMM",Locale.ENGLISH).format(new Date(e.date));
+        heroText.addView(label(displayNumber+" · "+date,14,MUTED,false));heroText.addView(label(period+" "+(isOpenPeriod(e.date)?"open":"period"),14,MUTED,false));identity.addView(heroText,new LinearLayout.LayoutParams(0,-2,1));hero.addView(identity);
+        LinearLayout pills=column();LinearLayout.LayoutParams pillsLp=new LinearLayout.LayoutParams(-1,-2);pillsLp.topMargin=dp(14);
+        TextView postedPill=detailPill(e.manual?"Manual · typed by "+(e.actor==null?"chief":e.actor):"Posted automatically",GREEN,0xffe1efe6,false);pills.addView(postedPill,new LinearLayout.LayoutParams(-2,-2));
+        String context=journalEntryContext(e);if(!context.isEmpty()){TextView lotPill=detailPill(context,MUTED,WHITE,true);LinearLayout.LayoutParams lotLp=new LinearLayout.LayoutParams(-2,-2);lotLp.topMargin=dp(8);pills.addView(lotPill,lotLp);}hero.addView(pills,pillsLp);content.addView(hero);
+
+        LinearLayout lines=card(WHITE);lines.setPadding(dp(16),dp(16),dp(16),dp(16));LinearLayout lineHead=row();lineHead.setGravity(Gravity.CENTER_VERTICAL);lineHead.addView(label("Lines",18,INK,true),new LinearLayout.LayoutParams(0,-2,1));lineHead.addView(label("FCFA",14,MUTED,true));lines.addView(lineHead);
+        LinearLayout columns=row();columns.setGravity(Gravity.CENTER_VERTICAL);columns.setPadding(0,dp(10),0,dp(8));columns.addView(label("ACCOUNT",11,MUTED,true),new LinearLayout.LayoutParams(0,-2,5));TextView debitHead=label("DEBIT",11,MUTED,true);debitHead.setGravity(Gravity.RIGHT);columns.addView(debitHead,new LinearLayout.LayoutParams(0,-2,3));TextView creditHead=label("CREDIT",11,MUTED,true);creditHead.setGravity(Gravity.RIGHT);columns.addView(creditHead,new LinearLayout.LayoutParams(0,-2,3));lines.addView(columns);addJournalRule(lines,false);
+        long dr=0,cr=0;int lineIndex=0;for(JsonElement el:e.lines){JsonObject l=el.getAsJsonObject();long d=num(l,"debit"),c=num(l,"credit");dr+=d;cr+=c;LinearLayout line=row();line.setGravity(Gravity.TOP);line.setPadding(0,dp(9),0,dp(9));
+            LinearLayout account=column();LinearLayout accountTitle=row();accountTitle.setGravity(Gravity.TOP);String code=FinanceState.str(l,"code");accountTitle.addView(codePill(code));TextView accountName=label(FinanceState.str(l,"name"),14,INK,true);LinearLayout.LayoutParams nameLp=new LinearLayout.LayoutParams(0,-2,1);nameLp.leftMargin=dp(4);accountTitle.addView(accountName,nameLp);account.addView(accountTitle);String sysco=FinanceState.str(l,"label");if(!sysco.isEmpty())account.addView(label(sysco,11,MUTED,false));String sub=FinanceState.str(l,"subledgerRef"),lineLot=FinanceState.str(l,"lotRef");if(!sub.isEmpty()&&(sysco.isEmpty()||!sysco.contains(sub)))account.addView(label("Party · "+sub,11,MUTED,false));if(!lineLot.isEmpty())account.addView(label("Lot · "+shortAccountRef(lineLot),11,MUTED,false));
+            line.addView(account,new LinearLayout.LayoutParams(0,-2,5));TextView debit=label(d==0?"—":FinanceDisplay.money(d),14,INK,true);debit.setGravity(Gravity.RIGHT|Gravity.TOP);line.addView(debit,new LinearLayout.LayoutParams(0,-2,3));TextView credit=label(c==0?"—":FinanceDisplay.money(c),14,INK,true);credit.setGravity(Gravity.RIGHT|Gravity.TOP);line.addView(credit,new LinearLayout.LayoutParams(0,-2,3));lines.addView(line);lineIndex++;addJournalRule(lines,lineIndex==e.lines.size());
+        }
+        LinearLayout total=row();total.setGravity(Gravity.CENTER_VERTICAL);total.setPadding(0,dp(10),0,dp(4));total.addView(label("Total",14,INK,true),new LinearLayout.LayoutParams(0,-2,5));TextView drText=label(FinanceDisplay.money(dr),13,INK,true);drText.setGravity(Gravity.RIGHT);total.addView(drText,new LinearLayout.LayoutParams(0,-2,3));TextView crText=label(FinanceDisplay.money(cr),13,INK,true);crText.setGravity(Gravity.RIGHT);total.addView(crText,new LinearLayout.LayoutParams(0,-2,3));lines.addView(total);
+        boolean balanced=dr==cr;long difference=Math.abs(dr-cr);String balanceText=balanced?"Balanced — debits equal credits. An unbalanced entry cannot save.":(dr>cr?"Credits are "+FinanceDisplay.money(difference)+" short.":"Debits are "+FinanceDisplay.money(difference)+" short.");
+        LinearLayout balance= row();balance.setGravity(Gravity.CENTER_VERTICAL);balance.setPadding(dp(14),dp(12),dp(14),dp(12));balance.setBackground(bg(balanced?0xffe1efe6:0xfff8e4dd,18));if(balanced){ImageView check=new ImageView(this);check.setImageResource(R.drawable.ic_balance_check);check.setScaleType(ImageView.ScaleType.FIT_CENTER);LinearLayout.LayoutParams checkLp=new LinearLayout.LayoutParams(dp(24),dp(24));checkLp.rightMargin=dp(10);balance.addView(check,checkLp);}TextView balanceTextView=label(balanceText,14,balanced?GREEN:0xffb3402a,true);balanceTextView.setGravity(Gravity.CENTER_VERTICAL);balance.addView(balanceTextView,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams balanceLp=new LinearLayout.LayoutParams(-1,-2);balanceLp.topMargin=dp(12);lines.addView(balance,balanceLp);content.addView(lines);
+
+        LinearLayout trace=card(WHITE);trace.setPadding(dp(16),dp(16),dp(16),dp(16));trace.addView(label("Where it came from",18,INK,true));
+        addEntryTraceRow(trace,"Source event",entrySourceText(e));addEntryTraceRow(trace,"Narration",e.narration==null?"—":e.narration);addEntryTraceRow(trace,"Posted by",(e.actor==null||e.actor.isEmpty()?"Farm OS":e.actor)+(e.capacity==null||e.capacity.isEmpty()?"":" · "+e.capacity));addEntryTraceRow(trace,"Posted at",e.postedAt>0?new SimpleDateFormat("d MMM yyyy · HH:mm",Locale.ENGLISH).format(new Date(e.postedAt)):"Time not recorded",e.reversesId.length()>0||reversalFor(e)!=null);
+        if(!e.reversesId.isEmpty())addEntryTraceRow(trace,"Reverses",entryNumber(findEntry(e.reversesId))+" · "+(e.reason==null?"":e.reason),false);else{AccountingCore.Entry reversal=reversalFor(e);if(reversal!=null)addEntryTraceRow(trace,"Reversed by",entryNumber(reversal)+" · "+(reversal.reason==null?"":reversal.reason),false);}
+        content.addView(trace);
+        LinearLayout actions=row();actions.setGravity(Gravity.CENTER_VERTICAL);boolean saleLinked="SALE_INVOICE".equals(e.sourceKind);String lotReference=journalFullLot(e);
+        if(saleLinked||!lotReference.isEmpty()){TextView view=screen5Action(saleLinked?"View sale":"View lot",false,()->{if(saleLinked)openSaleFromEntry(e);else openLotFromEntry(lotReference);});actions.addView(view,new LinearLayout.LayoutParams(0,dp(56),1));}
+        if(chief()&&e.reversesId.isEmpty()&&!entryAlreadyReversed(e)){TextView reverse=screen5Action("Reverse entry",true,()->reverseEntryDialog(e));LinearLayout.LayoutParams reverseLp=new LinearLayout.LayoutParams(0,dp(56),1);if(actions.getChildCount()>0)reverseLp.leftMargin=dp(10);actions.addView(reverse,reverseLp);}
+        if(actions.getChildCount()>0){LinearLayout.LayoutParams actionLp=new LinearLayout.LayoutParams(-1,-2);actionLp.topMargin=dp(14);content.addView(actions,actionLp);}
     }
+    private boolean isOpenPeriod(long timestamp){return java.time.YearMonth.from(new Date(timestamp).toInstant().atZone(java.time.ZoneId.systemDefault())).equals(java.time.YearMonth.now());}
+    private String journalEntryContext(AccountingCore.Entry e){
+        String lot=journalFullLot(e);if(lot.isEmpty())return "";String context=entryLotId(lot),weight="",grade="";String raw=e.narration==null?"":e.narration;
+        java.util.regex.Matcher weightMatch=java.util.regex.Pattern.compile("(?<![\\d,])(\\d[\\d,]*)\\s*kg\\b",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw);
+        if(weightMatch.find())try{weight=FinanceDisplay.money(Long.parseLong(weightMatch.group(1).replace(",","")))+" kg";}catch(Exception ignored){}
+        java.util.regex.Matcher gradeMatch=java.util.regex.Pattern.compile("\\b(PREMIUM|STANDARD|REJECT)\\b",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw);if(gradeMatch.find())grade=gradeMatch.group(1);
+        String source=e.sourceId==null?"":e.sourceId;
+        for(JsonObject sale:sales()){
+            String saleId=FinanceState.str(sale,"offerId");boolean linked=source.contains(saleId)&&!saleId.isEmpty();JsonArray batches=FinanceDisplay.array(sale,"batches");JsonObject matchingBatch=null;
+            for(JsonElement element:batches)if(element.isJsonObject()){JsonObject batch=element.getAsJsonObject();String batchId=FinanceState.str(batch,"batchId");if(!batchId.isEmpty()&&(batchId.equals(lot)||batchId.endsWith(lot)||lot.endsWith(batchId))){matchingBatch=batch;linked=true;break;}}
+            if(!linked)continue;
+            if(matchingBatch!=null){if(weight.isEmpty())for(String key:new String[]{"saleWeightKg","packedWeightKg","weightKg","rawWeightKg"}){double value=FinanceDisplay.number(matchingBatch,key);if(value>0){weight=FinanceDisplay.money(Math.round(value))+" kg";break;}}
+                if(grade.isEmpty())for(String key:new String[]{"intakeGrade","qualityGrade","grade"}){grade=FinanceState.str(matchingBatch,key);if(!grade.isEmpty())break;}}
+            if(weight.isEmpty()&&"SALE_INVOICE".equals(e.sourceKind))weight=product(sale).replaceFirst("^(RCN|Kernel) · ","");
+        }
+        if(weight.isEmpty()||grade.isEmpty())for(AccountingCore.Entry related:accountingEntries){if(related==e)continue;String relatedLot=journalFullLot(related);if(relatedLot.isEmpty()||!(relatedLot.equals(lot)||relatedLot.endsWith(lot)||lot.endsWith(relatedLot)))continue;String relatedNarration=related.narration==null?"":related.narration;
+            if(weight.isEmpty()){java.util.regex.Matcher relatedWeight=java.util.regex.Pattern.compile("(?<![\\d,])(\\d[\\d,]*)\\s*kg\\b",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(relatedNarration);if(relatedWeight.find())try{weight=FinanceDisplay.money(Long.parseLong(relatedWeight.group(1).replace(",","")))+" kg";}catch(Exception ignored){}}
+            if(grade.isEmpty()){java.util.regex.Matcher relatedGrade=java.util.regex.Pattern.compile("\\b(PREMIUM|STANDARD|REJECT)\\b",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(relatedNarration);if(relatedGrade.find())grade=relatedGrade.group(1);}
+            if(!weight.isEmpty()&&!grade.isEmpty())break;
+        }
+        if(!grade.isEmpty()){grade=grade.toLowerCase(Locale.ENGLISH);grade=grade.substring(0,1).toUpperCase(Locale.ENGLISH)+grade.substring(1);}
+        if(!weight.isEmpty())context+=" · "+weight;if(!grade.isEmpty())context+=" "+grade;return context;
+    }
+    private String entryLotId(String value){String lot=value==null?"":value.trim();if(lot.isEmpty())return "";if(lot.startsWith("LOT-CONV-")||lot.startsWith("ORG-"))return lot;java.util.regex.Matcher conversion=java.util.regex.Pattern.compile("(?:^|-)CONV-([A-Za-z0-9]+)$",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(lot);if(conversion.find())return "LOT-CONV-"+conversion.group(1);return shortAccountRef(lot);}
+    private String entryTitle(AccountingCore.Entry e){if("REVERSAL".equals(e.sourceKind))return "Reversal entry";String title=journalNarration(e);int separator=title.indexOf(" — ");return separator<0?title:title.substring(0,separator);}
+    private String journalFullLot(AccountingCore.Entry e){for(JsonElement item:e.lines){String ref=FinanceState.str(item.getAsJsonObject(),"lotRef");if(!ref.isEmpty())return ref;}return "";}
+    private String entryNumber(AccountingCore.Entry e){return e==null?"Entry":(e.number==null||e.number.isEmpty()?"Entry":e.number);}
+    private String entrySourceText(AccountingCore.Entry e){String kind=e.sourceKind==null?"":e.sourceKind;String source=e.sourceId==null?"":e.sourceId;if("SALE_INVOICE".equals(kind)){String saleId=source.startsWith("SALE_INVOICE:")?source.substring("SALE_INVOICE:".length()):source;for(JsonObject sale:sales())if(saleId.equals(FinanceState.str(sale,"offerId"))){String invoice=FinanceState.str(sale,"invoiceNumber");return "Sale approved"+(invoice.isEmpty()?"":" · invoice "+invoice);}return "Sale approved · invoice source";}if("REVERSAL".equals(kind))return "Manual reversal · "+entryNumber(findEntry(e.reversesId));if(e.manual)return "Manual journal entry · OD";String lot=journalFullLot(e);return autoEventName(kind)+(lot.isEmpty()?"":" · "+shortAccountRef(lot));}
+    private String autoEventName(String kind){switch(kind){case "INTAKE":return "Intake QC accepted";case "SALE_INVOICE":return "Sale approved";case "RECEIPT":return "Receipt recorded";case "DISPATCH":return "Dispatch confirmed";case "INTAKE_CORRECTION":return "Intake cost correction";case "INTAKE_CORRECTION_REVERSAL":return "Intake cost reversal";default:return kind.isEmpty()?"System event":kind.replace('_',' ');}}
+    private void addEntryTraceRow(LinearLayout parent,String title,String value){addEntryTraceRow(parent,title,value,true);}
+    private void addEntryTraceRow(LinearLayout parent,String title,String value,boolean dividerAfter){LinearLayout item=row();item.setGravity(Gravity.TOP);item.setPadding(0,dp(10),0,dp(10));TextView key=label(title,13,MUTED,true);item.addView(key,new LinearLayout.LayoutParams(dp(92),-2));TextView text=label(value,14,INK,true);text.setGravity(Gravity.RIGHT);item.addView(text,new LinearLayout.LayoutParams(0,-2,1));parent.addView(item);if(dividerAfter)addJournalRule(parent,false);}
+    private void addJournalRule(LinearLayout parent,boolean heavy){View rule=new View(this);rule.setBackgroundColor(heavy?INK:0xffe4dac5);parent.addView(rule,new LinearLayout.LayoutParams(-1,dp(heavy?2:1)));}
+    private TextView codePill(String code){TextView pill=label(code,11,0xff80601d,true);pill.setGravity(Gravity.CENTER);pill.setPadding(dp(8),dp(3),dp(8),dp(3));pill.setBackground(bg(AMBER,99));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.bottomMargin=dp(4);pill.setLayoutParams(lp);return pill;}
+    private TextView screen5Action(String text,boolean danger,Runnable action){TextView button=label(text,15,danger?0xffb3402a:INK,true);button.setGravity(Gravity.CENTER);button.setBackground(bg(danger?0xfff8e4dd:AMBER,40));button.setOnClickListener(v->action.run());return button;}
+    private void openSaleFromEntry(AccountingCore.Entry e){String source=e.sourceId==null?"":e.sourceId;String id=source.startsWith("SALE_INVOICE:")?source.substring("SALE_INVOICE:".length()):source;for(JsonObject sale:sales())if(id.equals(FinanceState.str(sale,"offerId"))){accountingRoute="HOME";render();detail(sale);return;}Toast.makeText(this,"Linked sale is not available on this device.",Toast.LENGTH_LONG).show();}
+    private void openLotFromEntry(String reference){String lot=reference;new Thread(()->{QualityBatchEntity batch=null;try{batch=AppDatabase.getInstance(this).qualityBatchDao().getBatchByNumber(lot);if(batch==null){for(QualityBatchEntity candidate:AppDatabase.getInstance(this).qualityBatchDao().getBatchesByFarmId(farm))if(candidate.getBatchNumber()!=null&&(candidate.getBatchNumber().endsWith(lot)||lot.endsWith(candidate.getBatchNumber()))){batch=candidate;break;}}}catch(Exception ignored){}QualityBatchEntity match=batch;runOnUiThread(()->{if(match==null){Toast.makeText(this,"Linked lot is not available on this device.",Toast.LENGTH_LONG).show();return;}Intent intent=new Intent(this,com.afrinuts.farmos.ui.quality.QualityBatchDetailActivity.class);intent.putExtra(com.afrinuts.farmos.ui.quality.QualityBatchDetailActivity.EXTRA_BATCH_ID,match.getId());startActivity(intent);});}).start();}
     private void reverseEntryDialog(AccountingCore.Entry original){EditText reason=new EditText(this);reason.setHint("Why is this entry being reversed? (required)");reason.setMinLines(3);reason.setGravity(Gravity.TOP);reason.setBackground(inputSurface());reason.setPadding(dp(14),dp(10),dp(14),dp(10));new MaterialAlertDialogBuilder(this).setTitle("Reverse "+original.number).setMessage("The original remains in the journal. A mirror entry is added with your typed reason.").setView(reason).setNegativeButton("Cancel",null).setPositiveButton("Record reversal",(d,w)->{String why=reason.getText().toString().trim();if(why.isEmpty()){Toast.makeText(this,"A reason is required",Toast.LENGTH_LONG).show();return;}AccountingCore.Entry reversal=new AccountingCore.Entry();reversal.journal=original.journal;reversal.date=System.currentTimeMillis();reversal.sourceId="REVERSAL:"+original.id;reversal.sourceKind="REVERSAL";reversal.reversesId=original.id;reversal.reason=why;reversal.narration="Reversal of "+original.number+" — "+why;reversal.simulation=original.simulation;for(JsonElement item:original.lines){JsonObject old=item.getAsJsonObject();JsonObject l=old.deepCopy();long dr=num(old,"debit"),cr=num(old,"credit");l.addProperty("debit",cr);l.addProperty("credit",dr);reversal.lines.add(l);}new Thread(()->{try{new AccountingCore(this,farm).post(reversal);runOnUiThread(()->reloadAccounting());}catch(Exception ex){runOnUiThread(()->Toast.makeText(this,ex.getMessage(),Toast.LENGTH_LONG).show());}}).start();}).show();}
     private void statementScreen(String kind){
+        if("TRIAL".equals(kind)){trialBalanceScreen();return;}
         String title="TRIAL".equals(kind)?"Trial balance":"PL".equals(kind)?"Profit & loss":"Balance sheet";heading(content,title+" · January 2027 · Open · Provisional");
         Map<String,Long> sums=new TreeMap<>();long debits=0,credits=0;for(AccountingCore.Entry e:accountingEntries)if(!e.simulation)for(JsonElement el:e.lines){JsonObject l=el.getAsJsonObject();String code=FinanceState.str(l,"code");long d=num(l,"debit"),c=num(l,"credit");sums.put(code,sums.getOrDefault(code,0L)+d-c);debits+=d;credits+=c;}
         if(accountingEntries.isEmpty()){content.addView(cardText("No data yet · statements appear when Farm OS posts the first journal entry.",WHITE));return;}
@@ -502,6 +635,75 @@ public class FinanceHubActivity extends BaseHubActivity {
         else if("PL".equals(kind)){long revenue=0,costs=0;for(AccountingCore.Account a:accountingAccounts){long b=sums.getOrDefault(a.code,0L);if(a.code.startsWith("7"))revenue-=b;if(a.code.startsWith("6"))costs+=b;}statementLine("Sales income","Class 7 · SYSCOHADA",FinanceDisplay.money(revenue),"—");statementLine("Costs","Class 6 · SYSCOHADA","—",FinanceDisplay.money(costs));long result=revenue-costs;content.addView(cardText("Result for January · "+signed(result)+" FCFA · provisional",result>=0?0xffe0efe5:RED));}
         else {long assets=0,liabilities=0;for(AccountingCore.Account a:accountingAccounts){long b=sums.getOrDefault(a.code,0L);if(a.code.startsWith("1")||a.code.startsWith("4")&&b<0)liabilities+=Math.abs(b);else if(a.code.startsWith("2")||a.code.startsWith("3")||a.code.startsWith("4")||a.code.startsWith("5"))assets+=b;}statementLine("What we own","Assets",FinanceDisplay.money(assets),"—");statementLine("What we owe & what is ours","Liabilities + equity",FinanceDisplay.money(liabilities),"—");content.addView(cardText("Balances · generated from posted journal lines. SIM excluded.",WHITE));}
         TextView export=action("Export PDF",()->exportAccountingPdf(title));content.addView(export);
+    }
+    private void trialBalanceScreen(){
+        final java.time.LocalDate periodEnd=trialPeriodEnd();
+        final boolean provisional=isTrialPeriodOpen();
+        LinearLayout periods=row();periods.setGravity(Gravity.CENTER_VERTICAL);
+        TextView selected=label(trialPeriod+" · "+(provisional?"Open":"Locked"),13,0xff075b36,true);selected.setGravity(Gravity.CENTER);selected.setPadding(dp(14),dp(10),dp(14),dp(10));GradientDrawable selectedBg=bg(0xffe0efe5,30);selectedBg.setStroke(dp(1),0xffb8d9c5);selected.setBackground(selectedBg);selected.setOnClickListener(v->chooseTrialPeriod());periods.addView(selected,new LinearLayout.LayoutParams(-2,-2));
+        TextView state=label(provisional?"Provisional":"Final",13,INK,true);state.setGravity(Gravity.CENTER);state.setPadding(dp(14),dp(10),dp(14),dp(10));GradientDrawable stateBg=bg(WHITE,30);stateBg.setStroke(dp(1),0xffe4dac5);state.setBackground(stateBg);LinearLayout.LayoutParams stateLp=new LinearLayout.LayoutParams(-2,-2);stateLp.leftMargin=dp(8);periods.addView(state,stateLp);LinearLayout.LayoutParams periodsLp=new LinearLayout.LayoutParams(-1,-2);periodsLp.bottomMargin=dp(14);content.addView(periods,periodsLp);
+
+        Map<String,Long> balances=new TreeMap<>();
+        for(AccountingCore.Entry entry:accountingEntries){if(entry.simulation||entry.date>periodEnd.atTime(23,59,59).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())continue;for(JsonElement lineElement:entry.lines){JsonObject line=lineElement.getAsJsonObject();String code=FinanceState.str(line,"code");balances.put(code,balances.getOrDefault(code,0L)+num(line,"debit")-num(line,"credit"));}}
+        LinearLayout table=card(WHITE);table.setPadding(dp(18),dp(14),dp(18),dp(14));
+        LinearLayout tableTitle=row();tableTitle.setGravity(Gravity.CENTER_VERTICAL);tableTitle.addView(label("All accounts",18,INK,true),new LinearLayout.LayoutParams(0,-2,1));TextView currency=label("FCFA",14,MUTED,true);currency.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);tableTitle.addView(currency);table.addView(tableTitle);
+        LinearLayout columns=row();columns.setGravity(Gravity.CENTER_VERTICAL);TextView accountHeader=label("ACCOUNT",12,MUTED,true);accountHeader.setLetterSpacing(.05f);columns.addView(accountHeader,new LinearLayout.LayoutParams(0,-2,1));TextView debitHeader=label("DEBIT",12,MUTED,true);debitHeader.setGravity(Gravity.RIGHT);columns.addView(debitHeader,new LinearLayout.LayoutParams(dp(86),-2));TextView creditHeader=label("CREDIT",12,MUTED,true);creditHeader.setGravity(Gravity.RIGHT);LinearLayout.LayoutParams creditHeaderLp=new LinearLayout.LayoutParams(dp(86),-2);creditHeaderLp.leftMargin=dp(8);columns.addView(creditHeader,creditHeaderLp);LinearLayout.LayoutParams columnsLp=new LinearLayout.LayoutParams(-1,-2);columnsLp.topMargin=dp(12);columnsLp.bottomMargin=dp(8);table.addView(columns);addJournalRule(table,false);
+
+        Set<String> groupedCodes=new LinkedHashSet<>(Arrays.asList("611","612","622","624","627","628","632","641","661","664","681"));boolean addedCosts=false;long totalDebits=0,totalCredits=0;
+        for(AccountingCore.Account account:accountingAccounts){String code=account.code;long balance=balances.getOrDefault(code,0L);
+            if(groupedCodes.contains(code)){
+                if(addedCosts)continue;addedCosts=true;long costs=0;for(String costCode:groupedCodes)costs+=balances.getOrDefault(costCode,0L);if(costs==0)continue;
+                long debit=Math.max(0,costs),credit=Math.max(0,-costs);totalDebits+=debit;totalCredits+=credit;
+                trialBalanceRow(table,"611–661","Other costs","Transport, rent, inspection, salaries",debit,credit,null,true,groupedCodes);continue;
+            }
+            if(balance==0&& !"471".equals(code))continue;
+            long debit=balance>0?balance:0,credit=balance<0?-balance:0;totalDebits+=debit;totalCredits+=credit;
+            trialBalanceRow(table,code,account.name,account.label,debit,credit,code,false,null);
+        }
+        addJournalRule(table,true);
+        LinearLayout total=row();total.setGravity(Gravity.CENTER_VERTICAL);total.setPadding(0,dp(10),0,dp(4));total.addView(label("Total",15,INK,true),new LinearLayout.LayoutParams(0,-2,1));TextView totalDebit=label(FinanceDisplay.money(totalDebits),15,INK,true);totalDebit.setGravity(Gravity.RIGHT);total.addView(totalDebit,new LinearLayout.LayoutParams(dp(86),-2));TextView totalCredit=label(FinanceDisplay.money(totalCredits),15,INK,true);totalCredit.setGravity(Gravity.RIGHT);LinearLayout.LayoutParams totalCreditLp=new LinearLayout.LayoutParams(dp(86),-2);totalCreditLp.leftMargin=dp(8);total.addView(totalCredit,totalCreditLp);table.addView(total);
+        boolean balanced=totalDebits==totalCredits;LinearLayout balance=row();balance.setGravity(Gravity.CENTER_VERTICAL);balance.setPadding(dp(14),dp(12),dp(14),dp(12));GradientDrawable balanceBg=bg(balanced?0xffe2f0e8:0xfffae4dd,18);balanceBg.setStroke(dp(1),balanced?0xffb8d9c5:0xffe9b6a9);balance.setBackground(balanceBg);ImageView icon=new ImageView(this);icon.setImageResource(balanced?R.drawable.ic_balance_check:R.drawable.ic_info);icon.setColorFilter(balanced?GREEN:0xffb3402a);balance.addView(icon,dp(22),dp(22));TextView message=label(balanced?"Balanced — total debits equal total credits.":"Not balanced — totals differ by "+FinanceDisplay.money(Math.abs(totalDebits-totalCredits))+" FCFA. Data Integrity finding raised.",13,balanced?0xff075b36:0xffb3402a,true);LinearLayout.LayoutParams messageLp=new LinearLayout.LayoutParams(0,-2,1);messageLp.leftMargin=dp(12);balance.addView(message,messageLp);LinearLayout.LayoutParams balanceLp=new LinearLayout.LayoutParams(-1,-2);balanceLp.topMargin=dp(16);table.addView(balance,balanceLp);content.addView(table);
+        if(!balanced){String finding="Trial balance difference · "+FinanceDisplay.money(Math.abs(totalDebits-totalCredits))+" FCFA · "+trialPeriod;if(!accountingAttention.contains(finding))accountingAttention.add(finding);}
+        LinearLayout sim=row();sim.setGravity(Gravity.TOP);sim.setPadding(dp(14),dp(12),dp(14),dp(12));GradientDrawable simBg=bg(AMBER,18);simBg.setStroke(dp(1),0xffead59a);sim.setBackground(simBg);ImageView info=new ImageView(this);info.setImageResource(R.drawable.ic_info);info.setColorFilter(0xff735300);sim.addView(info,dp(20),dp(20));TextView simText=label("SIM entries are excluded from every total on this screen — labelled, never counted.",13,0xff735300,true);LinearLayout.LayoutParams simTextLp=new LinearLayout.LayoutParams(0,-2,1);simTextLp.leftMargin=dp(10);sim.addView(simText,simTextLp);LinearLayout.LayoutParams simLp=new LinearLayout.LayoutParams(-1,-2);simLp.topMargin=dp(14);content.addView(sim,simLp);
+        LinearLayout exports=row();exports.setGravity(Gravity.CENTER_VERTICAL);TextView pdf=screen5Action("Export PDF",false,()->exportAccountingPdf("Trial balance"));TextView sheet=label("Export spreadsheet",14,WHITE,true);sheet.setGravity(Gravity.CENTER);sheet.setBackground(bg(GREEN,40));sheet.setOnClickListener(v->exportTrialSpreadsheet());LinearLayout.LayoutParams exportLp=new LinearLayout.LayoutParams(0,dp(54),1);exports.addView(pdf,exportLp);LinearLayout.LayoutParams sheetLp=new LinearLayout.LayoutParams(0,dp(54),1);sheetLp.leftMargin=dp(10);exports.addView(sheet,sheetLp);LinearLayout.LayoutParams exportsLp=new LinearLayout.LayoutParams(-1,-2);exportsLp.topMargin=dp(14);content.addView(exports,exportsLp);
+    }
+    private void trialBalanceRow(LinearLayout table,String code,String name,String labelText,long debit,long credit,String accountCode,boolean grouped,Set<String> group){
+        LinearLayout row=row();row.setGravity(Gravity.TOP);LinearLayout identity=column();LinearLayout nameRow=row();nameRow.setGravity(Gravity.TOP);TextView pill=label(code,11,0xff80601d,true);pill.setGravity(Gravity.CENTER);pill.setPadding(dp(8),dp(3),dp(8),dp(3));pill.setBackground(bg(AMBER,99));LinearLayout.LayoutParams pillLp=new LinearLayout.LayoutParams(-2,-2);pillLp.rightMargin=dp(4);nameRow.addView(pill,pillLp);TextView title=label(name,14,INK,true);title.setMaxLines(3);nameRow.addView(title,new LinearLayout.LayoutParams(0,-2,1));identity.addView(nameRow);TextView french=label(labelText,12,MUTED,false);french.setMaxLines(3);identity.addView(french);row.addView(identity,new LinearLayout.LayoutParams(0,-2,1));TextView debitText=label("471".equals(accountCode)&&debit==0?"0":(debit==0?"—":FinanceDisplay.money(debit)),14,INK,true);debitText.setGravity(Gravity.RIGHT|Gravity.TOP);row.addView(debitText,new LinearLayout.LayoutParams(dp(86),-2));TextView creditText=label("471".equals(accountCode)&&credit==0?"0":(credit==0?"—":FinanceDisplay.money(credit)),14,INK,true);creditText.setGravity(Gravity.RIGHT|Gravity.TOP);LinearLayout.LayoutParams creditLp=new LinearLayout.LayoutParams(dp(86),-2);creditLp.leftMargin=dp(8);row.addView(creditText,creditLp);LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);rowLp.topMargin=dp(9);rowLp.bottomMargin=dp(9);table.addView(row,rowLp);if(grouped)row.setOnClickListener(v->showGroupedTrialAccounts(group));else row.setOnClickListener(v->{selectedAccountCode=accountCode;accountingRoute="ACCOUNT";render();});addJournalRule(table,false);
+    }
+    private void showGroupedTrialAccounts(Set<String> codes){List<AccountingCore.Account> accounts=new ArrayList<>();for(AccountingCore.Account account:accountingAccounts)if(codes.contains(account.code))accounts.add(account);String[] labels=new String[accounts.size()];for(int i=0;i<accounts.size();i++){AccountingCore.Account account=accounts.get(i);labels[i]=account.code+" · "+account.name+" — "+account.label;}new MaterialAlertDialogBuilder(this).setTitle("Other costs · choose account").setItems(labels,(dialog,which)->{selectedAccountCode=accounts.get(which).code;accountingRoute="ACCOUNT";render();}).setNegativeButton("Close",null).show();}
+    private boolean isTrialPeriodOpen(){return trialPeriod.equals("January 2027")||trialPeriod.startsWith("Year to date");}
+    private java.time.LocalDate trialPeriodEnd(){if(trialPeriod.startsWith("Year to date"))return java.time.LocalDate.of(2027,12,31);try{return java.time.YearMonth.parse(trialPeriod,java.time.format.DateTimeFormatter.ofPattern("MMMM uuuu",Locale.ENGLISH)).atEndOfMonth();}catch(Exception ignored){return java.time.LocalDate.of(2027,1,31);}}
+    private void chooseTrialPeriod(){
+        List<String> options=new ArrayList<>();
+        options.add("Year to date 2027");
+        Set<String> periods=new TreeSet<>((a,b)->java.time.YearMonth.parse(b,java.time.format.DateTimeFormatter.ofPattern("MMMM uuuu",Locale.ENGLISH)).compareTo(java.time.YearMonth.parse(a,java.time.format.DateTimeFormatter.ofPattern("MMMM uuuu",Locale.ENGLISH))));
+        for(AccountingCore.Entry entry:accountingEntries)if(!entry.simulation){String month=java.time.YearMonth.from(java.time.Instant.ofEpochMilli(entry.date).atZone(java.time.ZoneId.systemDefault())).format(java.time.format.DateTimeFormatter.ofPattern("MMMM uuuu",Locale.ENGLISH));periods.add(month);}
+        if(periods.isEmpty())periods.add("January 2027");
+        options.addAll(periods);
+
+        LinearLayout choices=column();
+        choices.setPadding(0,0,0,0);
+        List<Runnable> selections=new ArrayList<>();
+        for(int i=0;i<options.size();i++){
+            final String option=options.get(i);
+            TextView choice=label(option,15,option.equals(trialPeriod)?0xff075b36:INK,option.equals(trialPeriod));
+            choice.setGravity(Gravity.CENTER_VERTICAL);
+            choice.setMinHeight(dp(52));
+            choice.setPadding(dp(16),dp(10),dp(16),dp(10));
+            GradientDrawable background=bg(option.equals(trialPeriod)?0xffe0efe5:WHITE,16);
+            background.setStroke(dp(1),option.equals(trialPeriod)?0xffb8d9c5:0xffe4dac5);
+            choice.setBackground(background);
+            LinearLayout.LayoutParams choiceLp=new LinearLayout.LayoutParams(-1,-2);
+            choiceLp.bottomMargin=dp(8);
+            choices.addView(choice,choiceLp);
+            selections.add(()->{trialPeriod=option;render();});
+        }
+        FinanceFormDialog dialog=new FinanceFormDialog();
+        dialog.title="Trial balance period";
+        dialog.form=choices;
+        dialog.choiceMode=true;
+        dialog.choiceActions=selections;
+        dialog.show(getSupportFragmentManager(),"trial-balance-period");
     }
     private void statementLine(String title,String sub,String debit,String credit){LinearLayout c=card(WHITE);c.addView(label(title,15,INK,true));c.addView(label(sub,12,MUTED,false));c.addView(label("Debit  "+debit+"     Credit  "+credit,14,MUTED,true));content.addView(c);}
     private void marginScreen(){
@@ -595,7 +797,19 @@ public class FinanceHubActivity extends BaseHubActivity {
     }
     private Map<String,Long> buyerCreditHeldBalances(){Map<String,Long> held=new LinkedHashMap<>();for(AccountingCore.Entry entry:accountingEntries)if(!entry.simulation)for(JsonElement item:entry.lines){JsonObject line=item.getAsJsonObject();if(!"419".equals(FinanceState.str(line,"code")))continue;String ref=FinanceState.str(line,"subledgerRef");if(ref.isEmpty()){String label=FinanceState.str(line,"label");int divider=label.indexOf('·');ref=divider>=0?label.substring(divider+1).trim():label;}if(ref.isEmpty())ref="Buyer";long amount=num(line,"credit")-num(line,"debit");held.put(ref,held.getOrDefault(ref,0L)+amount);}held.entrySet().removeIf(entry->entry.getValue()<=0);return held;}
     private void exportAccountingPdf(String title){
+        if("Trial balance".equals(title)){exportTrialPdf();return;}
         try{android.graphics.pdf.PdfDocument doc=new android.graphics.pdf.PdfDocument();android.graphics.pdf.PdfDocument.PageInfo info=new android.graphics.pdf.PdfDocument.PageInfo.Builder(595,842,1).create();android.graphics.pdf.PdfDocument.Page page=doc.startPage(info);android.graphics.Canvas canvas=page.getCanvas();android.graphics.Paint paint=new android.graphics.Paint(3);paint.setColor(INK);paint.setTextSize(22);canvas.drawText(title,42,54,paint);paint.setTextSize(11);canvas.drawText("AfriNuts Farm OS · January 2027 · SIM excluded",42,78,paint);int y=110;for(AccountingCore.Account a:accountingAccounts){if(y>795)break;long b=ledgerBalance(a.code);if(b==0)continue;canvas.drawText(a.code+" · "+a.name,42,y,paint);canvas.drawText(FinanceDisplay.money(Math.abs(b))+" "+(b>0?"debit":"credit"),400,y,paint);y+=22;}doc.finishPage(page);java.io.File file=new java.io.File(getCacheDir(),"finance-"+title.toLowerCase(Locale.ROOT).replace(' ','-')+".pdf");try(java.io.FileOutputStream out=new java.io.FileOutputStream(file)){doc.writeTo(out);}doc.close();android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".fileprovider",file);startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),"Share accounting statement"));}catch(Exception e){Toast.makeText(this,"Could not export statement",Toast.LENGTH_LONG).show();}
+    }
+    private long[] trialPeriodMovement(String code){long opening=0,debits=0,credits=0;java.time.LocalDate start=trialPeriod.startsWith("Year to date")?java.time.LocalDate.of(2027,1,1):trialPeriodStart();java.time.LocalDate end=trialPeriodEnd();for(AccountingCore.Entry entry:accountingEntries){if(entry.simulation)continue;java.time.LocalDate date=java.time.Instant.ofEpochMilli(entry.date).atZone(java.time.ZoneId.systemDefault()).toLocalDate();for(JsonElement item:entry.lines){JsonObject line=item.getAsJsonObject();if(!code.equals(FinanceState.str(line,"code")))continue;long debit=num(line,"debit"),credit=num(line,"credit");if(date.isBefore(start))opening+=debit-credit;else if(!date.isAfter(end)){debits+=debit;credits+=credit;}}}return new long[]{opening,debits,credits,opening+debits-credits};}
+    private java.time.LocalDate trialPeriodStart(){if(trialPeriod.startsWith("Year to date"))return java.time.LocalDate.of(2027,1,1);try{return java.time.YearMonth.parse(trialPeriod,java.time.format.DateTimeFormatter.ofPattern("MMMM uuuu",Locale.ENGLISH)).atDay(1);}catch(Exception ignored){return java.time.LocalDate.of(2027,1,1);}}
+    private String trialPeriodLabel(){return trialPeriod.startsWith("Year to date")?"Year to date 2027":trialPeriod;}
+    private String csvCell(String value){return "\""+String.valueOf(value==null?"":value).replace("\"","\"\"")+"\"";}
+    private void exportTrialSpreadsheet(){
+        try{StringBuilder csv=new StringBuilder("Code,Account,SYSCOHADA label,Opening FCFA,Debits FCFA,Credits FCFA,Closing FCFA\n");for(AccountingCore.Account account:accountingAccounts){long[] movement=trialPeriodMovement(account.code);csv.append(csvCell(account.code)).append(',').append(csvCell(account.name)).append(',').append(csvCell(account.label)).append(',').append(movement[0]).append(',').append(movement[1]).append(',').append(movement[2]).append(',').append(movement[3]).append('\n');}java.io.File file=new java.io.File(getCacheDir(),"trial-balance-"+trialPeriodLabel().toLowerCase(Locale.ROOT).replace(' ','-')+".csv");try(java.io.FileOutputStream output=new java.io.FileOutputStream(file)){output.write(csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".fileprovider",file);startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),"Share trial balance spreadsheet"));}catch(Exception e){Toast.makeText(this,"Could not export spreadsheet",Toast.LENGTH_LONG).show();}
+    }
+    private void exportTrialPdf(){
+        android.graphics.pdf.PdfDocument doc=new android.graphics.pdf.PdfDocument();android.graphics.Paint paint=new android.graphics.Paint(3);paint.setColor(INK);int pageNumber=1,y=0;android.graphics.pdf.PdfDocument.Page page=null;android.graphics.Canvas canvas=null;
+        try{for(int index=0;index<accountingAccounts.size();index++){if(page==null||y>780){if(page!=null)doc.finishPage(page);page=doc.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(595,842,pageNumber++).create());canvas=page.getCanvas();paint.setTextSize(21);canvas.drawText("Trial balance",40,48,paint);paint.setTextSize(9);canvas.drawText("AfriNuts Farm OS · "+trialPeriodLabel()+" · "+(isTrialPeriodOpen()?"Provisional":"Final")+" · SIM excluded",40,68,paint);paint.setTextSize(8);canvas.drawText("ACCOUNT",40,96,paint);canvas.drawText("OPENING",245,96,paint);canvas.drawText("DEBIT",320,96,paint);canvas.drawText("CREDIT",390,96,paint);canvas.drawText("CLOSING",475,96,paint);y=116;}AccountingCore.Account account=accountingAccounts.get(index);long[] m=trialPeriodMovement(account.code);String row=account.code+" · "+account.name+" · "+account.label;canvas.drawText(row.length()>54?row.substring(0,51)+"…":row,40,y,paint);canvas.drawText(FinanceDisplay.money(m[0]),245,y,paint);canvas.drawText(FinanceDisplay.money(m[1]),320,y,paint);canvas.drawText(FinanceDisplay.money(m[2]),390,y,paint);canvas.drawText(FinanceDisplay.money(m[3]),475,y,paint);y+=19;}if(page!=null)doc.finishPage(page);java.io.File file=new java.io.File(getCacheDir(),"trial-balance-"+trialPeriodLabel().toLowerCase(Locale.ROOT).replace(' ','-')+".pdf");try(java.io.FileOutputStream output=new java.io.FileOutputStream(file)){doc.writeTo(output);}android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".fileprovider",file);startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),"Share trial balance PDF"));}catch(Exception e){Toast.makeText(this,"Could not export statement",Toast.LENGTH_LONG).show();}finally{doc.close();}
     }
     private void newAccountDialog(){
         LinearLayout form=column();form.setPadding(dp(8),0,dp(8),0);
@@ -610,15 +824,43 @@ public class FinanceHubActivity extends BaseHubActivity {
         },false);
     }
     private void manualJournalDialog(){
-        if(!chief())return;List<AccountingCore.Account> active=new ArrayList<>();for(AccountingCore.Account a:accountingAccounts)if(a.active)active.add(a);if(active.size()<2){Toast.makeText(this,"Chart accounts are not loaded",Toast.LENGTH_LONG).show();return;}
-        LinearLayout form=column();form.setPadding(dp(6),0,dp(6),0);TextView date=label("Date · "+displayDate(LocalDate.now())+"   ▾",15,INK,true);date.setTag(LocalDate.now().toString());form.addView(date);date.setOnClickListener(v->{LocalDate x=LocalDate.parse(String.valueOf(date.getTag()));new DatePickerDialog(this,(p,y,m,d)->{LocalDate selected=LocalDate.of(y,m+1,d);date.setTag(selected.toString());date.setText("Date · "+displayDate(selected)+"   ▾");},x.getYear(),x.getMonthValue()-1,x.getDayOfMonth()).show();});
-        EditText reason=input(form,"Reason — required","",false);LinearLayout box=column();form.addView(box);TextView totals=label("Debits 0 · Credits 0 · Difference 0",14,MUTED,true);form.addView(totals);List<ManualLine> lines=new ArrayList<>();
-        Runnable[] recalc={null},validateRef={()->{}};recalc[0]=()->{long dr=0,cr=0;for(ManualLine l:lines){dr+=parseAmount(l.debit.getText().toString());cr+=parseAmount(l.credit.getText().toString());}long diff=Math.abs(dr-cr);totals.setText("Debits "+FinanceDisplay.money(dr)+" · Credits "+FinanceDisplay.money(cr)+" · "+(diff==0?"Balanced ✓":(dr>cr?"Credits are "+FinanceDisplay.money(diff)+" FCFA short":"Debits are "+FinanceDisplay.money(diff)+" FCFA short")));totals.setTextColor(diff==0?GREEN:0xffb3402a);};
-        Runnable addLine=()->{ManualLine l=new ManualLine();l.box=column();LinearLayout head=row();head.setGravity(Gravity.CENTER_VERTICAL);TextView title=label("Line "+(lines.size()+1)+" · Account",14,MUTED,true);head.addView(title,new LinearLayout.LayoutParams(0,-2,1));TextView remove=label("Remove",12,0xffb3402a,true);head.addView(remove);l.box.addView(head);l.account=new Spinner(this);List<String> choices=new ArrayList<>();for(AccountingCore.Account a:active)choices.add(a.name+" · "+a.code+" · "+a.label);l.account.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,choices));l.box.addView(l.account);l.debit=input(l.box,"Debit FCFA","",true);l.credit=input(l.box,"Credit FCFA","",true);l.subledger=input(l.box,"Buyer / supplier reference (401 or 411)","",false);l.lot=input(l.box,"Lot reference (stock accounts)","",false);box.addView(l.box);lines.add(l);android.text.TextWatcher w=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int b,int c){recalc[0].run();validateRef[0].run();}public void afterTextChanged(android.text.Editable e){}};l.debit.addTextChangedListener(w);l.credit.addTextChangedListener(w);l.subledger.addTextChangedListener(w);l.lot.addTextChangedListener(w);l.account.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){validateRef[0].run();}});remove.setOnClickListener(v->{if(lines.size()<=2)return;lines.remove(l);box.removeView(l.box);for(int i=0;i<lines.size();i++)((TextView)((LinearLayout)lines.get(i).box.getChildAt(0)).getChildAt(0)).setText("Line "+(i+1)+" · Account");recalc[0].run();validateRef[0].run();});};addLine.run();addLine.run();
-        TextView add=label("+ Add line",15,GREEN,true);add.setPadding(0,dp(10),0,dp(10));add.setOnClickListener(v->addLine.run());form.addView(add);
-        androidx.appcompat.app.AlertDialog dialog=new MaterialAlertDialogBuilder(this).setTitle("Manual journal entry · OD · CHIEF ONLY").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Post entry",null).create();dialog.setOnShowListener(d->{Button post=dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE);post.setEnabled(false);Runnable validate=()->{long dr=0,cr=0;boolean valid=true;for(ManualLine l:lines){long x=parseAmount(l.debit.getText().toString()),y=parseAmount(l.credit.getText().toString());dr+=x;cr+=y;String code=active.get(l.account.getSelectedItemPosition()).code;if((x>0)==(y>0)||(("401".equals(code)||"411".equals(code))&&l.subledger.getText().toString().trim().isEmpty())||((code.equals("311")||code.equals("321")||code.equals("331")||code.equals("361"))&&l.lot.getText().toString().trim().isEmpty()))valid=false;}post.setEnabled(valid&&dr>0&&dr==cr&&!reason.getText().toString().trim().isEmpty());};validateRef[0]=validate;android.text.TextWatcher watch=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int b,int c){recalc[0].run();validate.run();}public void afterTextChanged(android.text.Editable e){}};reason.addTextChangedListener(watch);post.setOnClickListener(v->{try{AccountingCore.Entry entry=new AccountingCore.Entry();entry.journal="OD";entry.narration=reason.getText().toString().trim();entry.date=LocalDate.parse(String.valueOf(date.getTag())).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();for(ManualLine l:lines){AccountingCore.Account a=active.get(l.account.getSelectedItemPosition());JsonObject row=new JsonObject();row.addProperty("code",a.code);row.addProperty("name",a.name);row.addProperty("label",a.label);row.addProperty("debit",parseAmount(l.debit.getText().toString()));row.addProperty("credit",parseAmount(l.credit.getText().toString()));row.addProperty("subledgerRef",l.subledger.getText().toString().trim());row.addProperty("lotRef",l.lot.getText().toString().trim());entry.lines.add(row);}new Thread(()->{try{new AccountingCore(this,farm).post(entry);runOnUiThread(()->reloadAccounting());}catch(Exception e){runOnUiThread(()->Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show());}}).start();dialog.dismiss();}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}});validate.run();});dialog.show();
+        if(!chief())return;
+        List<AccountingCore.Account> active=new ArrayList<>();for(AccountingCore.Account a:accountingAccounts)if(a.active)active.add(a);
+        if(active.size()<2){Toast.makeText(this,"Chart accounts are not loaded",Toast.LENGTH_LONG).show();return;}
+        LinearLayout form=column();
+        TextView manual=label("MANUAL · OD JOURNAL",12,0xff735300,true);manual.setBackground(bg(AMBER,24));manual.setPadding(dp(14),dp(7),dp(14),dp(7));
+        TextView chiefs=label("CHIEF ONLY",12,0xff735300,true);chiefs.setBackground(bg(AMBER,24));chiefs.setPadding(dp(14),dp(7),dp(14),dp(7));
+        LinearLayout badges=row();badges.setGravity(Gravity.CENTER_VERTICAL);badges.addView(manual);LinearLayout.LayoutParams chiefParams=new LinearLayout.LayoutParams(-2,-2);chiefParams.leftMargin=dp(8);badges.addView(chiefs,chiefParams);
+        LinearLayout.LayoutParams badgeParams=new LinearLayout.LayoutParams(-1,-2);badgeParams.bottomMargin=dp(14);form.addView(badges,badgeParams);
+        TextView explanation=label("Sales, receipts, purchases, dispatch and disposal are auto-written by Farm OS. This dialog is only for adjustments and accruals typed by hand.",14,INK,true);explanation.setPadding(dp(16),dp(14),dp(16),dp(14));explanation.setBackground(inputSurface());LinearLayout.LayoutParams explanationParams=new LinearLayout.LayoutParams(-1,-2);explanationParams.bottomMargin=dp(8);form.addView(explanation,explanationParams);
+        TextView date=dateField(form,"Date");date.setText(LocalDate.parse(String.valueOf(date.getTag())).format(java.time.format.DateTimeFormatter.ofPattern("MM/dd/uuuu",Locale.US)));TextView periodState=label("",13,GREEN,true);LinearLayout.LayoutParams periodParams=new LinearLayout.LayoutParams(-1,-2);periodParams.topMargin=dp(6);form.addView(periodState,periodParams);
+        Runnable updatePeriod=()->{LocalDate selected=LocalDate.parse(String.valueOf(date.getTag()));boolean open=java.time.YearMonth.from(selected).equals(java.time.YearMonth.now());periodState.setText(selected.format(java.time.format.DateTimeFormatter.ofPattern("MMMM uuuu",Locale.ENGLISH))+" · "+(open?"open period. A locked period cannot be posted into.":"locked period. Entries can only post into an open period."));periodState.setTextColor(open?GREEN:0xffb3402a);};updatePeriod.run();
+        FinanceFormDialog[] dialogRef={null};
+        date.setOnClickListener(v->{LocalDate d=LocalDate.parse(String.valueOf(date.getTag()));new DatePickerDialog(this,(p,y,m,day)->{LocalDate selected=LocalDate.of(y,m+1,day);date.setTag(selected.toString());date.setText(selected.format(java.time.format.DateTimeFormatter.ofPattern("MM/dd/uuuu",Locale.US)));updatePeriod.run();if(dialogRef[0]!=null)dialogRef[0].refreshActions();},d.getYear(),d.getMonthValue()-1,d.getDayOfMonth()).show();});
+        EditText reason=input(form,"Reason — required","January salaries paid — balance still open",false);reason.setSingleLine(true);
+        LinearLayout linesBox=column();LinearLayout.LayoutParams linesBoxParams=new LinearLayout.LayoutParams(-1,-2);linesBoxParams.topMargin=dp(8);form.addView(linesBox,linesBoxParams);
+        List<ManualLine> lines=new ArrayList<>();TextView difference=label("",14,0xffb3402a,true);LinearLayout balanceMessage=row();balanceMessage.setTag("manual_balance_panel");balanceMessage.setGravity(Gravity.CENTER_VERTICAL);balanceMessage.setPadding(dp(14),dp(12),dp(14),dp(12));ImageView balanceIcon=new ImageView(this);TextView balanceText=label("",14,0xffb3402a,true);balanceMessage.addView(balanceIcon,dp(26),dp(26));LinearLayout.LayoutParams balanceTextParams=new LinearLayout.LayoutParams(0,-2,1);balanceTextParams.leftMargin=dp(12);balanceMessage.addView(balanceText,balanceTextParams);
+        TextView add=label("＋  Add line",15,GREEN,true);add.setGravity(Gravity.CENTER);GradientDrawable dashed=bg(WHITE,32);dashed.setStroke(dp(1),0xffb8d9c5,dp(5),dp(4));add.setBackground(dashed);add.setMinHeight(dp(58));LinearLayout.LayoutParams addParams=new LinearLayout.LayoutParams(-1,dp(58));addParams.topMargin=dp(14);form.addView(add,addParams);
+        View divider=new View(this);divider.setBackgroundColor(INK);LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(-1,dp(2));dividerParams.topMargin=dp(14);dividerParams.bottomMargin=dp(10);form.addView(divider,dividerParams);
+        LinearLayout totalRow=row();totalRow.setGravity(Gravity.CENTER_VERTICAL);TextView debitTotal=label("",15,INK,true),creditTotal=label("",15,INK,true);totalRow.addView(debitTotal,new LinearLayout.LayoutParams(0,-2,1));creditTotal.setGravity(Gravity.RIGHT);totalRow.addView(creditTotal,new LinearLayout.LayoutParams(0,-2,1));form.addView(totalRow);form.addView(difference);LinearLayout.LayoutParams balanceParams=new LinearLayout.LayoutParams(-1,-2);balanceParams.topMargin=dp(8);form.addView(balanceMessage,balanceParams);
+        TextView note=label("Once posted, this entry cannot be edited or deleted — by anyone. A mistake is corrected only with a reversal entry and a typed reason (Screen 5).",13,0xff604b16,true);note.setPadding(dp(14),dp(12),dp(14),dp(12));note.setBackground(bg(0xfff4ead5,18));LinearLayout.LayoutParams noteParams=new LinearLayout.LayoutParams(-1,-2);noteParams.topMargin=dp(14);form.addView(note,noteParams);
+        Runnable[] validate={()->{if(dialogRef[0]!=null)dialogRef[0].refreshActions();}};Runnable recalc=()->{long dr=0,cr=0;for(ManualLine l:lines){dr+=parseAmount(l.debit.getText().toString());cr+=parseAmount(l.credit.getText().toString());}long gap=Math.abs(dr-cr);boolean balanced=dr==cr&&dr>0;boolean creditsShort=dr>cr;debitTotal.setText("Debits "+FinanceDisplay.money(dr));creditTotal.setText("Credits "+FinanceDisplay.money(cr));difference.setText(balanced?"Balanced ✓":(creditsShort?"Credits are "+FinanceDisplay.money(gap)+" FCFA short":"Debits are "+FinanceDisplay.money(gap)+" FCFA short"));difference.setTextColor(balanced?GREEN:0xffb3402a);balanceText.setText(balanced?"Balanced — debits equal credits.":"Not balanced — "+(creditsShort?"credits are "+FinanceDisplay.money(gap)+" FCFA short":"debits are "+FinanceDisplay.money(gap)+" FCFA short")+". Post entry stays blocked until debits equal credits.");int color=balanced?GREEN:0xffb3402a;balanceText.setTextColor(color);balanceIcon.setImageResource(balanced?R.drawable.ic_balance_check:R.drawable.ic_info);balanceIcon.setColorFilter(color);balanceMessage.setBackground(bg(balanced?0xffe2f0e8:0xfffae4dd,18));};
+        Runnable addLine=()->{ManualLine l=new ManualLine();l.box=card(0xfff6f1e7);l.box.setTag("manual_line_card");GradientDrawable lineSurface=bg(0xfff6f1e7,22);lineSurface.setStroke(dp(1),0xffe9e1cf);l.box.setBackground(lineSurface);LinearLayout head=row();head.setGravity(Gravity.CENTER_VERTICAL);TextView title=label("Line "+(lines.size()+1)+" · Account",14,INK,true);head.addView(title,new LinearLayout.LayoutParams(-1,-2));l.box.addView(head);
+            l.account=new Spinner(this);List<String> choices=new ArrayList<>();for(AccountingCore.Account a:active)choices.add(a.code+" · "+a.name+" — "+a.label);styleManualAccountPicker(l.account,choices);Drawable expand=androidx.core.content.ContextCompat.getDrawable(this,R.drawable.ic_expand_more);if(expand!=null){expand=expand.mutate();expand.setTint(MUTED);LayerDrawable pickerSurface=new LayerDrawable(new Drawable[]{bg(WHITE,14),expand});pickerSurface.setLayerSize(1,dp(22),dp(22));pickerSurface.setLayerGravity(1,Gravity.END|Gravity.CENTER_VERTICAL);pickerSurface.setLayerInsetRight(1,dp(10));l.account.setBackground(pickerSurface);}else l.account.setBackground(bg(WHITE,14));LinearLayout.LayoutParams pickerParams=new LinearLayout.LayoutParams(-1,-2);pickerParams.topMargin=dp(4);l.box.addView(l.account,pickerParams);
+            LinearLayout amounts=row();EditText[] fields=new EditText[2];String[] captions={"Debit FCFA","Credit FCFA"};for(int i=0;i<2;i++){LinearLayout fieldWrap=column();fieldWrap.addView(label(captions[i],13,INK,true));EditText edit=new EditText(this);edit.setSingleLine(true);edit.setTextSize(16);edit.setTextColor(INK);edit.setHint("—");edit.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);edit.setMinHeight(dp(48));edit.setPadding(dp(12),dp(8),dp(12),dp(8));edit.setBackground(bg(WHITE,16));edit.setTag("manual_white_input");fieldWrap.addView(edit);fields[i]=edit;LinearLayout.LayoutParams amountParams=new LinearLayout.LayoutParams(0,-2,1);if(i==1)amountParams.leftMargin=dp(8);amounts.addView(fieldWrap,amountParams);}l.debit=fields[0];l.credit=fields[1];l.remove=new ImageView(this);l.remove.setImageResource(R.drawable.ic_delete);l.remove.setColorFilter(0xffe4b1a2);l.remove.setBackground(bg(0xfff8eee5,14));l.remove.setPadding(dp(13),dp(13),dp(13),dp(13));l.remove.setContentDescription("Remove line");LinearLayout.LayoutParams removeParams=new LinearLayout.LayoutParams(dp(46),dp(46));removeParams.leftMargin=dp(8);removeParams.topMargin=dp(24);amounts.addView(l.remove,removeParams);LinearLayout.LayoutParams amountsParams=new LinearLayout.LayoutParams(-1,-2);amountsParams.topMargin=dp(8);l.box.addView(amounts,amountsParams);
+            LinearLayout refs=column(),subField=column(),lotField=column();l.subledger=new EditText(this);l.subledger.setSingleLine(true);l.subledger.setTextSize(15);l.subledger.setTextColor(INK);l.subledger.setHint("Buyer / supplier reference");l.subledger.setPadding(dp(14),dp(8),dp(14),dp(8));l.subledger.setBackground(inputSurface());field(subField,"Buyer / supplier reference (401 or 411)",l.subledger);l.lot=new EditText(this);l.lot.setSingleLine(true);l.lot.setTextSize(15);l.lot.setTextColor(INK);l.lot.setHint("Lot / programme reference");l.lot.setPadding(dp(14),dp(8),dp(14),dp(8));l.lot.setBackground(inputSurface());field(lotField,"Lot / programme reference (stock accounts)",l.lot);refs.addView(subField);refs.addView(lotField);l.box.addView(refs);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);linesBox.addView(l.box,lp);lines.add(l);for(ManualLine line:lines){line.remove.setEnabled(lines.size()>2);line.remove.setAlpha(lines.size()>2?1f:.55f);}
+            Runnable refsVisibility=()->{String code=active.get(l.account.getSelectedItemPosition()).code;boolean sub="401".equals(code)||"411".equals(code);boolean stock="311".equals(code)||"321".equals(code)||"331".equals(code)||"361".equals(code);subField.setVisibility(sub?View.VISIBLE:View.GONE);lotField.setVisibility(stock?View.VISIBLE:View.GONE);};
+            android.text.TextWatcher watcher=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){recalc.run();validate[0].run();}public void afterTextChanged(android.text.Editable e){}};l.debit.addTextChangedListener(watcher);l.credit.addTextChangedListener(watcher);l.subledger.addTextChangedListener(watcher);l.lot.addTextChangedListener(watcher);formatManualAmount(l.debit);formatManualAmount(l.credit);l.account.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){refsVisibility.run();validate[0].run();}});refsVisibility.run();l.remove.setEnabled(lines.size()>2);l.remove.setAlpha(lines.size()>2?1f:.55f);l.remove.setOnClickListener(v->{if(lines.size()<=2)return;lines.remove(l);linesBox.removeView(l.box);for(int i=0;i<lines.size();i++)((TextView)((LinearLayout)lines.get(i).box.getChildAt(0)).getChildAt(0)).setText("Line "+(i+1)+" · Account");for(ManualLine line:lines){line.remove.setEnabled(lines.size()>2);line.remove.setAlpha(lines.size()>2?1f:.55f);}recalc.run();validate[0].run();});recalc.run();validate[0].run();};
+        add.setOnClickListener(v->addLine.run());addLine.run();addLine.run();
+        if(!active.isEmpty()){for(int i=0;i<lines.size();i++){String wanted=i==0?"661":"521";for(int j=0;j<active.size();j++)if(wanted.equals(active.get(j).code)){lines.get(i).account.setSelection(j);break;}}lines.get(0).debit.setText("900000");lines.get(1).credit.setText("860000");}
+        FinanceFormDialog dialog=new FinanceFormDialog();dialogRef[0]=dialog;dialog.title="Manual journal entry";dialog.form=form;dialog.confirm="Post entry";dialog.separateActions=false;
+        dialog.enabledWhen=()->{long dr=0,cr=0;boolean valid=true;for(ManualLine l:lines){long d=parseAmount(l.debit.getText().toString()),c=parseAmount(l.credit.getText().toString());dr+=d;cr+=c;String code=active.get(l.account.getSelectedItemPosition()).code;if((d>0)==(c>0)||(("401".equals(code)||"411".equals(code))&&l.subledger.getText().toString().trim().isEmpty())||(("311".equals(code)||"321".equals(code)||"331".equals(code)||"361".equals(code))&&l.lot.getText().toString().trim().isEmpty()))valid=false;}LocalDate selected=LocalDate.parse(String.valueOf(date.getTag()));return valid&&dr>0&&dr==cr&&!reason.getText().toString().trim().isEmpty()&&java.time.YearMonth.from(selected).equals(java.time.YearMonth.now());};
+        android.text.TextWatcher reasonWatcher=new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){dialog.refreshActions();}public void afterTextChanged(android.text.Editable e){}};reason.addTextChangedListener(reasonWatcher);
+        dialog.save=()->{try{AccountingCore.Entry entry=new AccountingCore.Entry();entry.journal="OD";entry.narration=reason.getText().toString().trim();entry.date=LocalDate.parse(String.valueOf(date.getTag())).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();for(ManualLine l:lines){AccountingCore.Account a=active.get(l.account.getSelectedItemPosition());JsonObject row=new JsonObject();row.addProperty("code",a.code);row.addProperty("name",a.name);row.addProperty("label",a.label);row.addProperty("debit",parseAmount(l.debit.getText().toString()));row.addProperty("credit",parseAmount(l.credit.getText().toString()));row.addProperty("subledgerRef",l.subledger.getText().toString().trim());row.addProperty("lotRef",l.lot.getText().toString().trim());entry.lines.add(row);}new Thread(()->{try{new AccountingCore(this,farm).post(entry);runOnUiThread(()->reloadAccounting());}catch(Exception e){runOnUiThread(()->Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show());}}).start();return true;}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();return false;}};
+        dialog.show(getSupportFragmentManager(),"manual-journal-entry");
     }
     private long parseAmount(String s){try{return Long.parseLong(s.replaceAll("[^0-9]",""));}catch(Exception e){return 0;}}
+    private void formatManualAmount(EditText field){boolean[] formatting={false};field.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){}public void afterTextChanged(android.text.Editable value){if(formatting[0]||value.length()==0)return;String formatted=FinanceDisplay.money(parseAmount(value.toString()));if(!formatted.equals(value.toString())){formatting[0]=true;value.replace(0,value.length(),formatted);field.setSelection(field.length());formatting[0]=false;}}});}
     private void reloadAccounting(){new Thread(()->{AccountingCore core=new AccountingCore(this,farm);core.seedChart();List<AccountingCore.Account> aa=core.accounts(true);List<AccountingCore.Entry> ee=core.entries(true);runOnUiThread(()->{accountingAccounts.clear();accountingAccounts.addAll(aa);accountingEntries.clear();accountingEntries.addAll(ee);render();});}).start();}
     private void postSalesToLedger(AccountingCore core,JsonArray saleRows){
         if(saleRows==null)return;
@@ -1964,6 +2206,8 @@ public class FinanceHubActivity extends BaseHubActivity {
         private String title,confirm;
         private LinearLayout form;
         private Save save;
+        private java.util.function.BooleanSupplier enabledWhen;
+        private Button submitButton;
         private boolean choiceMode;
         private boolean separateActions=true;
         private List<Runnable> choiceActions;
@@ -1991,10 +2235,11 @@ public class FinanceHubActivity extends BaseHubActivity {
             if(choiceMode){
                 actions.addView(cancel,new LinearLayout.LayoutParams(-1,dp(60)));
             }else{
-                Button submit=new Button(requireContext());submit.setText(confirm);submit.setAllCaps(false);
+                Button submit=new Button(requireContext());submitButton=submit;submit.setText(confirm);submit.setAllCaps(false);
                 boolean destructive="Deactivate".equalsIgnoreCase(confirm);
                 submit.setTextColor(destructive?0xffb3402a:WHITE);
                 submit.setBackground(pillBackground(destructive?RED:GREEN));
+                submit.setEnabled(enabledWhen==null||enabledWhen.getAsBoolean());
                 actions.addView(cancel,new LinearLayout.LayoutParams(0,dp(60),1));
                 LinearLayout.LayoutParams primary=new LinearLayout.LayoutParams(0,dp(60),1);
                 primary.leftMargin=dp(12);
@@ -2020,6 +2265,7 @@ public class FinanceHubActivity extends BaseHubActivity {
             }
             return new MaterialAlertDialogBuilder(requireContext()).setView(body).create();
         }
+        void refreshActions(){if(submitButton!=null)submitButton.setEnabled(enabledWhen==null||enabledWhen.getAsBoolean());}
         private GradientDrawable pillBackground(int color){GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(32));return shape;}
         private int choicesForChild(LinearLayout parent,int childIndex){
             int row=0;
@@ -2029,6 +2275,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         @Override public void onStart(){
             super.onStart();
             if(form==null || (!choiceMode&&save==null))dismissAllowingStateLoss();
+            refreshActions();
         }
     }
     private void stylePicker(Spinner picker,List<String> names){
@@ -2051,6 +2298,35 @@ public class FinanceHubActivity extends BaseHubActivity {
             layers.setLayerInsetRight(1,dp(14));
             picker.setBackground(layers);
         }
+    }
+    private void styleManualAccountPicker(Spinner picker,List<String> names){
+        picker.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,names){
+            private TextView row(int position,boolean dropdown){
+                String display=getItem(position);
+                if(dropdown)display=display.replace(" — ","\n");
+                TextView text=label(display,16,INK,false);
+                text.setGravity(Gravity.CENTER_VERTICAL);
+                text.setSingleLine(false);
+                text.setHorizontallyScrolling(false);
+                text.setMaxLines(dropdown?2:1);
+                text.setEllipsize(dropdown?null:android.text.TextUtils.TruncateAt.END);
+                text.setMinHeight(dp(dropdown?64:52));
+                text.setPadding(dp(16),dp(8),dp(dropdown?16:40),dp(8));
+                if(dropdown){int rowWidth=Math.max(dp(160),picker.getWidth()-dp(40));text.setWidth(rowWidth);text.setLayoutParams(new android.widget.AbsListView.LayoutParams(rowWidth,ViewGroup.LayoutParams.WRAP_CONTENT));}
+                if(dropdown&&position==picker.getSelectedItemPosition()){
+                    text.setTextColor(GREEN);
+                    text.setBackground(bg(0xffe2f0e8,14));
+                }
+                return text;
+            }
+            @Override public View getView(int position,View convertView,ViewGroup parent){return row(position,false);}
+            @Override public View getDropDownView(int position,View convertView,ViewGroup parent){return row(position,true);}
+        });
+        GradientDrawable popup=bg(WHITE,20);popup.setStroke(dp(1),0xffe9e1cf);
+        picker.setPopupBackgroundDrawable(popup);
+        picker.setMinimumHeight(dp(52));
+        picker.setDropDownHorizontalOffset(dp(8));
+        picker.post(()->picker.setDropDownWidth(Math.max(dp(180),picker.getWidth()-dp(16))));
     }
     private void requiredCaption(LinearLayout column){
         if(column.getChildCount()==0 || !(column.getChildAt(0) instanceof TextView))return;

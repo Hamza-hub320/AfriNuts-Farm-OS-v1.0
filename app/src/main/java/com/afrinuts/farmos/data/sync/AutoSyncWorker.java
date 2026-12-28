@@ -14,6 +14,8 @@ import androidx.work.Data;
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.AuditEntity;
 import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
+import com.afrinuts.farmos.data.model.OrganicInputDeletionAudit;
+import com.afrinuts.farmos.data.repository.OrganicInputDeletionAuditStore;
 import com.afrinuts.farmos.data.local.entity.AttendanceEntity;
 import com.afrinuts.farmos.data.local.entity.AccountEntity;
 import com.afrinuts.farmos.data.local.entity.JournalEntryEntity;
@@ -390,6 +392,9 @@ public class AutoSyncWorker extends Worker {
                     case "organic_inputs":
                         syncOrganicInput(syncItem);
                         break;
+                    case "organic_input_deletion_audits":
+                        syncOrganicInputDeletionAudit(syncItem);
+                        break;
                     case "warehouse_processing_picks":
                     case "warehouse_parts":
                     case "warehouse_locations":
@@ -677,6 +682,12 @@ public class AutoSyncWorker extends Worker {
                 firebaseManager.deleteOrganicInput(farmId, inputId);
                 break;
         }
+    }
+
+    private void syncOrganicInputDeletionAudit(SyncEntity syncItem) throws Exception {
+        OrganicInputDeletionAudit audit = OrganicInputDeletionAuditStore.read(
+                getApplicationContext(), syncItem.getEntityStringId());
+        firebaseManager.saveOrganicInputDeletionAudit(audit, syncItem.getFarmId());
     }
 
     private void syncMachineRecord(SyncEntity item) throws Exception {

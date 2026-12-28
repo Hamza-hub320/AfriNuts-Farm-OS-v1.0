@@ -5,6 +5,7 @@ import android.app.Dialog;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.TextView;
@@ -12,12 +13,16 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import android.widget.LinearLayout;
 import com.afrinuts.farmos.R;
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
 import com.afrinuts.farmos.data.repository.OrganicInputRepository;
 import com.afrinuts.farmos.ui.farm.FarmDialogFragment;
+import com.afrinuts.farmos.utils.AccessMap;
+import com.afrinuts.farmos.utils.SessionManager;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -45,6 +50,7 @@ public class EditOrganicInputDialog extends FarmDialogFragment {
     private Button save;
     private final Calendar appDate=Calendar.getInstance(), approval=Calendar.getInstance();
     private boolean hasApproval;
+    private boolean deleteActionAdded;
     private String selectedBlock;
     private int selectedType;
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
@@ -52,6 +58,10 @@ public class EditOrganicInputDialog extends FarmDialogFragment {
         EditOrganicInputDialog d=new EditOrganicInputDialog();Bundle b=new Bundle();b.putString(ARG_ID,inputId);d.setArguments(b);return d;
     }
     public void setOnOrganicInputUpdatedListener(OnOrganicInputUpdatedListener listener){this.listener=listener;}
+    @Override public void onStart(){
+        super.onStart();
+        if(form!=null)compactEditFields(form);
+    }
     @Override public void onCreate(@Nullable Bundle state){super.onCreate(state);if(getArguments()!=null)inputId=getArguments().getString(ARG_ID);}
     @NonNull @Override public Dialog onCreateDialog(@Nullable Bundle state){
         if(!CertsEditGuard.canEdit(requireContext()))return CertsEditGuard.deniedDialog(requireContext());
@@ -84,6 +94,53 @@ public class EditOrganicInputDialog extends FarmDialogFragment {
         name.setText(item.getInputName());source.setText(item.getInputSource());quantity.setText(item.getQuantity()==null?"":String.valueOf(item.getQuantity()));unit.setText(item.getUnit());operator.setText(item.getOperatorId());url.setText(item.getDocumentUrl());compliance.setChecked(item.isCertificationCompliance());
         appDate.setTimeInMillis(item.getApplicationDate());applicationDate.setText(format(appDate));applicationDate.setOnClickListener(v->pickDate(appDate,applicationDate,false));
         hasApproval=item.getApprovalDate()>0;if(hasApproval){approval.setTimeInMillis(item.getApprovalDate());approvalDate.setText(format(approval));}else approvalDate.setText("");approvalDate.setOnClickListener(v->pickDate(approval,approvalDate,true));
+        addDeleteActionForChief();
+    }
+    private void addDeleteActionForChief(){
+        if(deleteActionAdded||!AccessMap.canDeleteCerts(new SessionManager(requireContext()).getUserRole()))return;
+        View actionView=form.findViewById(R.id.dialogActionRow);
+        if(!(actionView.getParent() instanceof LinearLayout))return;
+        LinearLayout parent=(LinearLayout)actionView.getParent();
+        MaterialButton delete=new MaterialButton(requireContext());
+        delete.setText("Delete input");
+        delete.setAllCaps(false);
+        delete.setTextColor(0xffb3402a);
+        delete.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xfff8e4dd));
+        delete.setCornerRadius(dp(24));
+        delete.setElevation(0);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,dp(48));
+        params.topMargin=dp(12);
+        parent.addView(delete,parent.indexOfChild(actionView),params);
+        delete.setOnClickListener(v->confirmDeleteInput());
+        deleteActionAdded=true;
+    }
+    private void confirmDeleteInput(){
+        if(item==null||!isAdded())return;
+        String quantityText=item.getQuantity()==null?"Quantity not recorded":item.getQuantity()+" "+(item.getUnit()==null?"":item.getUnit());
+        String blockText=item.getBlockId()==null||item.getBlockId().trim().isEmpty()?"Farm-wide (all blocks)":"Block · "+item.getBlockId();
+        String summary=item.getInputName()+"\n"+item.getFormattedApplicationDate()+" · "+quantityText+"\n"+blockText;
+        ConfirmOrganicInputDeletionDialog dialog=ConfirmOrganicInputDeletionDialog.newInstance(item.getInputId(),item.getFarmId(),summary);
+        dialog.setOnDeletedListener(()->{if(listener!=null)listener.onOrganicInputUpdated();dismiss();});
+        dialog.show(getParentFragmentManager(),"confirm-organic-input-delete");
+    }
+    private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    private void compactEditFields(View view){
+        if(view instanceof TextInputLayout){
+            ViewGroup.LayoutParams raw=view.getLayoutParams();
+            if(raw instanceof ViewGroup.MarginLayoutParams){
+                ViewGroup.MarginLayoutParams margins=(ViewGroup.MarginLayoutParams)raw;
+                margins.leftMargin=dp(8);margins.rightMargin=dp(8);view.setLayoutParams(margins);
+            }
+        }
+        if(view instanceof TextInputEditText){
+            TextInputEditText field=(TextInputEditText)view;
+            field.setMinHeight(dp(48));
+            field.setPadding(field.getPaddingLeft(),dp(10),field.getPaddingRight(),dp(10));
+        }
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++)compactEditFields(group.getChildAt(i));
+        }
     }
     private void pickDate(Calendar c,TextInputEditText field,boolean optional){new DatePickerDialog(requireContext(),(p,y,m,d)->{c.set(y,m,d,0,0,0);c.set(Calendar.MILLISECOND,0);field.setText(format(c));if(optional)hasApproval=true;},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show();}
     private String format(Calendar c){return new SimpleDateFormat("MMM dd, yyyy",Locale.getDefault()).format(c.getTime());}

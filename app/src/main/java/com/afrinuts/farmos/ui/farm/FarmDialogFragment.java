@@ -310,7 +310,10 @@ public abstract class FarmDialogFragment extends DialogFragment {
                 heading.setTypeface(android.graphics.Typeface.create(ResourcesCompat.getFont(requireContext(), R.font.manrope), android.graphics.Typeface.BOLD));
             }
         }
-        if (view instanceof android.widget.LinearLayout || view instanceof android.widget.ScrollView) {
+        boolean preserveFarmSurface = "manual_line_card".equals(view.getTag())
+                || "manual_balance_panel".equals(view.getTag());
+        if ((view instanceof android.widget.LinearLayout || view instanceof android.widget.ScrollView)
+                && !preserveFarmSurface) {
             view.setBackgroundColor(Color.TRANSPARENT);
         }
         if (view instanceof android.widget.ScrollView) {
@@ -457,7 +460,8 @@ public abstract class FarmDialogFragment extends DialogFragment {
         }
         if (view instanceof EditText) {
             EditText input = (EditText) view;
-            if (!(input.getParent() instanceof TextInputLayout)) {
+            boolean preserveBackground = "manual_white_input".equals(input.getTag());
+            if (!(input.getParent() instanceof TextInputLayout) && !preserveBackground) {
                 GradientDrawable inputBackground = new GradientDrawable();
                 inputBackground.setColor(0xFFF6F1E7);
                 inputBackground.setCornerRadius(16 * density);

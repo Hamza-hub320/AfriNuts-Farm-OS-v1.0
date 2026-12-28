@@ -2038,7 +2038,20 @@ public class FirestoreSyncManager {
                     if (snapshots == null) return;
                     executor.execute(() -> {
                         for (DocumentChange change : snapshots.getDocumentChanges()) {
-                            if (change.getType() == DocumentChange.Type.REMOVED) continue;
+                            if (change.getType() == DocumentChange.Type.REMOVED) {
+                                String removedInputId = change.getDocument().getId();
+                                try {
+                                    java.util.List<com.afrinuts.farmos.data.local.entity.SyncEntity> queued =
+                                            database.syncDao().getByStringEntity("organic_inputs", removedInputId);
+                                    if (!com.afrinuts.farmos.utils.OrganicInputDeletionPolicy.shouldRetainForRemoteRemoval(queued)) {
+                                        isApplyingRemoteUpdate = true;
+                                        database.organicInputDao().deleteById(removedInputId);
+                                    }
+                                } catch (Exception e) {
+                                    Log.e(TAG, "Failed applying organic input removal " + removedInputId, e);
+                                } finally { isApplyingRemoteUpdate = false; }
+                                continue;
+                            }
                             OrganicInputEntity remote = EntityMapper.mapToOrganicInput(change.getDocument());
                             if (remote == null) continue;
                             try {

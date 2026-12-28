@@ -862,6 +862,43 @@ service cloud.firestore {
         allow delete: if certsDeleter(farmId);
       }
 
+      match /organic_input_deletions/{inputId} {
+        allow read: if certsReader(farmId);
+        allow create: if certsDeleter(farmId)
+          && request.resource.data.keys().hasOnly([
+            'inputId','certificationId','farmId','inputName','inputType','applicationDate',
+            'quantity','unit','blockId','operator','certificationCompliance','reason',
+            'deletedByName','deletedByUid','deletedByRole','deletedAt'])
+          && request.resource.data.get('inputId', '') == inputId
+          && request.resource.data.get('farmId', 0) == int(farmId)
+          && request.resource.data.get('certificationId', '') is string
+          && request.resource.data.get('inputName', '') is string
+          && request.resource.data.get('applicationDate', 0) is int
+          && request.resource.data.get('certificationCompliance', false) is bool
+          && request.resource.data.get('reason', '') is string
+          && request.resource.data.reason.size() > 0
+          && request.resource.data.reason.size() <= 1000
+          && request.resource.data.get('deletedByName', '') is string
+          && request.resource.data.deletedByName.size() > 0
+          && request.resource.data.get('deletedByUid', '') == request.auth.uid
+          && request.resource.data.get('deletedByRole', '') in ['OWNER', 'CEO']
+          && request.resource.data.deletedByRole ==
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '')
+          && request.resource.data.get('deletedAt', 0) is int
+          && request.resource.data.deletedAt > 0
+          && (!request.resource.data.keys().hasAny(['quantity'])
+            || request.resource.data.quantity == null || request.resource.data.quantity is number)
+          && (!request.resource.data.keys().hasAny(['inputType'])
+            || request.resource.data.inputType == null || request.resource.data.inputType is string)
+          && (!request.resource.data.keys().hasAny(['unit'])
+            || request.resource.data.unit == null || request.resource.data.unit is string)
+          && (!request.resource.data.keys().hasAny(['blockId'])
+            || request.resource.data.blockId == null || request.resource.data.blockId is string)
+          && (!request.resource.data.keys().hasAny(['operator'])
+            || request.resource.data.operator == null || request.resource.data.operator is string);
+        allow update, delete: if false;
+      }
+
       match /employees/{employeeId} {
         allow read: if isInternal() || isFieldSupervisor(farmId) || isNdcSupervisor(farmId) || isUnassignedSupervisor(farmId);
         allow write: if isInternal();
