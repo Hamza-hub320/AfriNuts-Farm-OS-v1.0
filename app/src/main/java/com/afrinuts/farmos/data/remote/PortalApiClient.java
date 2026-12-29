@@ -69,6 +69,7 @@ public class PortalApiClient {
         public final long dispatchedAt;
         public final long receivedAt;
         public final long deliveredAt;
+        public final String verificationCode;
 
         public AcceptedOffer(
                 String buyerName,
@@ -90,7 +91,8 @@ public class PortalApiClient {
                 long receivedUpfront,
                 long dispatchedAt,
                 long receivedAt,
-                long deliveredAt
+                long deliveredAt,
+                String verificationCode
         ) {
             this.buyerName = buyerName;
             this.buyerEmail = buyerEmail;
@@ -112,6 +114,7 @@ public class PortalApiClient {
             this.dispatchedAt = dispatchedAt;
             this.receivedAt = receivedAt;
             this.deliveredAt = deliveredAt;
+            this.verificationCode = verificationCode;
         }
     }
 
@@ -281,7 +284,8 @@ public class PortalApiClient {
                         longValue(state, "receivedUpfront"),
                         longValue(state, "dispatchedAt"),
                         longValue(state, "receivedAt"),
-                        longValue(state, "deliveredAt")
+                        longValue(state, "deliveredAt"),
+                        stringValue(state, "verificationCode")
                 );
             }
 

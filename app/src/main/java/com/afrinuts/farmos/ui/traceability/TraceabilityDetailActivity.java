@@ -83,6 +83,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
     private long receivedUpfront;
     private String acceptedBuyerDisplay;
     private String acceptedDestinationDisplay;
+    private String serverVerificationCode;
 
     private AppDatabase database;
     private BatchTraceabilityRepository repository;
@@ -483,6 +484,11 @@ public class TraceabilityDetailActivity extends BaseActivity {
                             upfrontWaived = offer.upfrontWaived;
                             expectedUpfront = offer.expectedUpfront;
                             receivedUpfront = offer.receivedUpfront;
+                            serverVerificationCode = hasText(offer.verificationCode) ? offer.verificationCode : null;
+                            if (serverVerificationCode != null && hasText(traceability.getVerificationCode())
+                                    && !serverVerificationCode.equals(traceability.getVerificationCode())) {
+                                Log.w(TAG, "Server verification code wins display for " + batchNumber);
+                            }
                             if (!hasText(traceability.getBuyer())) {
                                 acceptedBuyerDisplay = hasText(offer.companyName) ? offer.companyName
                                         : hasText(offer.buyerName) ? offer.buyerName : offer.contactPerson;
@@ -495,6 +501,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
                                         hasText(traceability.getDestination()) ? traceability.getDestination() : acceptedDestinationDisplay,
                                         isHeldOrDisposed());
                                 displayShippingData();
+                                displayDigitalSignature();
                             }
                         });
                     }
@@ -696,7 +703,6 @@ public class TraceabilityDetailActivity extends BaseActivity {
         displayDocuments();
         displayDigitalSignature();
         findViewById(R.id.layoutProcessingDetails).setVisibility(View.GONE);
-        findViewById(R.id.layoutSignature).setVisibility(View.GONE);
         layoutDocuments.setVisibility(View.VISIBLE);
 
         String qrUrl = traceability.getQrCodeUrl();
@@ -727,15 +733,16 @@ public class TraceabilityDetailActivity extends BaseActivity {
         ImageView ivCopyCode = findViewById(R.id.ivCopyCode);
 
 
-        if (traceability != null && traceability.isVerified()) {
+        String code = verificationCodeForDisplay();
+        boolean hasSignature = traceability != null && traceability.isVerified();
+        if (traceability != null && (hasSignature || hasText(code))) {
             layoutSignature.setVisibility(View.VISIBLE);
 
             // Status
-            tvVerificationStatus.setText("Verified");
+            tvVerificationStatus.setText(hasSignature ? "Verified" : "Verification code available");
             tvVerificationStatus.setTextColor(getColor(android.R.color.holo_green_light));
 
             // Verification Code
-            String code = traceability.getVerificationCode();
             TextView tvShipmentVerificationCode = findViewById(R.id.tvShipmentVerificationCode);
             if (tvShipmentVerificationCode != null) {
                 tvShipmentVerificationCode.setText(code != null && !code.isEmpty() ? code : "—");
@@ -749,7 +756,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
 
             // Digital Signature (show shortened version)
             String signature = traceability.getDigitalSignature();
-            if (signature != null && !signature.isEmpty()) {
+            if (hasSignature && signature != null && !signature.isEmpty()) {
                 // Show full signature in a smaller font
                 tvDigitalSignature.setText(signature);
                 tvDigitalSignature.setVisibility(View.VISIBLE);
@@ -758,16 +765,22 @@ public class TraceabilityDetailActivity extends BaseActivity {
             }
 
             // Signed Date
-            tvSignedDate.setText("Signed: " + traceability.getFormattedSignedDate());
+            if (hasSignature) {
+                tvSignedDate.setText("Signed: " + traceability.getFormattedSignedDate());
+                tvSignedDate.setVisibility(View.VISIBLE);
+            } else {
+                tvSignedDate.setVisibility(View.GONE);
+            }
 
             // Copy verification code
             if (ivCopyCode != null) {
                 ivCopyCode.setOnClickListener(v -> {
-                    if (traceability.getVerificationCode() != null) {
+                    String visibleCode = verificationCodeForDisplay();
+                    if (hasText(visibleCode)) {
                         android.content.ClipboardManager clipboard =
                                 (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                         android.content.ClipData clip = android.content.ClipData.newPlainText(
-                                "Verification Code", traceability.getVerificationCode());
+                                "Verification Code", visibleCode);
                         clipboard.setPrimaryClip(clip);
                         Toast.makeText(this, "Verification code copied!", Toast.LENGTH_SHORT).show();
                     }
@@ -777,11 +790,12 @@ public class TraceabilityDetailActivity extends BaseActivity {
 
             // Make verification code clickable to copy
             tvVerificationCode.setOnClickListener(v -> {
-                if (traceability.getVerificationCode() != null) {
+                String visibleCode = verificationCodeForDisplay();
+                if (hasText(visibleCode)) {
                     android.content.ClipboardManager clipboard =
                             (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                     android.content.ClipData clip = android.content.ClipData.newPlainText(
-                            "Verification Code", traceability.getVerificationCode());
+                            "Verification Code", visibleCode);
                     clipboard.setPrimaryClip(clip);
                     Toast.makeText(this, "Verification code copied!", Toast.LENGTH_SHORT).show();
                 }
@@ -790,6 +804,11 @@ public class TraceabilityDetailActivity extends BaseActivity {
         } else {
             layoutSignature.setVisibility(View.GONE);
         }
+    }
+
+    private String verificationCodeForDisplay() {
+        return hasText(serverVerificationCode) ? serverVerificationCode
+                : traceability == null ? null : traceability.getVerificationCode();
     }
 
     private void displayProcessingDetails() {

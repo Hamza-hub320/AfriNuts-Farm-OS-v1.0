@@ -647,7 +647,7 @@ public class FirebaseManager {
                 .document(String.valueOf(trace.getQualityBatchId())).get(com.google.firebase.firestore.Source.SERVER));
         com.google.firebase.firestore.QuerySnapshot existing = Tasks.await(db.collection(COLLECTION_FARMS)
                 .document(farmId).collection("batch_traceability")
-                .whereEqualTo("qualityBatchId", trace.getQualityBatchId()).limit(1)
+                .whereEqualTo("qualityBatchId", trace.getQualityBatchId())
                 .get(com.google.firebase.firestore.Source.SERVER));
         if (!existing.isEmpty()) {
             Log.i(TAG, "QC trace already exists for quality batch " + trace.getQualityBatchId() + "; not overwriting it");
@@ -802,11 +802,81 @@ public class FirebaseManager {
         Map<String, Object> traceabilityMap = EntityMapper.batchTraceabilityToMap(traceability);
 
         try {
-            Tasks.await(db.collection(COLLECTION_FARMS)
-                    .document(farmId)
-                    .collection("batch_traceability")
-                    .document(String.valueOf(traceability.getId()))
-                    .set(traceabilityMap, SetOptions.merge()));
+            com.google.firebase.firestore.CollectionReference traces = db.collection(COLLECTION_FARMS)
+                    .document(farmId).collection("batch_traceability");
+            com.google.firebase.firestore.DocumentReference target;
+            if (traceability.getDuplicateOfTraceId() != null) {
+                target = traces.document(String.valueOf(traceability.getId()));
+                com.google.firebase.firestore.DocumentSnapshot duplicate = Tasks.await(target.get(
+                        com.google.firebase.firestore.Source.SERVER));
+                if (!duplicate.exists()) throw new IllegalStateException("Marked duplicate trace is missing on server");
+            } else if (traceability.getQualityBatchId() != null) {
+                com.google.firebase.firestore.QuerySnapshot matches = Tasks.await(traces
+                        .whereEqualTo("qualityBatchId", traceability.getQualityBatchId())
+                        .get(com.google.firebase.firestore.Source.SERVER));
+                java.util.List<com.google.firebase.firestore.DocumentSnapshot> active = new java.util.ArrayList<>();
+                for (com.google.firebase.firestore.DocumentSnapshot doc : matches.getDocuments()) {
+                    if (doc.get("duplicateOfTraceId") == null) active.add(doc);
+                }
+                if (active.isEmpty() && !matches.isEmpty()) {
+                    Object canonicalId = matches.getDocuments().get(0).get("duplicateOfTraceId");
+                    if (canonicalId == null) throw new IllegalStateException("Trace duplicate has no canonical reference");
+                    target = traces.document(String.valueOf(canonicalId));
+                    com.google.firebase.firestore.DocumentSnapshot canonical = Tasks.await(target.get(
+                            com.google.firebase.firestore.Source.SERVER));
+                    if (!canonical.exists()) throw new IllegalStateException("Canonical trace referenced by duplicate is missing");
+                    Object canonicalIdValue = canonical.get("id");
+                    if (canonicalIdValue instanceof Number) traceabilityMap.put("id", ((Number) canonicalIdValue).longValue());
+                    else {
+                        Long parsedId = parseTraceDocumentId(canonical.getId());
+                        if (parsedId != null) traceabilityMap.put("id", parsedId);
+                    }
+                    applyServerIdentity(traceabilityMap, traceability, canonical);
+                } else {
+                    if (active.isEmpty()) {
+                        target = traces.document(String.valueOf(traceability.getId()));
+                    } else {
+                    active.sort((left, right) -> {
+                        boolean leftHasCode = hasVerificationCode(left.getString("verificationCode"));
+                        boolean rightHasCode = hasVerificationCode(right.getString("verificationCode"));
+                        if (leftHasCode != rightHasCode) return leftHasCode ? -1 : 1;
+                        long leftCreated = left.get("createdAt") instanceof Number
+                                ? numberValue(left.get("createdAt")) : Long.MAX_VALUE;
+                        long rightCreated = right.get("createdAt") instanceof Number
+                                ? numberValue(right.get("createdAt")) : Long.MAX_VALUE;
+                        int byCreated = Long.compare(leftCreated, rightCreated);
+                        return byCreated != 0 ? byCreated : left.getId().compareTo(right.getId());
+                    });
+                    com.google.firebase.firestore.DocumentSnapshot canonical = active.get(0);
+                    String canonicalCode = canonical.getString("verificationCode");
+                    for (int i = 1; i < active.size(); i++) {
+                        com.google.firebase.firestore.DocumentSnapshot duplicate = active.get(i);
+                        String duplicateCode = duplicate.getString("verificationCode");
+                        if (hasVerificationCode(duplicateCode) && hasVerificationCode(canonicalCode)
+                                && !canonicalCode.equals(duplicateCode)) {
+                            Log.e(TAG, "Conflicting trace verification identities; earliest minted trace retained for "
+                                    + traceability.getBatchNumber());
+                        }
+                        Object canonicalId = canonical.get("id");
+                        if (canonicalId == null) canonicalId = parseTraceDocumentId(canonical.getId());
+                        if (canonicalId != null && duplicate.get("duplicateOfTraceId") == null) {
+                            Tasks.await(duplicate.getReference().update("duplicateOfTraceId", canonicalId));
+                        }
+                    }
+                    target = canonical.getReference();
+                    Object canonicalId = canonical.get("id");
+                    if (canonicalId instanceof Number) traceabilityMap.put("id", ((Number) canonicalId).longValue());
+                    else {
+                        Long parsedId = parseTraceDocumentId(canonical.getId());
+                        if (parsedId != null) traceabilityMap.put("id", parsedId);
+                    }
+                    applyServerIdentity(traceabilityMap, traceability, canonical);
+                    }
+                }
+            } else {
+                target = traces.document(String.valueOf(traceability.getId()));
+            }
+            Tasks.await(target.set(traceabilityMap, SetOptions.merge()));
             saveTraceFinance(farmId, "batch", traceability.getId(), traceability.getBatchNumber(), null,
                     traceability.getBuyer(), traceability.getDestination(), traceability.getPricePerKg(),
                     traceability.getTotalAmount(), traceability.getRevenueId(), null);
@@ -814,6 +884,42 @@ public class FirebaseManager {
         } catch (Exception e) {
             Log.e(TAG, "Error saving batch traceability", e);
             throw new Exception("Failed to save batch traceability to Firestore", e);
+        }
+    }
+
+    private static boolean hasVerificationCode(String code) {
+        return code != null && !code.trim().isEmpty();
+    }
+
+    private static long numberValue(Object value) {
+        return value instanceof Number ? ((Number) value).longValue() : 0L;
+    }
+
+    private static Long parseTraceDocumentId(String documentId) {
+        try { return Long.parseLong(documentId); } catch (NumberFormatException ignored) { return null; }
+    }
+
+    private static void applyServerIdentity(Map<String, Object> map, BatchTraceabilityEntity local,
+                                            com.google.firebase.firestore.DocumentSnapshot server) {
+        String serverCode = server.getString("verificationCode");
+        if (!hasVerificationCode(serverCode)) return;
+        map.put("verificationCode", serverCode);
+        boolean sameLocalIdentity = serverCode.equals(local.getVerificationCode());
+        for (String field : new String[]{"digitalSignature", "verificationUrl"}) {
+            Object serverValue = server.get(field);
+            if (hasVerificationCode(serverValue instanceof String ? (String) serverValue : null)) {
+                map.put(field, serverValue);
+            } else if (!sameLocalIdentity || !hasVerificationCode(field.equals("digitalSignature")
+                    ? local.getDigitalSignature() : local.getVerificationUrl())) {
+                map.put(field, serverValue);
+            }
+        }
+        Object serverSignedAt = server.get("signedAt");
+        long serverStamp = numberValue(serverSignedAt);
+        if (serverStamp > 0) map.put("signedAt", serverStamp);
+        else if (!sameLocalIdentity || local.getSignedAt() <= 0) map.put("signedAt", serverSignedAt == null ? 0L : serverStamp);
+        if (!sameLocalIdentity) {
+            Log.w(TAG, "Preserved canonical server verification identity while saving " + local.getBatchNumber());
         }
     }
 

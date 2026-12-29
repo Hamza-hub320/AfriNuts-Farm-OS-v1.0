@@ -1658,6 +1658,11 @@ public class FirestoreSyncManager {
                             BatchTraceabilityEntity remoteTraceability =
                                     EntityMapper.mapToBatchTraceability(dc.getDocument());
                             if (remoteTraceability == null) continue;
+                            if (remoteTraceability.getDuplicateOfTraceId() != null) {
+                                Log.i(TAG, "Ignoring duplicate trace for identity merge: "
+                                        + remoteTraceability.getBatchNumber());
+                                continue;
+                            }
 
                             switch (dc.getType()) {
                                 case ADDED:

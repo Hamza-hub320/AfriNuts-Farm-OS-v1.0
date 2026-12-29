@@ -94,34 +94,39 @@ service cloud.firestore {
     function isFieldOfficer() {
       return hasRole('FIELD_OFFICER');
     }
+    function businessRoleListHas(userData, roleNames) {
+      let roles = userData.get('businessRoles', []);
+      return roles is list && roles.hasAny(roleNames);
+    }
+    function businessRoleStringHas(userData, rolePattern) {
+      let roles = userData.get('businessRoles', '');
+      return roles is string && roles.matches(rolePattern);
+    }
 
     function isFieldSupervisor(farmId) {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      let roles = u.get('businessRoles', []);
       return request.auth != null && u.get('isActive', true) != false && u.get('role', '') == 'SUPERVISOR'
         && string(u.get('farmId', '')) == farmId
-        && ((roles is list && roles.hasAny(['FIELD_SUPERVISOR']))
-          || (roles is string && roles.split(',').hasAny(['FIELD_SUPERVISOR','field_supervisor',' FIELD_SUPERVISOR','FIELD_SUPERVISOR '])))
-        && !((roles is list && roles.hasAny(['NDC_SUPERVISOR']))
-          || (roles is string && roles.split(',').hasAny(['NDC_SUPERVISOR','ndc_supervisor',' NDC_SUPERVISOR','NDC_SUPERVISOR '])));
+        && (businessRoleListHas(u, ['FIELD_SUPERVISOR'])
+          || businessRoleStringHas(u, '(?i)(^|.*,)[ ]*FIELD_SUPERVISOR[ ]*(,.*|$)'))
+        && !(businessRoleListHas(u, ['NDC_SUPERVISOR'])
+          || businessRoleStringHas(u, '(?i)(^|.*,)[ ]*NDC_SUPERVISOR[ ]*(,.*|$)'));
     }
     function isNdcSupervisor(farmId) {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      let roles = u.get('businessRoles', []);
       return request.auth != null && u.get('isActive', true) != false && u.get('role', '') == 'SUPERVISOR'
         && string(u.get('farmId', '')) == farmId
-        && ((roles is list && roles.hasAny(['NDC_SUPERVISOR']))
-          || (roles is string && roles.split(',').hasAny(['NDC_SUPERVISOR','ndc_supervisor',' NDC_SUPERVISOR','NDC_SUPERVISOR '])))
-        && !((roles is list && roles.hasAny(['FIELD_SUPERVISOR']))
-          || (roles is string && roles.split(',').hasAny(['FIELD_SUPERVISOR','field_supervisor',' FIELD_SUPERVISOR','FIELD_SUPERVISOR '])));
+        && (businessRoleListHas(u, ['NDC_SUPERVISOR'])
+          || businessRoleStringHas(u, '(?i)(^|.*,)[ ]*NDC_SUPERVISOR[ ]*(,.*|$)'))
+        && !(businessRoleListHas(u, ['FIELD_SUPERVISOR'])
+          || businessRoleStringHas(u, '(?i)(^|.*,)[ ]*FIELD_SUPERVISOR[ ]*(,.*|$)'));
     }
     function isUnassignedSupervisor(farmId) {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      let roles = u.get('businessRoles', []);
       return request.auth != null && u.get('isActive', true) != false && u.get('role', '') == 'SUPERVISOR'
         && string(u.get('farmId', '')) == farmId
-        && !((roles is list && roles.hasAny(['FIELD_SUPERVISOR','NDC_SUPERVISOR']))
-          || (roles is string && roles.split(',').hasAny(['FIELD_SUPERVISOR','NDC_SUPERVISOR','field_supervisor','ndc_supervisor',' FIELD_SUPERVISOR',' NDC_SUPERVISOR','FIELD_SUPERVISOR ','NDC_SUPERVISOR '])));
+        && !(businessRoleListHas(u, ['FIELD_SUPERVISOR','NDC_SUPERVISOR'])
+          || businessRoleStringHas(u, '(?i)(^|.*,)[ ]*(FIELD_SUPERVISOR|NDC_SUPERVISOR)[ ]*(,.*|$)'));
     }
     function taskTypeMatchesArea(data) {
       return (data.get('workArea', '') == 'FIELD'
@@ -136,10 +141,9 @@ service cloud.firestore {
 
     function plantManagerReader(farmId) {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      let roles = u.get('businessRoles', []);
       return isManager() && string(u.get('farmId', '')) == farmId
-        && ((roles is list && roles.hasAny(['CFO','COO','NDC_MANAGER']))
-          || (roles is string && roles.matches('(?i)(^|.*,)[ ]*(CFO|COO|NDC_MANAGER)[ ]*(,.*|$)')));
+        && (businessRoleListHas(u, ['CFO','COO','NDC_MANAGER'])
+          || businessRoleStringHas(u, '(?i)(^|.*,)[ ]*(CFO|COO|NDC_MANAGER)[ ]*(,.*|$)'));
     }
     function canWarehouseView(farmId) {
       return (isInternal() && (!isManager() || plantManagerReader(farmId))) || isNdcSupervisor(farmId) || hasRole('QC_OFFICER')
@@ -313,11 +317,10 @@ service cloud.firestore {
     }
     function machineManagement(farmId) {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      let roles = u.get('businessRoles', []);
       return isActiveUser() && string(u.get('farmId', '')) == farmId
         && (isOwner() || hasRole('CEO') || (isManager() && (
-          (roles is list && roles.hasAny(['CFO', 'COO'])) ||
-          (roles is string && roles.matches('(?i)(^|.*,)[ ]*(CFO|COO)[ ]*(,.*|$)'))
+          businessRoleListHas(u, ['CFO', 'COO']) ||
+          businessRoleStringHas(u, '(?i)(^|.*,)[ ]*(CFO|COO)[ ]*(,.*|$)')
         )));
     }
     function machineStageAllowed(farmId, stage) {
@@ -398,15 +401,14 @@ service cloud.firestore {
     }
     function financeCfo() {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      let r = u.get('businessRoles', []);
       return u.get('role', '') == 'MANAGER' &&
-        ((r is list && 'CFO' in r) || (r is string && r.matches('(?i)(^|.*,)[ ]*CFO[ ]*(,.*|$)')));
+        (businessRoleListHas(u, ['CFO']) || businessRoleStringHas(u, '(?i)(^|.*,)[ ]*CFO[ ]*(,.*|$)'));
     }
     function financeCommercial() {
       let u = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      let r = u.get('businessRoles', []);
       return u.get('role', '') == 'MANAGER' &&
-        ((r is list && 'COMMERCIAL_DIRECTOR' in r) || (r is string && r.matches('(?i)(^|.*,)[ ]*COMMERCIAL_DIRECTOR[ ]*(,.*|$)')));
+        (businessRoleListHas(u, ['COMMERCIAL_DIRECTOR'])
+          || businessRoleStringHas(u, '(?i)(^|.*,)[ ]*COMMERCIAL_DIRECTOR[ ]*(,.*|$)'));
     }
     function financeChief() { return isOwner() || hasRole('CEO') || financeCfo(); }
     function financeTraceFieldsClean(data) {
@@ -420,19 +422,39 @@ service cloud.firestore {
         'buyer','destination','pricePerKg','totalAmount','revenueId','receivedBy','shipmentName'
       ]);
     }
+    function traceIdentityAbsent(data) {
+      let code = data.get('verificationCode', null);
+      let signature = data.get('digitalSignature', null);
+      let url = data.get('verificationUrl', null);
+      let signedAt = data.get('signedAt', 0);
+      return (code == null || (code is string && code.size() == 0))
+        && (signature == null || (signature is string && signature.size() == 0))
+        && (url == null || (url is string && url.size() == 0))
+        && (signedAt == null || (signedAt is int && signedAt == 0));
+    }
+    function traceIdentityComplete(data) {
+      return data.get('verificationCode', null) is string && data.get('verificationCode', '').size() > 0
+        && data.get('digitalSignature', null) is string && data.get('digitalSignature', '').size() > 0
+        && data.get('verificationUrl', null) is string && data.get('verificationUrl', '').size() > 0
+        && data.get('signedAt', 0) is int && data.get('signedAt', 0) > 0;
+    }
     function traceVerificationIdentityStable() {
       let oldCode = resource.data.get('verificationCode', '');
       let newCode = request.resource.data.get('verificationCode', '');
-      let changed = request.resource.data.diff(resource.data).affectedKeys();
-      return oldCode is string && oldCode.size() > 0
-        ? newCode == oldCode && !changed.hasAny(['digitalSignature','verificationUrl','signedAt'])
-        : (newCode is string && newCode.size() > 0
-          && request.resource.data.get('digitalSignature', '') is string
-          && request.resource.data.get('digitalSignature', '').size() > 0
-          && request.resource.data.get('verificationUrl', '') is string
-          && request.resource.data.get('verificationUrl', '').size() > 0
-          && request.resource.data.get('signedAt', 0) is int
-          && request.resource.data.get('signedAt', 0) > 0);
+      let oldSignature = resource.data.get('digitalSignature', null);
+      let newSignature = request.resource.data.get('digitalSignature', null);
+      let oldUrl = resource.data.get('verificationUrl', null);
+      let newUrl = request.resource.data.get('verificationUrl', null);
+      let oldSignedAt = resource.data.get('signedAt', 0);
+      let newSignedAt = request.resource.data.get('signedAt', 0);
+      return ((oldCode is string && oldCode.size() > 0) && newCode == oldCode
+          && ((traceIdentityComplete(request.resource.data)
+              && (oldSignature == null || oldSignature == '' || newSignature == oldSignature)
+              && (oldUrl == null || oldUrl == '' || newUrl == oldUrl)
+              && (oldSignedAt == null || oldSignedAt == 0 || newSignedAt == oldSignedAt))
+            || (newSignature == oldSignature && newUrl == oldUrl && newSignedAt == oldSignedAt)))
+        || (traceIdentityAbsent(resource.data)
+          && (traceIdentityAbsent(request.resource.data) || traceIdentityComplete(request.resource.data)));
     }
     function financeSale(farmId, saleId) {
       return get(/databases/$(database)/documents/farms/$(farmId)/sale_offers/$(saleId)).data;

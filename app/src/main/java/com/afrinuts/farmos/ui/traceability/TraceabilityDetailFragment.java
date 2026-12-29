@@ -64,6 +64,7 @@ public class TraceabilityDetailFragment extends Fragment {
     private long receivedUpfront;
     private String acceptedBuyerDisplay;
     private String acceptedDestinationDisplay;
+    private String serverVerificationCode;
     private SessionManager session;
     private RevenueRepository revenueRepository;
     private View root;
@@ -110,7 +111,6 @@ public class TraceabilityDetailFragment extends Fragment {
         if (scroll != null) scroll.setPadding(dp(12), dp(8), dp(12), dp(12));
         hide(view, R.id.layoutProcessingDetails);
         hide(view, R.id.layoutSustainability);
-        hide(view, R.id.layoutSignature);
 
         ViewGroup content = view.findViewById(R.id.traceabilityDetailContent);
         if (content != null) {
@@ -332,7 +332,9 @@ public class TraceabilityDetailFragment extends Fragment {
             generate.setVisibility(com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole()) ? View.VISIBLE : View.GONE);
         }
         View copy = view.findViewById(R.id.ivCopyCode);
-        if (copy != null) copy.setOnClickListener(v -> Toast.makeText(requireContext(), "Verification code copied", Toast.LENGTH_SHORT).show());
+        if (copy != null) copy.setOnClickListener(v -> copyVerificationCode());
+        TextView codeView = view.findViewById(R.id.tvVerificationCode);
+        if (codeView != null) codeView.setOnClickListener(v -> copyVerificationCode());
     }
 
     private void loadData() {
@@ -415,8 +417,20 @@ public class TraceabilityDetailFragment extends Fragment {
                 }
             });
         }
-        setText(R.id.tvVerificationCode, value(item.getVerificationCode(), "—"));
-        setText(R.id.tvShipmentVerificationCode, value(item.getVerificationCode(), "—"));
+        String shownCode = verificationCodeForDisplay(item);
+        setText(R.id.tvVerificationCode, value(shownCode, "—"));
+        setText(R.id.tvShipmentVerificationCode, value(shownCode, "—"));
+        View signature = root.findViewById(R.id.layoutSignature);
+        if (signature != null) signature.setVisibility(item.isVerified() || !empty(shownCode) ? View.VISIBLE : View.GONE);
+        TextView verificationStatus = root.findViewById(R.id.tvVerificationStatus);
+        if (verificationStatus != null) verificationStatus.setText(item.isVerified() ? "Verified" : "Verification code available");
+        TextView digitalSignature = root.findViewById(R.id.tvDigitalSignature);
+        if (digitalSignature != null) {
+            digitalSignature.setText(value(item.getDigitalSignature(), ""));
+            digitalSignature.setVisibility(empty(item.getDigitalSignature()) ? View.GONE : View.VISIBLE);
+        }
+        View signedDate = root.findViewById(R.id.tvSignedDate);
+        if (signedDate != null) signedDate.setVisibility(item.isVerified() ? View.VISIBLE : View.GONE);
         setText(R.id.tvCertificationsShipping, value(item.getCertificationIds(), "None"));
         setText(R.id.tvHarvestYearShipping, item.getHarvestYear() > 0 ? String.valueOf(item.getHarvestYear()) : "Not set");
         loadAcceptedOfferDisplayFallback(item);
@@ -492,6 +506,11 @@ public class TraceabilityDetailFragment extends Fragment {
                             upfrontWaived = offer.upfrontWaived;
                             expectedUpfront = offer.expectedUpfront;
                             receivedUpfront = offer.receivedUpfront;
+                            serverVerificationCode = empty(offer.verificationCode) ? null : offer.verificationCode;
+                            if (!empty(serverVerificationCode) && !empty(item.getVerificationCode())
+                                    && !serverVerificationCode.equals(item.getVerificationCode())) {
+                                android.util.Log.w("TraceabilityDetail", "Server verification code wins display for " + batchNumber);
+                            }
                             if (empty(traceability.getBuyer())) acceptedBuyerDisplay = !empty(offer.companyName)
                                     ? offer.companyName : !empty(offer.buyerName) ? offer.buyerName : offer.contactPerson;
                             if (empty(traceability.getDestination())) acceptedDestinationDisplay = offer.destination;
@@ -525,6 +544,17 @@ public class TraceabilityDetailFragment extends Fragment {
     }
 
     private boolean empty(String value) { return value == null || value.trim().isEmpty(); }
+    private String verificationCodeForDisplay(BatchTraceabilityEntity item) {
+        return !empty(serverVerificationCode) ? serverVerificationCode : item == null ? null : item.getVerificationCode();
+    }
+    private void copyVerificationCode() {
+        String code = verificationCodeForDisplay(traceability);
+        if (empty(code) || !isAdded()) return;
+        android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Verification Code", code));
+        Toast.makeText(requireContext(), "Verification code copied", Toast.LENGTH_SHORT).show();
+    }
     private String formatShipmentDate(long timestamp) {
         return timestamp > 0 ? new java.text.SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
                 .format(new java.util.Date(timestamp)) : traceability.getFormattedExportDate();

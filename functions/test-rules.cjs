@@ -28,6 +28,7 @@ async function listWhere(collection,field,expected,token){
       field:{fieldPath:field},op:'EQUAL',value:value(expected)}}}})});
 }
 async function main(){
+  await put('users/owner',{role:'OWNER',farmId:1,isActive:true},'owner');
   await put('users/qc',{role:'QC_OFFICER',farmId:1,isActive:true},'owner');
   await put('users/field',{role:'FIELD_OFFICER',farmId:1,isActive:true},'owner');
   await put('users/otherfield',{role:'FIELD_OFFICER',farmId:2,isActive:true},'owner');
@@ -133,6 +134,26 @@ async function main(){
   assert.equal((await put('farms/1/batch_traceability/9101',trace,auth('qc'))).status,200,'QC linked trace');
   assert.equal((await put('farms/1/batch_traceability/9101',{...trace,rawWeightKg:3000},auth('qc'))).status,403,'QC trace update denied');
   assert.equal((await put('farms/2/batch_traceability/9102',{...trace,id:9102,farmId:2},auth('qc'))).status,403,'cross farm trace denied');
+  const noIdentityPath='farms/1/batch_traceability/9117';
+  const noIdentity={...trace,id:9117,batchNumber:'QC-9117',verificationCode:null,digitalSignature:null,verificationUrl:null,signedAt:0};
+  assert.equal((await put(noIdentityPath,noIdentity,auth('owner'))).status,200,'owner creates legacy null-identity trace');
+  assert.equal((await put(noIdentityPath,{...noIdentity,rawWeightKg:4900,updatedAt:2},auth('owner'))).status,200,'null-code ordinary trace edit allowed');
+  assert.equal((await put(noIdentityPath,{...noIdentity,verificationCode:'FIX111-PARTIAL',updatedAt:3},auth('owner'))).status,403,'partial code-only identity denied');
+  assert.equal((await put(noIdentityPath,{...noIdentity,digitalSignature:'signature-without-code',updatedAt:3},auth('owner'))).status,403,'partial signature-only identity denied');
+  const fullIdentity={...noIdentity,verificationCode:'FIX111-CANONICAL',digitalSignature:'signature-9117',
+    verificationUrl:'https://example.test/trace/9117',signedAt:1700000000000,updatedAt:3};
+  assert.equal((await put(noIdentityPath,fullIdentity,auth('owner'))).status,200,'complete one-time verification backfill allowed');
+  assert.equal((await put(noIdentityPath,{...fullIdentity,verificationCode:'FIX111-ROTATED',updatedAt:4},auth('owner'))).status,403,'verification code change denied');
+  assert.equal((await put(noIdentityPath,{...fullIdentity,digitalSignature:'changed-signature',updatedAt:4},auth('owner'))).status,403,'completed signature change denied');
+  assert.equal((await put(noIdentityPath,{...fullIdentity,verificationUrl:'https://example.test/changed',updatedAt:4},auth('owner'))).status,403,'completed verification URL change denied');
+  assert.equal((await put(noIdentityPath,{...fullIdentity,signedAt:1700000000001,updatedAt:4},auth('owner'))).status,403,'completed signed timestamp change denied');
+  const codeOnlyPath='farms/1/batch_traceability/9118';
+  const codeOnly={...trace,id:9118,batchNumber:'QC-9118',verificationCode:'FIX111-OLD-CODE'};
+  assert.equal((await put(codeOnlyPath,codeOnly,auth('owner'))).status,200,'legacy code-only server trace created');
+  assert.equal((await put(codeOnlyPath,{...codeOnly,digitalSignature:'signature-9118',
+    verificationUrl:'https://example.test/trace/9118',signedAt:1700000000018,updatedAt:2},auth('owner'))).status,200,'missing signature completion with unchanged code allowed');
+  assert.equal((await put(codeOnlyPath,{...codeOnly,digitalSignature:'changed-signature',
+    verificationUrl:'https://example.test/trace/9118',signedAt:1700000000018,updatedAt:3},auth('owner'))).status,403,'signature change after completion denied');
   const packedPath='farms/1/rcn_quality_batches/9150';
   const packed={id:9150,farmId:1,productType:'RCN',weightKg:2000,batchNumber:'LOT-9150',kernelQcDate:0};
   await put(packedPath,packed,'owner');
