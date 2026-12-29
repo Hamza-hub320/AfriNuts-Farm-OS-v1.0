@@ -155,6 +155,7 @@ public final class AccountingCore {
         com.google.gson.JsonObject audit=new com.google.gson.JsonObject();audit.addProperty("batchId",batch.getId());audit.addProperty("lotId",batch.getBatchNumber());audit.addProperty("previousPricePerKgFcfa",oldPrice);audit.addProperty("previousAmountFcfa",oldAmount);audit.addProperty("purchasePricePerKgFcfa",price);audit.addProperty("purchaseAmountFcfa",amount);audit.addProperty("reason",reason==null?"":reason.trim());audit.addProperty("actorUid",session.getUserUid());audit.addProperty("actorName",session.getUserName());audit.addProperty("capacity",AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles()));audit.addProperty("createdAt",now);appendFinanceAudit("INTAKE_PRICE_SET",audit);
     }
     private boolean hasIntakeJournal(long batchId){for(Entry e:entries(true))if(e.sourceId!=null&&((e.sourceId.startsWith("INTAKE:"+batchId)&&"INTAKE".equals(e.sourceKind))||e.sourceId.startsWith("INTAKE_CORRECTED:"+batchId+":")))return true;return false;}
+    public boolean hasPostedIntake(long batchId){return hasIntakeJournal(batchId);}
     private void appendFinanceAudit(String kind,JsonObject fields){
         JsonObject payload=fields.deepCopy();String id=UUID.randomUUID().toString();payload.addProperty("id",id);payload.addProperty("kind",kind);payload.addProperty("farmId",farm);payload.addProperty("createdAt",payload.has("createdAt")?num(payload,"createdAt"):System.currentTimeMillis());
         FinanceRecordEntity row=new FinanceRecordEntity();row.id=id;row.farmId=farm;row.kind="INTAKE_PRICE_AUDIT";row.payloadJson=payload.toString();db.financeRecordDao().append(row);db.syncDao().insert(new SyncEntity("finance_record",row.id,String.valueOf(farm),SyncEntity.SyncAction.CREATE));com.afrinuts.farmos.data.sync.SyncManager.getInstance(context).triggerAutoSync();
@@ -174,6 +175,44 @@ public final class AccountingCore {
         }
         Entry e=new Entry();e.journal="ACH";e.date=updated;e.sourceId=prior==null?base+":"+facts.versionKey():"INTAKE_CORRECTED:"+id+":"+facts.versionKey()+":"+version;e.sourceKind=prior==null?"INTAKE":"INTAKE_CORRECTION";e.simulation=batch.isSimulation()||lot.toUpperCase(Locale.ROOT).startsWith("SIM");e.narration=fullNarration;e.reason=prior==null?"":(correctionReason==null||correctionReason.trim().isEmpty()?"Corrected intake QC for "+lot:correctionReason.trim());
         JsonObject debit=ledgerLine("311","Raw cashew in store","Stocks de marchandises",batch.getPurchaseAmountFcfa(),0,lot);debit.addProperty("programme",programme);JsonObject credit=ledgerLine("401","We owe suppliers","Fournisseurs · "+supplierRef,0,batch.getPurchaseAmountFcfa(),lot);credit.addProperty("subledgerRef",supplierRef);credit.addProperty("programme",programme);e.lines.add(debit);e.lines.add(credit);postAutomatic(e);
+        if(prior!=null){long oldAmount=entryAmount(prior,"311");postDispatchedPriceAdjustment(lot,oldAmount,batch.getPurchaseAmountFcfa(),e.sourceId,e.simulation,e.reason,updated);}
+    }
+    /** Repairs the dispatched share after an intake correction without rewriting either posted entry. */
+    private void postDispatchedPriceAdjustment(String lot,long oldAmount,long newAmount,String correctionVersion,boolean simulation,String reason,long date){
+        if(oldAmount<=0||newAmount==oldAmount||correctionVersion==null)return;
+        Map<String,Long> dispatched=new LinkedHashMap<>();
+        for(Entry entry:entries(true))for(JsonElement element:entry.lines){JsonObject line=element.getAsJsonObject();if(!lot.equals(FinanceState.str(line,"lotRef")))continue;String code=FinanceState.str(line,"code");if("603".equals(code)||"736".equals(code))dispatched.put(code,dispatched.getOrDefault(code,0L)+num(line,"debit")-num(line,"credit"));}
+        long costBefore=0;for(long value:dispatched.values())costBefore+=Math.max(0,value);
+        if(costBefore<=0)return;
+        long share=dispatchedPriceShare(oldAmount,newAmount,costBefore);if(share==0)return;
+        String source=dispatchedAdjustmentSource(lot,correctionVersion);
+        if(hasSource(source))return;
+        String expenseCode=dispatched.containsKey("736")&&dispatched.get("736")>0?"736":"603";
+        String stockCode="736".equals(expenseCode)?"361":"311";
+        long amount=Math.abs(share);boolean increase=share>0;
+        Entry adjustment=new Entry();adjustment.journal="OD";adjustment.date=date;adjustment.sourceId=source;adjustment.sourceKind="INTAKE_PRICE_DISPATCH_ADJUSTMENT";adjustment.simulation=simulation;adjustment.reason=reason==null?"":reason;
+        adjustment.narration="Dispatched lot cost correction — "+lot+" · "+oldAmount+" → "+newAmount+" FCFA · "+(reason==null||reason.trim().isEmpty()?"intake price correction":reason.trim());
+        adjustment.lines.add(ledgerLine(stockCode,"361".equals(stockCode)?"Packed kernels":"Raw cashew in store","361".equals(stockCode)?"Produits finis":"Stocks de marchandises",increase?0:amount,increase?amount:0,lot));
+        adjustment.lines.add(ledgerLine(expenseCode,"736".equals(expenseCode)?"Kernel stock variation":"Stock sold or used","736".equals(expenseCode)?"Variation des stocks de produits finis":"Variation des stocks",increase?amount:0,increase?0:amount,lot));postAutomatic(adjustment);
+    }
+    private long entryAmount(Entry entry,String code){long amount=0;for(JsonElement line:entry.lines){JsonObject row=line.getAsJsonObject();if(code.equals(FinanceState.str(row,"code")))amount+=num(row,"debit")+num(row,"credit");}return amount;}
+    public static long dispatchedPriceShare(long oldAmount,long newAmount,long dispatchedCostBefore){if(oldAmount<=0||dispatchedCostBefore<=0)return 0;double proportion=Math.max(0d,Math.min(1d,(double)dispatchedCostBefore/(double)oldAmount));long share=Math.round((double)(newAmount-oldAmount)*proportion);return Math.max(-dispatchedCostBefore,Math.min(dispatchedCostBefore,share));}
+    public static String dispatchedAdjustmentSource(String lot,String correctionVersion){return "INTAKE_PRICE_DISPATCH_ADJ:"+lot+":"+stableHash(correctionVersion==null?"":correctionVersion);}
+    /** Backfills legacy corrections whose old reversal is still present but whose dispatch share was never moved. */
+    public List<String> backfillDispatchedPriceCorrections(List<QualityBatchEntity> batches){
+        List<String> repaired=new ArrayList<>();if(batches==null)return repaired;
+        List<Entry> all=entries(true);
+        for(QualityBatchEntity batch:batches){if(batch==null||batch.getBatchNumber()==null||batch.getPurchaseAmountFcfa()<=0)continue;String id=String.valueOf(batch.getId()),lot=batch.getBatchNumber();Entry latest=null;
+            for(Entry entry:all)if(entry.sourceKind!=null&&entry.sourceKind.equals("INTAKE_CORRECTION")&&entry.sourceId!=null&&entry.sourceId.startsWith("INTAKE_CORRECTED:"+id+":")&&(latest==null||entry.postedAt>latest.postedAt))latest=entry;
+            if(latest==null)continue;String version=latest.sourceId.substring(latest.sourceId.lastIndexOf(':')+1);Entry reversal=null,prior=null;
+            for(Entry entry:all)if(("INTAKE_CORRECTION_REV:"+id+":"+version).equals(entry.sourceId)){reversal=entry;break;}
+            if(reversal==null)continue;for(Entry entry:all)if(entry.id!=null&&entry.id.equals(reversal.reversesId)){prior=entry;break;}if(prior==null)continue;
+            long oldAmount=entryAmount(prior,"311");if(oldAmount<=0)continue;String adjustmentSource=dispatchedAdjustmentSource(lot,latest.sourceId);if(hasSource(adjustmentSource))continue;
+            long before=0;for(Entry entry:all)for(JsonElement item:entry.lines){JsonObject line=item.getAsJsonObject();String code=FinanceState.str(line,"code");if(lot.equals(FinanceState.str(line,"lotRef"))&&("603".equals(code)||"736".equals(code)))before+=num(line,"debit")-num(line,"credit");}
+            long potential=Math.round((double)(batch.getPurchaseAmountFcfa()-oldAmount)*Math.max(0d,Math.min(1d,(double)Math.max(0,before)/(double)oldAmount)));if(potential==0)continue;
+            postDispatchedPriceAdjustment(lot,oldAmount,batch.getPurchaseAmountFcfa(),latest.sourceId,latest.simulation,latest.reason,latest.date);if(hasSource(adjustmentSource))repaired.add(lot+":"+potential);
+        }
+        return repaired;
     }
     private static String stableHash(String value){try{byte[] d=java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));StringBuilder s=new StringBuilder();for(byte b:d)s.append(String.format(Locale.ROOT,"%02x",b));return s.toString();}catch(Exception e){throw new IllegalStateException(e);}}
     public void post(Entry entry) {
