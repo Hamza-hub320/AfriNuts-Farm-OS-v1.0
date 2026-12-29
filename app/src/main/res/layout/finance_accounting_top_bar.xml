@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/financeAccountingTopBar"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <ImageView
+        android:id="@+id/financeTopBarBack"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="@drawable/bg_finance_detail_action"
+        android:contentDescription="Back"
+        android:scaleType="center"
+        android:src="@drawable/ic_finance_back_chevron" />
+
+    <TextView
+        android:id="@+id/financeTopBarTitle"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:fontFamily="@font/manrope_semibold"
+        android:textColor="#1C1B1A"
+        android:textSize="19sp" />
+
+    <FrameLayout
+        android:id="@+id/financeTopBarMore"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="@drawable/bg_finance_topbar_more"
+        android:contentDescription="More actions">
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="horizontal">
+            <View android:layout_width="4dp" android:layout_height="4dp" android:background="@drawable/bg_finance_topbar_dot" />
+            <View android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="3dp" android:background="@drawable/bg_finance_topbar_dot" />
+            <View android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="3dp" android:background="@drawable/bg_finance_topbar_dot" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>
