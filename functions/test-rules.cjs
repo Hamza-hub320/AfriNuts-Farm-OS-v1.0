@@ -51,64 +51,79 @@ async function main(){
   assert.equal((await put(activationPath,{status:'PENDING',isActive:false,updatedAt:3,name:'Madinani'},auth('field'))).status,403,'no reverse transition');
   const deleteAttempt=await fetch(base+activationPath,{method:'DELETE',headers:{Authorization:'Bearer '+auth('field')}});
   assert.equal(deleteAttempt.status,403,'no supplier delete');
+  await put('users/cfo',{role:'MANAGER',businessRoles:['CFO'],farmId:1,isActive:true},'owner');
+  const guidePath='farms/1/finance_settings/intake_prices';
+  const guide={farmId:1,premium:480,standard:430,reject:320,season:'2027 campaign',effectiveFrom:'2027-01-01',updatedBy:'cfo',updatedAt:20};
+  assert.equal((await put(guidePath,guide,auth('cfo'))).status,200,'chief can save shared dated season guide');
+  assert.equal((await get(guidePath,auth('cfo'))).status,200,'chief can read shared season guide');
+  assert.equal((await get(guidePath,auth('qc'))).status,403,'QC cannot read guide prices');
+  assert.equal((await get(guidePath,auth('field'))).status,403,'Field cannot read guide prices');
+  assert.equal((await get(guidePath,auth('supervisor'))).status,403,'Supervisor cannot read guide prices');
+  assert.equal((await put('farms/2/finance_settings/intake_prices',{...guide,farmId:2},auth('cfo'))).status,403,'chief cannot write another farm guide');
+  assert.equal((await get('farms/2/finance_settings/intake_prices',auth('cfo'))).status,403,'chief cannot read another farm guide');
+  const priceAudit={id:'fix106-price-audit',farmId:1,kind:'INTAKE_PRICE_SET',batchId:9121,lotId:'QC-priced',
+    previousPricePerKgFcfa:500,previousAmountFcfa:1000000,purchasePricePerKgFcfa:480,purchaseAmountFcfa:960000,
+    reason:'Confirmed current farm gate price',actorUid:'cfo',actorName:'CFO',capacity:'CFO',createdAt:21};
+  assert.equal((await put('farms/1/finance_settings_audit/fix106-price-audit',priceAudit,auth('cfo'))).status,200,'chief can append typed price audit');
+  assert.equal((await get('farms/1/finance_settings_audit/fix106-price-audit',auth('qc'))).status,403,'QC cannot read purchase-price audit');
+  assert.equal((await put('farms/1/finance_settings_audit/field-price-audit',{...priceAudit,id:'field-price-audit'},auth('field'))).status,403,'Field cannot create purchase-price audit');
   const intakePath='farms/1/rcn_quality_batches/9100';
   const original={id:9100,farmId:1,supplierId:14,productType:'RCN',batchNumber:'QC-test',weightKg:2000,inspectionDate:0,intakeGrade:'STANDARD'};
-  // Keep this fixture in exact parity with FirebaseManager.updateRcnIntake's field list.
+  // QC carries the stored actual price snapshot unchanged; unpriced is 0/0.
   const intakePayload={moistureContent:7.5,nutCountPerKg:190,defectiveRate:3.4,kernelRatio:28,
     qualityGrade:'PREMIUM',intakeGrade:'PREMIUM',intakeRcnQualityScore:90,qualityScore:90,rcnQualityScore:90,
     korGPerKg:280,korSampleGrams:100,korKernelGrams:28,mouldyRate:0.2,immatureRate:0.3,
     insectDamagedRate:0.4,shrivelledRate:0.5,foreignMatter:0,dryingMethod:'SUN',inspectionDate:10,
-    inspectedBy:'qc',notes:'intake inspection',purchasePricePerKgFcfa:500,purchaseAmountFcfa:1000000,updatedAt:11};
+    inspectedBy:'qc',notes:'intake inspection',purchasePricePerKgFcfa:0,purchaseAmountFcfa:0,updatedAt:11};
   const graded={...original,...intakePayload};
   await put(intakePath,original,'owner');
-  assert.equal((await put(intakePath,graded,auth('qc'))).status,200,'QC intake accepts full current app payload and purchase snapshot');
-  const roundingPath='farms/1/rcn_quality_batches/9121';
-  const roundingOriginal={...original,id:9121,batchNumber:'QC-rounding',weightKg:2.001};
-  await put(roundingPath,roundingOriginal,'owner');
-  assert.equal((await put(roundingPath,{...roundingOriginal,...intakePayload,purchaseAmountFcfa:1000},auth('qc'))).status,200,
-    'purchase amount one FCFA below rounded weight-times-rate is accepted');
-  const roundingUpperPath='farms/1/rcn_quality_batches/9122';
-  const roundingUpperOriginal={...original,id:9122,batchNumber:'QC-rounding-upper',weightKg:2.001};
-  await put(roundingUpperPath,roundingUpperOriginal,'owner');
-  assert.equal((await put(roundingUpperPath,{...roundingUpperOriginal,...intakePayload,purchaseAmountFcfa:1002},auth('qc'))).status,200,
-    'purchase amount one FCFA above rounded weight-times-rate is accepted');
+  assert.equal((await put(intakePath,graded,auth('qc'))).status,200,'QC accepts Premium intake unpriced at 0/0');
+  const pricedPath='farms/1/rcn_quality_batches/9121';
+  const pricedOriginal={...original,id:9121,batchNumber:'QC-priced',purchasePricePerKgFcfa:500,purchaseAmountFcfa:1000000};
+  await put(pricedPath,pricedOriginal,'owner');
+  const pricedQc={...pricedOriginal,...intakePayload,purchasePricePerKgFcfa:500,purchaseAmountFcfa:1000000};
+  assert.equal((await put(pricedPath,pricedQc,auth('qc'))).status,200,'QC preserves a chief typed price snapshot');
+  assert.equal((await put(pricedPath,{...pricedQc,purchasePricePerKgFcfa:501,purchaseAmountFcfa:1002000},auth('qc'))).status,403,'QC cannot change a typed price');
+  assert.equal((await put(pricedPath,{...pricedQc,purchaseAmountFcfa:999999},auth('qc'))).status,403,'QC cannot change a typed amount');
+  assert.equal((await put(intakePath,{...graded,purchasePricePerKgFcfa:500,purchaseAmountFcfa:1000000},auth('qc'))).status,403,'QC cannot set a purchase price');
+  assert.equal((await put(pricedPath,{...pricedQc,purchasePricePerKgFcfa:480,purchaseAmountFcfa:960000,updatedAt:12},auth('cfo'))).status,200,'CFO can stamp an actual lot price through the finance path');
+  assert.equal((await put(pricedPath,{...pricedQc,purchasePricePerKgFcfa:480,purchaseAmountFcfa:960000,updatedAt:13},auth('qc'))).status,403,'QC cannot change a chief priced snapshot');
   assert.equal((await put(intakePath,{...graded,weightKg:2100},auth('qc'))).status,403,'QC weight denied');
   assert.equal((await put(intakePath,{...graded,supplierId:15},auth('qc'))).status,403,'QC supplier denied');
   assert.equal((await put(intakePath,{...graded,updatedAt:12},auth('qc'))).status,403,'second QC intake denied');
   const rejectedPath='farms/1/rcn_quality_batches/9102';
   const rejectOriginal={...original,id:9102,batchNumber:'QC-reject'};
   await put(rejectedPath,rejectOriginal,'owner');
-  const rejectZero={...intakePayload,intakeGrade:'REJECT',qualityGrade:'REJECT',purchasePricePerKgFcfa:0,purchaseAmountFcfa:0};
+  const rejectZero={...intakePayload,intakeGrade:'REJECT',qualityGrade:'REJECT'};
   assert.equal((await put(rejectedPath,{...rejectOriginal,...rejectZero},auth('qc'))).status,200,'REJECT can record no purchase at zero price and amount');
   const rejectPaidPath='farms/1/rcn_quality_batches/9103';
-  const rejectPaidOriginal={...original,id:9103,batchNumber:'QC-reject-paid'};
+  const rejectPaidOriginal={...original,id:9103,batchNumber:'QC-reject-paid',purchasePricePerKgFcfa:350,purchaseAmountFcfa:700000};
   await put(rejectPaidPath,rejectPaidOriginal,'owner');
   const rejectPaid={...intakePayload,intakeGrade:'REJECT',qualityGrade:'REJECT',purchasePricePerKgFcfa:350,purchaseAmountFcfa:700000};
-  assert.equal((await put(rejectPaidPath,{...rejectPaidOriginal,...rejectPaid},auth('qc'))).status,200,'REJECT Path B accepts matching positive purchase snapshot');
+  assert.equal((await put(rejectPaidPath,{...rejectPaidOriginal,...rejectPaid},auth('qc'))).status,200,'REJECT QC preserves a chief typed Path B snapshot');
   const invalidIntake=async(id,overrides,label,seed={})=>{
     const path='farms/1/rcn_quality_batches/'+id;
     const row={...original,id,batchNumber:'QC-negative-'+id,...seed};
     await put(path,row,'owner');
     assert.equal((await put(path,{...row,...intakePayload,...overrides},auth('qc'))).status,403,label);
   };
-  await invalidIntake(9110,{purchaseAmountFcfa:1000002},'purchase amount outside rounding tolerance denied');
-  await invalidIntake(9111,{purchasePricePerKgFcfa:-1,purchaseAmountFcfa:0},'negative purchase price denied');
+  await invalidIntake(9110,{purchaseAmountFcfa:1000002},'QC cannot invent an amount');
+  await invalidIntake(9111,{purchasePricePerKgFcfa:-1},'negative purchase price denied');
   await invalidIntake(9112,{purchasePricePerKgFcfa:500.5},'non-integer purchase price denied');
   await invalidIntake(9113,{purchaseAmountFcfa:-1},'negative purchase amount denied');
   await invalidIntake(9114,{purchaseAmountFcfa:1000000.5},'non-integer purchase amount denied');
-  await invalidIntake(9115,{purchasePricePerKgFcfa:0,purchaseAmountFcfa:0},'PREMIUM with zero purchase price denied');
-  await invalidIntake(9116,{intakeGrade:'REJECT',qualityGrade:'REJECT',purchasePricePerKgFcfa:350,purchaseAmountFcfa:699998},'REJECT mismatched Path B amount denied');
-  await invalidIntake(9117,{purchasePricePerKgFcfa:501,purchaseAmountFcfa:1002000},'QC cannot change an existing positive purchase price',
-    {purchasePricePerKgFcfa:500,purchaseAmountFcfa:1000000});
-  await invalidIntake(9118,{purchaseAmountFcfa:1000001},'QC cannot change an existing positive purchase amount',
-    {purchasePricePerKgFcfa:500,purchaseAmountFcfa:1000000});
-  await invalidIntake(9119,{weightKg:2100,supplierId:15},'QC cannot change weight or supplier with intake snapshot');
+  await invalidIntake(9115,{intakeGrade:'REJECT',qualityGrade:'REJECT',purchasePricePerKgFcfa:0,purchaseAmountFcfa:100},'zero price requires zero amount');
+  await invalidIntake(9116,{intakeGrade:'REJECT',qualityGrade:'REJECT',purchasePricePerKgFcfa:0,purchaseAmountFcfa:0},'QC cannot clear an existing typed price',
+    {purchasePricePerKgFcfa:350,purchaseAmountFcfa:700000});
   const crossFarmOriginal={...original,id:9120,farmId:2,batchNumber:'QC-cross-farm'};
   await put('farms/2/rcn_quality_batches/9120',crossFarmOriginal,'owner');
   assert.equal((await put('farms/2/rcn_quality_batches/9120',{...crossFarmOriginal,...intakePayload},auth('qc'))).status,403,'cross-farm QC intake denied');
-  assert.equal((await put(rejectedPath,{...rejectZero,purchasePricePerKgFcfa:500,purchaseAmountFcfa:1000000},auth('qc'))).status,403,'QC cannot repeat intake after first inspection');
+  assert.equal((await put(rejectedPath,{...rejectZero,purchasePricePerKgFcfa:500,purchaseAmountFcfa:1000000},auth('qc'))).status,403,'QC cannot set a price on REJECT');
   assert.equal((await put(intakePath,{...graded,qualityGrade:'STANDARD'},auth('field'))).status,403,'FO update denied');
-  assert.equal((await fetch(base+intakePath,{method:'DELETE',headers:{Authorization:'Bearer '+auth('qc')}})).status,403,'QC delete denied');
+  const crossChiefPath='farms/2/rcn_quality_batches/9121';
+  const crossChiefLot={...pricedOriginal,farmId:2};
+  await put(crossChiefPath,crossChiefLot,'owner');
+  assert.equal((await put(crossChiefPath,{...crossChiefLot,purchasePricePerKgFcfa:480,purchaseAmountFcfa:960000,updatedAt:13},auth('cfo'))).status,403,'CFO cannot price a cross-farm lot');
   // Exact allowed field shape emitted by createQcTrace after its intentional private-field normalization.
   const trace={id:9101,farmId:1,qualityBatchId:9100,supplierId:14,supplierName:'Madinani',batchNumber:'QC-test',
     qualityGrade:'Premium',rawWeightKg:2000,weightKg:2000,kernelWeightKg:0,yieldPercentage:0,pricePerKg:0,totalAmount:0,

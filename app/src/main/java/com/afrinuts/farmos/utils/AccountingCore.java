@@ -120,27 +120,62 @@ public final class AccountingCore {
     }
     public Entry source(String sourceId){for(Entry e:entries(true))if(sourceId!=null&&sourceId.equals(e.sourceId))return e;return null;}
     public long lotBalance(String code,String lotRef){return db.accountingDao().lotBalance(farm,code,lotRef);}
-    public static long purchaseRate(Context context,long farm,QualityBatchEntity.QualityGrade grade){
-        String key=grade==QualityBatchEntity.QualityGrade.PREMIUM?"premium":grade==QualityBatchEntity.QualityGrade.STANDARD?"standard":grade==QualityBatchEntity.QualityGrade.REJECT?"reject":"";
-        if(key.isEmpty())return 0;long seed=grade==QualityBatchEntity.QualityGrade.PREMIUM?500:grade==QualityBatchEntity.QualityGrade.STANDARD?450:350;
-        return context.getApplicationContext().getSharedPreferences("f2_accounting_"+farm,Context.MODE_PRIVATE).getLong("intake_"+key,seed);
+    public static final class IntakeGuide {
+        public long premium=500,standard=450,reject=350;
+        public String season="Unconfirmed guide",effectiveFrom="";public boolean confirmed;
+        public long forGrade(QualityBatchEntity.QualityGrade grade){if(grade==QualityBatchEntity.QualityGrade.PREMIUM)return premium;if(grade==QualityBatchEntity.QualityGrade.STANDARD)return standard;if(grade==QualityBatchEntity.QualityGrade.REJECT)return reject;return 0;}
     }
-    public static void setPurchaseRate(Context context,long farm,QualityBatchEntity.QualityGrade grade,long rate){
-        if(rate<=0)throw new IllegalArgumentException("Price must be greater than zero.");SessionManager s=new SessionManager(context);String capacity=AccessMap.financeCapacity(s.getUserRole(),s.getBusinessRoles());if(!"CEO".equals(capacity)&&!"CFO".equals(capacity))throw new SecurityException("CFO or CEO required");
-        String key=grade==QualityBatchEntity.QualityGrade.PREMIUM?"premium":grade==QualityBatchEntity.QualityGrade.STANDARD?"standard":grade==QualityBatchEntity.QualityGrade.REJECT?"reject":"";if(key.isEmpty())throw new IllegalArgumentException("Choose a supported intake grade.");context.getApplicationContext().getSharedPreferences("f2_accounting_"+farm,Context.MODE_PRIVATE).edit().putLong("intake_"+key,rate).apply();
+    public IntakeGuide loadIntakeGuide(){
+        requireChief();IntakeGuide guide=new IntakeGuide();
+        try {
+            com.google.firebase.firestore.DocumentSnapshot doc=com.google.android.gms.tasks.Tasks.await(
+                com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farm))
+                    .collection("finance_settings").document("intake_prices").get(),30,java.util.concurrent.TimeUnit.SECONDS);
+            if(doc.exists()){guide.premium=doc.getLong("premium")==null?0:doc.getLong("premium");guide.standard=doc.getLong("standard")==null?0:doc.getLong("standard");guide.reject=doc.getLong("reject")==null?0:doc.getLong("reject");guide.season=doc.getString("season")==null?"":doc.getString("season");guide.effectiveFrom=doc.getString("effectiveFrom")==null?"":doc.getString("effectiveFrom");guide.confirmed=true;}
+        } catch(Exception ignored) { /* the prefill-only seed remains available while offline */ }
+        return guide;
     }
-    public void postIntake(QualityBatchEntity batch,String supplierName){
+    public void saveIntakeGuide(long premium,long standard,long reject,String season,String effectiveFrom){
+        requireChief();if(premium<=0||standard<=0||reject<=0)throw new IllegalArgumentException("Enter all three positive guide prices.");
+        if(season==null||season.trim().isEmpty())throw new IllegalArgumentException("Season is required.");
+        try{java.time.LocalDate.parse(effectiveFrom);}catch(Exception e){throw new IllegalArgumentException("Enter an effective date as YYYY-MM-DD.");}
+        String capacity=AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());long now=System.currentTimeMillis();
+        java.util.Map<String,Object> values=new java.util.HashMap<>();values.put("farmId",farm);values.put("premium",premium);values.put("standard",standard);values.put("reject",reject);values.put("season",season.trim());values.put("effectiveFrom",effectiveFrom);values.put("updatedBy",session.getUserUid());values.put("updatedAt",now);
+        try{com.google.android.gms.tasks.Tasks.await(com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farm)).collection("finance_settings").document("intake_prices").set(values),30,java.util.concurrent.TimeUnit.SECONDS);}catch(Exception e){throw new IllegalStateException("Season guide could not sync. Try again when online.",e);}
+        com.google.gson.JsonObject audit=new com.google.gson.JsonObject();audit.addProperty("season",season.trim());audit.addProperty("effectiveFrom",effectiveFrom);audit.addProperty("premium",premium);audit.addProperty("standard",standard);audit.addProperty("reject",reject);audit.addProperty("updatedAt",now);audit.addProperty("actorUid",session.getUserUid());audit.addProperty("actorName",session.getUserName());audit.addProperty("capacity",capacity);appendFinanceAudit("INTAKE_GUIDE_UPDATED",audit);
+    }
+    public void setActualPurchasePrice(QualityBatchEntity batch,long price,String reason,String supplierName){
+        requireChief();if(batch==null||batch.getId()<=0||batch.getWeightKg()<=0)throw new IllegalArgumentException("Lot weight is required before pricing.");if(price<=0)throw new IllegalArgumentException("Actual price must be greater than zero.");
+        long oldPrice=batch.getPurchasePricePerKgFcfa(),oldAmount=batch.getPurchaseAmountFcfa();boolean alreadyPosted=hasIntakeJournal(batch.getId());
+        if(alreadyPosted&&oldPrice!=price&&(reason==null||reason.trim().isEmpty()))throw new IllegalArgumentException("Enter a reason for changing an already-posted price.");
+        long amount=Math.round(batch.getWeightKg()*price),now=System.currentTimeMillis();
+        try{com.google.android.gms.tasks.Tasks.await(com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farm)).collection("rcn_quality_batches").document(String.valueOf(batch.getId())).update("purchasePricePerKgFcfa",price,"purchaseAmountFcfa",amount,"updatedAt",now),30,java.util.concurrent.TimeUnit.SECONDS);}catch(Exception e){throw new IllegalStateException("Actual price could not sync. Try again when online.",e);}
+        batch.setPurchasePricePerKgFcfa(price);batch.setPurchaseAmountFcfa(amount);batch.setUpdatedAt(now);db.qualityBatchDao().update(batch);
+        postIntake(batch,supplierName,reason);
+        com.google.gson.JsonObject audit=new com.google.gson.JsonObject();audit.addProperty("batchId",batch.getId());audit.addProperty("lotId",batch.getBatchNumber());audit.addProperty("previousPricePerKgFcfa",oldPrice);audit.addProperty("previousAmountFcfa",oldAmount);audit.addProperty("purchasePricePerKgFcfa",price);audit.addProperty("purchaseAmountFcfa",amount);audit.addProperty("reason",reason==null?"":reason.trim());audit.addProperty("actorUid",session.getUserUid());audit.addProperty("actorName",session.getUserName());audit.addProperty("capacity",AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles()));audit.addProperty("createdAt",now);appendFinanceAudit("INTAKE_PRICE_SET",audit);
+    }
+    private boolean hasIntakeJournal(long batchId){for(Entry e:entries(true))if(e.sourceId!=null&&((e.sourceId.startsWith("INTAKE:"+batchId)&&"INTAKE".equals(e.sourceKind))||e.sourceId.startsWith("INTAKE_CORRECTED:"+batchId+":")))return true;return false;}
+    private void appendFinanceAudit(String kind,JsonObject fields){
+        JsonObject payload=fields.deepCopy();String id=UUID.randomUUID().toString();payload.addProperty("id",id);payload.addProperty("kind",kind);payload.addProperty("farmId",farm);payload.addProperty("createdAt",payload.has("createdAt")?num(payload,"createdAt"):System.currentTimeMillis());
+        FinanceRecordEntity row=new FinanceRecordEntity();row.id=id;row.farmId=farm;row.kind="INTAKE_PRICE_AUDIT";row.payloadJson=payload.toString();db.financeRecordDao().append(row);db.syncDao().insert(new SyncEntity("finance_record",row.id,String.valueOf(farm),SyncEntity.SyncAction.CREATE));com.afrinuts.farmos.data.sync.SyncManager.getInstance(context).triggerAutoSync();
+    }
+    private void requireChief(){if(!chief())throw new SecurityException("CFO or CEO required");}
+    public void postIntake(QualityBatchEntity batch,String supplierName){postIntake(batch,supplierName,"");}
+    public void postIntake(QualityBatchEntity batch,String supplierName,String correctionReason){
         if(batch==null||batch.getBatchNumber()==null||batch.getBatchNumber().isEmpty()||batch.getWeightKg()<=0||batch.getPurchasePricePerKgFcfa()<=0||batch.getPurchaseAmountFcfa()<=0)return;
         String id=String.valueOf(batch.getId()),lot=batch.getBatchNumber();long updated=batch.getUpdatedAt()>0?batch.getUpdatedAt():batch.getCreatedAt();
-        String base="INTAKE:"+id;Entry original=source(base);String grade=batch.getIntakeGrade()==null?"Not graded":batch.getIntakeGrade().name();String note="Intake accepted — "+lot+" · "+grade+" · KOR "+Math.round(batch.getKorGPerKg())+" g/kg · "+Math.round(batch.getWeightKg())+" kg × "+batch.getPurchasePricePerKgFcfa()+" FCFA/kg";
-        Entry prior=original;for(Entry candidate:entries(true))if(candidate.sourceId!=null&&candidate.sourceId.startsWith("INTAKE_CORRECTED:"+id+":" )&&(prior==null||candidate.date>prior.date))prior=candidate;
-        if(prior!=null&&prior.total==batch.getPurchaseAmountFcfa()&&prior.narration.equals(note))return;
-        if(prior!=null){String version=updated+":"+batch.getPurchaseAmountFcfa()+":"+grade;Entry reversal=new Entry();reversal.journal="OD";reversal.date=updated;reversal.sourceId="INTAKE_CORRECTION_REV:"+id+":"+version;reversal.sourceKind="INTAKE_CORRECTION_REVERSAL";reversal.simulation=batch.isSimulation()||lot.toUpperCase(Locale.ROOT).startsWith("SIM");reversal.reversesId=prior.id;reversal.reason="Corrected intake QC for "+lot;reversal.narration="Intake cost reversed — "+lot+" · "+reversal.reason;
+        String base="INTAKE:"+id;String grade=batch.getIntakeGrade()==null?"Not graded":batch.getIntakeGrade().name();String supplierRef=batch.getSupplierId()==null?"unknown":String.valueOf(batch.getSupplierId());String note="Intake accepted — "+lot+" · "+grade+" · KOR "+Math.round(batch.getKorGPerKg())+" g/kg · "+Math.round(batch.getWeightKg())+" kg × "+batch.getPurchasePricePerKgFcfa()+" FCFA/kg";String fullNarration=note+(supplierName==null||supplierName.isEmpty()?"":" · supplier "+supplierName);
+        String programme=com.afrinuts.farmos.ui.plant.WarehouseProgramme.of(batch);IntakePostingFacts facts=new IntakePostingFacts(lot,grade,batch.getWeightKg(),batch.getPurchasePricePerKgFcfa(),batch.getPurchaseAmountFcfa(),supplierRef,supplierName,fullNarration);
+        Entry prior=null;for(Entry candidate:entries(true))if(candidate.sourceId!=null&&((candidate.sourceId.equals(base)||candidate.sourceId.startsWith(base+":"))&&"INTAKE".equals(candidate.sourceKind)||candidate.sourceId.startsWith("INTAKE_CORRECTED:"+id+":"))&&(prior==null||Math.max(candidate.postedAt,candidate.date)>=Math.max(prior.postedAt,prior.date)))prior=candidate;
+        if(prior!=null&&facts.matches(prior))return;
+        String transition=facts.versionKey()+":"+(prior==null?"new":prior.sourceId);String version=stableHash(transition);
+        if(prior!=null){Entry reversal=new Entry();reversal.journal="OD";reversal.date=updated;reversal.sourceId="INTAKE_CORRECTION_REV:"+id+":"+version;reversal.sourceKind="INTAKE_CORRECTION_REVERSAL";reversal.simulation=batch.isSimulation()||lot.toUpperCase(Locale.ROOT).startsWith("SIM");reversal.reversesId=prior.id;reversal.reason=correctionReason==null||correctionReason.trim().isEmpty()?"Corrected intake QC for "+lot:correctionReason.trim();reversal.narration="Intake cost reversed — "+lot+" · "+reversal.reason;
             for(JsonElement line:prior.lines){JsonObject p=line.getAsJsonObject();JsonObject reversed=p.deepCopy();reversed.addProperty("debit",num(p,"credit"));reversed.addProperty("credit",num(p,"debit"));reversal.lines.add(reversed);}postAutomatic(reversal);
         }
-        Entry e=new Entry();e.journal="ACH";e.date=updated;e.sourceId=prior==null?base:"INTAKE_CORRECTED:"+id+":"+updated+":"+batch.getPurchaseAmountFcfa()+":"+grade;e.sourceKind=prior==null?"INTAKE":"INTAKE_CORRECTION";e.simulation=batch.isSimulation()||lot.toUpperCase(Locale.ROOT).startsWith("SIM");e.narration=note+(supplierName==null||supplierName.isEmpty()?"":" · supplier "+supplierName);
-        String programme=com.afrinuts.farmos.ui.plant.WarehouseProgramme.of(batch);JsonObject debit=ledgerLine("311","Raw cashew in store","Stocks de marchandises",batch.getPurchaseAmountFcfa(),0,lot);debit.addProperty("programme",programme);JsonObject credit=ledgerLine("401","We owe suppliers","Fournisseurs · "+(batch.getSupplierId()==null?"unknown":batch.getSupplierId()),0,batch.getPurchaseAmountFcfa(),lot);credit.addProperty("subledgerRef",batch.getSupplierId()==null?"unknown":String.valueOf(batch.getSupplierId()));credit.addProperty("programme",programme);e.lines.add(debit);e.lines.add(credit);postAutomatic(e);
+        Entry e=new Entry();e.journal="ACH";e.date=updated;e.sourceId=prior==null?base+":"+facts.versionKey():"INTAKE_CORRECTED:"+id+":"+facts.versionKey()+":"+version;e.sourceKind=prior==null?"INTAKE":"INTAKE_CORRECTION";e.simulation=batch.isSimulation()||lot.toUpperCase(Locale.ROOT).startsWith("SIM");e.narration=fullNarration;e.reason=prior==null?"":(correctionReason==null||correctionReason.trim().isEmpty()?"Corrected intake QC for "+lot:correctionReason.trim());
+        JsonObject debit=ledgerLine("311","Raw cashew in store","Stocks de marchandises",batch.getPurchaseAmountFcfa(),0,lot);debit.addProperty("programme",programme);JsonObject credit=ledgerLine("401","We owe suppliers","Fournisseurs · "+supplierRef,0,batch.getPurchaseAmountFcfa(),lot);credit.addProperty("subledgerRef",supplierRef);credit.addProperty("programme",programme);e.lines.add(debit);e.lines.add(credit);postAutomatic(e);
     }
+    private static String stableHash(String value){try{byte[] d=java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));StringBuilder s=new StringBuilder();for(byte b:d)s.append(String.format(Locale.ROOT,"%02x",b));return s.toString();}catch(Exception e){throw new IllegalStateException(e);}}
     public void post(Entry entry) {
         if(!chief())throw new SecurityException("CFO or CEO required");
         if(entry.lines.size()<2)throw new IllegalArgumentException("At least two journal lines are required.");

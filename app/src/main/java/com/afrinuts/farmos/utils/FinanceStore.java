@@ -25,6 +25,7 @@ public final class FinanceStore {
             case "RECEIPT": case "RECEIPT_REVERSAL": return "payment_receipts";
             case "WAIVER": return "gate_waivers";
             case "DELIVERY": case "DELIVERY_REVERSAL": return "sale_deliveries";
+            case "INTAKE_PRICE_AUDIT": return "finance_settings_audit";
             default: return "finance_audit_events";
         }
     }
