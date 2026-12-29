@@ -1,5 +1,7 @@
 package com.afrinuts.farmos.ui.expenses;
 
+import com.afrinuts.farmos.ui.suppliers.SupplierDropdownAdapter;
+
 import android.app.DatePickerDialog;
 import android.content.Intent;
 import android.graphics.Color;
@@ -610,12 +612,7 @@ public class ExpenseDetailActivity extends BaseActivity {
         for (SupplierEntity supplier : allSuppliers) {
             supplierNames.add(supplier.getName() + " (" + supplier.getType().getDisplayName() + ")");
         }
-        ArrayAdapter<String> supplierAdapter = new ArrayAdapter<>(
-                this,
-                android.R.layout.simple_dropdown_item_1line,
-                supplierNames
-        );
-        etSupplier.setAdapter(supplierAdapter);
+        SupplierDropdownAdapter.attach(etSupplier, supplierNames);
 
         // Setup batch dropdown
         List<String> batchDisplayNames = new ArrayList<>();

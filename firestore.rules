@@ -172,11 +172,22 @@ service cloud.firestore {
           'qualityGrade', 'intakeGrade', 'intakeRcnQualityScore', 'qualityScore', 'rcnQualityScore',
           'korGPerKg', 'korSampleGrams', 'korKernelGrams', 'mouldyRate', 'immatureRate',
           'insectDamagedRate', 'shrivelledRate', 'foreignMatter', 'dryingMethod', 'inspectionDate',
-          'inspectedBy', 'notes', 'updatedAt'])
+          'inspectedBy', 'notes', 'purchasePricePerKgFcfa', 'purchaseAmountFcfa', 'updatedAt'])
         && (resource.data.get('inspectionDate', 0) == 0 || changes.size() == 0)
         && d.get('inspectionDate', 0) > 0 && d.get('korGPerKg', 0) > 0
         && d.get('intakeGrade', '') in ['PREMIUM', 'STANDARD', 'REJECT']
-        && d.get('qualityGrade', '') == d.get('intakeGrade', '');
+        && d.get('qualityGrade', '') == d.get('intakeGrade', '')
+        // Keep in parity with FirebaseManager.updateRcnIntake's exact payload.
+        && d.get('purchasePricePerKgFcfa', 0) is int && d.purchasePricePerKgFcfa >= 0
+        && d.get('purchaseAmountFcfa', 0) is int && d.purchaseAmountFcfa >= 0
+        && (resource.data.get('purchasePricePerKgFcfa', 0) <= 0
+          || d.purchasePricePerKgFcfa == resource.data.purchasePricePerKgFcfa)
+        && (resource.data.get('purchaseAmountFcfa', 0) <= 0
+          || d.purchaseAmountFcfa == resource.data.purchaseAmountFcfa)
+        && (d.intakeGrade == 'REJECT' && d.purchasePricePerKgFcfa == 0 && d.purchaseAmountFcfa == 0
+          || d.purchasePricePerKgFcfa > 0
+            && math.abs(d.purchaseAmountFcfa
+              - math.round(resource.data.weightKg * d.purchasePricePerKgFcfa)) <= 1);
     }
     function validRcnKernelQc(farmId) {
       let d = request.resource.data;

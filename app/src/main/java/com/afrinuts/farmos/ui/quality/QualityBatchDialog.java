@@ -1,5 +1,7 @@
 package com.afrinuts.farmos.ui.quality;
 
+import com.afrinuts.farmos.ui.suppliers.SupplierDropdownAdapter;
+
 import static android.content.ContentValues.TAG;
 
 import android.app.DatePickerDialog;
@@ -380,12 +382,7 @@ public class QualityBatchDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFr
                                     supplier.getType().getDisplayName() + ")");
                         }
 
-                        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                                requireContext(),
-                                android.R.layout.simple_dropdown_item_1line,
-                                supplierNames
-                        );
-                        etSupplier.setAdapter(adapter);
+                        SupplierDropdownAdapter.attach(etSupplier, supplierNames);
                     });
                 }
             }

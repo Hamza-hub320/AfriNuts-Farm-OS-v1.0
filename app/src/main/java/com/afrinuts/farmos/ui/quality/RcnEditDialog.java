@@ -1,5 +1,7 @@
 package com.afrinuts.farmos.ui.quality;
 
+import com.afrinuts.farmos.ui.suppliers.SupplierDropdownAdapter;
+
 import android.app.DatePickerDialog;
 import android.app.Dialog;
 import android.os.Bundle;
@@ -298,8 +300,7 @@ public class RcnEditDialog extends com.afrinuts.farmos.ui.farm.FarmDialogFragmen
                 for (SupplierEntity s : suppliers) {
                     names.add(s.getName() + " (" + s.getType().getDisplayName() + ")");
                 }
-                etSupplier.setAdapter(new ArrayAdapter<>(requireContext(),
-                        android.R.layout.simple_dropdown_item_1line, names));
+                SupplierDropdownAdapter.attach(etSupplier, names);
                 etSupplier.setOnItemClickListener((p, view, pos, id) -> {
                     existing.setSupplierId(suppliers.get(pos).getId());
                     existing.setSupplierName(suppliers.get(pos).getName());

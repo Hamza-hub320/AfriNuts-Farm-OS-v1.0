@@ -1,5 +1,7 @@
 package com.afrinuts.farmos.ui.expenses;
 
+import com.afrinuts.farmos.ui.suppliers.SupplierDropdownAdapter;
+
 import android.app.DatePickerDialog;
 import android.app.Dialog;
 import android.os.Bundle;
@@ -392,12 +394,7 @@ public class AddExpenseDialog extends FarmDialogFragment {
 
             if (getActivity() != null) {
                 getActivity().runOnUiThread(() -> {
-                    ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                            requireContext(),
-                            android.R.layout.simple_dropdown_item_1line,
-                            supplierNames
-                    );
-                    etSupplier.setAdapter(adapter);
+                    SupplierDropdownAdapter.attach(etSupplier, supplierNames);
 
                     etSupplier.setOnItemClickListener((parent, view, position, id) -> {
                         SupplierEntity selectedSupplier = supplierList.get(position);
