@@ -1686,21 +1686,64 @@ public class FirestoreSyncManager {
                                         }
                                     }
 
-                                    BatchTraceabilityEntity localTraceability =
-                                            database.batchTraceabilityDao()
-                                                    .getById(remoteTraceability.getId());
+                                    BatchTraceabilityEntity localTraceability = database.batchTraceabilityDao()
+                                            .getById(remoteTraceability.getId());
+                                    if (localTraceability == null && remoteTraceability.getQualityBatchId() != null) {
+                                        localTraceability = database.batchTraceabilityDao()
+                                                .getByQualityBatchId(remoteTraceability.getQualityBatchId());
+                                    }
+                                    if (localTraceability == null && remoteTraceability.getBatchNumber() != null) {
+                                        localTraceability = database.batchTraceabilityDao()
+                                                .getByBatchNumber(remoteTraceability.getBatchNumber());
+                                    }
 
                                     isApplyingRemoteUpdate = true;
+                                    boolean uploadLocalCanonicalCode = false;
                                     try {
                                         if (localTraceability == null) {
                                             database.batchTraceabilityDao().insert(remoteTraceability);
                                             Log.d(TAG, "➕ New traceability: " + remoteTraceability.getBatchNumber());
-                                        } else if (remoteTraceability.getUpdatedAt() > localTraceability.getUpdatedAt()) {
-                                            database.batchTraceabilityDao().update(remoteTraceability);
-                                            Log.d(TAG, "📥 Updated traceability: " + remoteTraceability.getBatchNumber());
                                         } else {
-                                            Log.d(TAG, "⏭️ Skipped traceability (local newer): " +
-                                                    remoteTraceability.getBatchNumber());
+                                            remoteTraceability.setId(localTraceability.getId());
+                                            String serverCode = remoteTraceability.getVerificationCode();
+                                            String localCode = localTraceability.getVerificationCode();
+                                            boolean serverHasCode = hasText(serverCode);
+                                            boolean localHasCode = hasText(localCode);
+                                            if (serverHasCode && localHasCode && !serverCode.equals(localCode)) {
+                                                Log.w(TAG, "Server verification code won identity merge for "
+                                                        + remoteTraceability.getBatchNumber());
+                                            }
+                                            if (serverHasCode) {
+                                                // Verification identity is canonical on the server even when
+                                                // this device has a newer unrelated local edit.
+                                                if (remoteTraceability.getUpdatedAt() > localTraceability.getUpdatedAt()) {
+                                                    database.batchTraceabilityDao().update(remoteTraceability);
+                                                } else {
+                                                    copySignature(remoteTraceability, localTraceability);
+                                                    database.batchTraceabilityDao().update(localTraceability);
+                                                }
+                                                Log.d(TAG, "📥 Merged canonical server verification identity: "
+                                                        + remoteTraceability.getBatchNumber());
+                                            } else if (localHasCode) {
+                                                // If the server has no code, preserve the existing device code
+                                                // and enqueue it once as the canonical value.
+                                                if (remoteTraceability.getUpdatedAt() > localTraceability.getUpdatedAt()) {
+                                                    copySignature(localTraceability, remoteTraceability);
+                                                    remoteTraceability.setSynced(false);
+                                                    database.batchTraceabilityDao().update(remoteTraceability);
+                                                    localTraceability = remoteTraceability;
+                                                } else {
+                                                    localTraceability.setSynced(false);
+                                                    database.batchTraceabilityDao().update(localTraceability);
+                                                }
+                                                uploadLocalCanonicalCode = true;
+                                            } else if (remoteTraceability.getUpdatedAt() > localTraceability.getUpdatedAt()) {
+                                                database.batchTraceabilityDao().update(remoteTraceability);
+                                                Log.d(TAG, "📥 Updated traceability: " + remoteTraceability.getBatchNumber());
+                                            } else {
+                                                Log.d(TAG, "⏭️ Skipped traceability (local newer): "
+                                                        + remoteTraceability.getBatchNumber());
+                                            }
                                         }
                                         mergeCachedTraceFinance("batch", remoteTraceability.getId());
                                     } catch (android.database.sqlite.SQLiteConstraintException e) {
@@ -1708,6 +1751,12 @@ public class FirestoreSyncManager {
                                                 + " rejected by FK constraint — skipped", e);
                                     } finally {
                                         isApplyingRemoteUpdate = false;
+                                    }
+                                    if (uploadLocalCanonicalCode && localTraceability != null) {
+                                        SyncManager sync = SyncManager.getInstance(appContext);
+                                        sync.queueForSync("batch_traceability", localTraceability.getId(),
+                                                com.afrinuts.farmos.data.local.entity.SyncEntity.SyncAction.UPDATE);
+                                        sync.triggerAutoSync();
                                     }
                                     break;
 
@@ -2065,6 +2114,17 @@ public class FirestoreSyncManager {
                         }
                     });
                 });
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
+    }
+
+    private static void copySignature(BatchTraceabilityEntity from, BatchTraceabilityEntity to) {
+        to.setVerificationCode(from.getVerificationCode());
+        to.setDigitalSignature(from.getDigitalSignature());
+        to.setVerificationUrl(from.getVerificationUrl());
+        to.setSignedAt(from.getSignedAt());
     }
 
     private void listenToProcessingPicks() {

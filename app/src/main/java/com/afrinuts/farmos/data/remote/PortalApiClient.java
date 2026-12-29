@@ -57,6 +57,18 @@ public class PortalApiClient {
         public final String companyName;
         public final String contactPerson;
         public final String destination;
+        public final String saleState;
+        public final boolean approved;
+        public final boolean pendingAssignment;
+        public final boolean saleOffered;
+        public final boolean upfrontWaived;
+        public final String invoiceNumber;
+        public final long approvedAt;
+        public final long expectedUpfront;
+        public final long receivedUpfront;
+        public final long dispatchedAt;
+        public final long receivedAt;
+        public final long deliveredAt;
 
         public AcceptedOffer(
                 String buyerName,
@@ -66,7 +78,19 @@ public class PortalApiClient {
                 String paymentTerms,
                 String companyName,
                 String contactPerson,
-                String destination
+                String destination,
+                String saleState,
+                boolean approved,
+                boolean pendingAssignment,
+                boolean saleOffered,
+                boolean upfrontWaived,
+                String invoiceNumber,
+                long approvedAt,
+                long expectedUpfront,
+                long receivedUpfront,
+                long dispatchedAt,
+                long receivedAt,
+                long deliveredAt
         ) {
             this.buyerName = buyerName;
             this.buyerEmail = buyerEmail;
@@ -76,6 +100,18 @@ public class PortalApiClient {
             this.companyName = companyName;
             this.contactPerson = contactPerson;
             this.destination = destination;
+            this.saleState = saleState;
+            this.approved = approved;
+            this.pendingAssignment = pendingAssignment;
+            this.saleOffered = saleOffered;
+            this.upfrontWaived = upfrontWaived;
+            this.invoiceNumber = invoiceNumber;
+            this.approvedAt = approvedAt;
+            this.expectedUpfront = expectedUpfront;
+            this.receivedUpfront = receivedUpfront;
+            this.dispatchedAt = dispatchedAt;
+            this.receivedAt = receivedAt;
+            this.deliveredAt = deliveredAt;
         }
     }
 
@@ -208,7 +244,8 @@ public class PortalApiClient {
             @Override
             public void onSuccess(JsonObject response) {
                 if (!response.has("offer") || response.get("offer").isJsonNull()) {
-                    callback.onSuccess(null);
+                    callback.onSuccess(response.has("saleState") && response.get("saleState").isJsonObject()
+                            ? acceptedOfferFromJson(null, new JsonObject(), response.getAsJsonObject("saleState")) : null);
                     return;
                 }
 
@@ -216,7 +253,14 @@ public class PortalApiClient {
                 JsonObject buyer = response.has("buyer") && response.get("buyer").isJsonObject()
                         ? response.getAsJsonObject("buyer")
                         : new JsonObject();
-                callback.onSuccess(new AcceptedOffer(
+                callback.onSuccess(acceptedOfferFromJson(offer, buyer,
+                        response.has("saleState") && response.get("saleState").isJsonObject()
+                                ? response.getAsJsonObject("saleState") : new JsonObject()));
+            }
+
+            private AcceptedOffer acceptedOfferFromJson(JsonObject offer, JsonObject buyer, JsonObject state) {
+                if (offer == null) offer = new JsonObject();
+                return new AcceptedOffer(
                         stringValue(offer, "buyerName"),
                         stringValue(offer, "buyerEmail"),
                         stringValue(offer, "buyerId"),
@@ -225,8 +269,20 @@ public class PortalApiClient {
                         stringValue(buyer, "companyName"),
                         stringValue(offer, "contactPerson") != null
                                 ? stringValue(offer, "contactPerson") : stringValue(buyer, "contactPerson"),
-                        stringValue(offer, "destination")
-                ));
+                        stringValue(offer, "destination"),
+                        stringValue(state, "state"),
+                        booleanValue(state, "approved"),
+                        booleanValue(state, "pendingAssignment"),
+                        booleanValue(state, "saleOffered"),
+                        booleanValue(state, "upfrontWaived"),
+                        stringValue(state, "invoiceNumber"),
+                        longValue(state, "approvedAt"),
+                        longValue(state, "expectedUpfront"),
+                        longValue(state, "receivedUpfront"),
+                        longValue(state, "dispatchedAt"),
+                        longValue(state, "receivedAt"),
+                        longValue(state, "deliveredAt")
+                );
             }
 
             @Override
@@ -523,6 +579,22 @@ public class PortalApiClient {
                     ? object.get(key).getAsDouble() : 0;
         } catch (Exception ignored) {
             return 0;
+        }
+    }
+
+    private static long longValue(JsonObject object, String key) {
+        try {
+            return object.has(key) && !object.get(key).isJsonNull() ? object.get(key).getAsLong() : 0L;
+        } catch (Exception ignored) {
+            return 0L;
+        }
+    }
+
+    private static boolean booleanValue(JsonObject object, String key) {
+        try {
+            return object.has(key) && !object.get(key).isJsonNull() && object.get(key).getAsBoolean();
+        } catch (Exception ignored) {
+            return false;
         }
     }
 }

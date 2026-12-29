@@ -322,8 +322,9 @@ public class BatchTraceabilityRepository extends BaseRepository {
     public void updateTraceability(BatchTraceabilityEntity traceability, RepositoryCallback<Boolean> callback) {
         executor.execute(() -> {
             try {
-                // ✅ Regenerate signature before update
-                regenerateSignature(traceability);
+                // Verification identity is minted once. A legacy row with no code is backfilled
+                // on its first internal save; ordinary shipping/document edits never rotate it.
+                backfillSignatureIfMissing(traceability);
 
                 database.batchTraceabilityDao().update(traceability);
                 Log.d(TAG, "Traceability updated: " + traceability.getBatchNumber());
@@ -346,9 +347,9 @@ public class BatchTraceabilityRepository extends BaseRepository {
         });
     }
 
-    // ✅ Add this method to regenerate signature
-    private void regenerateSignature(BatchTraceabilityEntity traceability) {
-        if (traceability == null) return;
+    private void backfillSignatureIfMissing(BatchTraceabilityEntity traceability) {
+        if (traceability == null || (traceability.getVerificationCode() != null
+                && !traceability.getVerificationCode().trim().isEmpty())) return;
 
         try {
             // Build data map from traceability fields
@@ -376,7 +377,7 @@ public class BatchTraceabilityRepository extends BaseRepository {
             traceability.setVerificationUrl(verificationUrl);
             traceability.setSignedAt(System.currentTimeMillis());
 
-            Log.d(TAG, "✅ Regenerated signature for: " + traceability.getBatchNumber());
+            Log.i(TAG, "Backfilled one-time verification identity for legacy trace: " + traceability.getBatchNumber());
 
         } catch (Exception e) {
             Log.e(TAG, "Error regenerating signature", e);

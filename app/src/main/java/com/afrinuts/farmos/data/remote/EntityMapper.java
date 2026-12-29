@@ -1676,6 +1676,9 @@ public class EntityMapper {
 
         // ✅ Add verification code
         map.put("verificationCode", traceability.getVerificationCode());
+        map.put("digitalSignature", traceability.getDigitalSignature());
+        map.put("verificationUrl", traceability.getVerificationUrl());
+        map.put("signedAt", traceability.getSignedAt());
 
         // ✅ Use sustainabilityMetrics instead of sustainabilityMetricsId
         map.put("sustainabilityMetrics", traceability.getSustainabilityMetrics());
@@ -1718,6 +1721,9 @@ public class EntityMapper {
 
             // ✅ Read verification code
             String verificationCode = doc.getString("verificationCode");
+            String digitalSignature = doc.getString("digitalSignature");
+            String verificationUrl = doc.getString("verificationUrl");
+            long signedAt = getLongSafe(doc, "signedAt");
 
             // ✅ Read sustainabilityMetrics instead of sustainabilityMetricsId
             String sustainabilityMetrics = doc.getString("sustainabilityMetrics");
@@ -1776,6 +1782,9 @@ public class EntityMapper {
 
             // ✅ Set verification code
             traceability.setVerificationCode(verificationCode);
+            traceability.setDigitalSignature(digitalSignature);
+            traceability.setVerificationUrl(verificationUrl);
+            traceability.setSignedAt(signedAt);
 
             // ✅ Set sustainabilityMetrics
             traceability.setSustainabilityMetrics(sustainabilityMetrics);

@@ -1212,7 +1212,7 @@ public class FinanceHubActivity extends BaseHubActivity {
     private View attentionCard(JsonObject sale){
         boolean blocked=attentionBlocked(sale);
         int accent=blocked?0xff80601d:0xffb3402a;
-        int tint=blocked?SAND:RED;
+        int tint=blocked?BUTTON_SAND:RED;
         long days=FinanceDisplay.overdueDays(sale);
         long amount=blocked?Math.max(0,FinanceDisplay.number(sale,"expectedUpfront")-FinanceDisplay.number(sale,"received")):FinanceDisplay.number(sale,"outstanding");
         LinearLayout surface=card(0xfffafafa);
@@ -2018,7 +2018,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         pills.addView(detailPill(state,resolved?GREEN:dispatch?0xff80601d:0xffb3402a,
             resolved?0xffdcece2:dispatch?AMBER:RED,false));
         if(FinanceDisplay.flag(sale,"isSimulation")){
-            TextView sim=detailPill("SIM",MUTED,SAND,false);
+            TextView sim=detailPill("SIM",MUTED,BUTTON_SAND,false);
             LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-2,-2);sp.leftMargin=dp(6);pills.addView(sim,sp);
         }
         LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,-2);pp.topMargin=dp(16);hero.addView(pills,pp);
@@ -2274,7 +2274,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         int icon=reverse?R.drawable.ic_audit_reverse:waiver||kind.contains("BLOCKED")?R.drawable.ic_audit_warning:receipt?R.drawable.ic_audit_receipt:
             kind.contains("APPROV")?R.drawable.ic_audit_shield:R.drawable.ic_audit_document;
         int tint=reverse?0xffb3402a:waiver||kind.contains("BLOCKED")?0xff80601d:GREEN;
-        int tintBg=reverse?RED:waiver||kind.contains("BLOCKED")?SAND:0xffdcece2;
+        int tintBg=reverse?RED:waiver||kind.contains("BLOCKED")?BUTTON_SAND:0xffdcece2;
         LinearLayout line=row();line.setGravity(Gravity.TOP);line.setPadding(0,dp(12),0,dp(12));
         ImageView glyph=new ImageView(this);glyph.setImageResource(icon);glyph.setColorFilter(tint);
         glyph.setBackground(bg(tintBg,12));glyph.setPadding(dp(9),dp(9),dp(9),dp(9));

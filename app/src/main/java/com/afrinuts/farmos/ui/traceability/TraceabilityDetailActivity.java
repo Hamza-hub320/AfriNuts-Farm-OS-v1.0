@@ -70,8 +70,17 @@ public class TraceabilityDetailActivity extends BaseActivity {
     private boolean qualityDisposed;
     private boolean physicallyDispatched;
     private long physicalDispatchAt;
-    private boolean acceptedOfferLookupStarted;
+    private boolean acceptedOfferLookupInFlight;
     private boolean acceptedOfferFound;
+    private boolean saleStatusAvailable;
+    private long acceptedOfferLookupAt;
+    private String saleState;
+    private boolean saleApproved;
+    private boolean pendingAssignment;
+    private boolean saleOffered;
+    private boolean upfrontWaived;
+    private long expectedUpfront;
+    private long receivedUpfront;
     private String acceptedBuyerDisplay;
     private String acceptedDestinationDisplay;
 
@@ -387,23 +396,24 @@ public class TraceabilityDetailActivity extends BaseActivity {
                 : planned ? traceability.getFormattedExportDate() : "Not set");
         TextView exportDateLabel = findViewById(R.id.tvShippingExportDateLabel);
         if (exportDateLabel != null) exportDateLabel.setText(physicallyDispatched ? "Export date" : "Planned export date");
-        tvExportStatus.setText(com.afrinuts.farmos.utils.ShipmentStatus.label(held, physicallyDispatched, planned, acceptedOfferFound));
+        tvExportStatus.setText(currentShipmentStatus(held));
         tvExportStatus.setVisibility(View.VISIBLE);
         tvExportStatus.setTextColor(0xFFFFFFFF);
+        tvExportStatus.setOnClickListener(v -> {
+            if (!saleStatusAvailable && !physicallyDispatched && !acceptedOfferLookupInFlight) {
+                acceptedOfferLookupAt = 0;
+                loadAcceptedOfferDisplayFallback();
+            }
+        });
 
         // ✅ Buyer
-        if (traceability.getBuyer() != null && !traceability.getBuyer().trim().isEmpty()) {
-            tvBuyerShipping.setText(traceability.getBuyer());
-        } else {
-            tvBuyerShipping.setText(acceptedBuyerDisplay == null ? "Not set" : acceptedBuyerDisplay);
-        }
+        String displayBuyer = hasText(traceability.getBuyer()) ? traceability.getBuyer() : acceptedBuyerDisplay;
+        tvBuyerShipping.setText(displayBuyer == null ? "Not set" : displayBuyer);
 
         // Destination
-        if (traceability.getDestination() != null && !traceability.getDestination().trim().isEmpty()) {
-            tvShippingDestination.setText(traceability.getDestination());
-        } else {
-            tvShippingDestination.setText(acceptedDestinationDisplay == null ? "Not set" : acceptedDestinationDisplay);
-        }
+        String displayDestination = hasText(traceability.getDestination()) ? traceability.getDestination() : acceptedDestinationDisplay;
+        tvShippingDestination.setText(displayDestination == null ? "Not set" : displayDestination);
+        updateHeroSummary(displayBuyer, displayDestination, held);
         loadAcceptedOfferDisplayFallback();
 
         // ✅ Certifications
@@ -451,24 +461,72 @@ public class TraceabilityDetailActivity extends BaseActivity {
     }
 
     private void loadAcceptedOfferDisplayFallback() {
-        if (acceptedOfferLookupStarted || traceability == null
+        if (acceptedOfferLookupInFlight || traceability == null
                 || !com.afrinuts.farmos.utils.AccessMap.canSetExport(sessionManager.getUserRole(), sessionManager.getBusinessRoles())
-                || (hasText(traceability.getBuyer()) && hasText(traceability.getDestination()))) return;
-        acceptedOfferLookupStarted = true;
+                || System.currentTimeMillis() - acceptedOfferLookupAt < 30_000L) return;
+        acceptedOfferLookupInFlight = true;
+        acceptedOfferLookupAt = System.currentTimeMillis();
         String batchNumber = traceability.getBatchNumber();
         new com.afrinuts.farmos.data.remote.PortalApiClient().getAcceptedOffer(batchNumber,
                 new com.afrinuts.farmos.data.remote.PortalApiClient.AcceptedOfferCallback() {
                     @Override public void onSuccess(com.afrinuts.farmos.data.remote.PortalApiClient.AcceptedOffer offer) {
-                        if (offer == null || isFinishing() || isDestroyed() || traceability == null
+                        if (isFinishing() || isDestroyed() || traceability == null
                                 || !batchNumber.equals(traceability.getBatchNumber())) return;
-                        acceptedOfferFound = true;
-                        acceptedBuyerDisplay = offer.companyName != null && !offer.companyName.trim().isEmpty()
-                                ? offer.companyName : hasText(offer.buyerName) ? offer.buyerName : offer.contactPerson;
-                        acceptedDestinationDisplay = offer.destination;
-                        runOnUiThread(() -> displayShippingData());
+                        acceptedOfferLookupInFlight = false;
+                        saleStatusAvailable = offer != null;
+                        if (offer != null) {
+                            acceptedOfferFound = offer.saleOffered || offer.approved || hasText(offer.saleState);
+                            saleState = offer.saleState;
+                            saleApproved = offer.approved;
+                            pendingAssignment = offer.pendingAssignment;
+                            saleOffered = offer.saleOffered;
+                            upfrontWaived = offer.upfrontWaived;
+                            expectedUpfront = offer.expectedUpfront;
+                            receivedUpfront = offer.receivedUpfront;
+                            if (!hasText(traceability.getBuyer())) {
+                                acceptedBuyerDisplay = hasText(offer.companyName) ? offer.companyName
+                                        : hasText(offer.buyerName) ? offer.buyerName : offer.contactPerson;
+                            }
+                            if (!hasText(traceability.getDestination())) acceptedDestinationDisplay = offer.destination;
+                        }
+                        runOnUiThread(() -> {
+                            if (traceability != null) {
+                                updateHeroSummary(hasText(traceability.getBuyer()) ? traceability.getBuyer() : acceptedBuyerDisplay,
+                                        hasText(traceability.getDestination()) ? traceability.getDestination() : acceptedDestinationDisplay,
+                                        isHeldOrDisposed());
+                                displayShippingData();
+                            }
+                        });
                     }
-                    @Override public void onError(String message) { /* Keep local screen usable; Not set remains honest. */ }
+                    @Override public void onError(String message) {
+                        acceptedOfferLookupInFlight = false;
+                        runOnUiThread(() -> {
+                            if (traceability != null) displayShippingData();
+                        });
+                    }
                 });
+    }
+
+    private String currentShipmentStatus(boolean held) {
+        return com.afrinuts.farmos.utils.ShipmentStatus.label(held, physicallyDispatched,
+                saleStatusAvailable, saleState, saleApproved, pendingAssignment, saleOffered,
+                upfrontWaived, expectedUpfront, receivedUpfront);
+    }
+
+    private void updateHeroSummary(String buyer, String destination, boolean held) {
+        if (traceability == null || tvHeroSubtitle == null) return;
+        String product = com.afrinuts.farmos.utils.DisplayProductType.kernel(qualityBatch, traceability, displayPacked) ? "Kernel" : "RCN";
+        String date = physicallyDispatched ? formatShipmentDate(physicalDispatchAt) : traceability.getFormattedProcessingDate();
+        tvHeroSubtitle.setText(product + " · " + (hasText(buyer) ? buyer : "Buyer not set") + " · "
+                + (hasText(destination) ? destination : "Destination not set") + " · " + date);
+        tvStatus.setText("• " + currentShipmentStatus(held));
+        boolean deliveredOrDispatched = saleStatusAvailable && ("DELIVERED".equalsIgnoreCase(saleState)
+                || "DISPATCHED".equalsIgnoreCase(saleState));
+        tvStatus.setBackgroundResource(held ? R.drawable.bg_traceability_status_held
+                : deliveredOrDispatched || physicallyDispatched ? R.drawable.bg_traceability_status_exported
+                : R.drawable.bg_traceability_status_processing);
+        tvStatus.setTextColor(held ? 0xFFB3402A : deliveredOrDispatched || physicallyDispatched
+                ? 0xFF0A5530 : 0xFF8A6414);
     }
 
     private boolean hasText(String value) { return value != null && !value.trim().isEmpty(); }
@@ -484,6 +542,14 @@ public class TraceabilityDetailActivity extends BaseActivity {
 
     private void showHeldMessage() {
         Toast.makeText(this, "Held — quality investigation", Toast.LENGTH_LONG).show();
+    }
+
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        acceptedOfferLookupAt = 0;
+        if (traceability != null) displayTraceabilityData();
     }
 
 
