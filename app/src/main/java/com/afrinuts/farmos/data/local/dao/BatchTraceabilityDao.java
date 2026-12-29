@@ -75,10 +75,6 @@ public interface BatchTraceabilityDao {
     @Query("SELECT * FROM batch_traceability WHERE farmId = :farmId ORDER BY processingDate DESC")
     LiveData<List<BatchTraceabilityEntity>> getByFarmIdLiveData(long farmId);
 
-    // Get exported batches
-    @Query("SELECT * FROM batch_traceability WHERE exportDate IS NOT NULL ORDER BY exportDate DESC")
-    List<BatchTraceabilityEntity> getExportedBatches();
-
     // Get batches by date range
     @Query("SELECT * FROM batch_traceability WHERE processingDate BETWEEN :startDate AND :endDate ORDER BY processingDate DESC")
     List<BatchTraceabilityEntity> getBatchesInDateRange(long startDate, long endDate);
@@ -94,9 +90,6 @@ public interface BatchTraceabilityDao {
     // Statistics
     @Query("SELECT COUNT(*) FROM batch_traceability WHERE farmId = :farmId")
     int getTotalCount(long farmId);
-
-    @Query("SELECT COUNT(*) FROM batch_traceability WHERE farmId = :farmId AND exportDate IS NOT NULL")
-    int getExportedCount(long farmId);
 
     @Query("SELECT SUM(weightKg) FROM batch_traceability WHERE farmId = :farmId")
     double getTotalWeight(long farmId);

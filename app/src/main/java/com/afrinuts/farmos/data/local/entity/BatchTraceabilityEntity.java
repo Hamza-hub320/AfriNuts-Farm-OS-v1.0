@@ -538,6 +538,8 @@ public class BatchTraceabilityEntity {
         return "https://www.afrinutsexport.com/trace?batchId=" + batchNumber;
     }
 
+    /** Planned export date only. Do not use this value as dispatch/export status. */
+    @Deprecated
     public boolean isExported() {
         return exportDate != null && exportDate > 0;
     }

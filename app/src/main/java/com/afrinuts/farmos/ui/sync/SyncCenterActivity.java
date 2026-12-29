@@ -193,7 +193,10 @@ public class SyncCenterActivity extends BaseActivity {
             TextView reason = text(item.getErrorMessage(), 11.5f, MUTED, false);
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.topMargin = dp(3); textCol.addView(reason, rp);
         }
-        TextView pill = text(item.getStatus() == SyncEntity.SyncStatus.FAILED ? "Failed" : "Waiting", 12, item.getStatus() == SyncEntity.SyncStatus.FAILED ? RED : 0xFF7A5F22, true);
+        boolean deferred = com.afrinuts.farmos.data.sync.SyncQueueCounts.isDeferredForAuthorizedAccount(item);
+        TextView pill = text(item.getStatus() == SyncEntity.SyncStatus.FAILED ? "Failed"
+                : deferred ? "Waiting for an authorized account" : "Waiting", 12,
+                item.getStatus() == SyncEntity.SyncStatus.FAILED ? RED : 0xFF7A5F22, true);
         pill.setPadding(dp(12), dp(7), dp(12), dp(7));
         pill.setBackground(makeShape(item.getStatus() == SyncEntity.SyncStatus.FAILED ? 0xFFF8E4DD : 0xFFF3EAD8, 999, Color.TRANSPARENT));
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2); pp.leftMargin = dp(8); row.addView(pill, pp);

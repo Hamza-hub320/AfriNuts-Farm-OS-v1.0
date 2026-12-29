@@ -69,6 +69,11 @@ public class TraceabilityDetailActivity extends BaseActivity {
     private boolean displayPacked;
     private boolean qualityDisposed;
     private boolean physicallyDispatched;
+    private long physicalDispatchAt;
+    private boolean acceptedOfferLookupStarted;
+    private boolean acceptedOfferFound;
+    private String acceptedBuyerDisplay;
+    private String acceptedDestinationDisplay;
 
     private AppDatabase database;
     private BatchTraceabilityRepository repository;
@@ -348,6 +353,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
     }
 
     private void showEditShippingDialog() {
+        if (!com.afrinuts.farmos.utils.AccessMap.canSetExport(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) return;
         if (isHeldOrDisposed()) { showHeldMessage(); return; }
         EditShippingDialog dialog = EditShippingDialog.newInstance(traceability.getId());
         dialog.setOnShippingUpdatedListener(() -> {
@@ -359,6 +365,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
     }
 
     private void showUploadDocumentsDialog() {
+        if (!com.afrinuts.farmos.utils.AccessMap.canSetExport(sessionManager.getUserRole(), sessionManager.getBusinessRoles())) return;
         if (isHeldOrDisposed()) { showHeldMessage(); return; }
         UploadDocumentDialog dialog = UploadDocumentDialog.newInstance(traceability.getId());
         dialog.setOnDocumentUploadedListener(() -> {
@@ -375,35 +382,29 @@ public class TraceabilityDetailActivity extends BaseActivity {
 
         layoutShipping.setVisibility(View.VISIBLE);
 
-        // Export Date
-        if (traceability.getExportDate() != null && traceability.getExportDate() > 0) {
-            tvShippingExportDate.setText(traceability.getFormattedExportDate());
-            tvExportStatus.setText("Exported");
-            tvExportStatus.setTextColor(0xFFFFFFFF);
-            tvExportStatus.setVisibility(View.VISIBLE);
-        } else {
-            tvShippingExportDate.setText("Not set");
-            tvExportStatus.setText(held ? "Held — quality investigation" : "Pending");
-            tvExportStatus.setVisibility(View.VISIBLE);
-        }
-        if (held) {
-            tvExportStatus.setText("Held — quality investigation");
-        }
+        boolean planned = traceability.getExportDate() != null && traceability.getExportDate() > 0;
+        tvShippingExportDate.setText(physicallyDispatched ? formatShipmentDate(physicalDispatchAt)
+                : planned ? traceability.getFormattedExportDate() : "Not set");
+        TextView exportDateLabel = findViewById(R.id.tvShippingExportDateLabel);
+        if (exportDateLabel != null) exportDateLabel.setText(physicallyDispatched ? "Export date" : "Planned export date");
+        tvExportStatus.setText(com.afrinuts.farmos.utils.ShipmentStatus.label(held, physicallyDispatched, planned, acceptedOfferFound));
+        tvExportStatus.setVisibility(View.VISIBLE);
         tvExportStatus.setTextColor(0xFFFFFFFF);
 
         // ✅ Buyer
-        if (traceability.getBuyer() != null && !traceability.getBuyer().isEmpty()) {
+        if (traceability.getBuyer() != null && !traceability.getBuyer().trim().isEmpty()) {
             tvBuyerShipping.setText(traceability.getBuyer());
         } else {
-            tvBuyerShipping.setText("Not set");
+            tvBuyerShipping.setText(acceptedBuyerDisplay == null ? "Not set" : acceptedBuyerDisplay);
         }
 
         // Destination
-        if (traceability.getDestination() != null && !traceability.getDestination().isEmpty()) {
+        if (traceability.getDestination() != null && !traceability.getDestination().trim().isEmpty()) {
             tvShippingDestination.setText(traceability.getDestination());
         } else {
-            tvShippingDestination.setText("Not set");
+            tvShippingDestination.setText(acceptedDestinationDisplay == null ? "Not set" : acceptedDestinationDisplay);
         }
+        loadAcceptedOfferDisplayFallback();
 
         // ✅ Certifications
         if (traceability.getCertificationIds() != null && !traceability.getCertificationIds().isEmpty()) {
@@ -437,7 +438,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
         boolean canSetExport = com.afrinuts.farmos.utils.AccessMap.canSetExport(sessionManager.getUserRole(), sessionManager.getBusinessRoles());
         btnSetExportDate.setText("Set Export");
         btnSetExportDate.setVisibility(canSetExport && !held ? View.VISIBLE : View.GONE);
-        if (canEdit && !held) {
+        if (canSetExport && !held) {
             btnEditDestination.setVisibility(View.VISIBLE);
             btnUploadDocuments.setVisibility(View.VISIBLE);
         } else {
@@ -447,6 +448,33 @@ public class TraceabilityDetailActivity extends BaseActivity {
         View edit = findViewById(R.id.btnHeaderEdit);
         if (edit != null) edit.setVisibility(com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole()) && !held ? View.VISIBLE : View.GONE);
         if (btnGenerateDocuments != null) btnGenerateDocuments.setVisibility(com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole()) && !held ? View.VISIBLE : View.GONE);
+    }
+
+    private void loadAcceptedOfferDisplayFallback() {
+        if (acceptedOfferLookupStarted || traceability == null
+                || !com.afrinuts.farmos.utils.AccessMap.canSetExport(sessionManager.getUserRole(), sessionManager.getBusinessRoles())
+                || (hasText(traceability.getBuyer()) && hasText(traceability.getDestination()))) return;
+        acceptedOfferLookupStarted = true;
+        String batchNumber = traceability.getBatchNumber();
+        new com.afrinuts.farmos.data.remote.PortalApiClient().getAcceptedOffer(batchNumber,
+                new com.afrinuts.farmos.data.remote.PortalApiClient.AcceptedOfferCallback() {
+                    @Override public void onSuccess(com.afrinuts.farmos.data.remote.PortalApiClient.AcceptedOffer offer) {
+                        if (offer == null || isFinishing() || isDestroyed() || traceability == null
+                                || !batchNumber.equals(traceability.getBatchNumber())) return;
+                        acceptedOfferFound = true;
+                        acceptedBuyerDisplay = offer.companyName != null && !offer.companyName.trim().isEmpty()
+                                ? offer.companyName : hasText(offer.buyerName) ? offer.buyerName : offer.contactPerson;
+                        acceptedDestinationDisplay = offer.destination;
+                        runOnUiThread(() -> displayShippingData());
+                    }
+                    @Override public void onError(String message) { /* Keep local screen usable; Not set remains honest. */ }
+                });
+    }
+
+    private boolean hasText(String value) { return value != null && !value.trim().isEmpty(); }
+    private String formatShipmentDate(long timestamp) {
+        return timestamp > 0 ? new java.text.SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                .format(new java.util.Date(timestamp)) : traceability.getFormattedExportDate();
     }
 
     private boolean isHeldOrDisposed() {
@@ -485,9 +513,10 @@ public class TraceabilityDetailActivity extends BaseActivity {
                 return;
             }
 
-            physicallyDispatched = traceability.getQualityBatchId() != null
-                    && com.afrinuts.farmos.ui.plant.WarehouseLocationDisplay.dispatched(traceability.getQualityBatchId(),
-                    database.warehouseDao().moves(traceability.getFarmId()));
+            java.util.List<com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity> shipmentMoves = database.warehouseDao().moves(traceability.getFarmId());
+            physicalDispatchAt = traceability.getQualityBatchId() == null ? 0
+                    : com.afrinuts.farmos.ui.plant.WarehouseLocationDisplay.dispatchedAt(traceability.getQualityBatchId(), shipmentMoves);
+            physicallyDispatched = physicalDispatchAt > 0;
             displayPacked = false;
             qualityBatch = null;
             qualityDisposed = false;
@@ -879,6 +908,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
         String insurance = docs.getInsuranceCertificate();
 
         boolean canEditDocuments = com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole());
+        boolean canUploadDocuments = com.afrinuts.farmos.utils.AccessMap.canSetExport(sessionManager.getUserRole(), sessionManager.getBusinessRoles());
         bindDocumentRow(layoutCertificateOfOriginRow, tvCertificateOfOrigin,
                 tvCertificateOfOriginBadge, "Certificate of Origin", origin,
                 "Generate", true, canEditDocuments);
@@ -893,16 +923,16 @@ public class TraceabilityDetailActivity extends BaseActivity {
 
         bindDocumentRow(layoutQualityCertificateRow, tvQualityCertificate,
                 tvQualityCertificateBadge, "Quality certificate", quality,
-                "Upload from lab", false, canEditDocuments);
+                "Upload from lab", false, canUploadDocuments);
         bindDocumentRow(layoutPhytoSanitaryRow, tvPhytoSanitary,
                 tvPhytoSanitaryBadge, "Phytosanitary certificate", phyto,
-                "Upload from government", false, canEditDocuments);
+                "Upload from government", false, canUploadDocuments);
         bindDocumentRow(layoutBillOfLadingRow, tvBillOfLading,
                 tvBillOfLadingBadge, "Bill of lading", bill,
-                "Upload from shipping company", false, canEditDocuments);
+                "Upload from shipping company", false, canUploadDocuments);
         bindDocumentRow(layoutInsuranceCertificateRow, tvInsuranceCertificate,
                 tvInsuranceCertificateBadge, "Insurance certificate", insurance,
-                "Upload from insurer", false, canEditDocuments);
+                "Upload from insurer", false, canUploadDocuments);
 
         displayAdditionalDocuments(docs, canEditDocuments);
     }

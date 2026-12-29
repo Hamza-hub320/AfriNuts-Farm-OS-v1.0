@@ -21,6 +21,12 @@ public final class WarehouseLocationDisplay {
                 && m.getFromCode().startsWith("DSP-") && m.getToCode()==null)return true;
         return false;
     }
+    public static long dispatchedAt(long batchId,List<WarehouseMoveEntity> moves) {
+        long latest=0;
+        if(moves!=null)for(WarehouseMoveEntity m:moves)if(m.getBatchId()==batchId && m.getFromCode()!=null
+                && m.getFromCode().startsWith("DSP-") && m.getToCode()==null)latest=Math.max(latest,m.getMovedAt());
+        return latest;
+    }
     static String stockLocation(QualityBatchEntity batch,List<WarehousePartEntity> parts,
                                 List<WarehouseLocationEntity> bins,boolean packed,boolean detail) {
         if(!packed)return location(batch,parts,detail);

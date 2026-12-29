@@ -471,7 +471,7 @@ public class SyncManager {
             ExplicitSyncRetry.Result result = ExplicitSyncRetry.run(farmId, online, syncWhenEmpty,
                     new ExplicitSyncRetry.Queue() {
                         @Override public int retryPermissionFailures(String id) {
-                            return database.syncDao().retryPermissionFailures(id);
+                            return retryPermissionFailuresForCurrentRole(id);
                         }
                         @Override public int getPendingCount() {
                             return database.syncDao().getPendingCount();
@@ -482,6 +482,64 @@ public class SyncManager {
                         result.online, result.farmReady));
             }
         }, "explicit-sync-retry").start();
+    }
+
+    private int retryPermissionFailuresForCurrentRole(String farmId) {
+        SessionManager session = new SessionManager(context);
+        int retried = 0;
+        for (SyncEntity item : database.syncDao().getPendingSyncItems()) {
+            if (!farmId.equals(item.getFarmId()) || item.getStatus() != SyncEntity.SyncStatus.FAILED
+                    || !SyncPermissionPolicy.isPermissionMessage(item.getErrorMessage())
+                    || !canCurrentRoleWrite(item, session)) continue;
+            item.setStatus(SyncEntity.SyncStatus.PENDING);
+            item.setErrorMessage(null);
+            item.setAttemptCount(0);
+            database.syncDao().update(item);
+            retried++;
+        }
+        return retried;
+    }
+
+    private boolean canCurrentRoleWrite(SyncEntity item, SessionManager session) {
+        com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = session.getUserRole();
+        if (role == null) return false;
+        String type = item.getEntityType();
+        if ("accounting_journal".equals(type) || "accounting_account".equals(type)
+                || "revenues".equals(type) || "expenses".equals(type)) {
+            String capacity = com.afrinuts.farmos.utils.AccessMap.financeCapacity(role, session.getBusinessRoles());
+            return "CEO".equals(capacity) || "CFO".equals(capacity);
+        }
+        if ("integrity_finding".equals(type)) {
+            com.afrinuts.farmos.data.local.entity.IntegrityFindingEntity finding = database.integrityFindingDao().getById(item.getEntityId());
+            return SyncPermissionPolicy.canSyncIntegrityFinding(role, item.getAction(),
+                    finding == null ? null : finding.getOwnerId(), session.getUserUid(), session.getBusinessRoles());
+        }
+        if ("task".equals(type) || "tasks".equals(type)) {
+            com.afrinuts.farmos.data.local.entity.TaskEntity task = database.taskDao().getTaskById(item.getEntityId());
+            return task != null && SyncPermissionPolicy.taskTypeMatchesArea(task.getWorkArea(),
+                    task.getType() == null ? null : task.getType().name())
+                    && SyncPermissionPolicy.canSyncTask(role, item.getAction(), task.getWorkArea(),
+                    task.getType().name(), task.getCreatedByUid(), session.getUserUid(), session.getBusinessRoles());
+        }
+        if ("quality_batch".equals(type) || "batch_traceability".equals(type) || "master_traceability".equals(type)) {
+            com.afrinuts.farmos.data.local.entity.QualityBatchEntity batch = null;
+            if ("quality_batch".equals(type)) batch = database.qualityBatchDao().getBatchById(item.getEntityId());
+            else if ("batch_traceability".equals(type)) {
+                com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity trace = database.batchTraceabilityDao().getById(item.getEntityId());
+                if (trace != null && trace.getQualityBatchId() != null) batch = database.qualityBatchDao().getBatchById(trace.getQualityBatchId());
+            }
+            return SyncPermissionPolicy.canSyncJourneyRecord(role, type, item.getAction(),
+                    batch != null && batch.isRcn(), batch != null && batch.isSaleable(), session.getBusinessRoles());
+        }
+        if ("suppliers".equals(type)) {
+            if (SyncPermissionPolicy.canSyncSupplier(role, item.getAction())) return true;
+            com.afrinuts.farmos.data.local.entity.SupplierEntity supplier = database.supplierDao().getSupplierById(item.getEntityId());
+            return SyncPermissionPolicy.canSyncFieldActivation(role, item.getAction(),
+                    supplier != null && supplier.getStatus() == com.afrinuts.farmos.data.local.entity.SupplierEntity.SupplierStatus.ACTIVE && supplier.isActive());
+        }
+        // Unknown or role-scoped types stay parked until an explicit policy grants this role.
+        return role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OWNER
+                || role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.CEO;
     }
 
     public interface SyncCountCallback {

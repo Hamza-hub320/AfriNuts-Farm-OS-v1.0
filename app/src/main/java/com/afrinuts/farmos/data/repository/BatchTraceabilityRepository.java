@@ -416,7 +416,13 @@ public class BatchTraceabilityRepository extends BaseRepository {
     }
 
     public int getExportedCount() {
-        return database.batchTraceabilityDao().getExportedCount(farmId);
+        int count = 0;
+        java.util.List<com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity> moves = database.warehouseDao().moves(farmId);
+        for (BatchTraceabilityEntity trace : database.batchTraceabilityDao().getByFarmId(farmId)) {
+            if (trace.getQualityBatchId() != null
+                    && com.afrinuts.farmos.ui.plant.WarehouseLocationDisplay.dispatched(trace.getQualityBatchId(), moves)) count++;
+        }
+        return count;
     }
 
     public double getTotalWeight() {

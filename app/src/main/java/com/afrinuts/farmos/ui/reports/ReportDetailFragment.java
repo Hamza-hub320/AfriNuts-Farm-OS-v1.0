@@ -268,7 +268,7 @@ public class ReportDetailFragment extends Fragment {
             addPreviewRow("Average moisture",format(list.isEmpty()?0:moisture/list.size(),"%")); addPreviewRow("Average defective",format(list.isEmpty()?0:defective/list.size(),"%"));
             addPreviewRow("Premium · Standard · Reject",p+" · "+s+" · "+r);
         } else if ("TRACEABILITY".equals(reportType)) {
-            List<BatchTraceabilityEntity> list=filteredTraces(); int exported=0;double weight=0;for(BatchTraceabilityEntity b:list){if(b.getExportDate()!=null&&b.getExportDate()>0)exported++;weight+=b.getWeightKg();}
+            List<BatchTraceabilityEntity> list=filteredTraces(); int exported=0;double weight=0;List<com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity> moves=database.warehouseDao().moves(farm.getId());for(BatchTraceabilityEntity b:list){if(b.getQualityBatchId()!=null&&com.afrinuts.farmos.ui.plant.WarehouseLocationDisplay.dispatched(b.getQualityBatchId(),moves))exported++;weight+=b.getWeightKg();}
             addKpiCards(new String[]{"Traced lots", "Exported lots", "Total weight"}, new String[]{
                     String.valueOf(list.size()), String.valueOf(exported), String.format(Locale.getDefault(),"%,.0f kg",weight)});
             addPreviewRow("Traced lots",String.valueOf(list.size()));addPreviewRow("Exported lots",String.valueOf(exported));addPreviewRow("Total weight",String.format(Locale.getDefault(),"%,.0f kg",weight));

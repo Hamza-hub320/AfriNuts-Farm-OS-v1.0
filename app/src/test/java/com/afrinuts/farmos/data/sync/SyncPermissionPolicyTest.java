@@ -56,5 +56,36 @@ public class SyncPermissionPolicyTest {
         assertFalse(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.QC_OFFICER,"master_traceability",SyncAction.CREATE,true,true));
         assertFalse(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.FIELD_OFFICER,"quality_batch",SyncAction.UPDATE,true,true));
         assertFalse(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.FORKLIFT_OPERATOR,"quality_batch",SyncAction.UPDATE,true,true));
+        assertFalse(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.MANAGER,"quality_batch",SyncAction.CREATE,true,true));
+        assertTrue(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.FIELD_OFFICER,"quality_batch",SyncAction.CREATE,true,true));
+        assertTrue(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.QC_OFFICER,"quality_batch",SyncAction.UPDATE,true,true));
+        assertFalse(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.MANAGER,"quality_batch",SyncAction.UPDATE,true,true));
+        assertTrue(SyncPermissionPolicy.canSyncJourneyRecord(UserRole.MANAGER,"quality_batch",SyncAction.UPDATE,true,true,"CFO"));
+    }
+
+    @Test public void taskWritesFollowInternalAndSupervisorAreaRules() {
+        assertTrue(SyncPermissionPolicy.canSyncTask(UserRole.MANAGER, SyncAction.CREATE,
+                "NDC", "LOADING", "other", "manager", "COMMERCIAL_DIRECTOR"));
+        assertFalse(SyncPermissionPolicy.canSyncTask(UserRole.MANAGER, SyncAction.CREATE,
+                "NDC", "HARVEST", "other", "manager", "COMMERCIAL_DIRECTOR"));
+        assertTrue(SyncPermissionPolicy.canSyncTask(UserRole.SUPERVISOR, SyncAction.CREATE,
+                "FIELD", "HARVEST", "sup", "sup", "FIELD_SUPERVISOR"));
+        assertFalse(SyncPermissionPolicy.canSyncTask(UserRole.SUPERVISOR, SyncAction.CREATE,
+                "NDC", "LOADING", "sup", "sup", "FIELD_SUPERVISOR"));
+        assertFalse(SyncPermissionPolicy.canSyncTask(UserRole.SUPERVISOR, SyncAction.CREATE,
+                "FIELD", "HARVEST", "other", "sup", "FIELD_SUPERVISOR"));
+    }
+
+    @Test public void integrityWritesFollowInternalFieldAndOwnerSupervisorRules() {
+        assertTrue(SyncPermissionPolicy.canSyncIntegrityFinding(UserRole.MANAGER, SyncAction.CREATE,
+                null, "manager", "COMMERCIAL_DIRECTOR"));
+        assertTrue(SyncPermissionPolicy.canSyncIntegrityFinding(UserRole.FIELD_OFFICER, SyncAction.CREATE,
+                null, "field", ""));
+        assertTrue(SyncPermissionPolicy.canSyncIntegrityFinding(UserRole.SUPERVISOR, SyncAction.UPDATE,
+                "sup", "sup", "NDC_SUPERVISOR"));
+        assertFalse(SyncPermissionPolicy.canSyncIntegrityFinding(UserRole.SUPERVISOR, SyncAction.UPDATE,
+                "other", "sup", "NDC_SUPERVISOR"));
+        assertFalse(SyncPermissionPolicy.canSyncIntegrityFinding(UserRole.SUPERVISOR, SyncAction.CREATE,
+                null, "sup", "NDC_SUPERVISOR"));
     }
 }

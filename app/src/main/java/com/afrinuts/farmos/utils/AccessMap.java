@@ -254,7 +254,7 @@ public final class AccessMap {
         return role == UserRole.OWNER || role == UserRole.CEO;
     }
 
-    /** D12 seller initiation door; broader trace edits and document actions stay chief-only. */
+    /** D12 seller shipment door shared by Set Export, destination edits, and shipment uploads. */
     public static boolean canSetExport(UserRole role, String businessRoles) {
         return role == UserRole.OWNER || role == UserRole.CEO
                 || (role == UserRole.MANAGER && hasBusinessRole(businessRoles, "COMMERCIAL_DIRECTOR"));

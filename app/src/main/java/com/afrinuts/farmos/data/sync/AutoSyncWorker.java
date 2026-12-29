@@ -91,10 +91,12 @@ public class AutoSyncWorker extends Worker {
 
         try {
             recoverStagePermissionFailuresOnce();
-            recoverIntegrityPermissionFailuresOnce();
             java.util.Set<Long> recovered = recoverJourneyPermissionFailures();
             // Get all pending sync items
             List<SyncEntity> pendingItems = database.syncDao().getPendingSyncItems();
+            if (pendingItems.stream().anyMatch(item -> item.getFarmId() != null && item.getFarmId().equals(farmId)
+                    && SyncPermissionPolicy.shouldDeferPermissionFailure(item.getStatus(), item.getErrorMessage())))
+                logCurrentSessionProfileDiagnosis(pendingItems, farmId);
             Log.d(TAG, "Found " + pendingItems.size() + " pending items");
 
             if (pendingItems.isEmpty()) {
@@ -116,6 +118,16 @@ public class AutoSyncWorker extends Worker {
                 // Keep the failed row visible in Sync Center while continuing the queue.
                 if (SyncPermissionPolicy.shouldDeferPermissionFailure(
                         syncItem.getStatus(), syncItem.getErrorMessage())) {
+                    if (deferForCurrentRole(syncItem)) {
+                        syncItem.setStatus(SyncEntity.SyncStatus.PENDING);
+                        syncItem.setErrorMessage(deferredReason(syncItem));
+                        database.syncDao().update(syncItem);
+                    }
+                    results.deferred();
+                    continue;
+                }
+                if (syncItem.getStatus() == SyncEntity.SyncStatus.FAILED
+                        && "Local record not found".equals(syncItem.getErrorMessage())) {
                     results.deferred();
                     continue;
                 }
@@ -316,7 +328,21 @@ public class AutoSyncWorker extends Worker {
                 }
             }
             return !SyncPermissionPolicy.canSyncJourneyRecord(session.getUserRole(), type, item.getAction(),
-                    batch != null && batch.isRcn(), batch != null && batch.isSaleable());
+                    batch != null && batch.isRcn(), batch != null && batch.isSaleable(), session.getBusinessRoles());
+        }
+        if ("integrity_finding".equals(type)) {
+            IntegrityFindingEntity finding = database.integrityFindingDao().getById(item.getEntityId());
+            return !SyncPermissionPolicy.canSyncIntegrityFinding(session.getUserRole(), item.getAction(),
+                    finding == null ? null : finding.getOwnerId(), session.getUserUid(), session.getBusinessRoles());
+        }
+        if ("task".equals(type) || "tasks".equals(type)) {
+            TaskEntity task = database.taskDao().getTaskById(item.getEntityId());
+            if (task == null) return false; // Preserve the exact stale-local-row failure; no server write is attempted.
+            String taskType = task.getType() == null ? null : task.getType().name();
+            if (!SyncPermissionPolicy.taskTypeMatchesArea(task.getWorkArea(), taskType)) return false;
+            return !SyncPermissionPolicy.canSyncTask(session.getUserRole(), item.getAction(), task.getWorkArea(),
+                    taskType, task.getCreatedByUid(),
+                    session.getUserUid(), session.getBusinessRoles());
         }
         if (!session.isNdcSupervisor() && !session.isFieldSupervisor()) return false;
         if (session.isFieldSupervisor()) {
@@ -465,7 +491,8 @@ public class AutoSyncWorker extends Worker {
                 // Document identifiers only. Never log document contents or user details.
                 Log.w(TAG, "PERMISSION_DENIED collection=" + syncCollection(syncItem)
                         + " document=" + syncDocumentId(syncItem) + " queue=" + syncItem.getId());
-                if ("integrity_finding".equals(syncItem.getEntityType())) logIntegrityAuthDiagnosis();
+                if ("integrity_finding".equals(syncItem.getEntityType()) || "quality_batch".equals(syncItem.getEntityType()))
+                    logWriteAuthDiagnosis(syncItem);
             } else {
                 Log.e(TAG, "Failed to sync " + syncItem.getEntityType() + " queue item: " + syncItem.getId(), e);
             }
@@ -483,23 +510,60 @@ public class AutoSyncWorker extends Worker {
         }
     }
 
-    private void logIntegrityAuthDiagnosis() {
+    private void logWriteAuthDiagnosis(SyncEntity item) {
         com.google.firebase.auth.FirebaseUser user = com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
         com.afrinuts.farmos.utils.SessionManager session =
                 new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
         if (user == null) {
-            Log.w(TAG, "Integrity denial: no Firebase authenticated user");
+            Log.w(TAG, "Write denial: type=" + item.getEntityType() + " localRole=" + session.getUserRole()
+                    + " localBusinessRoles=" + session.getBusinessRoles() + " farmId=" + item.getFarmId()
+                    + " authMatchesSession=false serverProfile=unavailable");
             return;
         }
         try {
             com.google.firebase.firestore.DocumentSnapshot profile = Tasks.await(
                     FirebaseFirestore.getInstance().collection("users").document(user.getUid())
                             .get(com.google.firebase.firestore.Source.SERVER), 10, TimeUnit.SECONDS);
-            Log.w(TAG, "Integrity denial: sessionMatchesAuth=" + user.getUid().equals(session.getUserUid())
-                    + " profileExists=" + profile.exists() + " serverRole=" + profile.get("role")
-                    + " active=" + profile.get("isActive"));
+            Log.w(TAG, "Write denial: type=" + item.getEntityType() + " collection=" + syncCollection(item)
+                    + " document=" + syncDocumentId(item) + " sessionMatchesAuth=" + user.getUid().equals(session.getUserUid())
+                    + " localRole=" + session.getUserRole() + " localBusinessRoles=" + session.getBusinessRoles()
+                    + " localFarmId=" + item.getFarmId() + " profileExists=" + profile.exists()
+                    + " serverRole=" + profile.get("role") + " serverBusinessRoles=" + profile.get("businessRoles")
+                    + " serverFarmId=" + profile.get("farmId") + " serverIsActive=" + profile.get("isActive"));
         } catch (Exception e) {
-            Log.w(TAG, "Integrity denial: server profile unavailable (" + e.getClass().getSimpleName() + ")");
+            Log.w(TAG, "Write denial: type=" + item.getEntityType() + " server profile unavailable ("
+                    + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /** Read-only profile comparison used when parked permission failures exist on a shared device. */
+    private void logCurrentSessionProfileDiagnosis(List<SyncEntity> items, String farmId) {
+        com.google.firebase.auth.FirebaseUser user = com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
+        com.afrinuts.farmos.utils.SessionManager session =
+                new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
+        if (user == null) {
+            Log.w(TAG, "Queue profile diagnosis: authMatchesSession=false serverProfile=unavailable localRole="
+                    + session.getUserRole() + " localBusinessRoles=" + session.getBusinessRoles() + " localFarmId=" + farmId);
+            return;
+        }
+        int parked = 0;
+        for (SyncEntity item : items) if (farmId.equals(item.getFarmId())
+                && SyncPermissionPolicy.shouldDeferPermissionFailure(item.getStatus(), item.getErrorMessage())) parked++;
+        try {
+            com.google.firebase.firestore.DocumentSnapshot profile = Tasks.await(
+                    FirebaseFirestore.getInstance().collection("users").document(user.getUid())
+                            .get(com.google.firebase.firestore.Source.SERVER), 10, TimeUnit.SECONDS);
+            Log.i(TAG, "Queue profile diagnosis: permissionFailedRows=" + parked
+                    + " authMatchesSession=" + user.getUid().equals(session.getUserUid())
+                    + " localRole=" + session.getUserRole() + " localBusinessRoles=" + session.getBusinessRoles()
+                    + " localFarmId=" + farmId + " profileExists=" + profile.exists()
+                    + " serverRole=" + profile.get("role") + " serverBusinessRoles=" + profile.get("businessRoles")
+                    + " serverFarmId=" + profile.get("farmId") + " serverIsActive=" + profile.get("isActive"));
+        } catch (Exception e) {
+            Log.w(TAG, "Queue profile diagnosis: permissionFailedRows=" + parked
+                    + " authMatchesSession=" + user.getUid().equals(session.getUserUid())
+                    + " localRole=" + session.getUserRole() + " localBusinessRoles=" + session.getBusinessRoles()
+                    + " localFarmId=" + farmId + " serverProfile=unavailable (" + e.getClass().getSimpleName() + ")");
         }
     }
 

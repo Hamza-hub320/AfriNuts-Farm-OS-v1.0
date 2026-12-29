@@ -718,6 +718,7 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             List<QualityBatchEntity> available = db.qualityBatchDao().getActiveBatchesByFarmId(localUser == null ? 1 : localUser.getFarmId());
             List<StageRecordEntity> inProcess = db.stageRecordDao().getAll();
             long farmId = localUser == null ? 1 : localUser.getFarmId();
+            List<com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity> warehouseMoves = db.warehouseDao().moves(farmId);
             java.util.Set<String> masterBatchNumbers = new java.util.HashSet<>();
             java.util.Set<String> exportedMasterBatchNumbers = new java.util.HashSet<>();
             for (com.afrinuts.farmos.data.local.entity.MasterBatchTraceabilityEntity master : db.masterTraceabilityDao().getAll()) {
@@ -733,7 +734,8 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
                 for (StageRecordEntity record : inProcess) if (String.valueOf(b.getId()).equals(record.getBatchId())) return true;
                 if (!db.revenueDao().getRevenuesByBatchId(b.getId()).isEmpty()) return true;
                 com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity trace = db.batchTraceabilityDao().getByQualityBatchId(b.getId());
-                if (trace != null && trace.isExported()) return true;
+                if (trace != null && trace.getQualityBatchId() != null
+                        && com.afrinuts.farmos.ui.plant.WarehouseLocationDisplay.dispatched(trace.getQualityBatchId(), warehouseMoves)) return true;
                 if (trace == null && !masterBatchNumbers.contains(b.getBatchNumber())) return true;
                 return exportedMasterBatchNumbers.contains(b.getBatchNumber());
             });
@@ -827,7 +829,8 @@ public class PlantHubActivity extends BaseHubActivity implements PlantHomeFragme
             StageRecordEntity latestShiftRecord=null;for(StageRecordEntity record:stages)if(record.getShift()!=null&&!record.getShift().trim().isEmpty()&&(latestShiftRecord==null||record.getDate()>latestShiftRecord.getDate()))latestShiftRecord=record;final String activeShift=latestShiftRecord==null?"Shift not recorded":latestShiftRecord.getShift().trim();
             Map<String,List<StageRecordEntity>> stageMap=new java.util.HashMap<>();for(StageRecordEntity record:stages)stageMap.computeIfAbsent(record.getBatchId(),k->new ArrayList<>()).add(record);
             Set<Long> revenueIds=new java.util.HashSet<>(),traceIds=new java.util.HashSet<>(),exportedIds=new java.util.HashSet<>();
-            for(QualityBatchEntity candidate:allBatches){if(!db.revenueDao().getRevenuesByBatchId(candidate.getId()).isEmpty())revenueIds.add(candidate.getId());com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity trace=db.batchTraceabilityDao().getByQualityBatchId(candidate.getId());if(trace!=null){traceIds.add(candidate.getId());if(trace.isExported())exportedIds.add(candidate.getId());}}
+            List<com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity> warehouseMoves=db.warehouseDao().moves(farmId);
+            for(QualityBatchEntity candidate:allBatches){if(!db.revenueDao().getRevenuesByBatchId(candidate.getId()).isEmpty())revenueIds.add(candidate.getId());com.afrinuts.farmos.data.local.entity.BatchTraceabilityEntity trace=db.batchTraceabilityDao().getByQualityBatchId(candidate.getId());if(trace!=null){traceIds.add(candidate.getId());if(com.afrinuts.farmos.ui.plant.WarehouseLocationDisplay.dispatched(candidate.getId(),warehouseMoves))exportedIds.add(candidate.getId());}}
             InventoryFragment.loadQueueStatuses(statuses->{
                 if(!statuses.isKnown()){host.runOnUiThread(()->Toast.makeText(host,"Queue check failed: " + (statuses.error == null ? "Please retry." : statuses.error),Toast.LENGTH_LONG).show());return;}
                 InventoryFragment.RcnQueue queue=InventoryFragment.buildRcnQueue(allBatches,stageMap,revenueIds,traceIds,exportedIds,statuses.activeOffers,statuses.received);

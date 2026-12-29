@@ -50,6 +50,11 @@ public class TraceabilityDetailFragment extends Fragment {
     private boolean displayPacked;
     private boolean qualityDisposed;
     private boolean physicallyDispatched;
+    private long physicalDispatchAt;
+    private boolean acceptedOfferLookupStarted;
+    private boolean acceptedOfferFound;
+    private String acceptedBuyerDisplay;
+    private String acceptedDestinationDisplay;
     private SessionManager session;
     private RevenueRepository revenueRepository;
     private View root;
@@ -336,9 +341,11 @@ public class TraceabilityDetailFragment extends Fragment {
                     }
                 }
             }
-            physicallyDispatched = loaded != null && loaded.getQualityBatchId() != null
-                    && com.afrinuts.farmos.ui.plant.WarehouseLocationDisplay.dispatched(loaded.getQualityBatchId(),
-                    AppDatabase.getInstance(requireContext()).warehouseDao().moves(loaded.getFarmId()));
+            java.util.List<com.afrinuts.farmos.data.local.entity.WarehouseMoveEntity> moves = loaded == null
+                    ? java.util.Collections.emptyList() : AppDatabase.getInstance(requireContext()).warehouseDao().moves(loaded.getFarmId());
+            physicalDispatchAt = loaded == null || loaded.getQualityBatchId() == null ? 0
+                    : com.afrinuts.farmos.ui.plant.WarehouseLocationDisplay.dispatchedAt(loaded.getQualityBatchId(), moves);
+            physicallyDispatched = physicalDispatchAt > 0;
             BatchTraceabilityEntity finalLoaded = loaded;
             QualityBatchEntity finalBatch = batch;
             boolean finalDisposed = disposed;
@@ -374,10 +381,14 @@ public class TraceabilityDetailFragment extends Fragment {
         setText(R.id.tvQualityGrade, value(item.getQualityGrade(), item.getGrade()));
         setText(R.id.tvOriginSourceType, batch != null && batch.getSourceType() != null ? batch.getSourceType().getDisplayName() : "—");
         setText(R.id.tvOriginProcessingDate, item.getFormattedProcessingDate());
-        setText(R.id.tvShippingDestination, value(item.getDestination(), "Not set"));
-        setText(R.id.tvBuyerShipping, value(item.getBuyer(), "Not set"));
-        setText(R.id.tvShippingExportDate, physicallyDispatched ? item.getFormattedExportDate() : "Not set");
-        setText(R.id.tvExportStatus, disposed || held ? "Held — quality investigation" : physicallyDispatched ? "Exported" : "Processing");
+        boolean planned = item.getExportDate() != null && item.getExportDate() > 0;
+        setText(R.id.tvShippingDestination, value(item.getDestination(), value(acceptedDestinationDisplay, "Not set")));
+        setText(R.id.tvBuyerShipping, value(item.getBuyer(), value(acceptedBuyerDisplay, "Not set")));
+        setText(R.id.tvShippingExportDate, physicallyDispatched ? formatShipmentDate(physicalDispatchAt)
+                : planned ? item.getFormattedExportDate() : "Not set");
+        TextView exportDateLabel = root.findViewById(R.id.tvShippingExportDateLabel);
+        if (exportDateLabel != null) exportDateLabel.setText(physicallyDispatched ? "Export date" : "Planned export date");
+        setText(R.id.tvExportStatus, com.afrinuts.farmos.utils.ShipmentStatus.label(disposed || held, physicallyDispatched, planned, acceptedOfferFound));
         TextView exportStatus = root.findViewById(R.id.tvExportStatus);
         if (exportStatus != null) {
             exportStatus.setBackgroundResource(R.drawable.status_background);
@@ -390,6 +401,7 @@ public class TraceabilityDetailFragment extends Fragment {
         setText(R.id.tvShipmentVerificationCode, value(item.getVerificationCode(), "—"));
         setText(R.id.tvCertificationsShipping, value(item.getCertificationIds(), "None"));
         setText(R.id.tvHarvestYearShipping, item.getHarvestYear() > 0 ? String.valueOf(item.getHarvestYear()) : "Not set");
+        loadAcceptedOfferDisplayFallback(item);
         setText(R.id.tvQrUrl, value(item.getQrCodeUrl(), item.getTraceabilityUrl()));
         android.widget.ImageView qr = root.findViewById(R.id.ivQrCode);
         android.graphics.Bitmap bitmap = QRCodeGenerator.generateQRCode(item.getQrCodeUrl());
@@ -405,8 +417,8 @@ public class TraceabilityDetailFragment extends Fragment {
         View headerEdit = root.findViewById(R.id.btnHeaderEdit);
         if (headerEdit != null) headerEdit.setVisibility(canEdit && !held && !disposed ? View.VISIBLE : View.GONE);
         setShippingAction(R.id.btnSetExportDate, "Set Export", canSetExport && !held && !disposed, false);
-        setShippingAction(R.id.btnEditDestination, "Edit destination", canEdit && !held && !disposed, false);
-        setShippingAction(R.id.btnUploadDocuments, "Upload Documents", canEdit && !held && !disposed, true);
+        setShippingAction(R.id.btnEditDestination, "Edit destination", canSetExport && !held && !disposed, false);
+        setShippingAction(R.id.btnUploadDocuments, "Upload Documents", canSetExport && !held && !disposed, true);
         renderDocumentRows(item.getDocumentsObject());
     }
 
@@ -439,22 +451,49 @@ public class TraceabilityDetailFragment extends Fragment {
         });
     }
 
+    private void loadAcceptedOfferDisplayFallback(BatchTraceabilityEntity item) {
+        if (acceptedOfferLookupStarted || !com.afrinuts.farmos.utils.AccessMap.canSetExport(
+                session.getUserRole(), session.getBusinessRoles())
+                || (!empty(item.getBuyer()) && !empty(item.getDestination()))) return;
+        acceptedOfferLookupStarted = true;
+        String batchNumber = item.getBatchNumber();
+        new com.afrinuts.farmos.data.remote.PortalApiClient().getAcceptedOffer(batchNumber,
+                new com.afrinuts.farmos.data.remote.PortalApiClient.AcceptedOfferCallback() {
+                    @Override public void onSuccess(com.afrinuts.farmos.data.remote.PortalApiClient.AcceptedOffer offer) {
+                        if (offer == null || !isAdded() || traceability == null
+                                || !batchNumber.equals(traceability.getBatchNumber())) return;
+                        acceptedOfferFound = true;
+                        acceptedBuyerDisplay = !empty(offer.companyName) ? offer.companyName : !empty(offer.buyerName) ? offer.buyerName : offer.contactPerson;
+                        acceptedDestinationDisplay = offer.destination;
+                        requireActivity().runOnUiThread(() -> { if (isAdded()) display(traceability, qualityBatch, qualityDisposed); });
+                    }
+                    @Override public void onError(String message) { }
+                });
+    }
+
+    private boolean empty(String value) { return value == null || value.trim().isEmpty(); }
+    private String formatShipmentDate(long timestamp) {
+        return timestamp > 0 ? new java.text.SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                .format(new java.util.Date(timestamp)) : traceability.getFormattedExportDate();
+    }
+
     private String value(String value, String fallback) { return value == null || value.trim().isEmpty() ? fallback : value; }
     private void setText(int id, String value) { TextView v = root.findViewById(id); if (v != null) v.setText(value == null ? "—" : value); }
 
     private void renderDocumentRows(BatchTraceabilityEntity.Documents docs) {
         if (docs == null) return;
         boolean canEditDocuments = com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole());
+        boolean canUploadDocuments = com.afrinuts.farmos.utils.AccessMap.canSetExport(session.getUserRole(), session.getBusinessRoles());
         bindGeneratedDoc(R.id.layoutCertificateOfOriginRow, R.id.tvCertificateOfOriginBadge,
                 findAdditionalDocument(docs, "Certificate_of_Origin_"), canEditDocuments);
         bindGeneratedDoc(R.id.layoutPackingListRow, R.id.tvPackingListBadge, docs.getPackingList(), canEditDocuments);
         bindGeneratedDoc(R.id.layoutCommercialInvoice, R.id.tvCommercialInvoiceBadge, docs.getCommercialInvoice(), canEditDocuments);
         bindGeneratedDoc(R.id.layoutDocumentPackageRow, R.id.tvDocumentPackageBadge,
                 findAdditionalDocument(docs, "Document_Package_"), canEditDocuments);
-        bindDoc(R.id.layoutQualityCertificateRow, R.id.tvQualityCertificate, R.id.tvQualityCertificateBadge, "Quality certificate", docs.getQualityCertificate(), canEditDocuments);
-        bindDoc(R.id.layoutPhytoSanitaryRow, R.id.tvPhytoSanitary, R.id.tvPhytoSanitaryBadge, "Phytosanitary certificate", docs.getPhytoSanitary(), canEditDocuments);
-        bindDoc(R.id.layoutBillOfLadingRow, R.id.tvBillOfLading, R.id.tvBillOfLadingBadge, "Bill of lading", docs.getBillOfLading(), canEditDocuments);
-        bindDoc(R.id.layoutInsuranceCertificateRow, R.id.tvInsuranceCertificate, R.id.tvInsuranceCertificateBadge, "Insurance certificate", docs.getInsuranceCertificate(), canEditDocuments);
+        bindDoc(R.id.layoutQualityCertificateRow, R.id.tvQualityCertificate, R.id.tvQualityCertificateBadge, "Quality certificate", docs.getQualityCertificate(), canUploadDocuments);
+        bindDoc(R.id.layoutPhytoSanitaryRow, R.id.tvPhytoSanitary, R.id.tvPhytoSanitaryBadge, "Phytosanitary certificate", docs.getPhytoSanitary(), canUploadDocuments);
+        bindDoc(R.id.layoutBillOfLadingRow, R.id.tvBillOfLading, R.id.tvBillOfLadingBadge, "Bill of lading", docs.getBillOfLading(), canUploadDocuments);
+        bindDoc(R.id.layoutInsuranceCertificateRow, R.id.tvInsuranceCertificate, R.id.tvInsuranceCertificateBadge, "Insurance certificate", docs.getInsuranceCertificate(), canUploadDocuments);
     }
 
     private String findAdditionalDocument(BatchTraceabilityEntity.Documents docs, String prefix) {
@@ -511,7 +550,7 @@ public class TraceabilityDetailFragment extends Fragment {
     }
 
     private void showEditDialog() {
-        if (!com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole())) return;
+        if (!com.afrinuts.farmos.utils.AccessMap.canSetExport(session.getUserRole(), session.getBusinessRoles())) return;
         if (qualityDisposed || (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) { Toast.makeText(requireContext(), "Held — quality investigation", Toast.LENGTH_LONG).show(); return; }
         EditShippingDialog dialog = EditShippingDialog.newInstance(traceabilityId);
         dialog.setOnShippingUpdatedListener(this::loadData);
@@ -525,7 +564,7 @@ public class TraceabilityDetailFragment extends Fragment {
         dialog.show(getParentFragmentManager(), "TraceSetExport");
     }
     private void showUploadDialog() {
-        if (!com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole())) return;
+        if (!com.afrinuts.farmos.utils.AccessMap.canSetExport(session.getUserRole(), session.getBusinessRoles())) return;
         if (qualityDisposed || (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) { Toast.makeText(requireContext(), "Held — quality investigation", Toast.LENGTH_LONG).show(); return; }
         UploadDocumentDialog dialog = UploadDocumentDialog.newInstance(traceabilityId);
         dialog.setOnDocumentUploadedListener(this::loadData);
