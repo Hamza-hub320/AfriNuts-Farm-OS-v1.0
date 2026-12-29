@@ -357,7 +357,7 @@ public class FinanceHubActivity extends BaseHubActivity {
         if("HOME".equals(accountingRoute)){accountingHome();return;}
         if("ACCOUNT".equals(accountingRoute)){accountDetailScreen();return;}
         if("CHART".equals(accountingRoute)){chartScreen();return;}
-        if(!"ENTRY".equals(accountingRoute)&&!"PL".equals(accountingRoute)&&!"BS".equals(accountingRoute)&&!"MARGIN".equals(accountingRoute)&&!"MARGIN_LIST".equals(accountingRoute)&&!"ARAP".equals(accountingRoute)){
+        if(!"ENTRY".equals(accountingRoute)&&!"TRIAL".equals(accountingRoute)&&!"PL".equals(accountingRoute)&&!"BS".equals(accountingRoute)&&!"MARGIN".equals(accountingRoute)&&!"MARGIN_LIST".equals(accountingRoute)&&!"ARAP".equals(accountingRoute)){
             LinearLayout bar=row();bar.setGravity(Gravity.CENTER_VERTICAL);
             TextView back=label("‹  Accounting",16,GREEN,true);back.setPadding(0,dp(5),dp(12),dp(8));back.setOnClickListener(v->{if("ARAP".equals(accountingRoute)&&!arapReturnAccountCode.isEmpty()){selectedAccountCode=arapReturnAccountCode;arapReturnAccountCode="";accountingRoute="ACCOUNT";}else accountingRoute="HOME";render();});
             bar.addView(back);content.addView(bar);
@@ -417,8 +417,8 @@ public class FinanceHubActivity extends BaseHubActivity {
         accountingNav("Who owes whom","Buyer and supplier ageing — AR / AP", "ARAP");
         LinearLayout waiting=card(wait==0?0xffe0efe5:AMBER);
         GradientDrawable waitingBg=(GradientDrawable)waiting.getBackground();waitingBg.setStroke(dp(1),wait==0?0xffb8d9c5:0xffead59a);waiting.setMinimumHeight(dp(104));waiting.setGravity(Gravity.CENTER_VERTICAL);
-        waiting.addView(label(wait==0?"✓  Waiting account is clear. 471 Comptes d’attente is 0 — nothing parked unexplained."
-            :"Waiting account · 471 Comptes d’attente · "+money(Math.abs(wait))+" parked · review age and reason",15,wait==0?0xff075b36:0xff735300,true));accountingBookList.addView(waiting);
+        LinearLayout waitingRow=row();waitingRow.setGravity(Gravity.CENTER_VERTICAL);ImageView waitingIcon=new ImageView(this);waitingIcon.setImageResource(wait==0?R.drawable.ic_balance_check:R.drawable.ic_info);waitingIcon.setColorFilter(wait==0?0xff075b36:0xff735300);waitingRow.addView(waitingIcon,new LinearLayout.LayoutParams(dp(24),dp(24)));TextView waitingText=label(wait==0?"Waiting account is clear. 471 Comptes d’attente is 0 — nothing parked unexplained."
+            :"Waiting account · 471 Comptes d’attente · "+money(Math.abs(wait))+" parked · review age and reason",15,wait==0?0xff075b36:0xff735300,true);LinearLayout.LayoutParams waitingTextLp=new LinearLayout.LayoutParams(0,-2,1);waitingTextLp.leftMargin=dp(12);waitingRow.addView(waitingText,waitingTextLp);waiting.addView(waitingRow);accountingBookList.addView(waiting);
         renderAccountingAttention();
     }
     private void renderAccountingAttention(){
