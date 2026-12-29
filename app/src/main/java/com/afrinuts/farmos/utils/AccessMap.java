@@ -254,6 +254,12 @@ public final class AccessMap {
         return role == UserRole.OWNER || role == UserRole.CEO;
     }
 
+    /** D12 seller initiation door; broader trace edits and document actions stay chief-only. */
+    public static boolean canSetExport(UserRole role, String businessRoles) {
+        return role == UserRole.OWNER || role == UserRole.CEO
+                || (role == UserRole.MANAGER && hasBusinessRole(businessRoles, "COMMERCIAL_DIRECTOR"));
+    }
+
     public static boolean canCreateMasterTraceability(UserRole role) { return canEditTraceability(role); }
     public static boolean canDeleteTraceability(UserRole role) { return role == UserRole.OWNER; }
 

@@ -401,9 +401,10 @@ public class TraceabilityDetailFragment extends Fragment {
         View viewBatch = root.findViewById(R.id.btnViewBatch);
         if (viewBatch != null) viewBatch.setVisibility(batch != null ? View.VISIBLE : View.GONE);
         boolean canEdit = com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole());
+        boolean canSetExport = com.afrinuts.farmos.utils.AccessMap.canSetExport(session.getUserRole(), session.getBusinessRoles());
         View headerEdit = root.findViewById(R.id.btnHeaderEdit);
         if (headerEdit != null) headerEdit.setVisibility(canEdit && !held && !disposed ? View.VISIBLE : View.GONE);
-        setShippingAction(R.id.btnSetExportDate, "Set export date", canEdit && !held && !disposed, false);
+        setShippingAction(R.id.btnSetExportDate, "Set Export", canSetExport && !held && !disposed, false);
         setShippingAction(R.id.btnEditDestination, "Edit destination", canEdit && !held && !disposed, false);
         setShippingAction(R.id.btnUploadDocuments, "Upload Documents", canEdit && !held && !disposed, true);
         renderDocumentRows(item.getDocumentsObject());
@@ -433,6 +434,7 @@ public class TraceabilityDetailFragment extends Fragment {
         button.setLayoutParams(raw);
         button.setOnClickListener(v -> {
             if (id == R.id.btnUploadDocuments) showUploadDialog();
+            else if (id == R.id.btnSetExportDate) showSetExportDialog();
             else showEditDialog();
         });
     }
@@ -442,16 +444,17 @@ public class TraceabilityDetailFragment extends Fragment {
 
     private void renderDocumentRows(BatchTraceabilityEntity.Documents docs) {
         if (docs == null) return;
+        boolean canEditDocuments = com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole());
         bindGeneratedDoc(R.id.layoutCertificateOfOriginRow, R.id.tvCertificateOfOriginBadge,
-                findAdditionalDocument(docs, "Certificate_of_Origin_"));
-        bindGeneratedDoc(R.id.layoutPackingListRow, R.id.tvPackingListBadge, docs.getPackingList());
-        bindGeneratedDoc(R.id.layoutCommercialInvoice, R.id.tvCommercialInvoiceBadge, docs.getCommercialInvoice());
+                findAdditionalDocument(docs, "Certificate_of_Origin_"), canEditDocuments);
+        bindGeneratedDoc(R.id.layoutPackingListRow, R.id.tvPackingListBadge, docs.getPackingList(), canEditDocuments);
+        bindGeneratedDoc(R.id.layoutCommercialInvoice, R.id.tvCommercialInvoiceBadge, docs.getCommercialInvoice(), canEditDocuments);
         bindGeneratedDoc(R.id.layoutDocumentPackageRow, R.id.tvDocumentPackageBadge,
-                findAdditionalDocument(docs, "Document_Package_"));
-        bindDoc(R.id.layoutQualityCertificateRow, R.id.tvQualityCertificate, R.id.tvQualityCertificateBadge, "Quality certificate", docs.getQualityCertificate());
-        bindDoc(R.id.layoutPhytoSanitaryRow, R.id.tvPhytoSanitary, R.id.tvPhytoSanitaryBadge, "Phytosanitary certificate", docs.getPhytoSanitary());
-        bindDoc(R.id.layoutBillOfLadingRow, R.id.tvBillOfLading, R.id.tvBillOfLadingBadge, "Bill of lading", docs.getBillOfLading());
-        bindDoc(R.id.layoutInsuranceCertificateRow, R.id.tvInsuranceCertificate, R.id.tvInsuranceCertificateBadge, "Insurance certificate", docs.getInsuranceCertificate());
+                findAdditionalDocument(docs, "Document_Package_"), canEditDocuments);
+        bindDoc(R.id.layoutQualityCertificateRow, R.id.tvQualityCertificate, R.id.tvQualityCertificateBadge, "Quality certificate", docs.getQualityCertificate(), canEditDocuments);
+        bindDoc(R.id.layoutPhytoSanitaryRow, R.id.tvPhytoSanitary, R.id.tvPhytoSanitaryBadge, "Phytosanitary certificate", docs.getPhytoSanitary(), canEditDocuments);
+        bindDoc(R.id.layoutBillOfLadingRow, R.id.tvBillOfLading, R.id.tvBillOfLadingBadge, "Bill of lading", docs.getBillOfLading(), canEditDocuments);
+        bindDoc(R.id.layoutInsuranceCertificateRow, R.id.tvInsuranceCertificate, R.id.tvInsuranceCertificateBadge, "Insurance certificate", docs.getInsuranceCertificate(), canEditDocuments);
     }
 
     private String findAdditionalDocument(BatchTraceabilityEntity.Documents docs, String prefix) {
@@ -470,15 +473,18 @@ public class TraceabilityDetailFragment extends Fragment {
         return clean.substring(Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\')) + 1);
     }
 
-    private void bindGeneratedDoc(int rowId, int badgeId, String url) {
+    private void bindGeneratedDoc(int rowId, int badgeId, String url, boolean canEditDocuments) {
         View row = root.findViewById(rowId);
         TextView badge = root.findViewById(badgeId);
         if (row == null || badge == null) return;
         String fileName = url == null || url.isEmpty() ? "" : fileName(url);
         int dot = fileName.lastIndexOf('.');
         badge.setText(dot >= 0 && dot < fileName.length() - 1
-                ? fileName.substring(dot + 1).toUpperCase(Locale.US) : "Generate");
-        row.setOnClickListener(v -> {
+                ? fileName.substring(dot + 1).toUpperCase(Locale.US) : (canEditDocuments ? "Generate" : (url == null || url.isEmpty() ? "Not added" : "On file")));
+        row.setOnClickListener(null);
+        row.setClickable(canEditDocuments);
+        row.setFocusable(canEditDocuments);
+        if (canEditDocuments) row.setOnClickListener(v -> {
             if (url != null && !url.isEmpty()) {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))); }
                 catch (Exception ignored) { Toast.makeText(requireContext(), "Unable to open document", Toast.LENGTH_SHORT).show(); }
@@ -486,14 +492,17 @@ public class TraceabilityDetailFragment extends Fragment {
         });
     }
 
-    private void bindDoc(int rowId, int titleId, int badgeId, String title, String url) {
+    private void bindDoc(int rowId, int titleId, int badgeId, String title, String url, boolean canEditDocuments) {
         LinearLayout row = root.findViewById(rowId);
         TextView label = root.findViewById(titleId);
         TextView badge = root.findViewById(badgeId);
         if (row == null || label == null || badge == null) return;
         label.setText(title);
-        badge.setText(url == null || url.isEmpty() ? "PDF" : "PDF");
-        row.setOnClickListener(v -> {
+        badge.setText(url == null || url.isEmpty() ? (canEditDocuments ? "PDF" : "Not added") : "PDF");
+        row.setOnClickListener(null);
+        row.setClickable(canEditDocuments);
+        row.setFocusable(canEditDocuments);
+        if (canEditDocuments) row.setOnClickListener(v -> {
             if (url != null && !url.isEmpty()) {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))); }
                 catch (Exception ignored) { Toast.makeText(requireContext(), "Unable to open document", Toast.LENGTH_SHORT).show(); }
@@ -507,6 +516,13 @@ public class TraceabilityDetailFragment extends Fragment {
         EditShippingDialog dialog = EditShippingDialog.newInstance(traceabilityId);
         dialog.setOnShippingUpdatedListener(this::loadData);
         dialog.show(getParentFragmentManager(), "TraceEditShipping");
+    }
+    private void showSetExportDialog() {
+        if (!com.afrinuts.farmos.utils.AccessMap.canSetExport(session.getUserRole(), session.getBusinessRoles())) return;
+        if (qualityDisposed || (qualityBatch != null && "FAIL".equalsIgnoreCase(qualityBatch.getKernelQcVerdict()))) { Toast.makeText(requireContext(), "Held — quality investigation", Toast.LENGTH_LONG).show(); return; }
+        EditShippingDialog dialog = EditShippingDialog.newInstance(traceabilityId);
+        dialog.setOnShippingUpdatedListener(this::loadData);
+        dialog.show(getParentFragmentManager(), "TraceSetExport");
     }
     private void showUploadDialog() {
         if (!com.afrinuts.farmos.utils.AccessMap.canEditTraceability(session.getUserRole())) return;

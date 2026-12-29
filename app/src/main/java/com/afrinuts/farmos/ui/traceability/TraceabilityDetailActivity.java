@@ -433,12 +433,14 @@ public class TraceabilityDetailActivity extends BaseActivity {
         }
 
         // Show edit buttons
-        if (com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole()) && !held) {
-            btnSetExportDate.setVisibility(View.VISIBLE);
+        boolean canEdit = com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole());
+        boolean canSetExport = com.afrinuts.farmos.utils.AccessMap.canSetExport(sessionManager.getUserRole(), sessionManager.getBusinessRoles());
+        btnSetExportDate.setText("Set Export");
+        btnSetExportDate.setVisibility(canSetExport && !held ? View.VISIBLE : View.GONE);
+        if (canEdit && !held) {
             btnEditDestination.setVisibility(View.VISIBLE);
             btnUploadDocuments.setVisibility(View.VISIBLE);
         } else {
-            btnSetExportDate.setVisibility(View.GONE);
             btnEditDestination.setVisibility(View.GONE);
             btnUploadDocuments.setVisibility(View.GONE);
         }
@@ -876,55 +878,57 @@ public class TraceabilityDetailActivity extends BaseActivity {
         String bill = docs.getBillOfLading();
         String insurance = docs.getInsuranceCertificate();
 
+        boolean canEditDocuments = com.afrinuts.farmos.utils.AccessMap.canEditTraceability(sessionManager.getUserRole());
         bindDocumentRow(layoutCertificateOfOriginRow, tvCertificateOfOrigin,
                 tvCertificateOfOriginBadge, "Certificate of Origin", origin,
-                "Generate", true);
+                "Generate", true, canEditDocuments);
         bindDocumentRow(layoutPackingListRow, tvPackingList, tvPackingListBadge,
-                "Packing List", packingList, "Generate", true);
+                "Packing List", packingList, "Generate", true, canEditDocuments);
         bindDocumentRow(layoutCommercialInvoice, tvCommercialInvoice,
                 tvCommercialInvoiceBadge, "Commercial Invoice", invoice,
-                "Generate", true);
+                "Generate", true, canEditDocuments);
         bindDocumentRow(layoutDocumentPackageRow, tvDocumentPackage,
                 tvDocumentPackageBadge, "Document package", packageUrl,
-                "Generate", true);
+                "Generate", true, canEditDocuments);
 
         bindDocumentRow(layoutQualityCertificateRow, tvQualityCertificate,
                 tvQualityCertificateBadge, "Quality certificate", quality,
-                "Upload from lab", false);
+                "Upload from lab", false, canEditDocuments);
         bindDocumentRow(layoutPhytoSanitaryRow, tvPhytoSanitary,
                 tvPhytoSanitaryBadge, "Phytosanitary certificate", phyto,
-                "Upload from government", false);
+                "Upload from government", false, canEditDocuments);
         bindDocumentRow(layoutBillOfLadingRow, tvBillOfLading,
                 tvBillOfLadingBadge, "Bill of lading", bill,
-                "Upload from shipping company", false);
+                "Upload from shipping company", false, canEditDocuments);
         bindDocumentRow(layoutInsuranceCertificateRow, tvInsuranceCertificate,
                 tvInsuranceCertificateBadge, "Insurance certificate", insurance,
-                "Upload from insurer", false);
+                "Upload from insurer", false, canEditDocuments);
 
-        displayAdditionalDocuments(docs);
+        displayAdditionalDocuments(docs, canEditDocuments);
     }
 
     private void bindDocumentRow(LinearLayout row, TextView label, TextView badge,
                                  String fixedLabel, String url, String missingAction,
-                                 boolean generated) {
+                                 boolean generated, boolean canEditDocuments) {
         label.setText(fixedLabel);
         label.setTextColor(0xFF1C1B1A);
-        row.setClickable(true);
-        row.setFocusable(true);
+        row.setClickable(canEditDocuments);
+        row.setFocusable(canEditDocuments);
+        row.setOnClickListener(null);
         if (url != null && !url.trim().isEmpty() && !url.startsWith("content://")) {
             badge.setText(fileTypeBadge(url));
             badge.setVisibility(View.VISIBLE);
             badge.setTextColor(0xFF59544C);
             badge.setBackgroundResource(R.drawable.bg_document_badge);
-            row.setOnClickListener(v -> viewDocument(url));
+            if (canEditDocuments) row.setOnClickListener(v -> viewDocument(url));
         } else {
-            badge.setText(missingAction);
+            badge.setText(canEditDocuments ? missingAction : "Not added");
             badge.setVisibility(View.VISIBLE);
             badge.setTextSize(13);
             badge.setTypeface(ResourcesCompat.getFont(this, R.font.manrope_bold));
             badge.setTextColor(generated ? 0xFF0E6B3C : getColor(R.color.warning));
             badge.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-            row.setOnClickListener(v -> {
+            if (canEditDocuments) row.setOnClickListener(v -> {
                 if (generated) showDocumentGenerationDialog();
                 else showUploadDocumentsDialog();
             });
@@ -986,7 +990,7 @@ public class TraceabilityDetailActivity extends BaseActivity {
         if (value != null && !value.trim().isEmpty()) urls.add(value);
     }
 
-    private void displayAdditionalDocuments(BatchTraceabilityEntity.Documents docs) {
+    private void displayAdditionalDocuments(BatchTraceabilityEntity.Documents docs, boolean canEditDocuments) {
         if (layoutAdditionalDocs == null) return;
 
         layoutAdditionalDocs.removeAllViews();
@@ -1005,14 +1009,14 @@ public class TraceabilityDetailActivity extends BaseActivity {
         if (docs.getAdditionalDocs() != null) uniqueDocs.addAll(docs.getAdditionalDocs());
         for (String docUrl : uniqueDocs) {
             if (docUrl == null || docUrl.startsWith("content://") || standardUrls.contains(docUrl)) continue;
-            LinearLayout docRow = createDocumentRow(docUrl);
+            LinearLayout docRow = createDocumentRow(docUrl, canEditDocuments);
             layoutAdditionalDocs.addView(docRow);
         }
 
     }
 
     // ✅ Helper method to create a styled document row
-    private LinearLayout createDocumentRow(String docUrl) {
+    private LinearLayout createDocumentRow(String docUrl, boolean canEditDocuments) {
         LinearLayout docRow = new LinearLayout(this);
         docRow.setOrientation(LinearLayout.HORIZONTAL);
         docRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -1029,9 +1033,9 @@ public class TraceabilityDetailActivity extends BaseActivity {
         );
         params.setMargins(0, 0, 0, dpToPx(6));
         docRow.setLayoutParams(params);
-        docRow.setClickable(true);
-        docRow.setFocusable(true);
-        docRow.setOnClickListener(v -> viewDocument(docUrl));
+        docRow.setClickable(canEditDocuments);
+        docRow.setFocusable(canEditDocuments);
+        if (canEditDocuments) docRow.setOnClickListener(v -> viewDocument(docUrl));
 
         // Icon
         ImageView icon = new ImageView(this);
