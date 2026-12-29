@@ -3,6 +3,7 @@ package com.afrinuts.farmos.data.remote;
 import com.google.firebase.auth.FirebaseAuth;
 import androidx.annotation.Nullable;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -133,9 +134,25 @@ public class PortalApiClient {
         public final String buyerName;
         public final String status;
         public final double pricePerKgFcfa;
+        public final String saleState;
+        public final boolean saleStateAvailable;
+        public final boolean approved;
+        public final boolean upfrontWaived;
+        public final long expectedUpfront;
+        public final long receivedUpfront;
+        public final long dispatchedAt;
+        public final long deliveredAt;
 
         SaleOfferBatch(String batchId, String buyerId, String offerReference, String productType, double saleWeightKg,
                        String buyerName, String status, double pricePerKgFcfa) {
+            this(batchId, buyerId, offerReference, productType, saleWeightKg, buyerName, status,
+                    pricePerKgFcfa, null, false, false, false, 0, 0, 0, 0);
+        }
+
+        SaleOfferBatch(String batchId, String buyerId, String offerReference, String productType, double saleWeightKg,
+                       String buyerName, String status, double pricePerKgFcfa, String saleState,
+                       boolean saleStateAvailable, boolean approved, boolean upfrontWaived,
+                       long expectedUpfront, long receivedUpfront, long dispatchedAt, long deliveredAt) {
             this.batchId = batchId;
             this.buyerId = buyerId;
             this.offerReference = offerReference;
@@ -145,6 +162,14 @@ public class PortalApiClient {
             this.buyerName = buyerName;
             this.status = status;
             this.pricePerKgFcfa = pricePerKgFcfa;
+            this.saleState = saleState;
+            this.saleStateAvailable = saleStateAvailable;
+            this.approved = approved;
+            this.upfrontWaived = upfrontWaived;
+            this.expectedUpfront = expectedUpfront;
+            this.receivedUpfront = receivedUpfront;
+            this.dispatchedAt = dispatchedAt;
+            this.deliveredAt = deliveredAt;
         }
     }
 
@@ -380,7 +405,14 @@ public class PortalApiClient {
                                     numberValue(batch, "saleWeightKg"),
                                     buyerName,
                                     status,
-                                    price
+                                    price,
+                                    nestedString(batch, "saleState", "state"), batch.has("saleState") && batch.get("saleState").isJsonObject(),
+                                    nestedBoolean(batch, "saleState", "approved"),
+                                    nestedBoolean(batch, "saleState", "upfrontWaived"),
+                                    nestedLong(batch, "saleState", "expectedUpfront"),
+                                    nestedLong(batch, "saleState", "receivedUpfront"),
+                                    nestedLong(batch, "saleState", "dispatchedAt"),
+                                    nestedLong(batch, "saleState", "deliveredAt")
                             ));
                         }
                     }
@@ -393,6 +425,25 @@ public class PortalApiClient {
                 callback.onError(message);
             }
         });
+    }
+
+    private static boolean nestedBoolean(JsonObject parent, String object, String field) {
+        return parent.has(object) && parent.get(object).isJsonObject()
+                && parent.getAsJsonObject(object).has(field)
+                && parent.getAsJsonObject(object).get(field).getAsBoolean();
+    }
+
+    private static String nestedString(JsonObject parent, String object, String field) {
+        if (!parent.has(object) || !parent.get(object).isJsonObject()) return null;
+        JsonElement value = parent.getAsJsonObject(object).get(field);
+        return value == null || value.isJsonNull() ? null : value.getAsString();
+    }
+
+    private static long nestedLong(JsonObject parent, String object, String field) {
+        if (!parent.has(object) || !parent.get(object).isJsonObject()) return 0;
+        JsonElement value = parent.getAsJsonObject(object).get(field);
+        if (value == null || value.isJsonNull()) return 0;
+        try { return value.getAsLong(); } catch (RuntimeException ignored) { return 0; }
     }
 
     /** Read-only warehouse projection. The portal validates role and farm membership. */

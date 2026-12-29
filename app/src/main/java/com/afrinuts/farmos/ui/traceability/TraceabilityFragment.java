@@ -73,6 +73,7 @@ public class TraceabilityFragment extends Fragment {
     private Map<String, String> productTypeByBatch = new HashMap<>();
     private Map<String, String> statusByBatch = new HashMap<>();
     private Map<String, String> stageStatusByBatch = new HashMap<>();
+    private Map<String, String> displayStatusByBatch = new HashMap<>();
     private Map<String, PortalApiClient.SaleOfferBatch> activeSaleOffers = new HashMap<>();
     private volatile boolean saleOffersLoaded;
     private volatile boolean saleOffersLoading;
@@ -369,7 +370,6 @@ public class TraceabilityFragment extends Fragment {
                     showEmpty(true);
                 } else {
                     showEmpty(false);
-                    updateSummaryStats();
                     applyFilter();
                 }
             });
@@ -405,6 +405,7 @@ public class TraceabilityFragment extends Fragment {
                 adapter.setSaleOffers(saleOfferByBatch);
                 adapter.setProductTypes(productTypeByBatch);
                 adapter.setStatuses(statusByBatch);
+                adapter.setDisplayStatuses(displayStatusByBatch);
                 if (!allTraceabilities.isEmpty()) applyFilter();
             }
 
@@ -436,24 +437,25 @@ public class TraceabilityFragment extends Fragment {
     private void applyFilter() {
         filteredTraceabilities.clear();
         statusByBatch.clear();
+        displayStatusByBatch.clear();
 
         for (BatchTraceabilityEntity traceability : allTraceabilities) {
             Long id = traceability.getQualityBatchId();
             String idKey = id == null ? "" : String.valueOf(id);
             String batchKey = traceability.getBatchNumber();
-            String state;
             String storedState=stageStatusByBatch.getOrDefault(idKey,stageStatusByBatch.getOrDefault(batchKey,"IN_STORE"));
-            if ("DISPOSED".equals(storedState)) state="DISPOSED";
-            else if ("HELD".equals(storedState)) state="HELD";
-            else if ("EXPORTED".equals(storedState)) {
-                state = "EXPORTED";
-            } else {
-                PortalApiClient.SaleOfferBatch offer = offerFor(activeSaleOffers, batchKey, idKey);
-                state = offer != null ? "SALE_OFFERED" : stageStatusByBatch.getOrDefault(idKey,
-                        stageStatusByBatch.getOrDefault(batchKey, "IN_STORE"));
-            }
+            PortalApiClient.SaleOfferBatch offer = offerFor(activeSaleOffers, batchKey, idKey);
+            boolean hasServerState = offer != null && offer.saleStateAvailable;
+            com.afrinuts.farmos.utils.TraceabilityListStatus.Result result =
+                    com.afrinuts.farmos.utils.TraceabilityListStatus.resolve(storedState, hasServerState,
+                            offer == null ? null : offer.saleState, offer != null && offer.approved,
+                            offer != null && offer.upfrontWaived, offer == null ? 0 : offer.expectedUpfront,
+                            offer == null ? 0 : offer.receivedUpfront, offer == null ? null : offer.status);
+            String state = result.filterState;
             statusByBatch.put(idKey, state);
             statusByBatch.put(batchKey, state);
+            displayStatusByBatch.put(idKey, result.label);
+            displayStatusByBatch.put(batchKey, result.label);
 
             if ("ALL".equals(currentFilter) || state.equals(currentFilter) || ("HELD".equals(currentFilter)&&"DISPOSED".equals(state))) {
                 filteredTraceabilities.add(traceability);
@@ -472,6 +474,7 @@ public class TraceabilityFragment extends Fragment {
 
         adapter.setCurrentFilter(currentFilter);
         adapter.setStatuses(statusByBatch);
+        adapter.setDisplayStatuses(displayStatusByBatch);
         adapter.updateTraceabilities(filteredTraceabilities);
         if (tablet) {
             long selectedId = -1;
@@ -489,6 +492,7 @@ public class TraceabilityFragment extends Fragment {
             if (selectionListener != null) selectionListener.onTraceabilitySelected(selectedId);
         }
         recyclerView.setVisibility(View.VISIBLE);
+        updateSummaryStats();
     }
 
     private boolean hasDisposed(QualityBatchEntity batch) {

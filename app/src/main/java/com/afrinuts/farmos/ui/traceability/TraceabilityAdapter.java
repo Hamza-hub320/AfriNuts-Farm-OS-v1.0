@@ -33,6 +33,7 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
     private Map<String, String> productTypes = new HashMap<>();
     private Map<String, PortalApiClient.SaleOfferBatch> saleOffers = new HashMap<>();
     private Map<String, String> statuses = new HashMap<>();
+    private Map<String, String> displayStatuses = new HashMap<>();
     private String currentFilter = "ALL";
 
     public interface OnTraceabilityClickListener {
@@ -56,7 +57,7 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
     public void onBindViewHolder(@NonNull TraceabilityViewHolder holder, int position) {
         BatchTraceabilityEntity traceability = traceabilities.get(position);
         holder.bind(traceability, listener, traceability.getId() == selectedTraceabilityId,
-                tabletMode, productTypes, saleOffers, statuses, currentFilter);
+                tabletMode, productTypes, saleOffers, statuses, displayStatuses, currentFilter);
     }
 
     @Override
@@ -104,6 +105,11 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
 
     public void setStatuses(Map<String, String> statuses) {
         this.statuses = statuses != null ? statuses : new HashMap<>();
+        notifyDataSetChanged();
+    }
+
+    public void setDisplayStatuses(Map<String, String> displayStatuses) {
+        this.displayStatuses = displayStatuses != null ? displayStatuses : new HashMap<>();
         notifyDataSetChanged();
     }
 
@@ -211,7 +217,7 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
         void bind(BatchTraceabilityEntity traceability, OnTraceabilityClickListener listener,
                   boolean selected, boolean tabletMode, Map<String, String> productTypes,
                   Map<String, PortalApiClient.SaleOfferBatch> saleOffers, Map<String, String> statuses,
-                  String currentFilter) {
+                  Map<String, String> displayStatuses, String currentFilter) {
             tvBatchNumber.setText((tabletMode ? "" : "#") + traceability.getBatchNumber());
             tvGrade.setText(traceability.getQualityGrade() != null ?
                     traceability.getQualityGrade() : "—");
@@ -236,15 +242,15 @@ public class TraceabilityAdapter extends RecyclerView.Adapter<TraceabilityAdapte
                 tvProductType.setVisibility(View.VISIBLE);
             }
 
-            String buyer = "SALE_OFFERED".equals(statuses.get(traceability.getBatchNumber())) && offer != null
-                    && offer.buyerName != null && !offer.buyerName.trim().isEmpty()
+            String buyer = offer != null && offer.buyerName != null && !offer.buyerName.trim().isEmpty()
                     ? offer.buyerName : traceability.getBuyer();
             tvBuyer.setText(buyer == null || buyer.trim().isEmpty() ? "No buyer" : buyer);
 
             // Match the mutually-exclusive state used by the list filters.
             String derivedStatus = statuses.getOrDefault(traceability.getBatchNumber(), statuses.getOrDefault(idKey, "IN_STORE"));
             tvStatus.setVisibility(View.VISIBLE);
-            tvStatus.setText("HELD".equals(derivedStatus) ? "HELD — FAIL" : "DISPOSED".equals(derivedStatus) ? "DISPOSED" : derivedStatus.replace('_', ' '));
+            String displayStatus = displayStatuses.getOrDefault(traceability.getBatchNumber(), displayStatuses.getOrDefault(idKey, derivedStatus.replace('_', ' ')));
+            tvStatus.setText("HELD".equals(derivedStatus) ? "HELD — FAIL" : "DISPOSED".equals(derivedStatus) ? "DISPOSED" : displayStatus);
             if ("HELD".equals(derivedStatus) || "DISPOSED".equals(derivedStatus)) {
                 tvStatus.setTextColor(0xFFB3402A);
                 tvStatus.setBackground(roundedBackground(0xFFF8E4DD));
