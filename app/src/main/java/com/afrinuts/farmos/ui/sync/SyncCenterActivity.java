@@ -121,19 +121,14 @@ public class SyncCenterActivity extends BaseActivity {
             Toast.makeText(this, "Sync is not ready yet", Toast.LENGTH_SHORT).show();
             return;
         }
-        io.execute(() -> {
-            // An explicit sync request retries permission failures after an account/rules change.
-            if (NetworkUtils.isConnected(this)) database.syncDao().retryPermissionFailures(String.valueOf(farmId));
-            int count = database.syncDao().getPendingCount();
-            runOnUiThread(() -> {
+        syncManager.retryPermissionFailuresAndSync((count, online, farmReady) -> {
                 if (count == 0) {
                     Toast.makeText(this, "Nothing to sync", Toast.LENGTH_SHORT).show();
-                } else if (!NetworkUtils.isConnected(this)) {
+                } else if (!online) {
                     Toast.makeText(this, "You are offline. The queue will sync when connection returns.", Toast.LENGTH_LONG).show();
-                } else {
-                    syncManager.forceSyncNow();
+                } else if (!farmReady) {
+                    Toast.makeText(this, "Sync is not ready yet", Toast.LENGTH_SHORT).show();
                 }
-            });
         });
     }
 

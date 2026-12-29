@@ -450,6 +450,40 @@ public class SyncManager {
         }
     }
 
+    public interface ExplicitSyncCallback {
+        void onPrepared(int pendingCount, boolean online, boolean farmReady);
+    }
+
+    /** Explicit taps retry parked permission failures; automatic worker runs still leave them parked. */
+    public void retryPermissionFailuresAndSync() {
+        retryPermissionFailuresAndSync(true, null);
+    }
+
+    /** Sync Center uses the same reset path while retaining its pending/offline toast decisions. */
+    public void retryPermissionFailuresAndSync(ExplicitSyncCallback callback) {
+        retryPermissionFailuresAndSync(false, callback);
+    }
+
+    private void retryPermissionFailuresAndSync(boolean syncWhenEmpty, ExplicitSyncCallback callback) {
+        new Thread(() -> {
+            long farmId = currentFarmId;
+            boolean online = NetworkUtils.isConnected(context);
+            ExplicitSyncRetry.Result result = ExplicitSyncRetry.run(farmId, online, syncWhenEmpty,
+                    new ExplicitSyncRetry.Queue() {
+                        @Override public int retryPermissionFailures(String id) {
+                            return database.syncDao().retryPermissionFailures(id);
+                        }
+                        @Override public int getPendingCount() {
+                            return database.syncDao().getPendingCount();
+                        }
+                    }, this::forceSyncNow);
+            if (callback != null) {
+                mainHandler.post(() -> callback.onPrepared(result.pendingCount,
+                        result.online, result.farmReady));
+            }
+        }, "explicit-sync-retry").start();
+    }
+
     public interface SyncCountCallback {
         void onCountReceived(int count);
     }

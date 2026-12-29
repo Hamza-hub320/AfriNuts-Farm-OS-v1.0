@@ -83,7 +83,7 @@ public class SettingsActivity extends BaseActivity {
             cardSync.animate().scaleX(.97f).scaleY(.97f).setDuration(90)
                     .withEndAction(() -> cardSync.animate().scaleX(1f).scaleY(1f).setDuration(90).start()).start();
             Toast.makeText(this, "Syncing...", Toast.LENGTH_SHORT).show();
-            syncManager.forceSyncNow();
+            syncManager.retryPermissionFailuresAndSync();
         });
     }
 

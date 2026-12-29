@@ -1,6 +1,7 @@
 package com.afrinuts.farmos.data.sync;
 
 import com.afrinuts.farmos.data.local.entity.SyncEntity;
+import com.afrinuts.farmos.data.local.entity.UserEntity.UserRole;
 import com.afrinuts.farmos.data.local.entity.UserEntity;
 
 /** Mirrors the supplier write roles in firestore.rules for queued uploads. */
@@ -37,5 +38,22 @@ final class SyncPermissionPolicy {
 
     static boolean isPermissionMessage(String message) {
         return message != null && message.contains("PERMISSION_DENIED");
+    }
+
+    static boolean shouldDeferPermissionFailure(SyncEntity.SyncStatus status, String message) {
+        return status == SyncEntity.SyncStatus.FAILED && isPermissionMessage(message);
+    }
+
+    static String permissionRetryInstruction(UserRole role) {
+        if (role == UserRole.OWNER || role == UserRole.CEO || role == UserRole.MANAGER)
+            return "Retry from Sync Center.";
+        if (role == UserRole.FIELD_OFFICER)
+            return "Ask an authorized account to retry this item.";
+        return "Retry from Settings → Sync Now.";
+    }
+
+    static String permissionError(UserRole role, String collection, String documentId) {
+        return "PERMISSION_DENIED: " + collection + "/" + documentId
+                + " · " + permissionRetryInstruction(role);
     }
 }

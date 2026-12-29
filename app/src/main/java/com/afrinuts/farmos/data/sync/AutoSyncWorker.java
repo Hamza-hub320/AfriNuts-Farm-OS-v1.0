@@ -114,8 +114,8 @@ public class AutoSyncWorker extends Worker {
                 }
                 // A permission denial needs an authorized session or an explicit retry.
                 // Keep the failed row visible in Sync Center while continuing the queue.
-                if (syncItem.getStatus() == SyncEntity.SyncStatus.FAILED
-                        && SyncPermissionPolicy.isPermissionMessage(syncItem.getErrorMessage())) {
+                if (SyncPermissionPolicy.shouldDeferPermissionFailure(
+                        syncItem.getStatus(), syncItem.getErrorMessage())) {
                     results.deferred();
                     continue;
                 }
@@ -473,8 +473,10 @@ public class AutoSyncWorker extends Worker {
             syncItem.setStatus(SyncEntity.SyncStatus.FAILED);
             syncItem.setAttemptCount(syncItem.getAttemptCount() + 1);
             String reason = e.getMessage();
-            syncItem.setErrorMessage(denied ? "PERMISSION_DENIED: " + syncCollection(syncItem)
-                    + "/" + syncDocumentId(syncItem) + " · Retry from Sync Center with an authorized account."
+            com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role =
+                    new com.afrinuts.farmos.utils.SessionManager(getApplicationContext()).getUserRole();
+            syncItem.setErrorMessage(denied ? SyncPermissionPolicy.permissionError(role,
+                    syncCollection(syncItem), syncDocumentId(syncItem))
                     : (reason == null || reason.trim().isEmpty() ? e.getClass().getSimpleName() : reason.trim()));
             database.syncDao().update(syncItem);
             return false;
