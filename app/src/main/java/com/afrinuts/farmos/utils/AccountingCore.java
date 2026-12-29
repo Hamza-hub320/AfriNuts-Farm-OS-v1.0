@@ -180,24 +180,37 @@ public final class AccountingCore {
     /** Repairs the dispatched share after an intake correction without rewriting either posted entry. */
     private void postDispatchedPriceAdjustment(String lot,long oldAmount,long newAmount,String correctionVersion,boolean simulation,String reason,long date){
         if(oldAmount<=0||newAmount==oldAmount||correctionVersion==null)return;
-        Map<String,Long> dispatched=new LinkedHashMap<>();
-        for(Entry entry:entries(true))for(JsonElement element:entry.lines){JsonObject line=element.getAsJsonObject();if(!lot.equals(FinanceState.str(line,"lotRef")))continue;String code=FinanceState.str(line,"code");if("603".equals(code)||"736".equals(code))dispatched.put(code,dispatched.getOrDefault(code,0L)+num(line,"debit")-num(line,"credit"));}
-        long costBefore=0;for(long value:dispatched.values())costBefore+=Math.max(0,value);
+        DispatchCosts dispatched=dispatchCosts(entries(true),lot);long costBefore=dispatched.total();
         if(costBefore<=0)return;
         long share=dispatchedPriceShare(oldAmount,newAmount,costBefore);if(share==0)return;
         String source=dispatchedAdjustmentSource(lot,correctionVersion);
         if(hasSource(source))return;
-        String expenseCode=dispatched.containsKey("736")&&dispatched.get("736")>0?"736":"603";
+        String expenseCode=dispatched.kernelCost>0?"736":"603";
         String stockCode="736".equals(expenseCode)?"361":"311";
         long amount=Math.abs(share);boolean increase=share>0;
-        Entry adjustment=new Entry();adjustment.journal="OD";adjustment.date=date;adjustment.sourceId=source;adjustment.sourceKind="INTAKE_PRICE_DISPATCH_ADJUSTMENT";adjustment.simulation=simulation;adjustment.reason=reason==null?"":reason;
+        Entry adjustment=new Entry();adjustment.journal="OD";adjustment.date=date;adjustment.sourceId=source;adjustment.sourceKind="INTAKE_PRICE_DISPATCH_ADJUSTMENT";adjustment.simulation=dispatched.simulationFlag(simulation);adjustment.reason=reason==null?"":reason;
         adjustment.narration="Dispatched lot cost correction — "+lot+" · "+oldAmount+" → "+newAmount+" FCFA · "+(reason==null||reason.trim().isEmpty()?"intake price correction":reason.trim());
         adjustment.lines.add(ledgerLine(stockCode,"361".equals(stockCode)?"Packed kernels":"Raw cashew in store","361".equals(stockCode)?"Produits finis":"Stocks de marchandises",increase?0:amount,increase?amount:0,lot));
         adjustment.lines.add(ledgerLine(expenseCode,"736".equals(expenseCode)?"Kernel stock variation":"Stock sold or used","736".equals(expenseCode)?"Variation des stocks de produits finis":"Variation des stocks",increase?amount:0,increase?0:amount,lot));postAutomatic(adjustment);
     }
     private long entryAmount(Entry entry,String code){long amount=0;for(JsonElement line:entry.lines){JsonObject row=line.getAsJsonObject();if(code.equals(FinanceState.str(row,"code")))amount+=num(row,"debit")+num(row,"credit");}return amount;}
+    private static final class DispatchCosts {long real,sim,kernelCost;long total(){return originalDispatchedCost(real,sim);}boolean simulationFlag(boolean fallback){return preferSimulationDispatch(real,sim,fallback);}}
+    private static DispatchCosts dispatchCosts(List<Entry> entries,String lot){DispatchCosts out=new DispatchCosts();for(Entry entry:entries){if(!countsAsOriginalDispatchCost(entry.sourceKind))continue;for(JsonElement item:entry.lines){JsonObject line=item.getAsJsonObject();String code=FinanceState.str(line,"code");if(!lot.equals(FinanceState.str(line,"lotRef"))||!("603".equals(code)||"736".equals(code)))continue;long value=num(line,"debit")-num(line,"credit");if(entry.simulation)out.sim+=value;else out.real+=value;if("736".equals(code))out.kernelCost+=value;}}return out;}
+    public static boolean countsAsOriginalDispatchCost(String sourceKind){return "DISPATCH".equals(sourceKind);}
+    public static long originalDispatchedCost(long realCost,long simulationCost){return Math.max(0,realCost)+Math.max(0,simulationCost);}
+    public static boolean preferSimulationDispatch(long realCost,long simulationCost,boolean fallback){if(simulationCost>realCost)return true;if(realCost>simulationCost)return false;return fallback;}
+    public static boolean needsAdjustmentFlagRepair(boolean adjustmentSimulation,long realDispatch,long simDispatch,boolean fixedAlready){return !fixedAlready&&originalDispatchedCost(realDispatch,simDispatch)>0&&adjustmentSimulation!=preferSimulationDispatch(realDispatch,simDispatch,adjustmentSimulation);}
+    public static boolean adjustmentAlreadyHandled(boolean originalExists,boolean reversalExists,boolean fixedExists){return originalExists||reversalExists||fixedExists;}
     public static long dispatchedPriceShare(long oldAmount,long newAmount,long dispatchedCostBefore){if(oldAmount<=0||dispatchedCostBefore<=0)return 0;double proportion=Math.max(0d,Math.min(1d,(double)dispatchedCostBefore/(double)oldAmount));long share=Math.round((double)(newAmount-oldAmount)*proportion);return Math.max(-dispatchedCostBefore,Math.min(dispatchedCostBefore,share));}
     public static String dispatchedAdjustmentSource(String lot,String correctionVersion){return "INTAKE_PRICE_DISPATCH_ADJ:"+lot+":"+stableHash(correctionVersion==null?"":correctionVersion);}
+    public static String adjustmentRepairReversalSource(String source){return "INTAKE_PRICE_DISPATCH_ADJ_REV:"+stableHash(source==null?"":source);}
+    public static String adjustmentRepairFixedSource(String source){return "INTAKE_PRICE_DISPATCH_ADJ_FIXED:"+stableHash(source==null?"":source);}
+    /** Reclassifies legacy adjustments with append-only reversal and repost entries. */
+    public List<String> repairDispatchedAdjustmentFlags(){List<String> repaired=new ArrayList<>();List<Entry> all=entries(true);for(Entry original:all){if(!"INTAKE_PRICE_DISPATCH_ADJUSTMENT".equals(original.sourceKind)||original.sourceId==null)continue;String lot=entryLot(original);if(lot.isEmpty())continue;DispatchCosts dispatch=dispatchCosts(all,lot);boolean fixedAlready=hasSource(adjustmentRepairFixedSource(original.sourceId));if(!needsAdjustmentFlagRepair(original.simulation,dispatch.real,dispatch.sim,fixedAlready))continue;boolean correctSimulation=dispatch.simulationFlag(original.simulation);String reversalSource=adjustmentRepairReversalSource(original.sourceId),fixedSource=adjustmentRepairFixedSource(original.sourceId);
+            if(!hasSource(reversalSource)){Entry reversal=new Entry();reversal.journal="OD";reversal.date=original.date;reversal.sourceId=reversalSource;reversal.sourceKind="INTAKE_PRICE_DISPATCH_ADJUSTMENT_REPAIR_REVERSAL";reversal.simulation=original.simulation;reversal.reversesId=original.id;reversal.reason="Correct simulation classification for "+lot;reversal.narration="Dispatched cost adjustment reversed for SIM classification — "+lot;for(JsonElement item:original.lines){JsonObject row=item.getAsJsonObject(),swapped=row.deepCopy();swapped.addProperty("debit",num(row,"credit"));swapped.addProperty("credit",num(row,"debit"));reversal.lines.add(swapped);}postAutomatic(reversal);}
+            Entry fixed=new Entry();fixed.journal="OD";fixed.date=original.date;fixed.sourceId=fixedSource;fixed.sourceKind="INTAKE_PRICE_DISPATCH_ADJUSTMENT";fixed.simulation=correctSimulation;fixed.reversesId=original.id;fixed.reason="Correct simulation classification for "+lot;fixed.narration="Dispatched lot cost adjustment — "+lot+" · classification corrected to "+(correctSimulation?"SIM":"real")+" · original price correction reason: "+original.reason;fixed.lines=original.lines.deepCopy();postAutomatic(fixed);if(hasSource(reversalSource)&&hasSource(fixedSource))repaired.add(lot+":"+original.sourceId);
+        }return repaired;}
+    private String entryLot(Entry entry){for(JsonElement item:entry.lines){String lot=FinanceState.str(item.getAsJsonObject(),"lotRef");if(!lot.isEmpty())return lot;}return "";}
     /** Backfills legacy corrections whose old reversal is still present but whose dispatch share was never moved. */
     public List<String> backfillDispatchedPriceCorrections(List<QualityBatchEntity> batches){
         List<String> repaired=new ArrayList<>();if(batches==null)return repaired;
@@ -207,9 +220,8 @@ public final class AccountingCore {
             if(latest==null)continue;String version=latest.sourceId.substring(latest.sourceId.lastIndexOf(':')+1);Entry reversal=null,prior=null;
             for(Entry entry:all)if(("INTAKE_CORRECTION_REV:"+id+":"+version).equals(entry.sourceId)){reversal=entry;break;}
             if(reversal==null)continue;for(Entry entry:all)if(entry.id!=null&&entry.id.equals(reversal.reversesId)){prior=entry;break;}if(prior==null)continue;
-            long oldAmount=entryAmount(prior,"311");if(oldAmount<=0)continue;String adjustmentSource=dispatchedAdjustmentSource(lot,latest.sourceId);if(hasSource(adjustmentSource))continue;
-            long before=0;for(Entry entry:all)for(JsonElement item:entry.lines){JsonObject line=item.getAsJsonObject();String code=FinanceState.str(line,"code");if(lot.equals(FinanceState.str(line,"lotRef"))&&("603".equals(code)||"736".equals(code)))before+=num(line,"debit")-num(line,"credit");}
-            long potential=Math.round((double)(batch.getPurchaseAmountFcfa()-oldAmount)*Math.max(0d,Math.min(1d,(double)Math.max(0,before)/(double)oldAmount)));if(potential==0)continue;
+            long oldAmount=entryAmount(prior,"311");if(oldAmount<=0)continue;String adjustmentSource=dispatchedAdjustmentSource(lot,latest.sourceId);if(adjustmentAlreadyHandled(hasSource(adjustmentSource),hasSource(adjustmentRepairReversalSource(adjustmentSource)),hasSource(adjustmentRepairFixedSource(adjustmentSource))))continue;
+            DispatchCosts dispatch=dispatchCosts(all,lot);long before=dispatch.total();long potential=dispatchedPriceShare(oldAmount,batch.getPurchaseAmountFcfa(),before);if(potential==0)continue;
             postDispatchedPriceAdjustment(lot,oldAmount,batch.getPurchaseAmountFcfa(),latest.sourceId,latest.simulation,latest.reason,latest.date);if(hasSource(adjustmentSource))repaired.add(lot+":"+potential);
         }
         return repaired;

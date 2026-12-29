@@ -263,6 +263,7 @@ public class FinanceHubActivity extends BaseHubActivity {
                     intakeGuide=core.loadIntakeGuide();
                     accountingAttention.clear();reconcileIntakeCosts(core);
                     postSalesToLedger(core,local.has("sales")&&local.get("sales").isJsonArray()?local.getAsJsonArray("sales"):new JsonArray());
+                    core.repairDispatchedAdjustmentFlags();
                     core.backfillDispatchedPriceCorrections(AppDatabase.getInstance(this).qualityBatchDao().getBatchesByFarmId(farm));
                     accountingAccounts.clear();accountingAccounts.addAll(core.accounts(true));
                     accountingEntries.clear();accountingEntries.addAll(core.entries(true));computeStatementAttention();
@@ -281,6 +282,7 @@ public class FinanceHubActivity extends BaseHubActivity {
                                 reconcileIntakeCosts(core);
                                 accountingAccounts.clear();accountingAccounts.addAll(core.accounts(true));
                                 postSalesToLedger(core,merged.has("sales")&&merged.get("sales").isJsonArray()?merged.getAsJsonArray("sales"):new JsonArray());
+                                core.repairDispatchedAdjustmentFlags();
                                 core.backfillDispatchedPriceCorrections(AppDatabase.getInstance(FinanceHubActivity.this).qualityBatchDao().getBatchesByFarmId(farm));
                                 accountingEntries.clear();accountingEntries.addAll(core.entries(true));computeStatementAttention();
                             }

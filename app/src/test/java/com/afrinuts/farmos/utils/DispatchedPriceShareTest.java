@@ -31,4 +31,37 @@ public class DispatchedPriceShareTest {
         assertEquals(first, AccountingCore.dispatchedAdjustmentSource("LOT-A", "correction-one"));
         org.junit.Assert.assertNotEquals(first, AccountingCore.dispatchedAdjustmentSource("LOT-A", "correction-two"));
     }
+
+    @Test public void adjustmentFlagFollowsRealDispatchForRealIntake() {
+        assertEquals(false, AccountingCore.preferSimulationDispatch(3_000_000, 0, true));
+    }
+
+    @Test public void adjustmentFlagFollowsSimDispatchEvenWhenIntakeIsReal() {
+        assertEquals(true, AccountingCore.preferSimulationDispatch(0, 3_000_000, false));
+    }
+
+    @Test public void adjustmentFlagFollowsSimDispatchForSimIntake() {
+        assertEquals(true, AccountingCore.preferSimulationDispatch(0, 3_000_000, true));
+    }
+
+    @Test public void largerDispatchFlagWinsAndOriginalCostIgnoresAdjustmentNet() {
+        assertEquals(true, AccountingCore.preferSimulationDispatch(1_000, 2_000, false));
+        assertEquals(3_000L, AccountingCore.originalDispatchedCost(1_000, 2_000));
+        assertEquals(true, AccountingCore.countsAsOriginalDispatchCost("DISPATCH"));
+        assertEquals(false, AccountingCore.countsAsOriginalDispatchCost("INTAKE_PRICE_DISPATCH_ADJUSTMENT"));
+        assertEquals(false, AccountingCore.countsAsOriginalDispatchCost("INTAKE_PRICE_DISPATCH_ADJUSTMENT_REPAIR_REVERSAL"));
+    }
+
+    @Test public void wrongFlagIsRepairedOnceAndCorrectFlagIsNotRepaired() {
+        assertEquals(true, AccountingCore.needsAdjustmentFlagRepair(false, 0, 3_000_000, false));
+        assertEquals(false, AccountingCore.needsAdjustmentFlagRepair(true, 0, 3_000_000, false));
+        assertEquals(false, AccountingCore.needsAdjustmentFlagRepair(false, 0, 3_000_000, true));
+    }
+
+    @Test public void backfillTreatsOriginalOrRepairPairAsAlreadyHandled() {
+        assertEquals(true, AccountingCore.adjustmentAlreadyHandled(true, false, false));
+        assertEquals(true, AccountingCore.adjustmentAlreadyHandled(false, true, false));
+        assertEquals(true, AccountingCore.adjustmentAlreadyHandled(false, false, true));
+        assertEquals(false, AccountingCore.adjustmentAlreadyHandled(false, false, false));
+    }
 }
