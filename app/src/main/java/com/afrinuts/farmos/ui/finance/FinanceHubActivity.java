@@ -229,7 +229,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         boolean balanceSheetPage="ACCOUNTING".equals(key)&&"BS".equals(accountingRoute);
         boolean marginPage="ACCOUNTING".equals(key)&&("MARGIN_LIST".equals(accountingRoute)||"MARGIN".equals(accountingRoute));
         boolean arapPage="ACCOUNTING".equals(key)&&"ARAP".equals(accountingRoute);
-        if(tabs!=null)tabs.setVisibility(profitLossPage||balanceSheetPage||marginPage||keys.length==1?View.GONE:View.VISIBLE);
+        if(tabs!=null)tabs.setVisibility(profitLossPage||balanceSheetPage||marginPage?View.GONE:View.VISIBLE);
         if(accountDetailSticky!=null){accountDetailSticky.removeAllViews();accountDetailSticky.setVisibility(accountDetailPage?View.VISIBLE:View.GONE);}
         if(journalEntrySticky!=null){journalEntrySticky.removeAllViews();journalEntrySticky.setVisibility(journalEntryPage?View.VISIBLE:View.GONE);if(journalEntryPage)journalEntryTopBar();}
         if(trialBalanceSticky!=null){trialBalanceSticky.removeAllViews();trialBalanceSticky.setVisibility(trialBalancePage?View.VISIBLE:View.GONE);if(trialBalancePage)trialBalanceTopBar();}
@@ -239,7 +239,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         if(arapSticky!=null){arapSticky.removeAllViews();arapSticky.setVisibility(arapPage?View.VISIBLE:View.GONE);if(arapPage)arapTopBar();}
         View financeHeader=findViewById(R.id.financeHeader);if(financeHeader!=null)financeHeader.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage?View.GONE:View.VISIBLE);
         View rootContent=findViewById(R.id.financeRootContent);if(rootContent!=null)rootContent.setPadding(rootContent.getPaddingLeft(),accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage?0:dp(20),rootContent.getPaddingRight(),rootContent.getPaddingBottom());
-        tabs.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||keys.length==1?View.GONE:View.VISIBLE);
+        tabs.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage?View.GONE:View.VISIBLE);
         boolean chartPage="ACCOUNTING".equals(key)&&"CHART".equals(accountingRoute);
         if(chartSticky!=null)chartSticky.setVisibility(chartPage?View.VISIBLE:View.GONE);
         content.setPadding(0,dp(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||chartPage?0:12),0,dp(84));
