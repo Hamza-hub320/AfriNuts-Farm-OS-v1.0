@@ -273,10 +273,25 @@ public class FirestoreSyncManager {
             database.syncDao().deleteByEntityType("revenues");
             database.syncDao().deleteByEntityType("expenses");
             long localFarm;try{localFarm=Long.parseLong(targetFarmId);}catch(Exception ignored){localFarm=0;}String keepUid=currentUserUid==null?"":currentUserUid;
-            for(ExpenseRecordEntity row:database.expenseRecordDao().byOtherRecorders(localFarm,keepUid))database.syncDao().deleteByStringId("expense_record",row.id);
-            for(ExpensePaymentEntity row:database.expensePaymentDao().forFarm(localFarm))database.syncDao().deleteByStringId("expense_payment",row.id);
-            database.expenseRecordDao().deleteByOtherRecorders(localFarm,keepUid);
-            database.expensePaymentDao().deleteForFarm(localFarm);
+            for(ExpenseRecordEntity row:database.expenseRecordDao().byOtherRecorders(localFarm,keepUid)) {
+                try {
+                    if(row==null||row.id==null||row.id.trim().isEmpty()||row.farmId!=localFarm){Log.e(TAG,"Retaining expense_record row with corrupt identity; purge refused");continue;}
+                    java.util.List<com.afrinuts.farmos.data.local.entity.SyncEntity> queue=database.syncDao().getByStringEntity("expense_record",row.id);
+                    if(!ExpenseCachePurgePolicy.mayPurge(row.synced,queue)){Log.w(TAG,"Retaining expense_record "+row.id+"; "+ExpenseCachePurgePolicy.retentionReason(row.synced,queue));continue;}
+                    database.expenseRecordDao().deleteById(localFarm,row.id);
+                    database.syncDao().deleteCompletedByStringId("expense_record",row.id);
+                } catch(Exception purgeError) { Log.e(TAG,"Retaining expense_record "+(row==null?"<null>":row.id)+"; purge check failed",purgeError); }
+            }
+            for(ExpensePaymentEntity row:database.expensePaymentDao().forFarm(localFarm)) {
+                try {
+                    if(row==null||row.id==null||row.id.trim().isEmpty()||row.farmId!=localFarm){Log.e(TAG,"Retaining expense_payment row with corrupt identity; purge refused");continue;}
+                    if(currentUserUid!=null&&currentUserUid.equals(row.recordedByUid))continue;
+                    java.util.List<com.afrinuts.farmos.data.local.entity.SyncEntity> queue=database.syncDao().getByStringEntity("expense_payment",row.id);
+                    if(!ExpenseCachePurgePolicy.mayPurge(row.synced,queue)){Log.w(TAG,"Retaining expense_payment "+row.id+"; "+ExpenseCachePurgePolicy.retentionReason(row.synced,queue));continue;}
+                    database.expensePaymentDao().deleteById(localFarm,row.id);
+                    database.syncDao().deleteCompletedByStringId("expense_payment",row.id);
+                } catch(Exception purgeError) { Log.e(TAG,"Retaining expense_payment "+(row==null?"<null>":row.id)+"; purge check failed",purgeError); }
+            }
             for (BatchTraceabilityEntity trace : database.batchTraceabilityDao().getAll()) {
                 trace.setBuyer(null); trace.setDestination(null); trace.setRevenueId(null);
                 trace.setPricePerKg(0); trace.setTotalAmount(0);

@@ -44,6 +44,8 @@ final class ExpenseLifecycle {
         new Thread(()->{try{approveOnServer(context,farm,row,session,false);callback.done("Approval recorded.");}catch(Exception e){callback.done(e.getMessage()==null?"Could not approve expense.":e.getMessage());}}).start();
     }
     private static void approveOnServer(Context context,long farm,ExpenseRecordEntity local,SessionManager session,boolean automatic)throws Exception{
+        if(local.amountTtc>25000&&!com.afrinuts.farmos.data.sync.ExpenseAttachmentVerifier.allUploaded(context,farm,local))
+            throw new IllegalStateException("Receipt not yet uploaded — approval waits for the receipt");
         String year=String.valueOf(LocalDate.now().getYear());FirebaseFirestore fs=FirebaseFirestore.getInstance();
         com.google.firebase.firestore.DocumentReference record=fs.collection("farms").document(String.valueOf(farm)).collection("expense_records").document(local.id);
         com.google.firebase.firestore.DocumentReference counter=fs.collection("farms").document(String.valueOf(farm)).collection("expense_sequences").document(year);

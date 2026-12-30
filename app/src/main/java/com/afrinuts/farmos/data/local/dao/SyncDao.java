@@ -61,6 +61,9 @@ public interface SyncDao {
     @Query("DELETE FROM sync_queue WHERE entityType = :entityType AND entityStringId = :entityStringId")
     void deleteByStringId(String entityType, String entityStringId);
 
+    @Query("DELETE FROM sync_queue WHERE entityType = :entityType AND entityStringId = :entityStringId AND status = 'COMPLETED'")
+    void deleteCompletedByStringId(String entityType, String entityStringId);
+
     @Query("DELETE FROM sync_queue WHERE entityType = :entityType")
     void deleteByEntityType(String entityType);
 }

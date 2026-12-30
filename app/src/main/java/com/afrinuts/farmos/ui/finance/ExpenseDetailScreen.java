@@ -20,14 +20,18 @@ public final class ExpenseDetailScreen {
 
     public static void show(FinanceHubActivity h, ExpenseRecordEntity expense, ExpenseCategoryEntity category) {
         new Thread(() -> {
+            boolean own = new SessionManager(h).getUserUid().equals(expense.recorderUid);
+            if (!h.chief() && !own) { android.util.Log.w("ExpenseDetail", "Blocked scoped detail for another recorder's expense " + expense.id); return; }
             List<ExpensePaymentEntity> payments = AppDatabase.getInstance(h).expensePaymentDao().forExpense(h.farm, expense.id);
             long paid = 0; for (ExpensePaymentEntity payment : payments) if (!payment.simulation) paid += payment.amount;
             long amountPaid = paid;
-            h.runOnUiThread(() -> bind(h, expense, category, amountPaid));
+            boolean hasRefs=expense.attachmentRefsJson!=null&&!expense.attachmentRefsJson.trim().isEmpty()&&!"[]".equals(expense.attachmentRefsJson);
+            boolean uploaded=hasRefs&&com.afrinuts.farmos.data.sync.ExpenseAttachmentVerifier.allUploaded(h,h.farm,expense);
+            h.runOnUiThread(() -> bind(h, expense, category, amountPaid, uploaded));
         }, "finance-expense-detail").start();
     }
 
-    private static void bind(FinanceHubActivity h, ExpenseRecordEntity e, ExpenseCategoryEntity category, long paid) {
+    private static void bind(FinanceHubActivity h, ExpenseRecordEntity e, ExpenseCategoryEntity category, long paid, boolean receiptUploaded) {
         if (h.isFinishing()) return;
         String name = category == null ? e.categoryKey : category.name;
         boolean own = new SessionManager(h).getUserUid().equals(e.recorderUid);
@@ -42,7 +46,9 @@ public final class ExpenseDetailScreen {
         form.addView(hero);
 
         LinearLayout totals = detailCard(h, Color.WHITE); totals.addView(section(h, "Amounts")); addDetailRow(h, totals, "Expense total", FinanceDisplay.money(e.amountTtc) + " FCFA"); addDetailRow(h, totals, "Paid", FinanceDisplay.money(paid) + " FCFA"); addDetailRow(h, totals, "Outstanding", FinanceDisplay.money(outstanding) + " FCFA"); form.addView(spaced(h, totals));
-        LinearLayout details = detailCard(h, Color.WHITE); details.addView(section(h, "Expense details")); addDetailRow(h, details, "Reference", empty(e.reference, "Not assigned")); addDetailRow(h, details, "Incurred", e.incurredDate); addDetailRow(h, details, "Due", e.dueDate); addDetailRow(h, details, "Allocation", allocation(e)); addDetailRow(h, details, "Description", empty(e.description, "No description")); addDetailRow(h, details, "Receipt", "[]".equals(e.attachmentRefsJson) ? (e.noReceiptDeclared ? "No receipt declared" : "No attachment") : e.attachmentRefsJson); if (!e.returnNote.isEmpty()) addDetailRow(h, details, "Returned with", e.returnNote); if (!e.rejectionReason.isEmpty()) addDetailRow(h, details, "Rejected because", e.rejectionReason); if (!e.journalEntryId.isEmpty()) addDetailRow(h, details, "Journal entry", e.journalEntryId); form.addView(spaced(h, details));
+        boolean hasReceiptRefs=e.attachmentRefsJson!=null&&!e.attachmentRefsJson.trim().isEmpty()&&!"[]".equals(e.attachmentRefsJson);
+        String receiptText=!hasReceiptRefs?(e.noReceiptDeclared?"No receipt declared":"No attachment"):(receiptUploaded?"Receipt attached":(own?"Receipt upload pending — will retry":"Receipt not yet uploaded"));
+        LinearLayout details = detailCard(h, Color.WHITE); details.addView(section(h, "Expense details")); addDetailRow(h, details, "Reference", empty(e.reference, "Not assigned")); addDetailRow(h, details, "Incurred", e.incurredDate); addDetailRow(h, details, "Due", e.dueDate); addDetailRow(h, details, "Allocation", allocation(e)); addDetailRow(h, details, "Description", empty(e.description, "No description")); addDetailRow(h, details, "Receipt", receiptText); if (!e.returnNote.isEmpty()) addDetailRow(h, details, "Returned with", e.returnNote); if (!e.rejectionReason.isEmpty()) addDetailRow(h, details, "Rejected because", e.rejectionReason); if (!e.journalEntryId.isEmpty()) addDetailRow(h, details, "Journal entry", e.journalEntryId); form.addView(spaced(h, details));
         LinearLayout timeline = detailCard(h, 0xfffbf8f1); timeline.addView(section(h, "Timeline")); addDetailRow(h, timeline, "Recorded", dateTime(e.createdAt)); if (e.submittedAt > 0) addDetailRow(h, timeline, "Submitted", dateTime(e.submittedAt)); if (e.autoApproved) addDetailRow(h, timeline, "Approval", "Auto-approved · chief review pending"); else if ("APPROVED".equals(e.state)) addDetailRow(h, timeline, "Approval", "Approved by chief"); form.addView(spaced(h, timeline));
 
         TextView actionHeading = section(h, "Available actions"); form.addView(actionHeading);
@@ -50,7 +56,8 @@ public final class ExpenseDetailScreen {
             action(h, form, "Edit expense", FinanceHubState.BUTTON_SAND, FinanceHubState.INK, () -> RecordExpenseDialog.show(h, e));
             action(h, form, "Submit expense", FinanceHubState.GREEN, Color.WHITE, () -> ExpenseLifecycle.submit(h, h.farm, e, false, message -> h.runOnUiThread(() -> { Toast.makeText(h, message, Toast.LENGTH_LONG).show(); ExpensesScreen.refresh(h); })));
         } else if ("SUBMITTED".equals(e.state) && h.chief() && !own) {
-            action(h, form, "Approve expense", FinanceHubState.GREEN, Color.WHITE, () -> ExpenseLifecycle.approve(h, h.farm, e, message -> h.runOnUiThread(() -> { Toast.makeText(h, message, Toast.LENGTH_LONG).show(); ExpensesScreen.refresh(h); })));
+            if(e.amountTtc>25000&&!receiptUploaded) addDetailRow(h,form,"Approval","Receipt not yet uploaded — approval waits for the receipt");
+            else action(h, form, "Approve expense", FinanceHubState.GREEN, Color.WHITE, () -> ExpenseLifecycle.approve(h, h.farm, e, message -> h.runOnUiThread(() -> { Toast.makeText(h, message, Toast.LENGTH_LONG).show(); ExpensesScreen.refresh(h); })));
             TextView note = h.label("Return and reject with a reason will be available when the approval workflow is delivered.", 12, FinanceHubState.MUTED, false); form.addView(note);
         } else if ("SUBMITTED".equals(e.state) && own) {
             addDetailRow(h, form, "Approval", "Waiting for a chief. You cannot approve your own expense.");

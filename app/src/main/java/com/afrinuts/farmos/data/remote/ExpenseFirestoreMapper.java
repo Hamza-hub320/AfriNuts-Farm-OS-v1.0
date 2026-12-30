@@ -31,7 +31,9 @@ public final class ExpenseFirestoreMapper {
         e.state = string(d,"state","DRAFT"); e.recorderUid = string(d,"recorderUid",""); e.recorderCapacity = string(d,"recorderCapacity",""); e.submittedAt = number(d,"submittedAt",0); e.approvalsJson = jsonArray(d.get("approvals"));
         e.autoApproved = bool(d,"autoApproved",false); e.autoReviewReviewedAt = number(d,"autoReviewReviewedAt",0); e.autoReviewReviewedBy = string(d,"autoReviewReviewedBy","");
         e.rejectionReason = string(d,"rejectionReason",""); e.returnNote = string(d,"returnNote",""); e.journalEntryId = string(d,"journalEntryId",""); e.reversalOfId = string(d,"reversalOfId",""); e.reversedById = string(d,"reversedById","");
-        e.simulation = bool(d,"simulation",false); e.recurringTemplateId = string(d,"recurringTemplateId",""); e.capitalAssetId = string(d,"capitalAssetId",""); e.createdAt = number(d,"createdAt",0); e.updatedAt = number(d,"updatedAt",0); e.synced = true;
+        e.simulation = bool(d,"simulation",false); e.recurringTemplateId = string(d,"recurringTemplateId",""); e.capitalAssetId = string(d,"capitalAssetId",""); e.createdAt = number(d,"createdAt",0); e.updatedAt = number(d,"updatedAt",0);
+        boolean hasReceiptRefs=!"[]".equals(e.attachmentRefsJson)&&!e.attachmentRefsJson.trim().isEmpty();
+        e.synced = !hasReceiptRefs || com.afrinuts.farmos.data.sync.ExpenseReceiptStatus.allUploaded(e.attachmentRefsJson);
         return e;
     }
 

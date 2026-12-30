@@ -592,6 +592,11 @@ public class AutoSyncWorker extends Worker {
             if (cause instanceof FirebaseFirestoreException
                     && ((FirebaseFirestoreException) cause).getCode() == FirebaseFirestoreException.Code.PERMISSION_DENIED)
                 return true;
+            if (cause instanceof com.google.firebase.storage.StorageException) {
+                int code = ((com.google.firebase.storage.StorageException) cause).getErrorCode();
+                if (code == com.google.firebase.storage.StorageException.ERROR_NOT_AUTHORIZED
+                        || code == com.google.firebase.storage.StorageException.ERROR_NOT_AUTHENTICATED) return true;
+            }
             if (cause == cause.getCause()) break;
         }
         return false;
@@ -603,7 +608,7 @@ public class AutoSyncWorker extends Worker {
             return batch != null && batch.isKernel() ? "kernel_quality_batches" : "rcn_quality_batches";
         }
         switch (item.getEntityType()) {
-            case "expense_record": return "expense_records";
+            case "expense_record": return hasPendingExpenseAttachment(item) ? "expense_attachments" : "expense_records";
             case "expense_payment": return "expense_payments";
             case "tasks": return "tasks";
             case "task": return "tasks";
@@ -629,6 +634,20 @@ public class AutoSyncWorker extends Worker {
             default:
                 return "unmapped:" + item.getEntityType();
         }
+    }
+
+    private boolean hasPendingExpenseAttachment(SyncEntity item) {
+        try {
+            ExpenseRecordEntity row = database.expenseRecordDao().get(Long.parseLong(item.getFarmId()), item.getEntityStringId());
+            if (row == null || row.attachmentRefsJson == null) return false;
+            for (com.google.gson.JsonElement value : jsonArray(row.attachmentRefsJson)) {
+                if (value.isJsonObject()) {
+                    com.google.gson.JsonObject ref = value.getAsJsonObject();
+                    if (ref.has("localPath") || !ref.has("uploadedAt")) return true;
+                }
+            }
+        } catch (Exception ignored) { }
+        return false;
     }
 
     private String syncDocumentId(SyncEntity item) {
@@ -1329,7 +1348,11 @@ public class AutoSyncWorker extends Worker {
         p.add("attachmentRefs",expenseAttachmentRefsForServer(refs));
         com.google.firebase.firestore.DocumentReference recordRef=FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(item.getFarmId()).collection("expense_records").document(e.id);
         boolean matchingRemote=false;
-        try{com.google.firebase.firestore.DocumentSnapshot remote=com.google.android.gms.tasks.Tasks.await(recordRef.get(),30,TimeUnit.SECONDS);matchingRemote=remote.exists()&&e.recorderUid.equals(remote.getString("recorderUid"))&&remote.getLong("updatedAt")!=null&&remote.getLong("updatedAt")==e.updatedAt;}
+        try{com.google.firebase.firestore.DocumentSnapshot remote=com.google.android.gms.tasks.Tasks.await(recordRef.get(),30,TimeUnit.SECONDS);if(remote.exists()){
+            if(!e.recorderUid.equals(remote.getString("recorderUid")))throw new SecurityException("Existing expense id belongs to another recorder; refusing to overwrite it.");
+            matchingRemote=remoteExpenseContentMatches(remote,p);
+            if(!matchingRemote&&"SUBMITTED".equals(remote.getString("state")))throw new SecurityException("Submitted expense content changed locally; recorder update was not sent.");
+        }}
         catch(Exception readFailure){Throwable cause=readFailure.getCause();if(!(cause instanceof com.google.firebase.firestore.FirebaseFirestoreException)||((com.google.firebase.firestore.FirebaseFirestoreException)cause).getCode()!=com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED)throw readFailure;}
         if(!matchingRemote)com.google.android.gms.tasks.Tasks.await(recordRef.set(firestoreMap(p),SetOptions.merge()),30,TimeUnit.SECONDS);
         if(item.getAction()==SyncEntity.SyncAction.CREATE){item.setAction(SyncEntity.SyncAction.UPDATE);database.syncDao().update(item);}
@@ -1352,15 +1375,43 @@ public class AutoSyncWorker extends Worker {
     }
     private void uploadPendingExpenseAttachments(long farm,ExpenseRecordEntity e,com.google.gson.JsonArray refs)throws Exception{
         for(com.google.gson.JsonElement element:refs){if(!element.isJsonObject())continue;com.google.gson.JsonObject ref=element.getAsJsonObject();
-            if(!ref.has("localPath")||ref.get("localPath").getAsString().isEmpty())continue;
-            java.io.File file=new java.io.File(ref.get("localPath").getAsString());if(!file.isFile())throw new java.io.IOException("Expense receipt file is missing: "+ref.get("name").getAsString());
+            String local=ref.has("localPath")?ref.get("localPath").getAsString():"";
+            java.io.File file=local.isEmpty()?null:new java.io.File(local);
+            if(file!=null&&!file.isFile())throw new java.io.IOException("Expense receipt file is missing: "+(ref.has("name")?ref.get("name").getAsString():"receipt"));
             String path=ref.get("path").getAsString();com.google.firebase.storage.StorageReference target=com.google.firebase.storage.FirebaseStorage.getInstance().getReference().child(path);
-            boolean exists=true;try{com.google.android.gms.tasks.Tasks.await(target.getMetadata(),8,TimeUnit.SECONDS);}catch(Exception missing){exists=false;}
-            if(!exists){String name=ref.get("name").getAsString().toLowerCase(java.util.Locale.ROOT);String mime=name.endsWith(".pdf")?"application/pdf":"image/jpeg";
+            com.google.firebase.storage.StorageMetadata existing=null;
+            try{existing=com.google.android.gms.tasks.Tasks.await(target.getMetadata(),12,TimeUnit.SECONDS);}
+            catch(Exception failure){
+                com.google.firebase.storage.StorageException storage=storageException(failure);
+                if(storage!=null&&storage.getErrorCode()==com.google.firebase.storage.StorageException.ERROR_OBJECT_NOT_FOUND){existing=null;}
+                else throw new java.io.IOException("PERMISSION_DENIED: expense_attachments path: "+path,failure);
+            }
+            if(existing!=null){if(file!=null&&existing.getSizeBytes()!=file.length())throw new java.io.IOException("Receipt object exists with a different size at expense_attachments path: "+path);}
+            else {
+                if(file==null)throw new java.io.IOException("Receipt upload is pending but the local file is unavailable for expense_attachments path: "+path);
+                String name=ref.has("name")?ref.get("name").getAsString().toLowerCase(java.util.Locale.ROOT):file.getName().toLowerCase(java.util.Locale.ROOT);String mime=name.endsWith(".pdf")?"application/pdf":name.endsWith(".png")?"image/png":name.endsWith(".webp")?"image/webp":"image/jpeg";
                 com.google.firebase.storage.StorageMetadata metadata=new com.google.firebase.storage.StorageMetadata.Builder().setContentType(mime).build();
-                com.google.android.gms.tasks.Tasks.await(target.putFile(android.net.Uri.fromFile(file),metadata),60,TimeUnit.SECONDS);}
-            ref.remove("localPath");
+                com.google.android.gms.tasks.Tasks.await(target.putFile(android.net.Uri.fromFile(file),metadata),60,TimeUnit.SECONDS);
+                com.google.firebase.storage.StorageMetadata verified=com.google.android.gms.tasks.Tasks.await(target.getMetadata(),12,TimeUnit.SECONDS);
+                if(file!=null&&verified.getSizeBytes()!=file.length())throw new java.io.IOException("Uploaded receipt verification failed at expense_attachments path: "+path);
+            }
+            ref.remove("localPath");ref.addProperty("uploadedAt",System.currentTimeMillis());
         }
+        e.attachmentRefsJson=refs.toString();database.expenseRecordDao().save(e);
+    }
+
+    private boolean remoteExpenseContentMatches(com.google.firebase.firestore.DocumentSnapshot remote,com.google.gson.JsonObject local){
+        String[] strings={"categoryKey","accountCode","supplierId","payeeName","currency","incurredDate","dueDate","description","state","allocationKind","allocationLotRef","allocationBlockId","allocationProgramme","recorderUid","recorderCapacity","paymentMethod","paymentReference","paymentValueDate","capitalTreatment","rejectionReason","returnNote"};
+        for(String key:strings){String expected=local.has(key)&&!local.get(key).isJsonNull()?local.get(key).getAsString():"";String actual=remote.getString(key);if(actual==null)actual="";if(!expected.equals(actual))return false;}
+        String[] numbers={"amountTtc","amountHt","vatAmount","originalAmount","exchangeRate","submittedAt"};
+        for(String key:numbers){if(!local.has(key))continue;Long actual=remote.getLong(key);if(actual==null||actual.longValue()!=local.get(key).getAsLong())return false;}
+        String[] booleans={"noReceiptDeclared","payOnApproval","autoApproved","simulation"};
+        for(String key:booleans){if(!local.has(key))continue;Boolean actual=remote.getBoolean(key);if(actual==null||actual.booleanValue()!=local.get(key).getAsBoolean())return false;}
+        return true;
+    }
+
+    private com.google.firebase.storage.StorageException storageException(Throwable error){
+        Throwable current=error;while(current!=null){if(current instanceof com.google.firebase.storage.StorageException)return (com.google.firebase.storage.StorageException)current;current=current.getCause();}return null;
     }
 
     private com.google.gson.JsonArray expenseAttachmentRefsForServer(com.google.gson.JsonArray refs){

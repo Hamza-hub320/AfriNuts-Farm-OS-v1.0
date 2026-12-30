@@ -18,8 +18,8 @@ public interface ExpenseRecordDao {
     List<ExpenseRecordEntity> byOtherRecorders(long farm, String uid);
     @Query("SELECT * FROM expense_records_v2 WHERE farmId=:farm AND recorderUid=:uid AND synced=0")
     List<ExpenseRecordEntity> unsyncedByRecorder(long farm, String uid);
-    @Query("DELETE FROM expense_records_v2 WHERE farmId=:farm AND recorderUid!=:uid")
-    void deleteByOtherRecorders(long farm, String uid);
+    @Query("DELETE FROM expense_records_v2 WHERE farmId=:farm AND id=:id")
+    void deleteById(long farm, String id);
     @Query("SELECT * FROM expense_records_v2 WHERE farmId=:farm AND id=:id LIMIT 1")
     ExpenseRecordEntity get(long farm, String id);
     @Query("SELECT COUNT(*) FROM expense_records_v2 WHERE farmId=:farm AND state='DRAFT'")
