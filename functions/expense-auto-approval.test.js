@@ -1,0 +1,31 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {eligible,route,attachmentPaths,uuidFor}=require('./expense-auto-approval');
+function row(overrides={}){return {state:'SUBMITTED',amountTtc:50000,noReceiptDeclared:false,categoryKey:'FUEL_LUBRICANTS',attachmentRefs:[{path:'farms/7/expense_attachments/e1/receipt.pdf'}],autoApprovalRuleVersion:'E2',...overrides};}
+
+test('auto approval requires a fresh submission marker and the receipt-backed amount/category rule',()=>{
+  assert.equal(eligible(row()),true);
+  assert.equal(eligible(row({autoApprovalRuleVersion:''})),false,'older waiting records are never swept');
+  assert.equal(eligible(row({state:'APPROVED'})),false);
+  assert.equal(eligible(row({amountTtc:50001})),false);
+  assert.equal(eligible(row({noReceiptDeclared:true})),false);
+  assert.equal(eligible(row({categoryKey:'OTHER'})),false);
+  assert.equal(eligible(row({categoryKey:'FOUNDER_REIMBURSEMENT'})),false);
+});
+
+test('approval route boundary classification is stable',()=>{
+  const receipt=true;
+  assert.equal(route(row({amountTtc:50000}),receipt),'AUTO');
+  assert.equal(route(row({amountTtc:50000,noReceiptDeclared:true}),receipt),'NO_RECEIPT');
+  assert.equal(route(row({amountTtc:50001}),receipt),'SINGLE');
+  assert.equal(route(row({amountTtc:500000}),receipt),'SINGLE');
+  assert.equal(route(row({amountTtc:500001}),receipt),'DUAL');
+  assert.equal(route(row({amountTtc:45000,categoryKey:'OTHER'}),receipt),'EXCLUDED_CATEGORY');
+  assert.equal(route(row({amountTtc:40000}),false),'RECEIPT_PENDING');
+});
+
+test('receipt object paths are restricted to this exact farm and expense',()=>{
+  assert.deepEqual(attachmentPaths(row(),7,'e1'),['farms/7/expense_attachments/e1/receipt.pdf']);
+  assert.deepEqual(attachmentPaths(row({attachmentRefs:[{path:'farms/8/expense_attachments/e1/x'}]}),7,'e1'),[]);
+  assert.equal(uuidFor('7:EXPENSE:e1'),uuidFor('7:EXPENSE:e1'));
+});

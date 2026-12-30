@@ -28,20 +28,19 @@ final class ExpenseLifecycle {
             try {
                 String error=ExpensePolicy.submitError(row.amountTtc,!"[]".equals(row.attachmentRefsJson),row.noReceiptDeclared,row.categoryKey,Boolean.toString(!row.supplierId.isEmpty()),row.description);
                 if(!error.isEmpty())throw new IllegalArgumentException(error);
-                String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
-                boolean auto=automatic&&("CEO".equals(capacity)||"CFO".equals(capacity))&&row.amountTtc<=50000&& !"[]".equals(row.attachmentRefsJson)&&!row.noReceiptDeclared&& !"OTHER".equals(row.categoryKey);
                 row.state="SUBMITTED";row.submittedAt=System.currentTimeMillis();row.updatedAt=row.submittedAt;
+                boolean hasReceipt=row.attachmentRefsJson!=null&&!row.attachmentRefsJson.trim().isEmpty()&&!("[]".equals(row.attachmentRefsJson));
+                String category=row.categoryKey==null?"":row.categoryKey.toUpperCase(java.util.Locale.ROOT);
+                row.autoApprovalRuleVersion=row.amountTtc<=50000&&hasReceipt&&!row.noReceiptDeclared&&!("OTHER".equals(category)||category.contains("FOUNDER")||category.contains("REIMBURSE"))?"E2":"";
                 AppDatabase.getInstance(context).expenseRecordDao().save(row);queue(context,farm,row);
-                if(!auto){row.state="SUBMITTED";row.submittedAt=System.currentTimeMillis();row.updatedAt=row.submittedAt;db.expenseRecordDao().save(row);queue(context,farm,row);callback.done("Submitted for approval.");return;}
-                approveOnServer(context,farm,row,session,true);
-                callback.done("Auto-approved. Added to the daily chief review.");
+                callback.done("Submitted for approval.");
             }catch(Exception e){callback.done(e.getMessage()==null?"Could not submit expense.":e.getMessage());}
         }).start();
     }
     static void approve(Context context,long farm,ExpenseRecordEntity row,Result callback){
         SessionManager session=new SessionManager(context);
         if(session.getUserUid().equals(row.recorderUid)){callback.done("You recorded this expense — the other chief approves it.");return;}
-        new Thread(()->{try{approveOnServer(context,farm,row,session,false);callback.done("Approval recorded.");}catch(Exception e){callback.done(e.getMessage()==null?"Could not approve expense.":e.getMessage());}}).start();
+        new Thread(()->{try{approveOnServer(context,farm,row,session);callback.done("Approval recorded.");}catch(Exception e){callback.done(e.getMessage()==null?"Could not approve expense.":e.getMessage());}}).start();
     }
 
     static void returnOrReject(Context context,long farm,ExpenseRecordEntity row,String note,boolean reject,Result callback){
@@ -79,7 +78,8 @@ final class ExpenseLifecycle {
         if(message.isEmpty())return "The expense could not be updated. Try again after sync finishes.";
         return message;
     }
-    private static void approveOnServer(Context context,long farm,ExpenseRecordEntity local,SessionManager session,boolean automatic)throws Exception{
+    private static boolean isChiefApproval(Map<String,Object> event){Object action=event.get("action");return action==null||"APPROVED".equals(action);}
+    private static void approveOnServer(Context context,long farm,ExpenseRecordEntity local,SessionManager session)throws Exception{
         if(local.amountTtc>25000&&!com.afrinuts.farmos.data.sync.ExpenseAttachmentVerifier.allUploaded(context,farm,local))
             throw new IllegalStateException("Receipt not yet uploaded — approval waits for the receipt");
         String year=String.valueOf(LocalDate.now().getYear());FirebaseFirestore fs=FirebaseFirestore.getInstance();
@@ -92,14 +92,14 @@ final class ExpenseLifecycle {
             if(!snap.exists())throw new IllegalStateException("Expense has not reached the server yet. Sync it before approval.");
             String state=snap.getString("state");if("APPROVED".equals(state))return java.util.Collections.singletonMap("already",true);
             if(!"SUBMITTED".equals(state))throw new IllegalStateException("This expense is no longer waiting for approval.");
-            if(!automatic&&session.getUserUid().equals(snap.getString("recorderUid")))throw new SecurityException("You recorded this expense — the other chief approves it.");
+            if(session.getUserUid().equals(snap.getString("recorderUid")))throw new SecurityException("You recorded this expense — the other chief approves it.");
             long total=snap.getLong("amountTtc")==null?0:snap.getLong("amountTtc");
             List<Map<String,Object>> approvals=(List<Map<String,Object>>)snap.get("approvals");if(approvals==null)approvals=new ArrayList<>();else approvals=new ArrayList<>(approvals);
             String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
-            if(!automatic){for(Map<String,Object> approval:approvals)if(capacity.equals(approval.get("capacity")))throw new IllegalStateException("This chief has already approved this expense.");Map<String,Object> a=new java.util.HashMap<>();a.put("uid",session.getUserUid());a.put("capacity",capacity);a.put("at",System.currentTimeMillis());a.put("note","");approvals.add(a);}
-            boolean dual=total>500000;boolean complete=automatic||!dual||("CEO".equals(capacity)&&approvals.stream().anyMatch(x->"CFO".equals(x.get("capacity"))))||("CFO".equals(capacity)&&approvals.stream().anyMatch(x->"CEO".equals(x.get("capacity"))));
+            for(Map<String,Object> approval:approvals)if(isChiefApproval(approval)&&capacity.equals(approval.get("capacity")))throw new IllegalStateException("This chief has already approved this expense.");Map<String,Object> a=new java.util.HashMap<>();a.put("uid",session.getUserUid());a.put("capacity",capacity);a.put("at",System.currentTimeMillis());a.put("action","APPROVED");a.put("note","");approvals.add(a);
+            boolean dual=total>500000;boolean complete=!dual||("CEO".equals(capacity)&&approvals.stream().anyMatch(x->isChiefApproval(x)&&"CFO".equals(x.get("capacity"))))||("CFO".equals(capacity)&&approvals.stream().anyMatch(x->isChiefApproval(x)&&"CEO".equals(x.get("capacity"))));
             Map<String,Object> update=new java.util.HashMap<>();update.put("approvals",approvals);update.put("updatedAt",System.currentTimeMillis());
-            if(complete){com.google.firebase.firestore.DocumentSnapshot seq=tx.get(counter);long next=seq.exists()&&seq.getLong("next")!=null?seq.getLong("next"):1;String reference=String.format(java.util.Locale.ROOT,"EXP-%s-%04d",year,next);tx.set(counter,java.util.Collections.singletonMap("next",next+1),com.google.firebase.firestore.SetOptions.merge());update.put("state","APPROVED");update.put("reference",reference);if(automatic)update.put("autoApproved",true);}
+            if(complete){com.google.firebase.firestore.DocumentSnapshot seq=tx.get(counter);long next=seq.exists()&&seq.getLong("next")!=null?seq.getLong("next"):1;String reference=String.format(java.util.Locale.ROOT,"EXP-%s-%04d",year,next);tx.set(counter,java.util.Collections.singletonMap("next",next+1),com.google.firebase.firestore.SetOptions.merge());update.put("state","APPROVED");update.put("reference",reference);}
             tx.update(record,update);Map<String,Object> result=new java.util.HashMap<>();result.put("approved",complete);result.put("approvals",approvals);return result;
         }),30,TimeUnit.SECONDS);
         com.google.firebase.firestore.DocumentSnapshot server=Tasks.await(record.get(),30,TimeUnit.SECONDS);

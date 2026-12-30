@@ -1341,7 +1341,7 @@ public class AutoSyncWorker extends Worker {
         p.addProperty("amountHt",e.amountHt);p.addProperty("vatAmount",e.vatAmount);p.addProperty("amountTtc",e.amountTtc);p.addProperty("currency",e.currency);p.addProperty("originalAmount",e.originalAmount);p.addProperty("exchangeRate",e.exchangeRateMicros);
         p.addProperty("incurredDate",e.incurredDate);p.addProperty("dueDate",e.dueDate);p.addProperty("description",e.description);com.google.gson.JsonArray refs=uploadExpenseAttachments(farm,e);p.addProperty("noReceiptDeclared",e.noReceiptDeclared);
         p.addProperty("allocationKind",e.allocationKind);p.addProperty("allocationLotRef",e.allocationLotRef.isEmpty()?null:e.allocationLotRef);p.addProperty("allocationBlockId",e.allocationBlockId.isEmpty()?null:e.allocationBlockId);p.addProperty("allocationProgramme",e.allocationProgramme.isEmpty()?null:e.allocationProgramme);p.add("allocationSplits",jsonArray(e.allocationSplitsJson));
-        p.addProperty("state",e.state);p.addProperty("recorderUid",e.recorderUid);p.addProperty("recorderCapacity",e.recorderCapacity);p.addProperty("submittedAt",e.submittedAt);p.add("approvals",jsonArray(e.approvalsJson));p.addProperty("autoApproved",e.autoApproved);p.addProperty("autoReviewReviewedAt",e.autoReviewReviewedAt);p.addProperty("autoReviewReviewedBy",e.autoReviewReviewedBy);
+        p.addProperty("state",e.state);p.addProperty("recorderUid",e.recorderUid);p.addProperty("recorderCapacity",e.recorderCapacity);p.addProperty("submittedAt",e.submittedAt);p.add("approvals",jsonArray(e.approvalsJson));p.addProperty("autoApproved",e.autoApproved);p.addProperty("autoApprovalRuleVersion",e.autoApprovalRuleVersion);p.addProperty("autoReviewReviewedAt",e.autoReviewReviewedAt);p.addProperty("autoReviewReviewedBy",e.autoReviewReviewedBy);
         p.addProperty("payOnApproval",e.payOnApproval);p.addProperty("paymentMethod",e.paymentMethod);p.addProperty("paymentReference",e.paymentReference);p.addProperty("paymentValueDate",e.paymentValueDate);p.addProperty("capitalTreatment",e.capitalTreatment);
         p.addProperty("rejectionReason",e.rejectionReason);p.addProperty("returnNote",e.returnNote);p.addProperty("journalEntryId",e.journalEntryId);p.addProperty("reversalOfId",e.reversalOfId);p.addProperty("reversedById",e.reversedById);p.addProperty("simulation",e.simulation);
         p.addProperty("recurringTemplateId",e.recurringTemplateId.isEmpty()?null:e.recurringTemplateId);p.addProperty("capitalAssetId",e.capitalAssetId.isEmpty()?null:e.capitalAssetId);p.addProperty("createdAt",e.createdAt);p.addProperty("updatedAt",e.updatedAt);
@@ -1350,6 +1350,7 @@ public class AutoSyncWorker extends Worker {
         boolean matchingRemote=false;
         try{com.google.firebase.firestore.DocumentSnapshot remote=com.google.android.gms.tasks.Tasks.await(recordRef.get(),30,TimeUnit.SECONDS);if(remote.exists()){
             if(!e.recorderUid.equals(remote.getString("recorderUid")))throw new SecurityException("Existing expense id belongs to another recorder; refusing to overwrite it.");
+            if("APPROVED".equals(remote.getString("state"))&&Boolean.TRUE.equals(remote.getBoolean("autoApproved"))){ExpenseRecordEntity serverRecord=com.afrinuts.farmos.data.remote.ExpenseFirestoreMapper.record(remote,farm);if(serverRecord!=null)database.expenseRecordDao().save(serverRecord);database.expenseRecordDao().markSynced(e.id);return;}
             matchingRemote=remoteExpenseContentMatches(remote,p);
             if(!matchingRemote&&"SUBMITTED".equals(remote.getString("state")))throw new SecurityException("Submitted expense content changed locally; recorder update was not sent.");
         }}
@@ -1405,7 +1406,7 @@ public class AutoSyncWorker extends Worker {
     }
 
     private boolean remoteExpenseContentMatches(com.google.firebase.firestore.DocumentSnapshot remote,com.google.gson.JsonObject local){
-        String[] strings={"categoryKey","accountCode","supplierId","payeeName","currency","incurredDate","dueDate","description","state","allocationKind","allocationLotRef","allocationBlockId","allocationProgramme","recorderUid","recorderCapacity","paymentMethod","paymentReference","paymentValueDate","capitalTreatment","rejectionReason","returnNote"};
+        String[] strings={"categoryKey","accountCode","supplierId","payeeName","currency","incurredDate","dueDate","description","state","allocationKind","allocationLotRef","allocationBlockId","allocationProgramme","recorderUid","recorderCapacity","paymentMethod","paymentReference","paymentValueDate","capitalTreatment","rejectionReason","returnNote","autoApprovalRuleVersion"};
         for(String key:strings){String expected=local.has(key)&&!local.get(key).isJsonNull()?local.get(key).getAsString():"";String actual=remote.getString(key);if(actual==null)actual="";if(!expected.equals(actual))return false;}
         String[] numbers={"amountTtc","amountHt","vatAmount","originalAmount","exchangeRate","submittedAt"};
         for(String key:numbers){if(!local.has(key))continue;Long actual=remote.getLong(key);if(actual==null||actual.longValue()!=local.get(key).getAsLong())return false;}

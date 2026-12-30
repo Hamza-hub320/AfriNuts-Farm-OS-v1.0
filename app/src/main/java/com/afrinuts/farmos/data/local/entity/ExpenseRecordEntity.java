@@ -46,6 +46,7 @@ public class ExpenseRecordEntity {
     public long submittedAt;
     @NonNull public String approvalsJson = "[]";
     public boolean autoApproved;
+    @NonNull public String autoApprovalRuleVersion = "";
     public long autoReviewReviewedAt;
     @NonNull public String autoReviewReviewedBy = "";
     @NonNull public String rejectionReason = "";

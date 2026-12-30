@@ -1,11 +1,14 @@
 const {onDocumentWritten, onDocumentCreated} = require('firebase-functions/v2/firestore');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
+const {onObjectFinalized} = require('firebase-functions/v2/storage');
 const {initializeApp} = require('firebase-admin/app');
 const {getFirestore} = require('firebase-admin/firestore');
+const {getStorage} = require('firebase-admin/storage');
 const {getMessaging} = require('firebase-admin/messaging');
 const D = require('./domain');
 const {dispatchReservations,dispatchEligible,bestDispatchBin}=require('./dispatch-bins');
 const {isConfirmedDispatch} = require('./dispatch-email-trigger');
+const {autoApproveExpense} = require('./expense-auto-approval');
 initializeApp();
 const db=getFirestore(), farm=id=>db.collection('farms').doc(String(id));
 const events=f=>f.collection('warehouse_notification_events');
@@ -769,6 +772,22 @@ exports.cleanupTokens = onDocumentWritten({document:'users/{uid}',retry:true},as
   if(a && a.isActive!==false && a.role===old.role && String(a.farmId)===String(old.farmId))return;
   const q=await farm(old.farmId).collection('warehouse_push_tokens').where('uid','==',e.params.uid).get();
   await Promise.all(q.docs.map(d=>d.ref.delete()));
+});
+
+async function runExpenseAutoApproval(farmId,expenseId){
+  return autoApproveExpense({db,bucket:getStorage().bucket(),farmId,expenseId});
+}
+exports.expenseAutoApproval = onDocumentWritten({
+  document:'farms/{farmId}/expense_records/{id}',retry:true
+},async event=>{
+  const after=event.data?.after;if(!after?.exists)return;
+  return runExpenseAutoApproval(event.params.farmId,event.params.id);
+});
+exports.expenseReceiptAutoApproval = onObjectFinalized({retry:true},async event=>{
+  const path=String(event.data?.name||'');
+  const match=/^farms\/([^/]+)\/expense_attachments\/([^/]+)\//.exec(path);
+  if(!match)return;
+  return runExpenseAutoApproval(match[1],match[2]);
 });
 
 // Dispatch confirmation writes an outbound location move after the warehouse

@@ -74,8 +74,7 @@ public final class ExpenseDetailScreen {
         TextView sub=h.label(subtitle,14,FinanceHubState.MUTED,false);copy.addView(sub);
         LinearLayout pills=new LinearLayout(h);pills.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams pillsLp=new LinearLayout.LayoutParams(-1,-2);pillsLp.topMargin=h.dp(15);hero.addView(pills,pillsLp);
         pills.addView(detailPill(h,displayState(e.state),false));
-        boolean simSupplier=e.payeeName!=null&&e.payeeName.trim().toUpperCase(Locale.ROOT).startsWith("SIM ");
-        if(e.simulation||simSupplier){TextView sim=detailPill(h,e.simulation?"SIM — not counted":"SIM · counted",true);LinearLayout.LayoutParams simLp=new LinearLayout.LayoutParams(-2,-2);simLp.leftMargin=h.dp(8);pills.addView(sim,simLp);}
+        if(e.simulation){TextView sim=detailPill(h,"SIM · excluded from totals",true);LinearLayout.LayoutParams simLp=new LinearLayout.LayoutParams(-2,-2);simLp.leftMargin=h.dp(8);pills.addView(sim,simLp);}
         boolean hasRefs=!parseArray(e.attachmentRefsJson).isEmpty();
         if(hasRefs||e.noReceiptDeclared){TextView receiptPill=detailPill(h,hasRefs?(receiptUploaded?"Receipt attached":"Receipt upload pending"):"No receipt declared",false);receiptPill.setBackground(h.bg(Color.WHITE,24));android.graphics.drawable.GradientDrawable receiptBg=h.bg(Color.WHITE,24);receiptBg.setStroke(h.dp(1),0xffe9e1cf);receiptPill.setBackground(receiptBg);LinearLayout.LayoutParams receiptLp=new LinearLayout.LayoutParams(-2,-2);receiptLp.topMargin=h.dp(8);hero.addView(receiptPill,receiptLp);if(receiptUploaded)receiptPill.setOnClickListener(v->openReceipt(h,e));}
         form.addView(hero);
@@ -88,12 +87,14 @@ public final class ExpenseDetailScreen {
         LinearLayout timeline=detailCard(h,Color.WHITE);timeline.addView(section(h,"State"));
         boolean approved="APPROVED".equals(e.state)||"PAID".equals(e.state);
         addTimelineStep(h,timeline,1,"Recorded",actorName(names,e.recorderUid,e.recorderCapacity)+" · "+dateTime(e.createdAt),true,false,false);
-        String route=approvalRoute(e,approvals,names);
+        String route=approvalRoute(e,approvals,names,receiptUploaded);
         addTimelineStep(h,timeline,2,"Approved",approved?approvalSummary(e,approvals,names):route,approved,"SUBMITTED".equals(e.state),false);
         if("RETURNED".equals(e.state))addTimelineStep(h,timeline,2,"Returned",actorFromLast(approvals,names,"RETURNED")+" · "+empty(e.returnNote,"No note recorded"),false,true,false);
         if("REJECTED".equals(e.state))addTimelineStep(h,timeline,2,"Rejected",actorFromLast(approvals,names,"REJECTED")+" · "+empty(e.rejectionReason,"No reason recorded"),false,true,false);
-        addTimelineStep(h,timeline,3,"Payment pending",approved?"Due "+empty(e.dueDate,"date not recorded")+" · outstanding "+FinanceDisplay.money(outstanding)+" FCFA":"Posts Dr 401 / Cr 521 when recorded (Screen 4)",approved&&outstanding>0,approved&&outstanding>0,false);
-        addTimelineStep(h,timeline,4,"Paid",paid>0?FinanceDisplay.money(paid)+" FCFA paid · "+paymentsSummary(payments,names):"Posts Dr 401 / Cr 521 when recorded (Screen 4)","PAID".equals(e.state)||outstanding==0&&paid>0,false,true);
+        String paymentPending=approved&&outstanding>0?"Due "+empty(e.dueDate,"date not recorded")+" · outstanding "+FinanceDisplay.money(outstanding)+" FCFA":"Payment pending — posts Dr 401 / Cr 521 when a chief records payment (Screen 4).";
+        addTimelineStep(h,timeline,3,"Payment pending",paymentPending,approved&&outstanding==0,approved&&outstanding>0,false);
+        String paidStep=paid>0?FinanceDisplay.money(paid)+" FCFA paid · "+FinanceDisplay.money(outstanding)+" FCFA outstanding · "+paymentsSummary(payments,names):"Paid — when payments cover the approved total.";
+        addTimelineStep(h,timeline,4,"Paid",paidStep,"PAID".equals(e.state)||outstanding==0&&paid>0,false,true);
         form.addView(spaced(h,timeline));
 
         LinearLayout details=detailCard(h,Color.WHITE);details.addView(section(h,"Details"));
@@ -196,13 +197,15 @@ public final class ExpenseDetailScreen {
         if(!last){View connector=new View(h);connector.setBackgroundColor(complete?FinanceHubState.GREEN:0xffe7decc);track.addView(connector,new LinearLayout.LayoutParams(h.dp(2),0,1f));}
         row.addView(track,new LinearLayout.LayoutParams(h.dp(38),-1));LinearLayout copy=new LinearLayout(h);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(0,h.dp(5),0,h.dp(12));TextView heading=h.label(title,15,current?FinanceHubState.INK:complete?FinanceHubState.INK:FinanceHubState.MUTED,true);copy.addView(heading);TextView body=h.label(description,13,FinanceHubState.MUTED,false);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.topMargin=h.dp(3);copy.addView(body,bp);row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));card.addView(row,new LinearLayout.LayoutParams(-1,-2));
     }
-    private static String approvalRoute(ExpenseRecordEntity e,JsonArray approvals,Map<String,String> names){
+    private static String approvalRoute(ExpenseRecordEntity e,JsonArray approvals,Map<String,String> names,boolean receiptUploaded){
         if(e.autoApproved)return e.autoReviewReviewedAt>0?"Auto-approved · chief review completed by "+actorName(names,e.autoReviewReviewedBy,"")+" · "+dateTime(e.autoReviewReviewedAt):"Auto-approved · chief review still needed";
         if(approvals.size()>0){JsonElement last=approvals.get(approvals.size()-1);if(last.isJsonObject()){JsonObject a=last.getAsJsonObject();String action=str(a,"action");if("RETURNED".equals(action))return "Returned by "+actorName(names,str(a,"uid"),str(a,"capacity"))+" · "+empty(str(a,"note"),"note not recorded");if("REJECTED".equals(action))return "Rejected by "+actorName(names,str(a,"uid"),str(a,"capacity"))+" · "+empty(str(a,"note"),"reason not recorded");}}
-        return "Waiting for a chief approval route";
+        ExpenseApprovalRoute.Route route=ExpenseApprovalRoute.forExpense(e,receiptUploaded,approvals);
+        if(route.kind==ExpenseApprovalRoute.Kind.AUTO)return "Receipt verified — automatic approval is processing.";
+        return route.copy;
     }
     private static String approvalSummary(ExpenseRecordEntity e,JsonArray approvals,Map<String,String> names){
-        if(e.autoApproved)return approvalRoute(e,approvals,names);
+        if(e.autoApproved)return approvalRoute(e,approvals,names,false);
         if(approvals.isEmpty())return "Approval recorded · reviewer not listed";
         JsonObject a=approvals.get(approvals.size()-1).getAsJsonObject();return actorName(names,str(a,"uid"),str(a,"capacity"))+" · "+dateTime(num(a,"at"));
     }

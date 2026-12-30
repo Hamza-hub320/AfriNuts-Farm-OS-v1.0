@@ -434,6 +434,7 @@ service cloud.firestore {
         && d.get('amountHt',0) + d.get('vatAmount',0) == d.get('amountTtc',-1)
         && d.get('state','') in ['DRAFT','SUBMITTED','APPROVED','REJECTED','RETURNED','REVERSED']
         && d.get('recorderUid','') is string && d.get('recorderCapacity','') is string
+        && d.get('autoApprovalRuleVersion','') is string
         && d.get('attachmentRefs',[]) is list && d.get('approvals',[]) is list
         && d.get('simulation',false) is bool
         && d.get('payOnApproval',false) is bool
