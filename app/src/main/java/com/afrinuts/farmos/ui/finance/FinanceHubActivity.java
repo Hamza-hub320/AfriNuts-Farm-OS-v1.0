@@ -71,7 +71,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         keys=AccessMap.hubTabs(2,sessionManager.getUserRole(),sessionManager.getBusinessRoles());
         if(keys.length==0){finish();return;}
         TextView title=findViewById(R.id.financeTitleText);
-        if(title!=null)title.setText("COMMERCIAL_DIRECTOR".equals(capacity)?"Finance":("FARM_DIRECTOR".equals(capacity)||"NDC_MANAGER".equals(capacity)||"COMPLIANCE_HR".equals(capacity))?"Expenses":"Finance");
+        if(title!=null)title.setText(("FARM_DIRECTOR".equals(capacity)||"NDC_MANAGER".equals(capacity)||"COMPLIANCE_HR".equals(capacity))?"Expenses":"Finance");
         TextView date=findViewById(R.id.financeDateText);
         if(date!=null)date.setText(new SimpleDateFormat("EEE, MMM d",Locale.getDefault()).format(new Date()));
         wireNotificationBell(R.id.financeNotificationButton);

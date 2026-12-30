@@ -109,6 +109,7 @@ public abstract class FinanceUi extends FinanceHubController {
     protected FinanceFormDialog showFormWithDraft(String title,LinearLayout form,String confirm,Save draft,Save submit,java.util.function.BooleanSupplier canSubmit){
         FinanceFormDialog dialog=new FinanceFormDialog();
         dialog.title=title;dialog.form=form;dialog.confirm=confirm;dialog.save=submit;dialog.draftSave=draft;dialog.enabledWhen=canSubmit;
+        dialog.separateActions=false;
         dialog.show(getSupportFragmentManager(),"finance-form");
         return dialog;
     }
