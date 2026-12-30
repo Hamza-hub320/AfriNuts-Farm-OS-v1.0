@@ -29,6 +29,7 @@ import java.time.LocalDate;
 import java.util.*;
 
 public class FinanceHubActivity extends FinanceOverviewScreen {
+    TextView paymentEvidenceStatus;
 
     @Override protected void onActivityResult(int request,int result,Intent intent) {
         super.onActivityResult(request,result,intent);
@@ -51,13 +52,27 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
                 String display=name;
                 runOnUiThread(()->{pendingEvidence=file;pendingEvidenceName=display;if(target!=null){
                     target.setText(display);
+                    setPaymentEvidenceAttached();
                     if(target.getParent() instanceof ViewGroup){
-                        View tag=((ViewGroup)target.getParent()).findViewWithTag("attachment_optional");
-                        if(tag!=null)tag.setVisibility(View.GONE);
+                        ViewGroup parent=(ViewGroup)target.getParent();View required=parent.findViewWithTag("attachment_required");
+                        if(required instanceof TextView){((TextView)required).setText("ATTACHED");((TextView)required).setTextColor(FinanceHubState.MUTED);}
+                        else {View optional=parent.findViewWithTag("attachment_optional");if(optional!=null)optional.setVisibility(View.GONE);}
                     }
                 }});
             } catch(Exception e) {runOnUiThread(()->Toast.makeText(this,"Could not attach file",Toast.LENGTH_LONG).show());}
         }).start();
+    }
+
+    private void setPaymentEvidenceAttached() {
+        View status=paymentEvidenceStatus;
+        if(status==null||!status.isAttachedToWindow()){
+            androidx.fragment.app.Fragment fragment=getSupportFragmentManager().findFragmentByTag("finance-form");
+            if(fragment instanceof FinanceUi.FinanceFormDialog){
+                FinanceUi.FinanceFormDialog dialog=(FinanceUi.FinanceFormDialog)fragment;
+                if(dialog.getDialog()!=null&&dialog.getDialog().getWindow()!=null)status=dialog.getDialog().getWindow().getDecorView().findViewWithTag("payment_evidence_status");
+            }
+        }
+        if(status instanceof TextView){paymentEvidenceStatus=(TextView)status;paymentEvidenceStatus.setText("ATTACHED");paymentEvidenceStatus.setTextColor(FinanceHubState.MUTED);paymentEvidenceStatus.setBackground(bg(0xfff6f1e7,24));}
     }
 
     @Override protected int getLayoutResourceId(){return R.layout.activity_finance_hub;}
