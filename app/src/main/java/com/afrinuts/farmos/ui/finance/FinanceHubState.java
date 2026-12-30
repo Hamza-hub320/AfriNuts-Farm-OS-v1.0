@@ -67,6 +67,7 @@ public abstract class FinanceHubState extends BaseHubActivity {
     protected String accountingRoute="HOME", accountingFilter="All", accountingQuery="", selectedAccountCode="", selectedEntryId="";
     protected String arapReturnAccountCode="", arapInitialSection="BUYERS";
     protected String trialPeriod="January 2027";
+    protected java.time.YearMonth expensePeriod=java.time.YearMonth.now();
     protected String marginFilter="Sold lots";
     protected String marginQuery="";
     protected String marginProgrammeFilter="";

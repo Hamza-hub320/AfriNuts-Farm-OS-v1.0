@@ -24,6 +24,10 @@ import com.afrinuts.farmos.data.local.entity.StageRecordEntity;
 
 import com.afrinuts.farmos.data.local.entity.BlockEntity;
 import com.afrinuts.farmos.data.local.entity.ExpenseEntity;
+import com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity;
+import com.afrinuts.farmos.data.local.entity.ExpensePaymentEntity;
+import com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity;
+import com.afrinuts.farmos.data.local.entity.SyncEntity;
 import com.afrinuts.farmos.data.local.entity.FarmEntity;
 import com.afrinuts.farmos.data.local.entity.PhotoEntity;
 import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
@@ -37,7 +41,9 @@ import com.afrinuts.farmos.data.local.entity.TaskEntity;
 import com.afrinuts.farmos.data.local.entity.UserEntity;
 import com.afrinuts.farmos.data.local.entity.VerificationEntity;
 import com.afrinuts.farmos.data.remote.EntityMapper;
+import com.afrinuts.farmos.data.remote.ExpenseFirestoreMapper;
 import com.afrinuts.farmos.data.remote.FirebaseManager;
+import com.afrinuts.farmos.ui.finance.ExpensesScreen;
 import com.google.firebase.firestore.DocumentChange;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -78,6 +84,9 @@ public class FirestoreSyncManager {
     // Listeners
     private ListenerRegistration blocksListener;
     private ListenerRegistration expensesListener;
+    private ListenerRegistration expenseRecordsListener;
+    private ListenerRegistration expensePaymentsListener;
+    private ListenerRegistration expenseCategoriesListener;
     private ListenerRegistration revenuesListener;
     private ListenerRegistration tasksListener;
     private ListenerRegistration photosListener;
@@ -173,7 +182,13 @@ public class FirestoreSyncManager {
                 || (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER
                     && com.afrinuts.farmos.utils.AccessMap.canAccessPlantAsManager(businessRoles));
         if (plantRead) warehouseReadSync.start(farmId);
-        if (!financeChief) clearLocalFinanceData();
+        if (!financeChief) clearLocalFinanceData(farmId,currentUserUid);
+        if (canReadFinanceExpenseCollections(capacity)) {
+            listenToExpenseRecords(financeChief, currentUserUid);
+            listenToExpenseCategories();
+            if (financeChief) listenToExpensePayments();
+            if (!financeChief) requeueUnsyncedExpenseRecords(currentUserUid);
+        }
         String supervisorArea = com.afrinuts.farmos.utils.AccessMap.supervisorArea(role, businessRoles);
         if (!financeChief) traceFinanceCache.clear();
         if (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.SUPERVISOR) {
@@ -251,12 +266,17 @@ public class FirestoreSyncManager {
         listenToIntegrityFindings(isSupervisor, currentUserUid);
     }
 
-    private void clearLocalFinanceData() {
+    private void clearLocalFinanceData(String targetFarmId,String currentUserUid) {
         executor.execute(() -> database.runInTransaction(() -> {
             database.revenueDao().deleteAll();
             database.expenseDao().deleteAll();
             database.syncDao().deleteByEntityType("revenues");
             database.syncDao().deleteByEntityType("expenses");
+            long localFarm;try{localFarm=Long.parseLong(targetFarmId);}catch(Exception ignored){localFarm=0;}String keepUid=currentUserUid==null?"":currentUserUid;
+            for(ExpenseRecordEntity row:database.expenseRecordDao().byOtherRecorders(localFarm,keepUid))database.syncDao().deleteByStringId("expense_record",row.id);
+            for(ExpensePaymentEntity row:database.expensePaymentDao().forFarm(localFarm))database.syncDao().deleteByStringId("expense_payment",row.id);
+            database.expenseRecordDao().deleteByOtherRecorders(localFarm,keepUid);
+            database.expensePaymentDao().deleteForFarm(localFarm);
             for (BatchTraceabilityEntity trace : database.batchTraceabilityDao().getAll()) {
                 trace.setBuyer(null); trace.setDestination(null); trace.setRevenueId(null);
                 trace.setPricePerKg(0); trace.setTotalAmount(0);
@@ -325,6 +345,9 @@ public class FirestoreSyncManager {
         warehouseReadSync.stop();
         if (blocksListener != null) blocksListener.remove();
         if (expensesListener != null) expensesListener.remove();
+        if (expenseRecordsListener != null) expenseRecordsListener.remove();
+        if (expensePaymentsListener != null) expensePaymentsListener.remove();
+        if (expenseCategoriesListener != null) expenseCategoriesListener.remove();
         if (revenuesListener != null) revenuesListener.remove();
         if (tasksListener != null) tasksListener.remove();
         if (photosListener != null) photosListener.remove();
@@ -421,8 +444,77 @@ public class FirestoreSyncManager {
         Log.d(TAG, "Blocks listener registered");
     }
 
+    private boolean canReadFinanceExpenseCollections(String capacity){return "CEO".equals(capacity)||"CFO".equals(capacity)||"COMMERCIAL_DIRECTOR".equals(capacity)||"COMPLIANCE_HR".equals(capacity)||"FARM_DIRECTOR".equals(capacity)||"NDC_MANAGER".equals(capacity);}
+
+    private long expenseFarmId(){try{return Long.parseLong(farmId);}catch(Exception ignored){return 0;}}
+
+    private void listenToExpenseRecords(boolean chief,String uid){
+        if(!chief&&(uid==null||uid.isEmpty())){Log.w(TAG,"Skipping scoped expense-record listener without a user UID");return;}
+        Query query=db.collection(COLLECTION_FARMS).document(farmId).collection("expense_records");
+        if(!chief)query=query.whereEqualTo("recorderUid",uid);
+        final String recorderUid=uid==null?"":uid;final long farm=expenseFarmId();
+        expenseRecordsListener=query.addSnapshotListener((snapshots,error)->{
+            if(error!=null){Log.e(TAG,"Expense-record listener failed for "+(chief?"chief":"scoped recorder"),error);return;}if(snapshots==null)return;
+            executor.execute(()->{boolean changed=false;java.util.Set<String> serverIds=new java.util.HashSet<>();for(DocumentSnapshot doc:snapshots.getDocuments())serverIds.add(doc.getId());for(DocumentChange change:snapshots.getDocumentChanges()){DocumentSnapshot doc=change.getDocument();if(change.getType()==DocumentChange.Type.REMOVED){Log.w(TAG,"Ignoring REMOVED expense_record event; server records are immutable to delete: "+doc.getId());continue;}ExpenseRecordEntity remote=ExpenseFirestoreMapper.record(doc,farm);if(remote==null)continue;maybeRequeueMissingExpenseFields(doc,remote,recorderUid,farm);ExpenseRecordEntity local=database.expenseRecordDao().get(farm,remote.id);if(local==null){database.expenseRecordDao().save(remote);changed=true;continue;}if(hasOpenExpenseSync("expense_record",remote.id))continue;if(remote.updatedAt>local.updatedAt){database.expenseRecordDao().save(remote);changed=true;}}
+                if(!chief&&!snapshots.getMetadata().isFromCache())requeueLocalExpensesMissingFromServer(recorderUid,farm,serverIds);
+                if(changed)ExpensesScreen.refreshVisible(farm);
+            });
+        });
+    }
+
+    private void listenToExpensePayments(){
+        final long farm=expenseFarmId();expensePaymentsListener=db.collection(COLLECTION_FARMS).document(farmId).collection("expense_payments").addSnapshotListener((snapshots,error)->{
+            if(error!=null){Log.e(TAG,"Expense-payment listener failed",error);return;}if(snapshots==null)return;
+            executor.execute(()->{boolean changed=false;for(DocumentChange dc:snapshots.getDocumentChanges()){DocumentSnapshot doc=dc.getDocument();if(dc.getType()==DocumentChange.Type.REMOVED){Log.w(TAG,"Ignoring REMOVED expense_payment event: "+doc.getId());continue;}ExpensePaymentEntity remote=ExpenseFirestoreMapper.payment(doc,farm);if(remote==null)continue;ExpensePaymentEntity local=database.expensePaymentDao().get(farm,remote.id);if(local==null){database.expensePaymentDao().save(remote);changed=true;}else if(!hasOpenExpenseSync("expense_payment",remote.id)&&remote.updatedAt>local.updatedAt){database.expensePaymentDao().save(remote);changed=true;}}if(changed)ExpensesScreen.refreshVisible(farm);});
+        });
+    }
+
+    private void listenToExpenseCategories(){
+        final long farm=expenseFarmId();expenseCategoriesListener=db.collection(COLLECTION_FARMS).document(farmId).collection("expense_categories").addSnapshotListener((snapshots,error)->{
+            if(error!=null){Log.e(TAG,"Expense-category listener failed",error);return;}if(snapshots==null)return;
+            executor.execute(()->{boolean changed=false;for(DocumentChange dc:snapshots.getDocumentChanges()){if(dc.getType()==DocumentChange.Type.REMOVED){Log.w(TAG,"Ignoring REMOVED expense_category event: "+dc.getDocument().getId());continue;}ExpenseCategoryEntity remote=ExpenseFirestoreMapper.category(dc.getDocument(),farm);if(remote==null)continue;database.expenseCategoryDao().saveAll(Collections.singletonList(remote));changed=true;}if(changed)ExpensesScreen.refreshVisible(farm);});
+        });
+    }
+
+    private void maybeRequeueMissingExpenseFields(DocumentSnapshot doc,ExpenseRecordEntity remote,String uid,long farm){
+        if(uid.isEmpty()||!uid.equals(remote.recorderUid))return;
+        String[] fields={"payOnApproval","paymentMethod","paymentReference","paymentValueDate","capitalTreatment"};boolean missing=false;for(String field:fields)if(!doc.contains(field)){missing=true;break;}if(!missing||hasOpenExpenseSync("expense_record",remote.id))return;
+        ExpenseRecordEntity local=database.expenseRecordDao().get(farm,remote.id);if(local==null)return;
+        database.syncDao().insert(new SyncEntity("expense_record",local.id,String.valueOf(farm),SyncEntity.SyncAction.UPDATE));Log.i(TAG,"Queued compatibility update for older expense record "+local.id);SyncManager.getInstance(appContext).triggerAutoSync();
+    }
+
+    private boolean hasOpenExpenseSync(String entityType,String id){for(SyncEntity row:database.syncDao().getByStringEntity(entityType,id))if(row.getStatus()==SyncEntity.SyncStatus.PENDING||row.getStatus()==SyncEntity.SyncStatus.SYNCING||row.getStatus()==SyncEntity.SyncStatus.FAILED)return true;return false;}
+
+    private void requeueLocalExpensesMissingFromServer(String uid,long farm,Set<String> serverIds){
+        if(uid==null||uid.isEmpty())return;boolean queued=false;
+        for(ExpenseRecordEntity row:database.expenseRecordDao().byRecorder(farm,uid)){
+            if(serverIds.contains(row.id)||!("DRAFT".equals(row.state)||"SUBMITTED".equals(row.state)))continue;
+            queued|=queueMissingLocalExpense(row,farm);
+        }
+        if(queued)SyncManager.getInstance(appContext).triggerAutoSync();
+    }
+
+    private boolean queueMissingLocalExpense(ExpenseRecordEntity row,long farm){
+        List<SyncEntity> existing=database.syncDao().getByStringEntity("expense_record",row.id);boolean active=false,failed=false;
+        for(SyncEntity item:existing){if(item.getStatus()==SyncEntity.SyncStatus.PENDING||item.getStatus()==SyncEntity.SyncStatus.SYNCING)active=true;if(item.getStatus()==SyncEntity.SyncStatus.FAILED)failed=true;}
+        if(active)return false;
+        // Failed CREATE/UPDATE entries from older builds can be retried for a
+        // local row that has never synced. Replace them with one CREATE.
+        if(failed)database.syncDao().deleteByStringId("expense_record",row.id);
+        database.syncDao().insert(new SyncEntity("expense_record",row.id,String.valueOf(farm),SyncEntity.SyncAction.CREATE));
+        Log.i(TAG,"Queued local expense for server sync");return true;
+    }
+
+    private void requeueUnsyncedExpenseRecords(String uid){
+        if(uid==null||uid.isEmpty())return;final long farm=expenseFarmId();executor.execute(()->{boolean queued=false;
+            for(ExpenseRecordEntity row:database.expenseRecordDao().unsyncedByRecorder(farm,uid))
+                if("DRAFT".equals(row.state)||"SUBMITTED".equals(row.state))queued|=queueMissingLocalExpense(row,farm);
+            if(queued)SyncManager.getInstance(appContext).triggerAutoSync();
+        });
+    }
+
     // ========================================
-    // EXPENSES LISTENER with Conflict Resolution
+    // LEGACY expenses listener with Conflict Resolution
     // ========================================
 
     private void listenToExpenses() {

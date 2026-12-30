@@ -14,4 +14,6 @@ public interface ExpensePaymentDao {
     List<ExpensePaymentEntity> forExpense(long farm, String expense);
     @Query("SELECT * FROM expense_payments WHERE farmId=:farm AND id=:id LIMIT 1") ExpensePaymentEntity get(long farm,String id);
     @Query("UPDATE expense_payments SET synced=1 WHERE id=:id") void markSynced(String id);
+    @Query("SELECT * FROM expense_payments WHERE farmId=:farm") List<ExpensePaymentEntity> forFarm(long farm);
+    @Query("DELETE FROM expense_payments WHERE farmId=:farm") void deleteForFarm(long farm);
 }

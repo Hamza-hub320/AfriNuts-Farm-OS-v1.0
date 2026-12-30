@@ -603,6 +603,8 @@ public class AutoSyncWorker extends Worker {
             return batch != null && batch.isKernel() ? "kernel_quality_batches" : "rcn_quality_batches";
         }
         switch (item.getEntityType()) {
+            case "expense_record": return "expense_records";
+            case "expense_payment": return "expense_payments";
             case "tasks": return "tasks";
             case "task": return "tasks";
             case "assignment":
@@ -1318,12 +1320,20 @@ public class AutoSyncWorker extends Worker {
         p.addProperty("id",e.id);p.addProperty("reference",e.reference.isEmpty()?null:e.reference);p.addProperty("farmId",e.farmId);
         p.addProperty("categoryKey",e.categoryKey);p.addProperty("accountCode",e.accountCode);p.addProperty("supplierId",e.supplierId.isEmpty()?null:e.supplierId);p.addProperty("payeeName",e.payeeName);
         p.addProperty("amountHt",e.amountHt);p.addProperty("vatAmount",e.vatAmount);p.addProperty("amountTtc",e.amountTtc);p.addProperty("currency",e.currency);p.addProperty("originalAmount",e.originalAmount);p.addProperty("exchangeRate",e.exchangeRateMicros);
-        p.addProperty("incurredDate",e.incurredDate);p.addProperty("dueDate",e.dueDate);p.addProperty("description",e.description);com.google.gson.JsonArray refs=uploadExpenseAttachments(farm,e);p.add("attachmentRefs",refs);p.addProperty("noReceiptDeclared",e.noReceiptDeclared);
+        p.addProperty("incurredDate",e.incurredDate);p.addProperty("dueDate",e.dueDate);p.addProperty("description",e.description);com.google.gson.JsonArray refs=uploadExpenseAttachments(farm,e);p.addProperty("noReceiptDeclared",e.noReceiptDeclared);
         p.addProperty("allocationKind",e.allocationKind);p.addProperty("allocationLotRef",e.allocationLotRef.isEmpty()?null:e.allocationLotRef);p.addProperty("allocationBlockId",e.allocationBlockId.isEmpty()?null:e.allocationBlockId);p.addProperty("allocationProgramme",e.allocationProgramme.isEmpty()?null:e.allocationProgramme);p.add("allocationSplits",jsonArray(e.allocationSplitsJson));
         p.addProperty("state",e.state);p.addProperty("recorderUid",e.recorderUid);p.addProperty("recorderCapacity",e.recorderCapacity);p.addProperty("submittedAt",e.submittedAt);p.add("approvals",jsonArray(e.approvalsJson));p.addProperty("autoApproved",e.autoApproved);p.addProperty("autoReviewReviewedAt",e.autoReviewReviewedAt);p.addProperty("autoReviewReviewedBy",e.autoReviewReviewedBy);
+        p.addProperty("payOnApproval",e.payOnApproval);p.addProperty("paymentMethod",e.paymentMethod);p.addProperty("paymentReference",e.paymentReference);p.addProperty("paymentValueDate",e.paymentValueDate);p.addProperty("capitalTreatment",e.capitalTreatment);
         p.addProperty("rejectionReason",e.rejectionReason);p.addProperty("returnNote",e.returnNote);p.addProperty("journalEntryId",e.journalEntryId);p.addProperty("reversalOfId",e.reversalOfId);p.addProperty("reversedById",e.reversedById);p.addProperty("simulation",e.simulation);
         p.addProperty("recurringTemplateId",e.recurringTemplateId.isEmpty()?null:e.recurringTemplateId);p.addProperty("capitalAssetId",e.capitalAssetId.isEmpty()?null:e.capitalAssetId);p.addProperty("createdAt",e.createdAt);p.addProperty("updatedAt",e.updatedAt);
-        com.google.android.gms.tasks.Tasks.await(FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(item.getFarmId()).collection("expense_records").document(e.id).set(new com.google.gson.Gson().fromJson(p,java.util.Map.class),SetOptions.merge()),30,TimeUnit.SECONDS);
+        p.add("attachmentRefs",expenseAttachmentRefsForServer(refs));
+        com.google.firebase.firestore.DocumentReference recordRef=FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(item.getFarmId()).collection("expense_records").document(e.id);
+        boolean matchingRemote=false;
+        try{com.google.firebase.firestore.DocumentSnapshot remote=com.google.android.gms.tasks.Tasks.await(recordRef.get(),30,TimeUnit.SECONDS);matchingRemote=remote.exists()&&e.recorderUid.equals(remote.getString("recorderUid"))&&remote.getLong("updatedAt")!=null&&remote.getLong("updatedAt")==e.updatedAt;}
+        catch(Exception readFailure){Throwable cause=readFailure.getCause();if(!(cause instanceof com.google.firebase.firestore.FirebaseFirestoreException)||((com.google.firebase.firestore.FirebaseFirestoreException)cause).getCode()!=com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED)throw readFailure;}
+        if(!matchingRemote)com.google.android.gms.tasks.Tasks.await(recordRef.set(firestoreMap(p),SetOptions.merge()),30,TimeUnit.SECONDS);
+        if(item.getAction()==SyncEntity.SyncAction.CREATE){item.setAction(SyncEntity.SyncAction.UPDATE);database.syncDao().update(item);}
+        // Storage rules read the expense record, so write its path references first.
         uploadPendingExpenseAttachments(farm,e,refs);
         database.expenseRecordDao().markSynced(e.id);
     }
@@ -1341,7 +1351,6 @@ public class AutoSyncWorker extends Worker {
         return output;
     }
     private void uploadPendingExpenseAttachments(long farm,ExpenseRecordEntity e,com.google.gson.JsonArray refs)throws Exception{
-        boolean changed=false;
         for(com.google.gson.JsonElement element:refs){if(!element.isJsonObject())continue;com.google.gson.JsonObject ref=element.getAsJsonObject();
             if(!ref.has("localPath")||ref.get("localPath").getAsString().isEmpty())continue;
             java.io.File file=new java.io.File(ref.get("localPath").getAsString());if(!file.isFile())throw new java.io.IOException("Expense receipt file is missing: "+ref.get("name").getAsString());
@@ -1350,9 +1359,12 @@ public class AutoSyncWorker extends Worker {
             if(!exists){String name=ref.get("name").getAsString().toLowerCase(java.util.Locale.ROOT);String mime=name.endsWith(".pdf")?"application/pdf":"image/jpeg";
                 com.google.firebase.storage.StorageMetadata metadata=new com.google.firebase.storage.StorageMetadata.Builder().setContentType(mime).build();
                 com.google.android.gms.tasks.Tasks.await(target.putFile(android.net.Uri.fromFile(file),metadata),60,TimeUnit.SECONDS);}
-            ref.remove("localPath");changed=true;
+            ref.remove("localPath");
         }
-        if(changed)com.google.android.gms.tasks.Tasks.await(FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(String.valueOf(farm)).collection("expense_records").document(e.id).update("attachmentRefs",new com.google.gson.Gson().fromJson(refs,java.util.List.class)),30,TimeUnit.SECONDS);
+    }
+
+    private com.google.gson.JsonArray expenseAttachmentRefsForServer(com.google.gson.JsonArray refs){
+        com.google.gson.JsonArray output=new com.google.gson.JsonArray();for(com.google.gson.JsonElement element:refs){if(!element.isJsonObject()){output.add(element.deepCopy());continue;}com.google.gson.JsonObject clean=element.getAsJsonObject().deepCopy();clean.remove("localPath");output.add(clean);}return output;
     }
 
     private void syncExpensePayment(SyncEntity item) throws Exception {
@@ -1360,8 +1372,20 @@ public class AutoSyncWorker extends Worker {
         if(e==null)throw new IllegalStateException("Expense payment not found locally");
         if(item.getAction()==SyncEntity.SyncAction.DELETE)throw new SecurityException("Payment records cannot be deleted; reverse them instead.");
         com.google.gson.JsonObject p=new com.google.gson.JsonObject();p.addProperty("id",e.id);p.addProperty("farmId",e.farmId);p.addProperty("expenseId",e.expenseId.isEmpty()?null:e.expenseId);p.addProperty("supplierId",e.supplierId.isEmpty()?null:e.supplierId);p.addProperty("payeeName",e.payeeName);p.addProperty("kind",e.kind);p.addProperty("amount",e.amount);p.addProperty("method",e.method);p.addProperty("accountCode",e.accountCode);p.addProperty("reference",e.reference);p.addProperty("valueDate",e.valueDate);p.add("attachmentRefs",jsonArray(e.attachmentRefsJson));p.addProperty("recordedByUid",e.recordedByUid);p.addProperty("recordedByCapacity",e.recordedByCapacity);p.addProperty("journalEntryId",e.journalEntryId);p.addProperty("reversalOfId",e.reversalOfId);p.addProperty("simulation",e.simulation);p.addProperty("createdAt",e.createdAt);p.addProperty("updatedAt",e.updatedAt);
-        com.google.android.gms.tasks.Tasks.await(FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(item.getFarmId()).collection("expense_payments").document(e.id).set(new com.google.gson.Gson().fromJson(p,java.util.Map.class),SetOptions.merge()),30,TimeUnit.SECONDS);
+        com.google.android.gms.tasks.Tasks.await(FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(item.getFarmId()).collection("expense_payments").document(e.id).set(firestoreMap(p),SetOptions.merge()),30,TimeUnit.SECONDS);
         database.expensePaymentDao().markSynced(e.id);
+    }
+    private java.util.Map<String,Object> firestoreMap(com.google.gson.JsonObject json){
+        java.util.Map<String,Object> result=new java.util.LinkedHashMap<>();for(java.util.Map.Entry<String,com.google.gson.JsonElement> entry:json.entrySet())result.put(entry.getKey(),firestoreValue(entry.getValue()));return result;
+    }
+    private Object firestoreValue(com.google.gson.JsonElement value){
+        if(value==null||value.isJsonNull())return null;
+        if(value.isJsonObject())return firestoreMap(value.getAsJsonObject());
+        if(value.isJsonArray()){java.util.List<Object> result=new java.util.ArrayList<>();for(com.google.gson.JsonElement item:value.getAsJsonArray())result.add(firestoreValue(item));return result;}
+        com.google.gson.JsonPrimitive primitive=value.getAsJsonPrimitive();
+        if(primitive.isBoolean())return primitive.getAsBoolean();
+        if(primitive.isNumber()){java.math.BigDecimal number=primitive.getAsBigDecimal();try{return number.longValueExact();}catch(ArithmeticException ignored){return number.doubleValue();}}
+        return primitive.getAsString();
     }
     private com.google.gson.JsonArray jsonArray(String json){try{com.google.gson.JsonElement value=com.google.gson.JsonParser.parseString(json);return value.isJsonArray()?value.getAsJsonArray():new com.google.gson.JsonArray();}catch(Exception ignored){return new com.google.gson.JsonArray();}}
 

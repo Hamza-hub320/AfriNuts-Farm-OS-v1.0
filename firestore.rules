@@ -435,7 +435,12 @@ service cloud.firestore {
         && d.get('state','') in ['DRAFT','SUBMITTED','APPROVED','REJECTED','RETURNED','REVERSED']
         && d.get('recorderUid','') is string && d.get('recorderCapacity','') is string
         && d.get('attachmentRefs',[]) is list && d.get('approvals',[]) is list
-        && d.get('simulation',false) is bool;
+        && d.get('simulation',false) is bool
+        && d.get('payOnApproval',false) is bool
+        && d.get('paymentMethod','') is string
+        && d.get('paymentReference','') is string
+        && d.get('paymentValueDate','') is string
+        && d.get('capitalTreatment','') is string;
     }
     function financeChief() { return isOwner() || hasRole('CEO') || financeCfo(); }
     function financeTraceFieldsClean(data) {
