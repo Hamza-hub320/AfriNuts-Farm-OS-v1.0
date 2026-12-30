@@ -115,7 +115,7 @@ public final class ExpenseDetailScreen {
         if(chief){TextView open=h.label("Open entry",14,FinanceHubState.GREEN,true);journalHeader.addView(open);open.setOnClickListener(v->{if(e.journalEntryId.isEmpty())Toast.makeText(h,"The journal entry is created after approval.",Toast.LENGTH_LONG).show();else openJournal(h,e.journalEntryId);});}
         journal.addView(journalHeader);
         String account=empty(e.accountCode,"category account");
-        addJournalRow(h,journal,"ACH · on approval","Dr "+account+" / Cr 401 Fournisseurs",FinanceDisplay.money(e.amountTtc),!e.journalEntryId.isEmpty());
+        addJournalRow(h,journal,"ACH · on approval","Dr "+account+" / Cr 401 Fournisseurs",FinanceDisplay.money(e.amountTtc),true);
         long paymentJournalAmount=paid;
         addJournalRow(h,journal,"On payment (Screen 4)","Dr 401 Fournisseurs / Cr 521 Banques",paymentJournalAmount>0?FinanceDisplay.money(paymentJournalAmount):"not yet",paymentJournalAmount>0);
         for(ExpensePaymentEntity payment:payments)if(chief&&!payment.simulation&&!payment.journalEntryId.isEmpty())addLinkedRow(h,journal,"Payment entry",payment.journalEntryId,()->openJournal(h,payment.journalEntryId));
