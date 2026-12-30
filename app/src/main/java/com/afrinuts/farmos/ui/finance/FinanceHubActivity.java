@@ -91,7 +91,8 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         balanceSheetSticky=findViewById(R.id.balanceSheetSticky);
         marginSticky=findViewById(R.id.marginSticky);
         arapSticky=findViewById(R.id.arapSticky);
-        for(String key:keys){String text=key.equals("SALE_PAYMENTS")?"Sales":key.equals("EXPENSES")?"Expenses":key.equals("FINANCE_AUDIT")?"Audit":key.equals("ACCOUNTING")?"Accounting":"Overview";TextView tabText=label(text,11,MUTED,true);tabText.setSingleLine(true);tabText.setGravity(Gravity.CENTER);tabs.addTab(tabs.newTab().setCustomView(tabText));}
+        for(String key:keys){String text=key.equals("SALE_PAYMENTS")?"Sales":key.equals("EXPENSES")?"Expenses":key.equals("FINANCE_AUDIT")?"Audit":key.equals("ACCOUNTING")?"Accounting":"Overview";TextView tabText=label(text,11,MUTED,true);tabText.setSingleLine(true);tabText.setGravity(Gravity.CENTER);tabText.setHorizontallyScrolling(false);tabs.addTab(tabs.newTab().setCustomView(tabText));}
+        tabs.post(this::configureTabSizing);
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
             public void onTabSelected(TabLayout.Tab t){
                 if(!"FINANCE_AUDIT".equals(keys[t.getPosition()])){auditSaleId=null;auditFilter="All";}
@@ -122,7 +123,50 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
 
     /** Uses the same rounded sheet, close control and actions as other Farm dialogs. */
 
-    protected void styleTabs(int selected){if(tabs==null)return;for(int i=0;i<tabs.getTabCount();i++){View v=tabs.getTabAt(i)==null?null:tabs.getTabAt(i).getCustomView();if(v instanceof TextView){TextView text=(TextView)v;text.setTextColor(i==selected?WHITE:MUTED);text.setPadding(dp(20),dp(10),dp(20),dp(10));text.setBackground(i==selected?bg(GREEN,26):null);}}}
+    private void configureTabSizing(){
+        if(tabs==null)return;
+        boolean chiefTabs=tabs.getTabCount()==5;
+        if(!chiefTabs){
+            tabs.setTabMode(TabLayout.MODE_FIXED);
+            tabs.setTabGravity(TabLayout.GRAVITY_FILL);
+            styleTabs(tabs.getSelectedTabPosition());
+            return;
+        }
+        ViewGroup strip=tabs.getChildCount()>0&&tabs.getChildAt(0) instanceof ViewGroup?(ViewGroup)tabs.getChildAt(0):null;
+        if(strip!=null)for(int i=0;i<strip.getChildCount();i++){
+            View tab=strip.getChildAt(i);
+            tab.setMinimumWidth(0);
+            tab.setPaddingRelative(0,tab.getPaddingTop(),0,tab.getPaddingBottom());
+        }
+        float slotWidth=tabs.getWidth()/5f;
+        float availableTextWidth=slotWidth-dp(8);
+        float largestAtEleven=0f;
+        for(int i=0;i<tabs.getTabCount();i++){
+            View view=tabs.getTabAt(i)==null?null:tabs.getTabAt(i).getCustomView();
+            if(view instanceof TextView){
+                TextView text=(TextView)view;
+                largestAtEleven=Math.max(largestAtEleven,text.getPaint().measureText(text.getText().toString()));
+            }
+        }
+        float labelSize=largestAtEleven<=availableTextWidth?11f:10f;
+        tabs.setTabMode(TabLayout.MODE_FIXED);
+        tabs.setTabGravity(TabLayout.GRAVITY_FILL);
+        for(int i=0;i<tabs.getTabCount();i++){
+            View view=tabs.getTabAt(i)==null?null:tabs.getTabAt(i).getCustomView();
+            if(view instanceof TextView)((TextView)view).setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,labelSize);
+        }
+        if(largestAtEleven>availableTextWidth){
+            float largestAtTen=largestAtEleven*10f/11f;
+            if(largestAtTen>availableTextWidth){
+                tabs.setTabMode(TabLayout.MODE_SCROLLABLE);
+                tabs.setTabGravity(TabLayout.GRAVITY_CENTER);
+                if(strip!=null)for(int i=0;i<strip.getChildCount();i++)strip.getChildAt(i).setMinimumWidth(dp(48));
+            }
+        }
+        styleTabs(tabs.getSelectedTabPosition());
+    }
+
+    protected void styleTabs(int selected){if(tabs==null)return;boolean chiefTabs=tabs.getTabCount()==5;for(int i=0;i<tabs.getTabCount();i++){View v=tabs.getTabAt(i)==null?null:tabs.getTabAt(i).getCustomView();if(v instanceof TextView){TextView text=(TextView)v;text.setTextColor(i==selected?WHITE:MUTED);int side=chiefTabs?dp(2):dp(20);text.setPadding(side,dp(10),side,dp(10));text.setBackground(i==selected?bg(GREEN,26):null);}}}
     protected void scheduleDayRefresh(){
         dayHandler.removeCallbacks(dayRefresh);
         java.time.ZonedDateTime now=java.time.ZonedDateTime.now();
