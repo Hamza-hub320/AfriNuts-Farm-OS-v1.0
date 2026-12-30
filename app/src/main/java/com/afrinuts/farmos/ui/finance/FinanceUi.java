@@ -230,9 +230,9 @@ public abstract class FinanceUi extends FinanceHubController {
     }
     protected FinanceCheckRow checkRow(String title,String explanation){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(52));row.setPadding(dp(8),dp(4),dp(8),dp(4));
-        CheckBox box=new CheckBox(this);box.setButtonDrawable(new FinanceCheckDrawable(dp(22)));box.setButtonTintList(null);box.setPadding(0,0,0,0);box.setContentDescription(title);
+        CheckBox box=new CheckBox(this);box.setButtonDrawable(new FinanceCheckDrawable(dp(22)));box.setButtonTintList(null);box.setPadding(0,0,0,0);box.setClickable(false);box.setFocusable(false);box.setContentDescription(title);
         LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.addView(label(title,15,INK,true));copy.addView(label(explanation,13,MUTED,false));
-        row.addView(box,new LinearLayout.LayoutParams(dp(48),dp(48)));LinearLayout.LayoutParams textLp=new LinearLayout.LayoutParams(0,-2,1);textLp.leftMargin=dp(8);row.addView(copy,textLp);row.setOnClickListener(v->box.setChecked(!box.isChecked()));return new FinanceCheckRow(row,box);
+        row.addView(box,new LinearLayout.LayoutParams(dp(48),dp(48)));LinearLayout.LayoutParams textLp=new LinearLayout.LayoutParams(0,-2,1);textLp.leftMargin=dp(8);row.addView(copy,textLp);row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->{if(box.isEnabled())box.setChecked(!box.isChecked());});return new FinanceCheckRow(row,box);
     }
     protected static final class FinanceToggleRow {
         public final LinearLayout view; public final androidx.appcompat.widget.SwitchCompat control; public final TextView explanation;
@@ -240,13 +240,15 @@ public abstract class FinanceUi extends FinanceHubController {
     }
     protected FinanceToggleRow toggleRow(String title,String explanation){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(56));row.setPadding(dp(8),dp(4),dp(8),dp(4));
-        androidx.appcompat.widget.SwitchCompat toggle=new androidx.appcompat.widget.SwitchCompat(this);toggle.setShowText(false);toggle.setSwitchMinWidth(dp(56));toggle.setPadding(0,0,0,0);toggle.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{WHITE,WHITE}));toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{GREEN,0xffd9c7a7}));toggle.setContentDescription(title);
+        androidx.appcompat.widget.SwitchCompat toggle=new androidx.appcompat.widget.SwitchCompat(this);toggle.setShowText(false);toggle.setSwitchMinWidth(dp(56));toggle.setPadding(0,0,0,0);toggle.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{WHITE,WHITE}));toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{GREEN,0xffe6deca}));toggle.setContentDescription(title);
         LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.addView(label(title,15,INK,true));TextView note=label(explanation,13,MUTED,false);copy.addView(note);
         row.addView(toggle,new LinearLayout.LayoutParams(dp(64),dp(48)));LinearLayout.LayoutParams textLp=new LinearLayout.LayoutParams(0,-2,1);textLp.leftMargin=dp(8);row.addView(copy,textLp);row.setOnClickListener(v->toggle.setChecked(!toggle.isChecked()));return new FinanceToggleRow(row,toggle,note);
     }
     private static final class FinanceCheckDrawable extends android.graphics.drawable.Drawable {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final int size;
         FinanceCheckDrawable(int size){this.size=size;}
+        @Override public boolean isStateful(){return true;}
+        @Override protected boolean onStateChange(int[] state){invalidateSelf();return true;}
         @Override public void draw(Canvas canvas){RectF r=new RectF(getBounds());float stroke=Math.max(1,size*.09f),radius=size*.22f;boolean checked=android.util.StateSet.stateSetMatches(new int[]{android.R.attr.state_checked},getState());paint.setStyle(Paint.Style.FILL);paint.setColor(checked?GREEN:WHITE);canvas.drawRoundRect(r,radius,radius,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(stroke);paint.setColor(checked?GREEN:0xffd9c7a7);canvas.drawRoundRect(new RectF(r.left+stroke/2,r.top+stroke/2,r.right-stroke/2,r.bottom-stroke/2),radius,radius,paint);if(checked){Path mark=new Path();mark.moveTo(r.left+size*.24f,r.top+size*.53f);mark.lineTo(r.left+size*.43f,r.top+size*.70f);mark.lineTo(r.left+size*.78f,r.top+size*.31f);paint.setColor(WHITE);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(size*.11f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);canvas.drawPath(mark,paint);}}
         @Override public int getIntrinsicWidth(){return size;} @Override public int getIntrinsicHeight(){return size;}
         @Override public void setAlpha(int alpha){paint.setAlpha(alpha);} @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);}
