@@ -68,7 +68,7 @@ public final class ExpensesScreen {
 
     private static int expenseIcon(String key){
         if(key.contains("TRANSPORT"))return com.afrinuts.farmos.R.drawable.ic_expense_transport;
-        if(key.contains("FUEL"))return com.afrinuts.farmos.R.drawable.ic_local_shipping;
+        if(key.contains("FUEL"))return com.afrinuts.farmos.R.drawable.ic_expense_fuel;
         if(key.contains("SALAR")||key.contains("LABOUR"))return com.afrinuts.farmos.R.drawable.ic_person;
         if(key.contains("LAND")||key.contains("FARM"))return com.afrinuts.farmos.R.drawable.ic_nav_sprout;
         if(key.contains("RENT")||key.contains("STORAGE"))return com.afrinuts.farmos.R.drawable.ic_warehouse;
@@ -118,7 +118,7 @@ public final class ExpensesScreen {
                 for(ExpenseRecordEntity e:matches){
                     LinearLayout card=new LinearLayout(h);card.setGravity(Gravity.TOP);card.setPadding(h.dp(14),h.dp(14),h.dp(14),h.dp(14));card.setBackground(h.bg(Color.WHITE,24));
                     LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=h.dp(10);h.expenseRows.addView(card,cp);
-                    android.widget.ImageView icon=new android.widget.ImageView(h);icon.setImageResource(expenseIcon(e.categoryKey));icon.setColorFilter(FinanceHubState.GREEN);icon.setBackground(h.bg(e.simulation?0xfff5ecd8:0xffe2f0e8,18));icon.setPadding(h.dp(11),h.dp(11),h.dp(11),h.dp(11));card.addView(icon,new LinearLayout.LayoutParams(h.dp(48),h.dp(48)));
+                    android.widget.ImageView icon=new android.widget.ImageView(h);icon.setImageResource(expenseIcon(e.categoryKey));icon.setColorFilter(FinanceHubState.GREEN);icon.setBackground(h.bg(0xffe2f0e8,18));icon.setPadding(h.dp(11),h.dp(11),h.dp(11),h.dp(11));card.addView(icon,new LinearLayout.LayoutParams(h.dp(48),h.dp(48)));
                     LinearLayout titleCol=new LinearLayout(h);titleCol.setOrientation(LinearLayout.VERTICAL);LinearLayout.LayoutParams titleLp=new LinearLayout.LayoutParams(0,-2,1);titleLp.leftMargin=h.dp(10);card.addView(titleCol,titleLp);
                     ExpenseCategoryEntity cat=categories.get(e.categoryKey);
                     TextView title=h.label(cat==null?e.categoryKey:cat.name,16,FinanceHubState.INK,true);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);titleCol.addView(title);
