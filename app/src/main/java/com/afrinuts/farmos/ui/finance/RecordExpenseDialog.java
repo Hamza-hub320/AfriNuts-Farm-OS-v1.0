@@ -1,0 +1,165 @@
+package com.afrinuts.farmos.ui.finance;
+
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+import com.afrinuts.farmos.data.local.database.AppDatabase;
+import com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity;
+import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
+import com.afrinuts.farmos.data.local.entity.SupplierEntity;
+import com.afrinuts.farmos.data.local.entity.SyncEntity;
+import com.afrinuts.farmos.data.sync.SyncManager;
+import com.afrinuts.farmos.utils.FinanceDisplay;
+import com.afrinuts.farmos.utils.SessionManager;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+/** Screen 2: expense entry sheet. */
+public final class RecordExpenseDialog {
+    private RecordExpenseDialog() {}
+    public static void show(FinanceHubActivity h) { show(h,null); }
+
+    public static void show(FinanceHubActivity h, ExpenseRecordEntity editing) {
+        new Thread(() -> {
+            List<SupplierEntity> suppliers;
+            try { suppliers=AppDatabase.getInstance(h).supplierDao().getActiveSuppliers(h.farm); }
+            catch(Exception ignored) { suppliers=new ArrayList<>(); }
+            List<QualityBatchEntity> lots;
+            try { lots=AppDatabase.getInstance(h).qualityBatchDao().getActiveBatchesByFarmId(h.farm); }
+            catch(Exception ignored) { lots=new ArrayList<>(); }
+            List<SupplierEntity> ready=suppliers;
+            List<QualityBatchEntity> readyLots=lots;
+            h.runOnUiThread(() -> build(h,editing,ready,readyLots));
+        }).start();
+    }
+
+    private static void build(FinanceHubActivity h, ExpenseRecordEntity editing, List<SupplierEntity> suppliers,List<QualityBatchEntity> lots) {
+        List<ExpensePolicy.Category> categories=ExpensePolicy.forCapacity(h.capacity);
+        if(categories.isEmpty()){Toast.makeText(h,"No expense categories are available for your role.",Toast.LENGTH_LONG).show();return;}
+        h.pendingEvidence=null;h.pendingEvidenceName=null;
+        LinearLayout form=new LinearLayout(h);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(h.dp(2),0,h.dp(2),h.dp(6));
+
+        LinearLayout tags=new LinearLayout(h);tags.setOrientation(LinearLayout.HORIZONTAL);
+        tags.addView(tag(h,"TYPED BY HAND",FinanceHubState.AMBER,0xff765500));
+        if(!"CEO".equals(h.capacity)&&!"CFO".equals(h.capacity)){TextView scoped=tag(h,"SCOPED RECORDER",0xffe2f0e8,FinanceHubState.GREEN);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.leftMargin=h.dp(8);tags.addView(scoped,p);}
+        form.addView(tags);
+        TextView intro=infoCard(h,"The category picks the account it posts to — you never type or see account numbers. The approval route is shown before you submit.",0xfff6f1e7,FinanceHubState.INK);
+        LinearLayout.LayoutParams introLp=new LinearLayout.LayoutParams(-1,-2);introLp.topMargin=h.dp(12);form.addView(intro,introLp);
+
+        Spinner category=new Spinner(h);List<String> categoryNames=new ArrayList<>();for(ExpensePolicy.Category c:categories)categoryNames.add(c.name);h.styleManualAccountPicker(category,categoryNames);
+        addField(h,form,"Category",category);
+        TextView categoryHint=h.label("",13,FinanceHubState.GREEN,true);addHint(h,form,categoryHint);
+
+        List<String> payeeNames=new ArrayList<>();payeeNames.add("Choose supplier or one-off payee");payeeNames.add("One-off payee…");for(SupplierEntity supplier:suppliers)payeeNames.add(supplier.getName());
+        String[] oneOffPayee={editing!=null&&editing.supplierId.isEmpty()?editing.payeeName:""};
+        Spinner payeePicker=new Spinner(h);h.styleManualAccountPicker(payeePicker,payeeNames);addField(h,form,"Supplier / payee",payeePicker);
+        if(editing!=null&&!editing.supplierId.isEmpty()){
+            for(int i=0;i<suppliers.size();i++)if(String.valueOf(suppliers.get(i).getId()).equals(editing.supplierId)){payeePicker.setSelection(i+2);break;}
+        }else if(editing!=null&&!oneOffPayee[0].isEmpty())payeePicker.setSelection(1);
+        TextView payeeHint=h.label("",13,FinanceHubState.GREEN,false);addHint(h,form,payeeHint);
+
+        EditText amount=h.input(form,"Amount — actual, in FCFA",editing==null?"":String.valueOf(editing.amountTtc),true);amount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        TextView amountHint=h.label("Enter the amount paid or owed, as a whole FCFA amount.",12,FinanceHubState.MUTED,false);addHint(h,form,amountHint);
+        LinearLayout capitalBox=new LinearLayout(h);capitalBox.setOrientation(LinearLayout.VERTICAL);capitalBox.setPadding(h.dp(12),h.dp(10),h.dp(12),h.dp(10));capitalBox.setBackground(h.bg(0xfff6f1e7,16));capitalBox.setVisibility(View.GONE);capitalBox.addView(h.label("Over 500,000 FCFA — asset or expense?",14,FinanceHubState.INK,true));RadioGroup capitalChoice=new RadioGroup(h);capitalChoice.setOrientation(RadioGroup.HORIZONTAL);RadioButton expenseChoice=new RadioButton(h);expenseChoice.setText("Expense");expenseChoice.setId(View.generateViewId());RadioButton assetChoice=new RadioButton(h);assetChoice.setText("Asset");assetChoice.setId(View.generateViewId());capitalChoice.addView(expenseChoice);capitalChoice.addView(assetChoice);capitalBox.addView(capitalChoice);form.addView(capitalBox);if(editing!=null&&editing.amountTtc>500000)capitalChoice.check("ASSET".equals(editing.capitalTreatment)?assetChoice.getId():expenseChoice.getId());
+
+        LinearLayout dates=new LinearLayout(h);dates.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout incurredCol=new LinearLayout(h);incurredCol.setOrientation(LinearLayout.VERTICAL);LinearLayout dueCol=new LinearLayout(h);dueCol.setOrientation(LinearLayout.VERTICAL);
+        TextView incurred=h.dateField(incurredCol,"Incurred");TextView due=h.dateField(dueCol,"Due");
+        dates.addView(incurredCol,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams dueLp=new LinearLayout.LayoutParams(0,-2,1);dueLp.leftMargin=h.dp(10);dates.addView(dueCol,dueLp);LinearLayout.LayoutParams datesLp=new LinearLayout.LayoutParams(-1,-2);datesLp.topMargin=h.dp(8);form.addView(dates,datesLp);
+        if(editing!=null){setDate(h,incurred,editing.incurredDate);setDate(h,due,editing.dueDate);}
+        TextView dateError=h.label("",12,0xffb3402a,true);dateError.setVisibility(View.GONE);form.addView(dateError);
+
+        LinearLayout allocationBox=new LinearLayout(h);allocationBox.setOrientation(LinearLayout.VERTICAL);
+        List<String> allocationKinds=new ArrayList<>(),allocationLabels=new ArrayList<>();allocationKinds.add("FARM_WIDE");allocationLabels.add("Farm-wide");allocationKinds.add("BLOCK");allocationLabels.add("One block");for(QualityBatchEntity lot:lots){if(lot.getBatchNumber()==null||lot.getBatchNumber().trim().isEmpty())continue;allocationKinds.add("LOT:"+lot.getBatchNumber());allocationLabels.add("Lot "+shortLot(lot.getBatchNumber()));}allocationKinds.add("SPLIT");allocationLabels.add("Split");
+        Spinner allocation=new Spinner(h);h.styleManualAccountPicker(allocation,allocationLabels);h.field(allocationBox,"Allocation",allocation);
+        LinearLayout allocationRefField=new LinearLayout(h);allocationRefField.setOrientation(LinearLayout.VERTICAL);EditText allocationRef=h.input(allocationRefField,"Block / split target reference","",false);allocationBox.addView(allocationRefField);
+        LinearLayout splitAmountField=new LinearLayout(h);splitAmountField.setOrientation(LinearLayout.VERTICAL);EditText splitAmount=h.input(splitAmountField,"Allocated parts total · FCFA","",true);splitAmount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);allocationBox.addView(splitAmountField);
+        TextView allocationHint=h.label("",13,FinanceHubState.GREEN,false);addHint(h,allocationBox,allocationHint);
+        LinearLayout.LayoutParams allocLp=new LinearLayout.LayoutParams(-1,-2);allocLp.topMargin=h.dp(4);form.addView(allocationBox,allocLp);
+        if(editing!=null){String saved=editing.allocationKind;int selection=saved.equals("BLOCK")?1:saved.equals("SPLIT")?allocationKinds.size()-1:0;if("LOT".equals(saved)){int match=allocationKinds.indexOf("LOT:"+editing.allocationLotRef);if(match>=0)selection=match;}allocation.setSelection(selection);allocationRef.setText("BLOCK".equals(saved)?editing.allocationBlockId:editing.allocationProgramme);}
+
+        EditText description=h.input(form,"Description","",false);if(editing!=null)description.setText(editing.description);
+        h.evidenceField(form,"Receipt");
+        TextView receiptHint=h.label("",13,FinanceHubState.GREEN,false);addHint(h,form,receiptHint);
+        LinearLayout noReceiptCard=new LinearLayout(h);noReceiptCard.setTag("preserve_dialog_surface");noReceiptCard.setOrientation(LinearLayout.HORIZONTAL);noReceiptCard.setGravity(Gravity.CENTER_VERTICAL);noReceiptCard.setMinimumHeight(h.dp(56));noReceiptCard.setPadding(h.dp(12),h.dp(10),h.dp(12),h.dp(10));GradientDrawable noReceiptBg=h.bg(0xfff6f1e7,18);noReceiptBg.setStroke(h.dp(1),0xffe9e1cf);noReceiptCard.setBackground(noReceiptBg);
+        CheckBox noReceipt=new CheckBox(h);noReceipt.setButtonTintList(android.content.res.ColorStateList.valueOf(0xffd9c7a7));noReceipt.setScaleX(1.9f);noReceipt.setScaleY(1.9f);
+        LinearLayout noReceiptCopy=new LinearLayout(h);noReceiptCopy.setOrientation(LinearLayout.VERTICAL);TextView noReceiptTitle=h.label("No receipt — tick to declare",15,FinanceHubState.INK,true);TextView noReceiptDesc=h.label("Only below 25,000 FCFA, and it goes on the register",13,FinanceHubState.MUTED,false);noReceiptDesc.setMaxWidth(h.dp(220));noReceiptCopy.addView(noReceiptTitle);noReceiptCopy.addView(noReceiptDesc);
+        noReceiptCard.addView(noReceipt,new LinearLayout.LayoutParams(h.dp(52),h.dp(48)));LinearLayout.LayoutParams noReceiptCopyLp=new LinearLayout.LayoutParams(0,-2,1);noReceiptCopyLp.leftMargin=h.dp(4);noReceiptCard.addView(noReceiptCopy,noReceiptCopyLp);LinearLayout.LayoutParams noReceiptLp=new LinearLayout.LayoutParams(-1,-2);noReceiptLp.topMargin=h.dp(8);form.addView(noReceiptCard,noReceiptLp);if(editing!=null)noReceipt.setChecked(editing.noReceiptDeclared);
+
+        LinearLayout paidCard=new LinearLayout(h);paidCard.setTag("preserve_dialog_surface");paidCard.setOrientation(LinearLayout.VERTICAL);paidCard.setMinimumHeight(h.dp(60));paidCard.setPadding(h.dp(12),h.dp(10),h.dp(12),h.dp(10));GradientDrawable paidBg=h.bg(0xfff6f1e7,18);paidBg.setStroke(h.dp(1),0xffe9e1cf);paidCard.setBackground(paidBg);
+        LinearLayout paidHeader=new LinearLayout(h);paidHeader.setOrientation(LinearLayout.HORIZONTAL);paidHeader.setGravity(Gravity.CENTER_VERTICAL);android.widget.Switch alreadyPaid=new android.widget.Switch(h);alreadyPaid.setShowText(false);alreadyPaid.setScaleX(1.7f);alreadyPaid.setScaleY(1.5f);alreadyPaid.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{FinanceHubState.GREEN,0xffe6deca}));alreadyPaid.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
+        LinearLayout paidCopy=new LinearLayout(h);paidCopy.setOrientation(LinearLayout.VERTICAL);paidCopy.addView(h.label("Already paid?",15,FinanceHubState.INK,true));TextView paidNote=h.label("No — payment is recorded after approval (Screen 4).",13,FinanceHubState.MUTED,false);paidCopy.addView(paidNote);paidHeader.addView(alreadyPaid,new LinearLayout.LayoutParams(h.dp(76),h.dp(48)));LinearLayout.LayoutParams paidCopyLp=new LinearLayout.LayoutParams(0,-2,1);paidCopyLp.leftMargin=h.dp(8);paidHeader.addView(paidCopy,paidCopyLp);paidCard.addView(paidHeader);
+        LinearLayout paymentDetails=new LinearLayout(h);paymentDetails.setOrientation(LinearLayout.VERTICAL);paymentDetails.setVisibility(View.GONE);Spinner paymentMethod=new Spinner(h);List<String> paymentMethods=Arrays.asList("Bank transfer","Mobile money","Cash");h.styleManualAccountPicker(paymentMethod,paymentMethods);h.field(paymentDetails,"Payment method",paymentMethod);EditText paymentReference=h.input(paymentDetails,"Payment reference","",false);TextView paymentDate=h.dateField(paymentDetails,"Value date");paymentDate.setBackground(h.inputSurface());paidCard.addView(paymentDetails);
+        LinearLayout.LayoutParams paidLp=new LinearLayout.LayoutParams(-1,-2);paidLp.topMargin=h.dp(10);form.addView(paidCard,paidLp);
+        if(editing!=null&&editing.payOnApproval){alreadyPaid.setChecked(true);paymentReference.setText(editing.paymentReference);try{paymentMethod.setSelection(editing.paymentMethod.equals("CASH")?2:editing.paymentMethod.equals("MOBILE_MONEY")?1:0);}catch(Exception ignored){}setDate(h,paymentDate,editing.paymentValueDate);}
+
+        LinearLayout route=new LinearLayout(h);route.setTag("preserve_dialog_surface");route.setOrientation(LinearLayout.VERTICAL);route.setPadding(h.dp(14),h.dp(12),h.dp(14),h.dp(12));GradientDrawable routeBg=h.bg(0xfffbf8f1,18);routeBg.setStroke(h.dp(1),0xffe9e1cf);route.setBackground(routeBg);TextView routeTitle=h.label("ON SUBMIT",12,FinanceHubState.MUTED,true);route.addView(routeTitle);TextView routeText=h.label("",14,FinanceHubState.INK,true);LinearLayout.LayoutParams routeTextLp=new LinearLayout.LayoutParams(-1,-2);routeTextLp.topMargin=h.dp(4);route.addView(routeText,routeTextLp);TextView routeDetail=h.label("",13,FinanceHubState.MUTED,false);LinearLayout.LayoutParams routeDetailLp=new LinearLayout.LayoutParams(-1,-2);routeDetailLp.topMargin=h.dp(3);route.addView(routeDetail,routeDetailLp);LinearLayout.LayoutParams routeLp=new LinearLayout.LayoutParams(-1,-2);routeLp.topMargin=h.dp(10);form.addView(route,routeLp);
+
+        final FinanceUi.FinanceFormDialog[] shown={null};
+        Runnable update=()->{
+            int ci=Math.max(0,Math.min(category.getSelectedItemPosition(),categories.size()-1));ExpensePolicy.Category selected=categories.get(ci);long value=h.parseAmount(amount.getText().toString());
+            capitalBox.setVisibility(value>500000?View.VISIBLE:View.GONE);
+            String accountName="TRANSPORT_TO_BUYER".equals(selected.key)?"Transports":selected.name;
+            categoryHint.setText("Posts to "+selected.account+" "+accountName+(selected.lot?" · can be allocated to a lot.":"."));
+            int payeePosition=Math.max(0,payeePicker.getSelectedItemPosition());boolean oneOffSelected=payeePosition==1;boolean supplierSelected=payeePosition>=2;
+            String name=oneOffSelected?oneOffPayee[0].trim():supplierSelected?payeeNames.get(payeePosition):"";
+            payeeHint.setText(supplierSelected?(value>100000?"✓ Supplier record — required above 100,000 FCFA.":"Supplier record selected."):oneOffSelected?(value>100000?"A supplier record is required above 100,000 FCFA.":oneOffPayee[0].isEmpty()?"A typed payee is allowed up to 100,000 FCFA.":"One-off payee: "+oneOffPayee[0]):"Choose a supplier record or one-off payee.");payeeHint.setTextColor(value>100000&&!supplierSelected?0xffb3402a:FinanceHubState.GREEN);
+            allocationBox.setVisibility(selected.lot?View.VISIBLE:View.GONE);int ai=Math.max(0,Math.min(allocation.getSelectedItemPosition(),allocationKinds.size()-1));String kind=allocationKinds.get(ai);
+            allocationRefField.setVisibility(selected.lot&&("BLOCK".equals(kind)||"SPLIT".equals(kind))?View.VISIBLE:View.GONE);splitAmountField.setVisibility(selected.lot&&"SPLIT".equals(kind)?View.VISIBLE:View.GONE);
+            String allocationMessage=kind.startsWith("LOT:")?"Direct cost — lands in this lot’s margin (Page 13, Screen 9B).":"SPLIT".equals(kind)&&h.parseAmount(splitAmount.getText().toString())!=value?"Split parts are "+FinanceDisplay.money(Math.abs(value-h.parseAmount(splitAmount.getText().toString())))+" FCFA "+(h.parseAmount(splitAmount.getText().toString())<value?"short.":"over."):"";allocationHint.setText(allocationMessage);allocationHint.setVisibility(allocationMessage.isEmpty()?View.GONE:View.VISIBLE);
+            String periodError="";try{LocalDate in=LocalDate.parse(String.valueOf(incurred.getTag())),out=LocalDate.parse(String.valueOf(due.getTag()));if(out.isBefore(in))periodError="Due date cannot be before incurred date.";}catch(Exception ignored){}
+            dateError.setText(periodError);dateError.setVisibility(periodError.isEmpty()?View.GONE:View.VISIBLE);
+            boolean attached=h.pendingEvidence!=null||(editing!=null&&editing.attachmentRefsJson!=null&&!"[]".equals(editing.attachmentRefsJson));
+            receiptHint.setText(attached?"✓ Receipt attached — required above 25,000 FCFA.":value>25000?"Receipt required above 25,000 FCFA.":"At or below 25,000 FCFA, attach a receipt or tick No receipt.");receiptHint.setTextColor(value>25000&&!attached?0xffb3402a:FinanceHubState.GREEN);
+            noReceipt.setEnabled(value<=25000&&!attached);
+            String routeName=value>500000?"Waiting approval — dual approval":value>50000?"Waiting approval — single approval":attached&&!noReceipt.isChecked()?"Auto-approval eligible — chief review":"Waiting approval — single approval";
+            String routeDesc=value>500000?"Above 500,000 FCFA · Hamza and Sekou both approve — never the recorder.":value>50000?FinanceDisplay.money(value)+" is above the 50,000 auto limit and within the 500,000 single limit · Hamza or Sekou approves — never the recorder.":attached&&!noReceipt.isChecked()?"At or below 50,000 FCFA with receipt · auto-approval, then daily chief review.":"No-receipt expenses are never auto-approved · Hamza or Sekou approves — never the recorder.";
+            routeText.setText(routeName);routeDetail.setText(routeDesc);
+        };
+        category.setOnItemSelectedListener(listener(update));payeePicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){boolean first=true;public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){update.run();if(first){first=false;return;}if(pos==1){EditText nameInput=new EditText(h);nameInput.setSingleLine(true);nameInput.setText(oneOffPayee[0]);nameInput.setHint("Payee name");nameInput.setTextColor(FinanceHubState.INK);nameInput.setPadding(h.dp(16),h.dp(10),h.dp(16),h.dp(10));nameInput.setBackground(h.inputSurface());new com.google.android.material.dialog.MaterialAlertDialogBuilder(h).setTitle("One-off payee").setView(nameInput).setNegativeButton("Cancel",(d,w)->payeePicker.setSelection(0)).setPositiveButton("Use payee",(d,w)->{oneOffPayee[0]=nameInput.getText().toString().trim();update.run();if(shown[0]!=null)shown[0].refreshActions();}).show();}if(shown[0]!=null)shown[0].refreshActions();}});allocation.setOnItemSelectedListener(listener(update));
+        TextWatcher watcher=new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){update.run();if(shown[0]!=null)shown[0].refreshActions();}public void afterTextChanged(android.text.Editable e){}};
+        amount.addTextChangedListener(watcher);allocationRef.addTextChangedListener(watcher);splitAmount.addTextChangedListener(watcher);description.addTextChangedListener(watcher);noReceipt.setOnCheckedChangeListener((b,c)->{update.run();if(shown[0]!=null)shown[0].refreshActions();});capitalChoice.setOnCheckedChangeListener((g,id)->{if(shown[0]!=null)shown[0].refreshActions();});
+        alreadyPaid.setOnCheckedChangeListener((button,checked)->{paymentDetails.setVisibility(checked?View.VISIBLE:View.GONE);paidNote.setText(checked?"Payment posts with approval, using these details.":"No — payment is recorded after approval (Screen 4).");if(shown[0]!=null)shown[0].refreshActions();});paymentDetails.setVisibility(alreadyPaid.isChecked()?View.VISIBLE:View.GONE);
+        shown[0]=h.showFormWithDraft(editing==null?"Record expense":"Edit expense",form,
+            ()->save(h,editing,categories,category,suppliers,payeePicker,oneOffPayee,amount,incurred,due,allocation,allocationKinds,allocationRef,splitAmount,description,noReceipt,alreadyPaid,paymentMethod,paymentMethods,paymentReference,paymentDate,capitalChoice,assetChoice,false),
+            ()->save(h,editing,categories,category,suppliers,payeePicker,oneOffPayee,amount,incurred,due,allocation,allocationKinds,allocationRef,splitAmount,description,noReceipt,alreadyPaid,paymentMethod,paymentMethods,paymentReference,paymentDate,capitalChoice,assetChoice,true),
+            ()->{long value=h.parseAmount(amount.getText().toString());if(value<=0)return false;boolean attached=h.pendingEvidence!=null||(editing!=null&&editing.attachmentRefsJson!=null&&!("[]").equals(editing.attachmentRefsJson));int payeePosition=payeePicker.getSelectedItemPosition();boolean supplier=payeePosition>=2;String name=supplier?payeeNames.get(payeePosition):payeePosition==1?oneOffPayee[0].trim():"";if(value>100000&&!supplier)return false;if(name.isEmpty())return false;if(value>25000&&!attached)return false;if(value<=25000&&!attached&&!noReceipt.isChecked())return false;if(value>500000&&capitalChoice.getCheckedRadioButtonId()==-1)return false;if(alreadyPaid.isChecked()&&paymentReference.getText().toString().trim().isEmpty())return false;try{if(LocalDate.parse(String.valueOf(due.getTag())).isBefore(LocalDate.parse(String.valueOf(incurred.getTag()))))return false;}catch(Exception ex){return false;}return !"SPLIT".equals(allocationKinds.get(Math.max(0,Math.min(allocation.getSelectedItemPosition(),allocationKinds.size()-1))))||h.parseAmount(splitAmount.getText().toString())==value;});
+        update.run();shown[0].refreshActions();
+    }
+
+    private static android.widget.AdapterView.OnItemSelectedListener listener(Runnable run){return new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){run.run();}};}
+    private static TextView tag(FinanceHubActivity h,String text,int bg,int fg){TextView t=h.label(text,12,fg,true);t.setPadding(h.dp(12),h.dp(7),h.dp(12),h.dp(7));t.setBackground(h.bg(bg,24));return t;}
+    private static TextView infoCard(FinanceHubActivity h,String text,int bg,int fg){TextView t=h.label(text,14,fg,true);t.setPadding(h.dp(14),h.dp(12),h.dp(14),h.dp(12));t.setBackground(h.bg(bg,18));return t;}
+    private static void addField(FinanceHubActivity h,LinearLayout form,String name,View field){h.field(form,name,field);}
+    private static void addHint(FinanceHubActivity h,LinearLayout form,TextView hint){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=h.dp(4);lp.bottomMargin=h.dp(4);form.addView(hint,lp);}
+    private static String shortLot(String batchNumber){if(batchNumber==null)return "";if(batchNumber.startsWith("LOT-"))return batchNumber;int split=batchNumber.lastIndexOf('-');return "LOT-"+(split>=0?batchNumber.substring(split+1):batchNumber);}
+
+    private static boolean save(FinanceHubActivity h,ExpenseRecordEntity prior,List<ExpensePolicy.Category> categories,Spinner category,List<SupplierEntity> suppliers,Spinner payeePicker,String[] oneOffPayee,EditText amount,TextView incurred,TextView due,Spinner allocation,List<String> allocationKinds,EditText allocationRef,EditText splitAmount,EditText description,CheckBox noReceipt,android.widget.Switch alreadyPaid,Spinner paymentMethod,List<String> paymentMethods,EditText paymentReference,TextView paymentDate,RadioGroup capitalChoice,RadioButton assetChoice,boolean submit){
+        long total=h.parseAmount(amount.getText().toString());if(total<=0){Toast.makeText(h,"Enter an amount greater than zero.",Toast.LENGTH_LONG).show();return false;}
+        ExpensePolicy.Category selected=categories.get(Math.max(0,category.getSelectedItemPosition()));int payeeIndex=payeePicker.getSelectedItemPosition();boolean supplierSelected=payeeIndex>=2;String payee=supplierSelected?suppliers.get(payeeIndex-2).getName():payeeIndex==1?oneOffPayee[0].trim():"";
+        boolean attached=h.pendingEvidence!=null||(prior!=null&&prior.attachmentRefsJson!=null&&!"[]".equals(prior.attachmentRefsJson));
+        if(submit){String error=ExpensePolicy.submitError(total,attached,noReceipt.isChecked(),selected.key,Boolean.toString(supplierSelected),description.getText().toString());if(!error.isEmpty()){Toast.makeText(h,error,Toast.LENGTH_LONG).show();return false;}if(payee.isEmpty()){Toast.makeText(h,"Choose a supplier or enter a payee.",Toast.LENGTH_LONG).show();return false;}try{if(LocalDate.parse(String.valueOf(due.getTag())).isBefore(LocalDate.parse(String.valueOf(incurred.getTag())))){Toast.makeText(h,"Due date cannot be before incurred date.",Toast.LENGTH_LONG).show();return false;}}catch(Exception ex){Toast.makeText(h,"Choose valid incurred and due dates.",Toast.LENGTH_LONG).show();return false;}if("SPLIT".equals(allocationKinds.get(Math.max(0,Math.min(allocation.getSelectedItemPosition(),allocationKinds.size()-1))))&&h.parseAmount(splitAmount.getText().toString())!=total){Toast.makeText(h,"Split parts must add up to the expense total.",Toast.LENGTH_LONG).show();return false;}}
+        if(submit&&alreadyPaid.isChecked()&&paymentReference.getText().toString().trim().isEmpty()){Toast.makeText(h,"Enter the payment reference.",Toast.LENGTH_LONG).show();return false;}
+        ExpenseRecordEntity e=prior==null?new ExpenseRecordEntity():prior;if(e.id.isEmpty())e.id=UUID.randomUUID().toString();e.farmId=h.farm;e.categoryKey=selected.key;e.accountCode=selected.account;e.supplierId=supplierSelected?String.valueOf(suppliers.get(payeeIndex-2).getId()):"";e.payeeName=payee;e.amountHt=total;e.vatAmount=0;e.amountTtc=total;e.capitalTreatment=total>500000&&capitalChoice.getCheckedRadioButtonId()==assetChoice.getId()?"ASSET":"EXPENSE";e.incurredDate=String.valueOf(incurred.getTag());e.dueDate=String.valueOf(due.getTag());e.description=description.getText().toString().trim();e.noReceiptDeclared=noReceipt.isChecked();e.payOnApproval=alreadyPaid.isChecked();e.paymentMethod=paymentMethods.get(paymentMethod.getSelectedItemPosition()).toUpperCase(Locale.ROOT).replace(' ','_');e.paymentReference=paymentReference.getText().toString().trim();e.paymentValueDate=String.valueOf(paymentDate.getTag());
+        int ai=Math.max(0,Math.min(allocation.getSelectedItemPosition(),allocationKinds.size()-1));String kind=allocationKinds.get(ai);e.allocationKind="FARM_WIDE".equals(kind)?"NONE":kind.startsWith("LOT:")?"LOT":kind;e.allocationLotRef=kind.startsWith("LOT:")?kind.substring(4):"";e.allocationBlockId="BLOCK".equals(kind)?allocationRef.getText().toString().trim():"";
+        if("SPLIT".equals(kind)){com.google.gson.JsonArray split=new com.google.gson.JsonArray();com.google.gson.JsonObject line=new com.google.gson.JsonObject();line.addProperty("targetRef",allocationRef.getText().toString().trim());line.addProperty("amount",h.parseAmount(splitAmount.getText().toString()));split.add(line);e.allocationSplitsJson=split.toString();}
+        if(h.pendingEvidence!=null){com.google.gson.JsonArray refs=new com.google.gson.JsonArray();com.google.gson.JsonObject ref=new com.google.gson.JsonObject();ref.addProperty("localPath",h.pendingEvidence.getAbsolutePath());ref.addProperty("name",h.pendingEvidenceName);refs.add(ref);e.attachmentRefsJson=refs.toString();}
+        SessionManager session=new SessionManager(h);if(prior==null){e.recorderUid=session.getUserUid();e.recorderCapacity=h.capacity;e.createdAt=System.currentTimeMillis();}e.updatedAt=System.currentTimeMillis();e.state="DRAFT";
+        new Thread(()->{AppDatabase db=AppDatabase.getInstance(h);db.expenseRecordDao().save(e);db.syncDao().insert(new SyncEntity("expense_record",e.id,String.valueOf(h.farm),prior==null?SyncEntity.SyncAction.CREATE:SyncEntity.SyncAction.UPDATE));SyncManager.getInstance(h).triggerAutoSync();if(submit)ExpenseLifecycle.submit(h,h.farm,e,true,message->h.runOnUiThread(()->{Toast.makeText(h,message,Toast.LENGTH_LONG).show();ExpensesScreen.refresh(h);}));else h.runOnUiThread(()->{Toast.makeText(h,"Draft saved",Toast.LENGTH_SHORT).show();ExpensesScreen.refresh(h);});}).start();return true;
+    }
+    private static void setDate(FinanceHubActivity h,TextView view,String value){try{LocalDate d=LocalDate.parse(value);view.setTag(value);view.setText(h.displayDate(d));}catch(Exception ignored){}}
+}

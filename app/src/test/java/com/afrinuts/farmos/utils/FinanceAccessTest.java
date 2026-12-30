@@ -16,6 +16,9 @@ public class FinanceAccessTest {
         assertFalse(AccessMap.canOpenHub(2,UserRole.MANAGER,""));
         assertFalse(AccessMap.canOpenFinance(UserRole.SUPERVISOR,"CFO"));
         assertFalse(AccessMap.canRecordReceipt(UserRole.MANAGER,"COMMERCIAL_DIRECTOR"));
-        assertArrayEquals(new String[]{"SALE_PAYMENTS"},AccessMap.hubTabs(2,UserRole.MANAGER,"COMMERCIAL_DIRECTOR"));
+        assertArrayEquals(new String[]{"SALE_PAYMENTS","EXPENSES"},AccessMap.hubTabs(2,UserRole.MANAGER,"COMMERCIAL_DIRECTOR"));
+        assertArrayEquals(new String[]{"EXPENSES"},AccessMap.hubTabs(2,UserRole.MANAGER,"FARM_DIRECTOR"));
+        assertArrayEquals(new String[]{"EXPENSES"},AccessMap.hubTabs(2,UserRole.MANAGER,"NDC_MANAGER"));
+        assertEquals("COMPLIANCE_HR",AccessMap.financeCapacity(UserRole.COMPLIANCE_OFFICER,""));
     }
 }

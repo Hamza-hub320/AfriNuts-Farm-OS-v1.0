@@ -47,6 +47,8 @@ public abstract class FinanceHubState extends BaseHubActivity {
     protected LinearLayout balanceSheetSticky;
     protected LinearLayout marginSticky;
     protected LinearLayout arapSticky;
+    protected LinearLayout expenseRows,expenseLegacyLine;
+    protected TextView expenseTotal,expenseDue,expenseWaiting,expenseDue30,expenseEmpty,expenseHomeSub,expenseWaitingSub;
     protected LinearLayout arapBuyerCard, arapSupplierCard;
     protected LinearLayout accountingBookList;
     protected ScrollView financeScroll;

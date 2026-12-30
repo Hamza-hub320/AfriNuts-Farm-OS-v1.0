@@ -71,7 +71,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         keys=AccessMap.hubTabs(2,sessionManager.getUserRole(),sessionManager.getBusinessRoles());
         if(keys.length==0){finish();return;}
         TextView title=findViewById(R.id.financeTitleText);
-        if(title!=null)title.setText("COMMERCIAL_DIRECTOR".equals(capacity)?"My sales":"Finance");
+        if(title!=null)title.setText("COMMERCIAL_DIRECTOR".equals(capacity)?"Finance":("FARM_DIRECTOR".equals(capacity)||"NDC_MANAGER".equals(capacity)||"COMPLIANCE_HR".equals(capacity))?"Expenses":"Finance");
         TextView date=findViewById(R.id.financeDateText);
         if(date!=null)date.setText(new SimpleDateFormat("EEE, MMM d",Locale.getDefault()).format(new Date()));
         wireNotificationBell(R.id.financeNotificationButton);
@@ -79,6 +79,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         if(profile instanceof TextView)((TextView)profile).setText(new com.afrinuts.farmos.data.local.entity.UserEntity(sessionManager.getUserName(),null,null,null,null).getInitials());
         if(profile!=null)profile.setOnClickListener(v->showAccountMenu(profile));
         tabs=findViewById(R.id.tabLayout); fab=findViewById(R.id.fabAdd);
+        if(tabs!=null){tabs.setTabMode(TabLayout.MODE_FIXED);tabs.setTabGravity(TabLayout.GRAVITY_FILL);}
         detailPane=findViewById(R.id.detailContainer);
         financeScroll=findViewById(R.id.financeScroll);
         content=findViewById(R.id.financeScreenContent);
@@ -90,7 +91,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         balanceSheetSticky=findViewById(R.id.balanceSheetSticky);
         marginSticky=findViewById(R.id.marginSticky);
         arapSticky=findViewById(R.id.arapSticky);
-        for(String key:keys){String text=key.equals("SALE_PAYMENTS")?"Sales":key.equals("FINANCE_AUDIT")?"Audit":key.equals("ACCOUNTING")?"Accounting":"Overview";TextView tabText=label(text,12,MUTED,true);tabText.setSingleLine(true);tabText.setGravity(Gravity.CENTER);tabs.addTab(tabs.newTab().setCustomView(tabText));}
+        for(String key:keys){String text=key.equals("SALE_PAYMENTS")?"Sales":key.equals("EXPENSES")?"Expenses":key.equals("FINANCE_AUDIT")?"Audit":key.equals("ACCOUNTING")?"Accounting":"Overview";TextView tabText=label(text,11,MUTED,true);tabText.setSingleLine(true);tabText.setGravity(Gravity.CENTER);tabs.addTab(tabs.newTab().setCustomView(tabText));}
         if(keys.length==1)tabs.setVisibility(View.GONE);
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
             public void onTabSelected(TabLayout.Tab t){
@@ -243,17 +244,18 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         boolean chartPage="ACCOUNTING".equals(key)&&"CHART".equals(accountingRoute);
         if(chartSticky!=null)chartSticky.setVisibility(chartPage?View.VISIBLE:View.GONE);
         content.setPadding(0,dp(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||chartPage?0:12),0,dp(84));
-        boolean add=(key.equals("OVERVIEW")||key.equals("SALE_PAYMENTS")||("ACCOUNTING".equals(key)&&("CHART".equals(accountingRoute)||"JOURNALS".equals(accountingRoute))))&&chief();
+        boolean add="EXPENSES".equals(key)||((key.equals("OVERVIEW")||key.equals("SALE_PAYMENTS")||("ACCOUNTING".equals(key)&&("CHART".equals(accountingRoute)||"JOURNALS".equals(accountingRoute))))&&chief());
         fab.setVisibility(add?View.VISIBLE:View.GONE);
-        fab.setContentDescription("ACCOUNTING".equals(key)?("CHART".equals(accountingRoute)?"Add account":"Add journal entry"):"Record receipt");
-        fab.setOnClickListener(v->{if("ACCOUNTING".equals(key)){if("CHART".equals(accountingRoute))newAccountDialog();else manualJournalDialog();}else receiptDialog(null);});
+        fab.setContentDescription("EXPENSES".equals(key)?"Record expense":"ACCOUNTING".equals(key)?("CHART".equals(accountingRoute)?"Add account":"Add journal entry"):"Record receipt");
+        fab.setOnClickListener(v->{if("EXPENSES".equals(key))ExpensesScreen.showRecord(this);else if("ACCOUNTING".equals(key)){if("CHART".equals(accountingRoute))newAccountDialog();else manualJournalDialog();}else receiptDialog(null);});
         if(offline&&!"ACCOUNTING".equals(key))content.addView(label("Offline · showing saved sales",14,MUTED,true));
-        if(!loaded&&!data.has("sales")){
+        if(!loaded&&!data.has("sales")&& !"EXPENSES".equals(key)){
             content.addView(label("Loading finance…",15,MUTED,false));
             if(!key.equals("OVERVIEW"))return;
         }
         if(key.equals("OVERVIEW"))overview();
         else if(key.equals("SALE_PAYMENTS"))salesList();
+        else if(key.equals("EXPENSES"))ExpensesScreen.render(this);
         else if(key.equals("ACCOUNTING"))accountingScreen();
         else auditList(null,content);
         String link=getIntent().getStringExtra(EXTRA_FINANCE_SALE_ID);
@@ -266,6 +268,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         if(financeScroll!=null){if(restoreMarginListScroll){int y=marginListScrollY;content.post(()->{financeScroll.scrollTo(0,y);restoreMarginListScroll=false;});}else content.post(()->financeScroll.scrollTo(0,0));}
     }
     private int financeScreenShell(String key,String route){
+        if("EXPENSES".equals(key))return R.layout.finance_screen_expenses;
         if("OVERVIEW".equals(key))return R.layout.finance_screen_overview;
         if("SALE_PAYMENTS".equals(key))return R.layout.finance_screen_sales;
         if("FINANCE_AUDIT".equals(key))return R.layout.finance_screen_audit;

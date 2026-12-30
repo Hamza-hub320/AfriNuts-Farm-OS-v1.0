@@ -336,8 +336,12 @@ public final class AccessMap {
         if (!canOpenHub(hub, role, businessRoles)) return new String[0];
         switch (hub) {
             case 1: return farmTabs(role, businessRoles);
-            case 2: return financeCapacity(role, businessRoles).equals("COMMERCIAL_DIRECTOR")
-                    ? new String[]{"SALE_PAYMENTS"} : new String[]{"OVERVIEW", "SALE_PAYMENTS", "ACCOUNTING", "FINANCE_AUDIT"};
+            case 2: {
+                String capacity=financeCapacity(role,businessRoles);
+                if(capacity.equals("CEO")||capacity.equals("CFO"))return new String[]{"OVERVIEW","SALE_PAYMENTS","EXPENSES","ACCOUNTING","FINANCE_AUDIT"};
+                if(capacity.equals("COMMERCIAL_DIRECTOR"))return new String[]{"SALE_PAYMENTS","EXPENSES"};
+                return capacity.isEmpty()?new String[0]:new String[]{"EXPENSES"};
+            }
             case 3:
                 if (role == UserRole.OWNER || role == UserRole.CEO || canViewFinancialReports(role, businessRoles))
                     return new String[]{"QUALITY", "TRACEABILITY", "BULK", "REPORTS"};
@@ -407,7 +411,7 @@ public final class AccessMap {
                 return canEditCerts(role);
             case "ADD_REVENUE":
             case "ADD_EXPENSE":
-                return canManageFinancialRecords(role, businessRoles);
+                return canOpenFinance(role,businessRoles);
             case "RECORD_STAGE":
                 return role == UserRole.OPERATOR || role == UserRole.OWNER || role == UserRole.CEO
                         || (role == UserRole.MANAGER && hasCfoOrCoo(businessRoles));
@@ -446,9 +450,14 @@ public final class AccessMap {
 
     public static String financeCapacity(UserRole role, String roles) {
         if (role == UserRole.OWNER || role == UserRole.CEO) return "CEO";
+        if(role==UserRole.COMPLIANCE_OFFICER)return "COMPLIANCE_HR";
         if (role != UserRole.MANAGER) return "";
         if (hasBusinessRole(roles, "CFO")) return "CFO";
-        return hasBusinessRole(roles, "COMMERCIAL_DIRECTOR") ? "COMMERCIAL_DIRECTOR" : "";
+        if(hasBusinessRole(roles,"COMMERCIAL_DIRECTOR"))return "COMMERCIAL_DIRECTOR";
+        if(hasBusinessRole(roles,"COMPLIANCE_HR")||hasBusinessRole(roles,"COMPLIANCE_OFFICER")||hasBusinessRole(roles,"HR"))return "COMPLIANCE_HR";
+        if(hasBusinessRole(roles,"FARM_DIRECTOR"))return "FARM_DIRECTOR";
+        if(hasBusinessRole(roles,"NDC_MANAGER"))return "NDC_MANAGER";
+        return "";
     }
 
     public static boolean canOpenFinance(UserRole role, String roles) {

@@ -84,6 +84,33 @@ service firebase.storage {
       allow create, update: if chief(farmId) && sizeOk() && photoTypeOk();
       allow delete: if chief(farmId);
     }
+    match /farms/{farmId}/expense_attachments/{expenseId}/{name} {
+      function expense() {
+        return firestore.get(/databases/(default)/documents/farms/$(farmId)/expense_records/$(expenseId)).data;
+      }
+      function canReadExpenseAttachment() {
+        return chief(farmId) || (sameFarm(farmId) && expense().get('recorderUid','') == request.auth.uid);
+      }
+      function expenseCategoryScoped() {
+        let key=expense().get('categoryKey','');
+        return chief(farmId)
+          || (commercial(farmId) && key in ['TRANSPORT_TO_BUYER','INSPECTION_CERTIFICATION','TRAVEL'])
+          || (sameFarm(farmId) && user().get('role','') == 'COMPLIANCE_OFFICER' && key in ['INSPECTION_CERTIFICATION','PROFESSIONAL_FEES','SALARIES','EMPLOYER_SOCIAL_CHARGES','CASUAL_LABOUR','TRAVEL'])
+          || (sameFarm(farmId) && roleIs('MANAGER') && businessRole('COMPLIANCE_OFFICER') && key in ['INSPECTION_CERTIFICATION','PROFESSIONAL_FEES','SALARIES','EMPLOYER_SOCIAL_CHARGES','CASUAL_LABOUR','TRAVEL'])
+          || (sameFarm(farmId) && roleIs('MANAGER') && businessRole('HR') && key in ['INSPECTION_CERTIFICATION','PROFESSIONAL_FEES','SALARIES','EMPLOYER_SOCIAL_CHARGES','CASUAL_LABOUR','TRAVEL'])
+          || (sameFarm(farmId) && roleIs('MANAGER') && businessRole('FARM_DIRECTOR') && key in ['FARM_INPUTS','CASUAL_LABOUR','FUEL_LUBRICANTS','MAINTENANCE_REPAIRS','TRANSPORT_IN','UTILITIES'])
+          || (sameFarm(farmId) && roleIs('MANAGER') && businessRole('NDC_MANAGER') && key in ['TRANSPORT_IN','BAGS_PACKAGING','STORAGE','MAINTENANCE_REPAIRS','FUEL_LUBRICANTS','SECURITY','UTILITIES']);
+      }
+      function canWriteExpenseAttachment() {
+        return sameFarm(farmId) && expense().get('recorderUid','') == request.auth.uid
+          && expense().get('state','') in ['DRAFT','SUBMITTED','RETURNED'] && expenseCategoryScoped();
+      }
+      allow get: if canReadExpenseAttachment();
+      allow list: if false;
+      allow create, update: if canWriteExpenseAttachment() && sizeOk()
+        && request.resource.contentType in ['application/pdf','image/jpeg','image/png','image/webp'];
+      allow delete: if false;
+    }
     match /farms/{farmId}/supplier_inspections/{id}/evidence/{name} {
       allow get: if internal(farmId) || (sameFarm(farmId) && (roleIs('FIELD_OFFICER') || fieldSupervisor(farmId)));
       allow list: if false;

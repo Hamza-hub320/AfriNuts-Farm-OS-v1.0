@@ -410,6 +410,33 @@ service cloud.firestore {
         (businessRoleListHas(u, ['COMMERCIAL_DIRECTOR'])
           || businessRoleStringHas(u, '(?i)(^|.*,)[ ]*COMMERCIAL_DIRECTOR[ ]*(,.*|$)'));
     }
+    function financeScopedCapacity(capacity) {
+      let u=get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let roles=u.get('businessRoles','');
+      return (capacity == 'COMPLIANCE_HR' && (u.get('role','') == 'COMPLIANCE_OFFICER'
+          || (u.get('role','') == 'MANAGER' && (businessRoleListHas(u,['COMPLIANCE_OFFICER','HR']) || businessRoleStringHas(u,'(?i)(^|.*,)[ ]*(COMPLIANCE_OFFICER|HR)[ ]*(,.*|$)')))))
+        || (capacity == 'FARM_DIRECTOR' && u.get('role','') == 'MANAGER' && (businessRoleListHas(u,['FARM_DIRECTOR']) || businessRoleStringHas(u,'(?i)(^|.*,)[ ]*FARM_DIRECTOR[ ]*(,.*|$)')))
+        || (capacity == 'NDC_MANAGER' && u.get('role','') == 'MANAGER' && (businessRoleListHas(u,['NDC_MANAGER']) || businessRoleStringHas(u,'(?i)(^|.*,)[ ]*NDC_MANAGER[ ]*(,.*|$)')));
+    }
+    function expenseCategoryInScope(category) {
+      return financeChief()
+        || (financeCommercial() && category in ['TRANSPORT_TO_BUYER','INSPECTION_CERTIFICATION','TRAVEL'])
+        || (financeScopedCapacity('COMPLIANCE_HR') && category in ['INSPECTION_CERTIFICATION','PROFESSIONAL_FEES','SALARIES','EMPLOYER_SOCIAL_CHARGES','CASUAL_LABOUR','TRAVEL'])
+        || (financeScopedCapacity('FARM_DIRECTOR') && category in ['FARM_INPUTS','CASUAL_LABOUR','FUEL_LUBRICANTS','MAINTENANCE_REPAIRS','TRANSPORT_IN','UTILITIES'])
+        || (financeScopedCapacity('NDC_MANAGER') && category in ['TRANSPORT_IN','BAGS_PACKAGING','STORAGE','MAINTENANCE_REPAIRS','FUEL_LUBRICANTS','SECURITY','UTILITIES']);
+    }
+    function expenseRecordShape(d) {
+      return d.get('id','') is string && d.get('farmId',0) is int
+        && d.get('categoryKey','') is string && d.get('accountCode','') is string
+        && d.get('amountHt',-1) is int && d.get('amountHt',-1) >= 0
+        && d.get('vatAmount',-1) is int && d.get('vatAmount',-1) >= 0
+        && d.get('amountTtc',0) is int && d.get('amountTtc',0) > 0
+        && d.get('amountHt',0) + d.get('vatAmount',0) == d.get('amountTtc',-1)
+        && d.get('state','') in ['DRAFT','SUBMITTED','APPROVED','REJECTED','RETURNED','REVERSED']
+        && d.get('recorderUid','') is string && d.get('recorderCapacity','') is string
+        && d.get('attachmentRefs',[]) is list && d.get('approvals',[]) is list
+        && d.get('simulation',false) is bool;
+    }
     function financeChief() { return isOwner() || hasRole('CEO') || financeCfo(); }
     function financeTraceFieldsClean(data) {
       return data.get('buyer', null) == null && data.get('destination', null) == null
@@ -924,6 +951,54 @@ service cloud.firestore {
 
       match /expenses/{expenseId} {
         allow read, write: if financeMember(farmId) && financeChief();
+      }
+
+      match /expense_records/{expenseId} {
+        allow read: if financeMember(farmId) && (financeChief() || resource.data.get('recorderUid','') == request.auth.uid);
+        allow create: if financeMember(farmId) && expenseRecordShape(request.resource.data)
+          && request.resource.data.id == expenseId && request.resource.data.farmId == int(farmId)
+          && request.resource.data.recorderUid == request.auth.uid
+          && request.resource.data.state in ['DRAFT','SUBMITTED']
+          && expenseCategoryInScope(request.resource.data.categoryKey);
+        allow update: if financeMember(farmId) && expenseRecordShape(request.resource.data)
+          && request.resource.data.id == resource.data.id
+          && ((resource.data.get('recorderUid','') == request.auth.uid
+              && resource.data.get('state','') in ['DRAFT','RETURNED']
+              && request.resource.data.get('state','') in ['DRAFT','SUBMITTED','RETURNED']
+              && request.resource.data.get('recorderUid','') == resource.data.get('recorderUid','')
+              && request.resource.data.get('reference',null) == resource.data.get('reference',null)
+              && request.resource.data.get('approvals',[]) == resource.data.get('approvals',[])
+              && expenseCategoryInScope(request.resource.data.get('categoryKey','')))
+            || (financeChief() && resource.data.get('recorderUid','') != request.auth.uid
+              && resource.data.get('state','') == 'SUBMITTED'
+              && request.resource.data.get('state','') in ['SUBMITTED','APPROVED','REJECTED','RETURNED'])
+            || (financeChief() && resource.data.get('state','') == 'SUBMITTED'
+              && request.resource.data.get('state','') == 'APPROVED'
+              && request.resource.data.get('autoApproved',false) == true
+              && request.resource.data.get('amountTtc',999999999) <= 50000
+              && request.resource.data.get('attachmentRefs',[]).size() > 0
+              && request.resource.data.get('categoryKey','') != 'OTHER'));
+        allow delete: if false;
+      }
+      match /expense_payments/{paymentId} {
+        allow read: if financeMember(farmId) && financeChief();
+        allow create, update: if financeMember(farmId) && financeChief()
+          && request.resource.data.get('id','') == paymentId
+          && request.resource.data.get('amount',0) is int && request.resource.data.get('amount',0) > 0
+          && request.resource.data.get('simulation',false) is bool;
+        allow delete: if false;
+      }
+      match /expense_categories/{categoryKey} {
+        allow read: if financeMember(farmId) && (financeChief() || financeCommercial()
+          || financeScopedCapacity('COMPLIANCE_HR') || financeScopedCapacity('FARM_DIRECTOR') || financeScopedCapacity('NDC_MANAGER'));
+        allow create, update: if financeMember(farmId) && financeChief();
+        allow delete: if false;
+      }
+      match /expense_sequences/{year} {
+        allow read: if financeMember(farmId) && financeChief();
+        allow create, update: if financeMember(farmId) && financeChief()
+          && request.resource.data.get('next',0) is int && request.resource.data.get('next',0) > 0;
+        allow delete: if false;
       }
 
       match /certifications/{certificationId} {

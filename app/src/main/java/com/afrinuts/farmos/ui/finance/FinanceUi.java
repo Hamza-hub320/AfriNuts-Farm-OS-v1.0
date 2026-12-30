@@ -102,6 +102,12 @@ public abstract class FinanceUi extends FinanceHubController {
         dialog.title=title; dialog.form=form; dialog.confirm=confirm; dialog.save=save;dialog.separateActions=separateActions;
         dialog.show(getSupportFragmentManager(),"finance-form");
     }
+    protected FinanceFormDialog showFormWithDraft(String title,LinearLayout form,Save draft,Save submit,java.util.function.BooleanSupplier canSubmit){
+        FinanceFormDialog dialog=new FinanceFormDialog();
+        dialog.title=title;dialog.form=form;dialog.confirm="Submit";dialog.save=submit;dialog.draftSave=draft;dialog.enabledWhen=canSubmit;
+        dialog.show(getSupportFragmentManager(),"finance-form");
+        return dialog;
+    }
     protected void stylePicker(Spinner picker,List<String> names){
         picker.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,names){
             @Override public View getView(int position,View convertView,ViewGroup parent){
@@ -148,6 +154,17 @@ public abstract class FinanceUi extends FinanceHubController {
         });
         GradientDrawable popup=bg(WHITE,20);popup.setStroke(dp(1),0xffe9e1cf);
         picker.setPopupBackgroundDrawable(popup);
+        picker.setBackgroundTintList(null);
+        picker.setBackground(inputSurface());
+        Drawable arrow=androidx.core.content.ContextCompat.getDrawable(this,R.drawable.ic_chevron_down);
+        if(arrow!=null){
+            arrow=arrow.mutate();arrow.setTint(MUTED);
+            LayerDrawable layers=new LayerDrawable(new Drawable[]{inputSurface(),arrow});
+            layers.setLayerSize(1,dp(20),dp(20));
+            layers.setLayerGravity(1,Gravity.END|Gravity.CENTER_VERTICAL);
+            layers.setLayerInsetRight(1,dp(14));
+            picker.setBackground(layers);
+        }
         picker.setMinimumHeight(dp(52));
         picker.setDropDownHorizontalOffset(dp(8));
         picker.post(()->picker.setDropDownWidth(Math.max(dp(180),picker.getWidth()-dp(16))));
@@ -225,6 +242,7 @@ public abstract class FinanceUi extends FinanceHubController {
         protected String title,confirm;
         protected LinearLayout form;
         protected Save save;
+        protected Save draftSave;
         protected java.util.function.BooleanSupplier enabledWhen;
         private Button submitButton;
         protected boolean choiceMode;
@@ -247,9 +265,17 @@ public abstract class FinanceUi extends FinanceHubController {
             form.clearFocus();
             LinearLayout actions=body.findViewById(R.id.financeDialogActions);
             Button cancel=new Button(requireContext());
-            cancel.setText("Cancel");cancel.setAllCaps(false);cancel.setTextColor(INK);cancel.setBackground(pillBackground(BUTTON_SAND));
+            cancel.setText("Cancel");cancel.setAllCaps(false);cancel.setTextColor(INK);cancel.setBackgroundTintList(null);cancel.setBackground(pillBackground(BUTTON_SAND));
             if(choiceMode){
                 actions.addView(cancel,new LinearLayout.LayoutParams(-1,dp(60)));
+            }else if(draftSave!=null){
+                cancel.setVisibility(View.GONE);
+                LinearLayout.LayoutParams draftParams=new LinearLayout.LayoutParams(0,dp(60),1);
+                Button draft=new Button(requireContext());draft.setText("Save draft");draft.setAllCaps(false);draft.setTextColor(INK);draft.setBackground(pillBackground(BUTTON_SAND));draft.setBackgroundTintList(android.content.res.ColorStateList.valueOf(BUTTON_SAND));actions.addView(draft,draftParams);
+                LinearLayout.LayoutParams primary=new LinearLayout.LayoutParams(0,dp(60),1);primary.leftMargin=dp(12);
+                Button submit=new Button(requireContext());submitButton=submit;submit.setText(confirm);submit.setAllCaps(false);submit.setTextColor(WHITE);submit.setBackground(pillBackground(GREEN));submit.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GREEN));submit.setEnabled(enabledWhen==null||enabledWhen.getAsBoolean());actions.addView(submit,primary);
+                draft.setOnClickListener(v->{if(draftSave.save())dismiss();});
+                submit.setOnClickListener(v->{if(save.save())dismiss();});
             }else{
                 Button submit=new Button(requireContext());submitButton=submit;submit.setText(confirm);submit.setAllCaps(false);
                 boolean destructive="Deactivate".equalsIgnoreCase(confirm);
@@ -278,7 +304,7 @@ public abstract class FinanceUi extends FinanceHubController {
             }
             return new MaterialAlertDialogBuilder(requireContext()).setView(body).create();
         }
-        void refreshActions(){if(submitButton!=null)submitButton.setEnabled(enabledWhen==null||enabledWhen.getAsBoolean());}
+        public void refreshActions(){if(submitButton!=null)submitButton.setEnabled(enabledWhen==null||enabledWhen.getAsBoolean());}
         private GradientDrawable pillBackground(int color){GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(32));return shape;}
         private int choicesForChild(LinearLayout parent,int childIndex){
             int row=0;

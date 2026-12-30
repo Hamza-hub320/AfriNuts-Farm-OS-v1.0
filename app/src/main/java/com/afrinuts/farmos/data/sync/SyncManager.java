@@ -504,6 +504,17 @@ public class SyncManager {
         com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = session.getUserRole();
         if (role == null) return false;
         String type = item.getEntityType();
+        if("expense_record".equals(type)){
+            com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity row=database.expenseRecordDao().get(Long.parseLong(item.getFarmId()),item.getEntityStringId());
+            if(row==null)return false;
+            String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(role,session.getBusinessRoles());
+            return ("CEO".equals(capacity)||"CFO".equals(capacity)) || (session.getUserUid().equals(row.recorderUid)
+                && com.afrinuts.farmos.ui.finance.ExpensePolicy.forCapacity(capacity).stream().anyMatch(c->c.key.equals(row.categoryKey)));
+        }
+        if("expense_payment".equals(type)){
+            String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(role,session.getBusinessRoles());
+            return "CEO".equals(capacity)||"CFO".equals(capacity);
+        }
         if ("accounting_journal".equals(type) || "accounting_account".equals(type)
                 || "revenues".equals(type) || "expenses".equals(type)) {
             String capacity = com.afrinuts.farmos.utils.AccessMap.financeCapacity(role, session.getBusinessRoles());

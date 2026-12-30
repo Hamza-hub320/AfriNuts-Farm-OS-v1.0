@@ -25,6 +25,9 @@ import com.afrinuts.farmos.data.local.entity.BlockEntity;
 import com.afrinuts.farmos.data.local.entity.CertificationEntity;
 import com.afrinuts.farmos.data.local.entity.DocumentEntity;
 import com.afrinuts.farmos.data.local.entity.ExpenseEntity;
+import com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity;
+import com.afrinuts.farmos.data.local.entity.ExpensePaymentEntity;
+import com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity;
 import com.afrinuts.farmos.data.local.entity.InspectionEntity;
 import com.afrinuts.farmos.data.local.entity.IntegrityFindingEntity;
 import com.afrinuts.farmos.data.local.entity.PhotoEntity;
@@ -290,6 +293,17 @@ public class AutoSyncWorker extends Worker {
                 new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
         if (!session.isLoggedIn() || session.getUserRole() == null) return true;
         String type = item.getEntityType();
+        if ("expense_record".equals(type)) {
+            ExpenseRecordEntity row=database.expenseRecordDao().get(Long.parseLong(item.getFarmId()),item.getEntityStringId());
+            if(row==null)return false;
+            String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
+            return !("CEO".equals(capacity)||"CFO".equals(capacity)||
+                (session.getUserUid().equals(row.recorderUid)&&com.afrinuts.farmos.ui.finance.ExpensePolicy.forCapacity(capacity).stream().anyMatch(c->c.key.equals(row.categoryKey))));
+        }
+        if ("expense_payment".equals(type)) {
+            String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
+            return !"CEO".equals(capacity)&&!"CFO".equals(capacity);
+        }
         if ("revenues".equals(type) || "expenses".equals(type) || "accounting_account".equals(type) || "accounting_journal".equals(type)) {
             String capacity = com.afrinuts.farmos.utils.AccessMap.financeCapacity(
                     session.getUserRole(), session.getBusinessRoles());
@@ -374,6 +388,12 @@ public class AutoSyncWorker extends Worker {
                 case "expense":
                 case "expenses":
                     syncExpense(syncItem);
+                    break;
+                case "expense_record":
+                    syncExpenseRecord(syncItem);
+                    break;
+                case "expense_payment":
+                    syncExpensePayment(syncItem);
                     break;
                 case "revenue":
                 case "revenues":
@@ -1288,6 +1308,62 @@ public class AutoSyncWorker extends Worker {
                 break;
         }
     }
+
+    private void syncExpenseRecord(SyncEntity item) throws Exception {
+        long farm=Long.parseLong(item.getFarmId());
+        ExpenseRecordEntity e=database.expenseRecordDao().get(farm,item.getEntityStringId());
+        if(e==null)throw new IllegalStateException("Expense record not found locally");
+        if(item.getAction()==SyncEntity.SyncAction.DELETE)throw new SecurityException("Expense records cannot be deleted; reverse them instead.");
+        com.google.gson.JsonObject p=new com.google.gson.JsonObject();
+        p.addProperty("id",e.id);p.addProperty("reference",e.reference.isEmpty()?null:e.reference);p.addProperty("farmId",e.farmId);
+        p.addProperty("categoryKey",e.categoryKey);p.addProperty("accountCode",e.accountCode);p.addProperty("supplierId",e.supplierId.isEmpty()?null:e.supplierId);p.addProperty("payeeName",e.payeeName);
+        p.addProperty("amountHt",e.amountHt);p.addProperty("vatAmount",e.vatAmount);p.addProperty("amountTtc",e.amountTtc);p.addProperty("currency",e.currency);p.addProperty("originalAmount",e.originalAmount);p.addProperty("exchangeRate",e.exchangeRateMicros);
+        p.addProperty("incurredDate",e.incurredDate);p.addProperty("dueDate",e.dueDate);p.addProperty("description",e.description);com.google.gson.JsonArray refs=uploadExpenseAttachments(farm,e);p.add("attachmentRefs",refs);p.addProperty("noReceiptDeclared",e.noReceiptDeclared);
+        p.addProperty("allocationKind",e.allocationKind);p.addProperty("allocationLotRef",e.allocationLotRef.isEmpty()?null:e.allocationLotRef);p.addProperty("allocationBlockId",e.allocationBlockId.isEmpty()?null:e.allocationBlockId);p.addProperty("allocationProgramme",e.allocationProgramme.isEmpty()?null:e.allocationProgramme);p.add("allocationSplits",jsonArray(e.allocationSplitsJson));
+        p.addProperty("state",e.state);p.addProperty("recorderUid",e.recorderUid);p.addProperty("recorderCapacity",e.recorderCapacity);p.addProperty("submittedAt",e.submittedAt);p.add("approvals",jsonArray(e.approvalsJson));p.addProperty("autoApproved",e.autoApproved);p.addProperty("autoReviewReviewedAt",e.autoReviewReviewedAt);p.addProperty("autoReviewReviewedBy",e.autoReviewReviewedBy);
+        p.addProperty("rejectionReason",e.rejectionReason);p.addProperty("returnNote",e.returnNote);p.addProperty("journalEntryId",e.journalEntryId);p.addProperty("reversalOfId",e.reversalOfId);p.addProperty("reversedById",e.reversedById);p.addProperty("simulation",e.simulation);
+        p.addProperty("recurringTemplateId",e.recurringTemplateId.isEmpty()?null:e.recurringTemplateId);p.addProperty("capitalAssetId",e.capitalAssetId.isEmpty()?null:e.capitalAssetId);p.addProperty("createdAt",e.createdAt);p.addProperty("updatedAt",e.updatedAt);
+        com.google.android.gms.tasks.Tasks.await(FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(item.getFarmId()).collection("expense_records").document(e.id).set(new com.google.gson.Gson().fromJson(p,java.util.Map.class),SetOptions.merge()),30,TimeUnit.SECONDS);
+        uploadPendingExpenseAttachments(farm,e,refs);
+        database.expenseRecordDao().markSynced(e.id);
+    }
+
+    private com.google.gson.JsonArray uploadExpenseAttachments(long farm,ExpenseRecordEntity e){
+        com.google.gson.JsonArray output=new com.google.gson.JsonArray();
+        for(com.google.gson.JsonElement element:jsonArray(e.attachmentRefsJson)){
+            if(!element.isJsonObject()){output.add(element.deepCopy());continue;}
+            com.google.gson.JsonObject source=element.getAsJsonObject();String local=source.has("localPath")?source.get("localPath").getAsString():"";
+            String name=source.has("name")?source.get("name").getAsString():"receipt";
+            String safe=name.replaceAll("[^A-Za-z0-9._-]","_");if(safe.isEmpty())safe="receipt";
+            String path="farms/"+farm+"/expense_attachments/"+e.id+"/"+safe;
+            com.google.gson.JsonObject ref=new com.google.gson.JsonObject();ref.addProperty("path",path);ref.addProperty("name",name);if(!local.isEmpty())ref.addProperty("localPath",local);output.add(ref);
+        }
+        return output;
+    }
+    private void uploadPendingExpenseAttachments(long farm,ExpenseRecordEntity e,com.google.gson.JsonArray refs)throws Exception{
+        boolean changed=false;
+        for(com.google.gson.JsonElement element:refs){if(!element.isJsonObject())continue;com.google.gson.JsonObject ref=element.getAsJsonObject();
+            if(!ref.has("localPath")||ref.get("localPath").getAsString().isEmpty())continue;
+            java.io.File file=new java.io.File(ref.get("localPath").getAsString());if(!file.isFile())throw new java.io.IOException("Expense receipt file is missing: "+ref.get("name").getAsString());
+            String path=ref.get("path").getAsString();com.google.firebase.storage.StorageReference target=com.google.firebase.storage.FirebaseStorage.getInstance().getReference().child(path);
+            boolean exists=true;try{com.google.android.gms.tasks.Tasks.await(target.getMetadata(),8,TimeUnit.SECONDS);}catch(Exception missing){exists=false;}
+            if(!exists){String name=ref.get("name").getAsString().toLowerCase(java.util.Locale.ROOT);String mime=name.endsWith(".pdf")?"application/pdf":"image/jpeg";
+                com.google.firebase.storage.StorageMetadata metadata=new com.google.firebase.storage.StorageMetadata.Builder().setContentType(mime).build();
+                com.google.android.gms.tasks.Tasks.await(target.putFile(android.net.Uri.fromFile(file),metadata),60,TimeUnit.SECONDS);}
+            ref.remove("localPath");changed=true;
+        }
+        if(changed)com.google.android.gms.tasks.Tasks.await(FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(String.valueOf(farm)).collection("expense_records").document(e.id).update("attachmentRefs",new com.google.gson.Gson().fromJson(refs,java.util.List.class)),30,TimeUnit.SECONDS);
+    }
+
+    private void syncExpensePayment(SyncEntity item) throws Exception {
+        long farm=Long.parseLong(item.getFarmId());ExpensePaymentEntity e=database.expensePaymentDao().get(farm,item.getEntityStringId());
+        if(e==null)throw new IllegalStateException("Expense payment not found locally");
+        if(item.getAction()==SyncEntity.SyncAction.DELETE)throw new SecurityException("Payment records cannot be deleted; reverse them instead.");
+        com.google.gson.JsonObject p=new com.google.gson.JsonObject();p.addProperty("id",e.id);p.addProperty("farmId",e.farmId);p.addProperty("expenseId",e.expenseId.isEmpty()?null:e.expenseId);p.addProperty("supplierId",e.supplierId.isEmpty()?null:e.supplierId);p.addProperty("payeeName",e.payeeName);p.addProperty("kind",e.kind);p.addProperty("amount",e.amount);p.addProperty("method",e.method);p.addProperty("accountCode",e.accountCode);p.addProperty("reference",e.reference);p.addProperty("valueDate",e.valueDate);p.add("attachmentRefs",jsonArray(e.attachmentRefsJson));p.addProperty("recordedByUid",e.recordedByUid);p.addProperty("recordedByCapacity",e.recordedByCapacity);p.addProperty("journalEntryId",e.journalEntryId);p.addProperty("reversalOfId",e.reversalOfId);p.addProperty("simulation",e.simulation);p.addProperty("createdAt",e.createdAt);p.addProperty("updatedAt",e.updatedAt);
+        com.google.android.gms.tasks.Tasks.await(FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(item.getFarmId()).collection("expense_payments").document(e.id).set(new com.google.gson.Gson().fromJson(p,java.util.Map.class),SetOptions.merge()),30,TimeUnit.SECONDS);
+        database.expensePaymentDao().markSynced(e.id);
+    }
+    private com.google.gson.JsonArray jsonArray(String json){try{com.google.gson.JsonElement value=com.google.gson.JsonParser.parseString(json);return value.isJsonArray()?value.getAsJsonArray():new com.google.gson.JsonArray();}catch(Exception ignored){return new com.google.gson.JsonArray();}}
 
     private void syncRevenue(SyncEntity syncItem) throws Exception {
         Log.d(TAG, "syncRevenue called: ID=" + syncItem.getEntityId() + " action=" + syncItem.getAction());

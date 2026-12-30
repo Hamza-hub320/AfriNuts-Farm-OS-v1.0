@@ -248,6 +248,9 @@ public abstract class FarmDialogFragment extends DialogFragment {
                 Button second = buttons.get(1);
                 String firstText = first.getText() == null ? "" : first.getText().toString();
                 String secondText = second.getText() == null ? "" : second.getText().toString();
+                if (firstText.equalsIgnoreCase("Save draft") || secondText.equalsIgnoreCase("Save draft")) {
+                    return group;
+                }
                 if (firstText.matches("(?i).*cancel.*") || secondText.matches("(?i).*cancel.*")) {
                     Button cancel = firstText.matches("(?i).*cancel.*") ? first : second;
                     Button primary = cancel == first ? second : first;
@@ -311,7 +314,8 @@ public abstract class FarmDialogFragment extends DialogFragment {
             }
         }
         boolean preserveFarmSurface = "manual_line_card".equals(view.getTag())
-                || "manual_balance_panel".equals(view.getTag());
+                || "manual_balance_panel".equals(view.getTag())
+                || "preserve_dialog_surface".equals(view.getTag());
         if ((view instanceof android.widget.LinearLayout || view instanceof android.widget.ScrollView)
                 && !preserveFarmSurface) {
             view.setBackgroundColor(Color.TRANSPARENT);
@@ -401,7 +405,8 @@ public abstract class FarmDialogFragment extends DialogFragment {
             Button button = (Button) view;
             String label = button.getText() == null ? "" : button.getText().toString().trim();
             boolean destructive = label.matches("(?i).*(delete|remove|discard|deactivate).*" );
-            boolean primary = destructive || label.matches("(?i).*(save|add|create|record|confirm|update|assign|submit|intake|generate|link|revise|close commitment).*" );
+            boolean primary = destructive || (!"Save draft".equalsIgnoreCase(label)
+                    && label.matches("(?i).*(save|add|create|record|confirm|update|assign|submit|intake|generate|link|revise|close commitment).*" ));
             styleAction(button, primary, density, destructive);
         }
         if (view instanceof ViewGroup) {

@@ -84,6 +84,8 @@ public abstract class FinanceHubController extends FinanceHubState {
                 FinanceStore store=new FinanceStore(this,farm);
                 JsonObject cached=store.cached();
                 JsonObject local=store.withLocal(cached);
+                boolean expensesOnly=keys!=null&&keys.length==1&&"EXPENSES".equals(keys[0]);
+                if(expensesOnly){runOnUiThread(()->{if(!isFinishing()){data=local;loaded=true;offline=false;render();}});return;}
                 if(chief()) {
                     AccountingCore core=new AccountingCore(FinanceHubController.this,farm);core.seedChart();core.loadRemote();
                     intakeGuide=core.loadIntakeGuide();

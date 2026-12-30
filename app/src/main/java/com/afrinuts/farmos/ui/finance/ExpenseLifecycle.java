@@ -1,0 +1,95 @@
+package com.afrinuts.farmos.ui.finance;
+
+import android.content.Context;
+import com.afrinuts.farmos.data.local.database.AppDatabase;
+import com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity;
+import com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity;
+import com.afrinuts.farmos.data.local.entity.ExpensePaymentEntity;
+import com.afrinuts.farmos.data.local.entity.SyncEntity;
+import com.afrinuts.farmos.data.sync.SyncManager;
+import com.afrinuts.farmos.utils.AccountingCore;
+import com.afrinuts.farmos.utils.SessionManager;
+import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.firestore.FirebaseFirestore;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+/** Server-checked approval, central reference allocation and idempotent ledger posting. */
+final class ExpenseLifecycle {
+    interface Result { void done(String message); }
+    private ExpenseLifecycle(){}
+    static void submit(Context context,long farm,ExpenseRecordEntity row,boolean automatic,Result callback){
+        SessionManager session=new SessionManager(context);AppDatabase db=AppDatabase.getInstance(context);
+        new Thread(()->{
+            try {
+                String error=ExpensePolicy.submitError(row.amountTtc,!"[]".equals(row.attachmentRefsJson),row.noReceiptDeclared,row.categoryKey,Boolean.toString(!row.supplierId.isEmpty()),row.description);
+                if(!error.isEmpty())throw new IllegalArgumentException(error);
+                String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
+                boolean auto=automatic&&("CEO".equals(capacity)||"CFO".equals(capacity))&&row.amountTtc<=50000&& !"[]".equals(row.attachmentRefsJson)&&!row.noReceiptDeclared&& !"OTHER".equals(row.categoryKey);
+                row.state="SUBMITTED";row.submittedAt=System.currentTimeMillis();row.updatedAt=row.submittedAt;
+                AppDatabase.getInstance(context).expenseRecordDao().save(row);queue(context,farm,row);
+                if(!auto){row.state="SUBMITTED";row.submittedAt=System.currentTimeMillis();row.updatedAt=row.submittedAt;db.expenseRecordDao().save(row);queue(context,farm,row);callback.done("Submitted for approval.");return;}
+                approveOnServer(context,farm,row,session,true);
+                callback.done("Auto-approved. Added to the daily chief review.");
+            }catch(Exception e){callback.done(e.getMessage()==null?"Could not submit expense.":e.getMessage());}
+        }).start();
+    }
+    static void approve(Context context,long farm,ExpenseRecordEntity row,Result callback){
+        SessionManager session=new SessionManager(context);
+        if(session.getUserUid().equals(row.recorderUid)){callback.done("You recorded this expense — the other chief approves it.");return;}
+        new Thread(()->{try{approveOnServer(context,farm,row,session,false);callback.done("Approval recorded.");}catch(Exception e){callback.done(e.getMessage()==null?"Could not approve expense.":e.getMessage());}}).start();
+    }
+    private static void approveOnServer(Context context,long farm,ExpenseRecordEntity local,SessionManager session,boolean automatic)throws Exception{
+        String year=String.valueOf(LocalDate.now().getYear());FirebaseFirestore fs=FirebaseFirestore.getInstance();
+        com.google.firebase.firestore.DocumentReference record=fs.collection("farms").document(String.valueOf(farm)).collection("expense_records").document(local.id);
+        com.google.firebase.firestore.DocumentReference counter=fs.collection("farms").document(String.valueOf(farm)).collection("expense_sequences").document(year);
+        boolean found=false;for(int attempt=0;attempt<10&&!found;attempt++){found=Tasks.await(record.get(com.google.firebase.firestore.Source.SERVER),10,TimeUnit.SECONDS).exists();if(!found)Thread.sleep(500);}
+        if(!found)throw new IllegalStateException("Expense is still syncing. Try approval again when it appears on the server.");
+        Map<String,Object> outcome=Tasks.await(fs.runTransaction(tx->{
+            com.google.firebase.firestore.DocumentSnapshot snap=tx.get(record);
+            if(!snap.exists())throw new IllegalStateException("Expense has not reached the server yet. Sync it before approval.");
+            String state=snap.getString("state");if("APPROVED".equals(state))return java.util.Collections.singletonMap("already",true);
+            if(!"SUBMITTED".equals(state))throw new IllegalStateException("This expense is no longer waiting for approval.");
+            if(!automatic&&session.getUserUid().equals(snap.getString("recorderUid")))throw new SecurityException("You recorded this expense — the other chief approves it.");
+            long total=snap.getLong("amountTtc")==null?0:snap.getLong("amountTtc");
+            List<Map<String,Object>> approvals=(List<Map<String,Object>>)snap.get("approvals");if(approvals==null)approvals=new ArrayList<>();else approvals=new ArrayList<>(approvals);
+            String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
+            if(!automatic){for(Map<String,Object> approval:approvals)if(capacity.equals(approval.get("capacity")))throw new IllegalStateException("This chief has already approved this expense.");Map<String,Object> a=new java.util.HashMap<>();a.put("uid",session.getUserUid());a.put("capacity",capacity);a.put("at",System.currentTimeMillis());a.put("note","");approvals.add(a);}
+            boolean dual=total>500000;boolean complete=automatic||!dual||("CEO".equals(capacity)&&approvals.stream().anyMatch(x->"CFO".equals(x.get("capacity"))))||("CFO".equals(capacity)&&approvals.stream().anyMatch(x->"CEO".equals(x.get("capacity"))));
+            Map<String,Object> update=new java.util.HashMap<>();update.put("approvals",approvals);update.put("updatedAt",System.currentTimeMillis());
+            if(complete){com.google.firebase.firestore.DocumentSnapshot seq=tx.get(counter);long next=seq.exists()&&seq.getLong("next")!=null?seq.getLong("next"):1;String reference=String.format(java.util.Locale.ROOT,"EXP-%s-%04d",year,next);tx.set(counter,java.util.Collections.singletonMap("next",next+1),com.google.firebase.firestore.SetOptions.merge());update.put("state","APPROVED");update.put("reference",reference);if(automatic)update.put("autoApproved",true);}
+            tx.update(record,update);Map<String,Object> result=new java.util.HashMap<>();result.put("approved",complete);result.put("approvals",approvals);return result;
+        }),30,TimeUnit.SECONDS);
+        com.google.firebase.firestore.DocumentSnapshot server=Tasks.await(record.get(),30,TimeUnit.SECONDS);
+        ExpenseRecordEntity updated=AppDatabase.getInstance(context).expenseRecordDao().get(farm,local.id);
+        if(updated==null)updated=local;
+        List<Map<String,Object>> approvals=(List<Map<String,Object>>)server.get("approvals");if(approvals!=null)updated.approvalsJson=new com.google.gson.Gson().toJson(approvals);
+        updated.state=server.getString("state")==null?updated.state:server.getString("state");updated.reference=server.getString("reference")==null?"":server.getString("reference");
+        if("APPROVED".equals(updated.state)){post(context,farm,updated);updated.journalEntryId=java.util.UUID.nameUUIDFromBytes((farm+":EXPENSE:"+updated.id).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();if(updated.payOnApproval)postImmediatePayment(context,farm,updated,session);}
+        updated.updatedAt=System.currentTimeMillis();AppDatabase.getInstance(context).expenseRecordDao().save(updated);queue(context,farm,updated);
+    }
+    private static void post(Context context,long farm,ExpenseRecordEntity e){
+        AppDatabase db=AppDatabase.getInstance(context);if(db.accountingDao().bySource(farm,"EXPENSE:"+e.id)!=null)return;
+        ExpenseCategoryEntity category=db.expenseCategoryDao().get(farm,e.categoryKey);String name=category==null?e.categoryKey:category.name;
+        AccountingCore.Entry entry=new AccountingCore.Entry();entry.journal="ACH";entry.date=LocalDate.parse(e.incurredDate).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();entry.sourceId="EXPENSE:"+e.id;entry.sourceKind="EXPENSE_APPROVAL";entry.simulation=e.simulation;entry.narration=name+" · "+e.payeeName+" · incurred "+e.incurredDate;
+        if(e.amountHt>0){boolean capital="ASSET".equals(e.capitalTreatment);entry.lines.add(line(capital?"218":e.accountCode,capital?"Equipment / fixed asset":name,(capital?"Capitalised asset · ":"Expense · ")+e.categoryKey,e.amountHt,0,e.allocationLotRef,e.supplierId));}
+        if(e.vatAmount>0)entry.lines.add(line("445","Recoverable VAT","VAT · accountant validation",e.vatAmount,0,"",e.supplierId));
+        entry.lines.add(line("401","We owe suppliers","Fournisseurs · "+e.payeeName,0,e.amountTtc,e.allocationLotRef,e.supplierId.isEmpty()?e.payeeName:e.supplierId));
+        new AccountingCore(context,farm).postAutomatic(entry);e.journalEntryId=entry.id;
+    }
+    private static void postImmediatePayment(Context context,long farm,ExpenseRecordEntity expense,SessionManager session){
+        AppDatabase db=AppDatabase.getInstance(context);String paymentId=java.util.UUID.nameUUIDFromBytes((farm+":EXPENSE_PAYMENT:"+expense.id).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        if(db.expensePaymentDao().get(farm,paymentId)!=null)return;
+        ExpensePaymentEntity payment=new ExpensePaymentEntity();payment.id=paymentId;payment.farmId=farm;payment.expenseId=expense.id;payment.supplierId=expense.supplierId;payment.payeeName=expense.payeeName;payment.amount=expense.amountTtc;payment.method=expense.paymentMethod;payment.accountCode="CASH".equals(expense.paymentMethod)?"571":"521";payment.reference=expense.paymentReference;payment.valueDate=expense.paymentValueDate==null||expense.paymentValueDate.isEmpty()?LocalDate.now().toString():expense.paymentValueDate;payment.recordedByUid=session.getUserUid();payment.recordedByCapacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());payment.simulation=expense.simulation;payment.createdAt=System.currentTimeMillis();payment.updatedAt=payment.createdAt;
+        AccountingCore.Entry entry=new AccountingCore.Entry();entry.journal="BPK";entry.date=LocalDate.parse(payment.valueDate).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();entry.sourceId="EXPENSE_PAYMENT:"+paymentId;entry.sourceKind="EXPENSE_PAYMENT";entry.simulation=expense.simulation;entry.narration="Payment with expense approval · "+expense.payeeName;
+        if(db.accountingDao().bySource(farm,entry.sourceId)!=null){db.expensePaymentDao().save(payment);return;}
+        entry.lines.add(line("401","We owe suppliers","Payment · "+expense.payeeName,expense.amountTtc,0,"",expense.supplierId.isEmpty()?expense.payeeName:expense.supplierId));entry.lines.add(line(payment.accountCode,"Bank / cash","Payment reference · "+expense.paymentReference,0,expense.amountTtc,"",expense.supplierId));
+        new AccountingCore(context,farm).postAutomatic(entry);payment.journalEntryId=entry.id;db.expensePaymentDao().save(payment);db.syncDao().insert(new SyncEntity("expense_payment",payment.id,String.valueOf(farm),SyncEntity.SyncAction.CREATE));SyncManager.getInstance(context).triggerAutoSync();
+    }
+    private static com.google.gson.JsonObject line(String code,String name,String label,long debit,long credit,String lot,String supplier){com.google.gson.JsonObject o=new com.google.gson.JsonObject();o.addProperty("code",code);o.addProperty("name",name);o.addProperty("label",label);o.addProperty("debit",debit);o.addProperty("credit",credit);o.addProperty("lotRef",lot);o.addProperty("subledgerRef",supplier);return o;}
+    private static void queue(Context context,long farm,ExpenseRecordEntity row){AppDatabase.getInstance(context).syncDao().insert(new SyncEntity("expense_record",row.id,String.valueOf(farm),SyncEntity.SyncAction.UPDATE));SyncManager.getInstance(context).triggerAutoSync();}
+}
