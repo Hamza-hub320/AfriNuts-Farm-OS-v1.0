@@ -64,6 +64,7 @@ public abstract class FinanceHubState extends BaseHubActivity {
     protected JsonObject selected;
     protected String focusedSaleId="", focusedType="";
     protected String detailMode="", detailOriginTab="";
+    protected int detailOriginScrollY=0;
     protected String accountingRoute="HOME", accountingFilter="All", accountingQuery="", selectedAccountCode="", selectedEntryId="";
     protected String arapReturnAccountCode="", arapInitialSection="BUYERS";
     protected String trialPeriod="January 2027";

@@ -1384,7 +1384,11 @@ public class AutoSyncWorker extends Worker {
             catch(Exception failure){
                 com.google.firebase.storage.StorageException storage=storageException(failure);
                 if(storage!=null&&storage.getErrorCode()==com.google.firebase.storage.StorageException.ERROR_OBJECT_NOT_FOUND){existing=null;}
-                else throw new java.io.IOException("PERMISSION_DENIED: expense_attachments path: "+path,failure);
+                else if(storage!=null&&(storage.getErrorCode()==com.google.firebase.storage.StorageException.ERROR_NOT_AUTHORIZED
+                        ||storage.getErrorCode()==com.google.firebase.storage.StorageException.ERROR_NOT_AUTHENTICATED))
+                    throw new java.io.IOException("PERMISSION_DENIED: expense_attachments path: "+path,failure);
+                else throw new java.io.IOException("Receipt metadata check failed at expense_attachments path: "+path
+                        +(storage==null?"":" · Storage error "+storage.getErrorCode()),failure);
             }
             if(existing!=null){if(file!=null&&existing.getSizeBytes()!=file.length())throw new java.io.IOException("Receipt object exists with a different size at expense_attachments path: "+path);}
             else {

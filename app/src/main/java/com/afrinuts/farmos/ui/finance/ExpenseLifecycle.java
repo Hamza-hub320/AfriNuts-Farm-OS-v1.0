@@ -43,6 +43,42 @@ final class ExpenseLifecycle {
         if(session.getUserUid().equals(row.recorderUid)){callback.done("You recorded this expense — the other chief approves it.");return;}
         new Thread(()->{try{approveOnServer(context,farm,row,session,false);callback.done("Approval recorded.");}catch(Exception e){callback.done(e.getMessage()==null?"Could not approve expense.":e.getMessage());}}).start();
     }
+
+    static void returnOrReject(Context context,long farm,ExpenseRecordEntity row,String note,boolean reject,Result callback){
+        SessionManager session=new SessionManager(context);
+        String reason=note==null?"":note.trim();
+        if(reason.isEmpty()){callback.done(reject?"Enter a reason before rejecting this expense.":"Enter a note before returning this expense.");return;}
+        String currentCapacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
+        if(!"CEO".equals(currentCapacity)&&!"CFO".equals(currentCapacity)){callback.done("Only a chief can return or reject an expense.");return;}
+        if(session.getUserUid().equals(row.recorderUid)){callback.done("You recorded this expense — the other chief must decide.");return;}
+        new Thread(()->{
+            try{
+                long at=System.currentTimeMillis();String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
+                com.google.firebase.firestore.DocumentReference ref=FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farm)).collection("expense_records").document(row.id);
+                Map<String,Object> result=Tasks.await(FirebaseFirestore.getInstance().runTransaction(tx->{
+                    com.google.firebase.firestore.DocumentSnapshot snap=tx.get(ref);
+                    if(!snap.exists())throw new IllegalStateException("This expense has not synced yet. Retry after sync finishes.");
+                    if(!"SUBMITTED".equals(snap.getString("state")))throw new IllegalStateException("This expense is no longer waiting for a chief.");
+                    if(session.getUserUid().equals(snap.getString("recorderUid")))throw new SecurityException("You recorded this expense — the other chief must decide.");
+                    List<Map<String,Object>> actions=(List<Map<String,Object>>)snap.get("approvals");actions=actions==null?new ArrayList<>():new ArrayList<>(actions);
+                    Map<String,Object> event=new java.util.HashMap<>();event.put("uid",session.getUserUid());event.put("capacity",capacity);event.put("at",at);event.put("action",reject?"REJECTED":"RETURNED");event.put("note",reason);actions.add(event);
+                    Map<String,Object> update=new java.util.HashMap<>();update.put("state",reject?"REJECTED":"RETURNED");update.put("approvals",actions);update.put("updatedAt",at);update.put(reject?"rejectionReason":"returnNote",reason);tx.update(ref,update);return update;
+                }),30,TimeUnit.SECONDS);
+                row.state=reject?"REJECTED":"RETURNED";row.approvalsJson=new com.google.gson.Gson().toJson(result.get("approvals"));row.updatedAt=at;
+                if(reject)row.rejectionReason=reason;else row.returnNote=reason;
+                AppDatabase db=AppDatabase.getInstance(context);db.expenseRecordDao().save(row);queue(context,farm,row);
+                callback.done(reject?"Expense rejected. The reason is visible to its recorder.":"Expense returned. The note is visible to its recorder.");
+            }catch(Exception error){callback.done(friendlyFailure(error));}
+        },"expense-return-reject").start();
+    }
+
+    private static String friendlyFailure(Throwable error){
+        Throwable root=error;while(root.getCause()!=null&&root.getCause()!=root)root=root.getCause();
+        String message=root.getMessage()==null?"":root.getMessage();
+        if(message.contains("PERMISSION_DENIED"))return "The server did not allow that change. No expense state was changed.";
+        if(message.isEmpty())return "The expense could not be updated. Try again after sync finishes.";
+        return message;
+    }
     private static void approveOnServer(Context context,long farm,ExpenseRecordEntity local,SessionManager session,boolean automatic)throws Exception{
         if(local.amountTtc>25000&&!com.afrinuts.farmos.data.sync.ExpenseAttachmentVerifier.allUploaded(context,farm,local))
             throw new IllegalStateException("Receipt not yet uploaded — approval waits for the receipt");

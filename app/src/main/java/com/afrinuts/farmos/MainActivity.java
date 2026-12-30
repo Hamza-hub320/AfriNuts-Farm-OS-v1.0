@@ -97,7 +97,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean isBound = false;
     private SyncStatusReceiver syncReceiver;
     private boolean isSyncInitialized = false;
-    private String lastPermissionDeniedSyncToast;
+    private final java.util.Set<String> shownExpenseReceiptFailureToasts = new java.util.HashSet<>();
 
     private static ExecutorService backgroundExecutor;
 
@@ -2273,15 +2273,7 @@ public class MainActivity extends AppCompatActivity {
                     if (btnToolbarSync != null) {
                         animateSyncButton(btnToolbarSync, false);
                     }
-                    if (error != null && error.startsWith("PERMISSION_DENIED")) {
-                        if (!error.equals(lastPermissionDeniedSyncToast)) {
-                            lastPermissionDeniedSyncToast = error;
-                            Toast.makeText(MainActivity.this, "Sync failed: " + error, Toast.LENGTH_SHORT).show();
-                        }
-                    } else {
-                        Toast.makeText(MainActivity.this,
-                                "Sync failed: " + error, Toast.LENGTH_SHORT).show();
-                    }
+                    showExpenseReceiptFailureToasts(error);
                 });
             }
 
@@ -2297,6 +2289,46 @@ public class MainActivity extends AppCompatActivity {
         });
 
         isSyncInitialized = true;
+    }
+
+    private void showExpenseReceiptFailureToasts(String error) {
+        new Thread(() -> {
+            com.afrinuts.farmos.data.local.database.AppDatabase db =
+                    com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(MainActivity.this);
+            java.util.List<com.afrinuts.farmos.data.local.entity.SyncEntity> pending = db.syncDao().getPendingSyncItems();
+            java.util.List<String[]> receiptFailures = new java.util.ArrayList<>();
+            for (com.afrinuts.farmos.data.local.entity.SyncEntity item : pending) {
+                if (!"expense_record".equals(item.getEntityType()) || item.getErrorMessage() == null
+                        || !item.getErrorMessage().contains("expense_attachments/")) continue;
+                try {
+                    long farm = Long.parseLong(item.getFarmId());
+                    com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity expense =
+                            db.expenseRecordDao().get(farm, item.getEntityStringId());
+                    if (expense == null) continue;
+                    com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity category =
+                            db.expenseCategoryDao().get(farm, expense.categoryKey);
+                    String name = category == null || category.name == null || category.name.trim().isEmpty()
+                            ? expense.categoryKey.replace('_', ' ').toLowerCase(java.util.Locale.ROOT) : category.name;
+                    receiptFailures.add(new String[]{expense.id, name});
+                } catch (Exception ignored) { }
+            }
+            runOnUiThread(() -> {
+                if (!receiptFailures.isEmpty()) {
+                    for (String[] failed : receiptFailures) {
+                        String toastKey = failed[0] + ":PERMISSION_DENIED";
+                        if (shownExpenseReceiptFailureToasts.add(toastKey)) {
+                            Toast.makeText(MainActivity.this, failed[1] + " saved. Its receipt could not upload yet — it will retry; a chief cannot approve it until the receipt arrives.", Toast.LENGTH_LONG).show();
+                        }
+                    }
+                } else if (error != null && error.contains("expense_attachments/")) {
+                    Toast.makeText(MainActivity.this, "A saved expense receipt could not upload yet. It will retry when the connection is available.", Toast.LENGTH_LONG).show();
+                } else if (error != null && error.startsWith("PERMISSION_DENIED")) {
+                    Toast.makeText(MainActivity.this, "A saved change could not sync yet. It will retry after access is restored.", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(MainActivity.this, "Sync could not finish. Check your connection and try again.", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "sync-failure-message").start();
     }
 
     private void animateSyncButton(ImageButton button, boolean start) {
@@ -2409,6 +2441,7 @@ public class MainActivity extends AppCompatActivity {
                                 Log.d(TAG, "✅ User sync completed from Firestore");
                             });
                         }
+
                     });
                 })
                 .addOnFailureListener(e -> {

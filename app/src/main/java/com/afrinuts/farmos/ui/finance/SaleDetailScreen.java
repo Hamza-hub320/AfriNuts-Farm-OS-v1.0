@@ -384,7 +384,7 @@ public abstract class SaleDetailScreen extends FinanceAuditScreen {
     }
     protected void beginDetail(String mode){
         boolean open=detailPane!=null&&detailPane.getVisibility()==View.VISIBLE||detailDialog!=null&&detailDialog.isShowing();
-        if(!open)detailOriginTab=currentTabKey();
+        if(!open){detailOriginTab=currentTabKey();detailOriginScrollY=financeScroll==null?0:financeScroll.getScrollY();}
         detailMode=mode;
     }
     protected void presentDetail(View root){
@@ -417,7 +417,7 @@ public abstract class SaleDetailScreen extends FinanceAuditScreen {
             if(index>=0&&tabs.getSelectedTabPosition()!=index)tabs.selectTab(tabs.getTabAt(index));
         }
         detailOriginTab="";
-        if(!isFinishing())render();
+        if(!isFinishing()){render();if(financeScroll!=null){int restore=detailOriginScrollY;financeScroll.post(()->financeScroll.scrollTo(0,restore));}}
     }
     protected void refreshOpenDetail(){
         if(detailMode.isEmpty()||selected==null)return;
