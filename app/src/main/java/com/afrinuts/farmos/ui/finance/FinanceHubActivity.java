@@ -71,7 +71,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         keys=AccessMap.hubTabs(2,sessionManager.getUserRole(),sessionManager.getBusinessRoles());
         if(keys.length==0){finish();return;}
         TextView title=findViewById(R.id.financeTitleText);
-        if(title!=null)title.setText(("FARM_DIRECTOR".equals(capacity)||"NDC_MANAGER".equals(capacity)||"COMPLIANCE_HR".equals(capacity))?"Expenses":"Finance");
+        if(title!=null)title.setText("Finance");
         TextView date=findViewById(R.id.financeDateText);
         if(date!=null)date.setText(new SimpleDateFormat("EEE, MMM d",Locale.getDefault()).format(new Date()));
         wireNotificationBell(R.id.financeNotificationButton);
@@ -92,7 +92,6 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         marginSticky=findViewById(R.id.marginSticky);
         arapSticky=findViewById(R.id.arapSticky);
         for(String key:keys){String text=key.equals("SALE_PAYMENTS")?"Sales":key.equals("EXPENSES")?"Expenses":key.equals("FINANCE_AUDIT")?"Audit":key.equals("ACCOUNTING")?"Accounting":"Overview";TextView tabText=label(text,11,MUTED,true);tabText.setSingleLine(true);tabText.setGravity(Gravity.CENTER);tabs.addTab(tabs.newTab().setCustomView(tabText));}
-        if(keys.length==1)tabs.setVisibility(View.GONE);
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
             public void onTabSelected(TabLayout.Tab t){
                 if(!"FINANCE_AUDIT".equals(keys[t.getPosition()])){auditSaleId=null;auditFilter="All";}
@@ -123,7 +122,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
 
     /** Uses the same rounded sheet, close control and actions as other Farm dialogs. */
 
-    protected void styleTabs(int selected){if(tabs==null)return;for(int i=0;i<tabs.getTabCount();i++){View v=tabs.getTabAt(i)==null?null:tabs.getTabAt(i).getCustomView();if(v instanceof TextView)((TextView)v).setTextColor(i==selected?WHITE:MUTED);}}
+    protected void styleTabs(int selected){if(tabs==null)return;for(int i=0;i<tabs.getTabCount();i++){View v=tabs.getTabAt(i)==null?null:tabs.getTabAt(i).getCustomView();if(v instanceof TextView){TextView text=(TextView)v;text.setTextColor(i==selected?WHITE:MUTED);text.setPadding(dp(20),dp(10),dp(20),dp(10));text.setBackground(i==selected?bg(GREEN,26):null);}}}
     protected void scheduleDayRefresh(){
         dayHandler.removeCallbacks(dayRefresh);
         java.time.ZonedDateTime now=java.time.ZonedDateTime.now();
