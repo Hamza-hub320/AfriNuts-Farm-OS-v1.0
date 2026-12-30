@@ -33,7 +33,7 @@ public final class ExpensesScreen {
         if(!h.chief()){renderScoped(h);return;}
         LinearLayout root=h.content;
         LinearLayout periodRow=new LinearLayout(h);periodRow.setOrientation(LinearLayout.VERTICAL);periodRow.setGravity(Gravity.START);String month=h.trialPeriod+" · Open";
-        TextView period=pill(h,month,true);periodRow.addView(period);TextView provisional=pill(h,"Provisional until month close",false);LinearLayout.LayoutParams provisionalLp=new LinearLayout.LayoutParams(-2,-2);provisionalLp.topMargin=h.dp(8);periodRow.addView(provisional,provisionalLp);root.addView(periodRow);
+        TextView period=pill(h,month,true);periodRow.addView(period,new LinearLayout.LayoutParams(-2,-2));TextView provisional=pill(h,"Provisional until month close",false);LinearLayout.LayoutParams provisionalLp=new LinearLayout.LayoutParams(-2,-2);provisionalLp.topMargin=h.dp(8);periodRow.addView(provisional,provisionalLp);root.addView(periodRow);
         LinearLayout metrics=new LinearLayout(h);metrics.setOrientation(LinearLayout.VERTICAL);LinearLayout.LayoutParams mlp=new LinearLayout.LayoutParams(-1,-2);mlp.topMargin=h.dp(14);root.addView(metrics,mlp);
         LinearLayout list=new LinearLayout(h);list.setOrientation(LinearLayout.VERTICAL);LinearLayout.LayoutParams listLp=new LinearLayout.LayoutParams(-1,-2);listLp.topMargin=h.dp(8);root.addView(list,listLp);h.expenseRows=list;
         LinearLayout first=new LinearLayout(h),second=new LinearLayout(h);first.setOrientation(LinearLayout.HORIZONTAL);second.setOrientation(LinearLayout.HORIZONTAL);metrics.addView(first);LinearLayout.LayoutParams secondLp=new LinearLayout.LayoutParams(-1,-2);secondLp.topMargin=h.dp(8);metrics.addView(second,secondLp);
@@ -53,7 +53,7 @@ public final class ExpensesScreen {
         LinearLayout card=new LinearLayout(h);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(h.dp(14),h.dp(12),h.dp(14),h.dp(12));card.setBackground(h.bg(Color.WHITE,24));LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);cardLp.topMargin=h.dp(10);root.addView(card,cardLp);
         android.widget.ImageView icon=new android.widget.ImageView(h);icon.setImageResource(iconId);icon.setColorFilter(FinanceHubState.GREEN);icon.setBackground(h.bg(0xffe2f0e8,18));icon.setPadding(h.dp(12),h.dp(12),h.dp(12),h.dp(12));card.addView(icon,new LinearLayout.LayoutParams(h.dp(48),h.dp(48)));
         LinearLayout copy=new LinearLayout(h);copy.setOrientation(LinearLayout.VERTICAL);LinearLayout.LayoutParams copyLp=new LinearLayout.LayoutParams(0,-2,1);copyLp.leftMargin=h.dp(12);card.addView(copy,copyLp);copy.addView(h.label(title,16,FinanceHubState.INK,true));copy.addView(h.label(subtitle,13,FinanceHubState.MUTED,false));
-        TextView chevron=h.label("›",23,FinanceHubState.MUTED,true);chevron.setGravity(Gravity.CENTER);chevron.setBackground(h.bg(0xfff5f0e6,30));card.addView(chevron,new LinearLayout.LayoutParams(h.dp(36),h.dp(36)));
+        android.widget.ImageView chevron=new android.widget.ImageView(h);chevron.setImageResource(com.afrinuts.farmos.R.drawable.ic_finance_back_chevron);chevron.setColorFilter(FinanceHubState.MUTED);chevron.setRotation(180);chevron.setScaleType(android.widget.ImageView.ScaleType.CENTER);chevron.setBackground(h.bg(0xfff5f0e6,30));card.addView(chevron,new LinearLayout.LayoutParams(h.dp(36),h.dp(36)));
         card.setOnClickListener(v->Toast.makeText(h,title+" arrives in Stage B.",Toast.LENGTH_LONG).show());
     }
 
@@ -78,7 +78,7 @@ public final class ExpensesScreen {
         TextView heading=h.label(title,15,primary?0xffdcefe4:FinanceHubState.MUTED,true);card.addView(heading);
         TextView amount=h.label(value,30,primary?Color.WHITE:FinanceHubState.INK,true);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=h.dp(4);card.addView(amount,p);TextView sub=h.label("nothing approved yet",14,primary?0xffdcefe4:FinanceHubState.MUTED,false);LinearLayout.LayoutParams subLp=new LinearLayout.LayoutParams(-1,-2);subLp.topMargin=h.dp(3);card.addView(sub,subLp);card.setTag(amount);return card;
     }
-    private static TextView pill(FinanceHubActivity h,String text,boolean selected){TextView t=h.label(text,13,selected?FinanceHubState.GREEN:FinanceHubState.INK,true);t.setBackground(h.bg(selected?0xffe2f0e8:Color.WHITE,24));t.setPadding(h.dp(12),h.dp(7),h.dp(12),h.dp(7));return t;}
+    private static TextView pill(FinanceHubActivity h,String text,boolean selected){TextView t=h.label(text,13,selected?FinanceHubState.GREEN:FinanceHubState.INK,true);GradientDrawable background=h.bg(selected?0xffe2f0e8:Color.WHITE,24);background.setStroke(h.dp(1),selected?0xffb8d9c5:0xffe8dcc6);t.setBackground(background);t.setPadding(h.dp(12),h.dp(7),h.dp(12),h.dp(7));return t;}
     private static void stageMessage(FinanceHubActivity h,String door){Toast.makeText(h,door+" arrives in Stage B.",Toast.LENGTH_LONG).show();}
 
     public static void refresh(FinanceHubActivity h){

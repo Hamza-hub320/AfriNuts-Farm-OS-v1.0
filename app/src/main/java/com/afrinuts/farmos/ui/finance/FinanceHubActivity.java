@@ -166,7 +166,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         styleTabs(tabs.getSelectedTabPosition());
     }
 
-    protected void styleTabs(int selected){if(tabs==null)return;boolean chiefTabs=tabs.getTabCount()==5;for(int i=0;i<tabs.getTabCount();i++){View v=tabs.getTabAt(i)==null?null:tabs.getTabAt(i).getCustomView();if(v instanceof TextView){TextView text=(TextView)v;text.setTextColor(i==selected?WHITE:MUTED);int side=chiefTabs?dp(2):dp(20);text.setPadding(side,dp(10),side,dp(10));text.setBackground(i==selected?bg(GREEN,26):null);}}}
+    protected void styleTabs(int selected){if(tabs==null)return;boolean chiefTabs=tabs.getTabCount()==5;for(int i=0;i<tabs.getTabCount();i++){View v=tabs.getTabAt(i)==null?null:tabs.getTabAt(i).getCustomView();if(v instanceof TextView){TextView text=(TextView)v;text.setTextColor(i==selected?WHITE:MUTED);int side=chiefTabs?dp(2):dp(20);text.setPadding(side,dp(10),side,dp(10));text.setBackground(!chiefTabs&&i==selected?bg(GREEN,26):null);}}}
     protected void scheduleDayRefresh(){
         dayHandler.removeCallbacks(dayRefresh);
         java.time.ZonedDateTime now=java.time.ZonedDateTime.now();
