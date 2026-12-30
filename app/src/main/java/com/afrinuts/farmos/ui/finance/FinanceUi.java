@@ -3,6 +3,10 @@ package com.afrinuts.farmos.ui.finance;
 import android.app.*;
 import android.content.*;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.*;
 import android.os.Bundle;
@@ -102,9 +106,9 @@ public abstract class FinanceUi extends FinanceHubController {
         dialog.title=title; dialog.form=form; dialog.confirm=confirm; dialog.save=save;dialog.separateActions=separateActions;
         dialog.show(getSupportFragmentManager(),"finance-form");
     }
-    protected FinanceFormDialog showFormWithDraft(String title,LinearLayout form,Save draft,Save submit,java.util.function.BooleanSupplier canSubmit){
+    protected FinanceFormDialog showFormWithDraft(String title,LinearLayout form,String confirm,Save draft,Save submit,java.util.function.BooleanSupplier canSubmit){
         FinanceFormDialog dialog=new FinanceFormDialog();
-        dialog.title=title;dialog.form=form;dialog.confirm="Submit";dialog.save=submit;dialog.draftSave=draft;dialog.enabledWhen=canSubmit;
+        dialog.title=title;dialog.form=form;dialog.confirm=confirm;dialog.save=submit;dialog.draftSave=draft;dialog.enabledWhen=canSubmit;
         dialog.show(getSupportFragmentManager(),"finance-form");
         return dialog;
     }
@@ -169,6 +173,11 @@ public abstract class FinanceUi extends FinanceHubController {
         picker.setDropDownHorizontalOffset(dp(8));
         picker.post(()->picker.setDropDownWidth(Math.max(dp(180),picker.getWidth()-dp(16))));
     }
+    protected void styleContrastAccountPicker(Spinner picker,List<String> names){
+        styleManualAccountPicker(picker,names);
+        Drawable arrow=androidx.core.content.ContextCompat.getDrawable(this,R.drawable.ic_chevron_down);
+        if(arrow!=null){arrow=arrow.mutate();arrow.setTint(MUTED);LayerDrawable layers=new LayerDrawable(new Drawable[]{contrastInputSurface(),arrow});layers.setLayerSize(1,dp(20),dp(20));layers.setLayerGravity(1,Gravity.END|Gravity.CENTER_VERTICAL);layers.setLayerInsetRight(1,dp(14));picker.setBackground(layers);}else picker.setBackground(contrastInputSurface());
+    }
     protected void requiredCaption(LinearLayout column){
         if(column.getChildCount()==0 || !(column.getChildAt(0) instanceof TextView))return;
         TextView caption=(TextView)column.getChildAt(0);
@@ -210,6 +219,38 @@ public abstract class FinanceUi extends FinanceHubController {
     protected GradientDrawable inputSurface(){
         GradientDrawable surface=bg(0xfff6f1e7,16);
         surface.setStroke(dp(1),0xffe9e1cf);return surface;
+    }
+    protected GradientDrawable contrastInputSurface(){
+        GradientDrawable surface=bg(WHITE,16);
+        surface.setStroke(dp(1),0xffd9c7a7);return surface;
+    }
+    protected static final class FinanceCheckRow {
+        public final LinearLayout view; public final CheckBox control;
+        FinanceCheckRow(LinearLayout view,CheckBox control){this.view=view;this.control=control;}
+    }
+    protected FinanceCheckRow checkRow(String title,String explanation){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(52));row.setPadding(dp(8),dp(4),dp(8),dp(4));
+        CheckBox box=new CheckBox(this);box.setButtonDrawable(new FinanceCheckDrawable(dp(22)));box.setButtonTintList(null);box.setPadding(0,0,0,0);box.setContentDescription(title);
+        LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.addView(label(title,15,INK,true));copy.addView(label(explanation,13,MUTED,false));
+        row.addView(box,new LinearLayout.LayoutParams(dp(48),dp(48)));LinearLayout.LayoutParams textLp=new LinearLayout.LayoutParams(0,-2,1);textLp.leftMargin=dp(8);row.addView(copy,textLp);row.setOnClickListener(v->box.setChecked(!box.isChecked()));return new FinanceCheckRow(row,box);
+    }
+    protected static final class FinanceToggleRow {
+        public final LinearLayout view; public final androidx.appcompat.widget.SwitchCompat control; public final TextView explanation;
+        FinanceToggleRow(LinearLayout view,androidx.appcompat.widget.SwitchCompat control,TextView explanation){this.view=view;this.control=control;this.explanation=explanation;}
+    }
+    protected FinanceToggleRow toggleRow(String title,String explanation){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(56));row.setPadding(dp(8),dp(4),dp(8),dp(4));
+        androidx.appcompat.widget.SwitchCompat toggle=new androidx.appcompat.widget.SwitchCompat(this);toggle.setShowText(false);toggle.setSwitchMinWidth(dp(56));toggle.setPadding(0,0,0,0);toggle.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{WHITE,WHITE}));toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{GREEN,0xffd9c7a7}));toggle.setContentDescription(title);
+        LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.addView(label(title,15,INK,true));TextView note=label(explanation,13,MUTED,false);copy.addView(note);
+        row.addView(toggle,new LinearLayout.LayoutParams(dp(64),dp(48)));LinearLayout.LayoutParams textLp=new LinearLayout.LayoutParams(0,-2,1);textLp.leftMargin=dp(8);row.addView(copy,textLp);row.setOnClickListener(v->toggle.setChecked(!toggle.isChecked()));return new FinanceToggleRow(row,toggle,note);
+    }
+    private static final class FinanceCheckDrawable extends android.graphics.drawable.Drawable {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final int size;
+        FinanceCheckDrawable(int size){this.size=size;}
+        @Override public void draw(Canvas canvas){RectF r=new RectF(getBounds());float stroke=Math.max(1,size*.09f),radius=size*.22f;boolean checked=android.util.StateSet.stateSetMatches(new int[]{android.R.attr.state_checked},getState());paint.setStyle(Paint.Style.FILL);paint.setColor(checked?GREEN:WHITE);canvas.drawRoundRect(r,radius,radius,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(stroke);paint.setColor(checked?GREEN:0xffd9c7a7);canvas.drawRoundRect(new RectF(r.left+stroke/2,r.top+stroke/2,r.right-stroke/2,r.bottom-stroke/2),radius,radius,paint);if(checked){Path mark=new Path();mark.moveTo(r.left+size*.24f,r.top+size*.53f);mark.lineTo(r.left+size*.43f,r.top+size*.70f);mark.lineTo(r.left+size*.78f,r.top+size*.31f);paint.setColor(WHITE);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(size*.11f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);canvas.drawPath(mark,paint);}}
+        @Override public int getIntrinsicWidth(){return size;} @Override public int getIntrinsicHeight(){return size;}
+        @Override public void setAlpha(int alpha){paint.setAlpha(alpha);} @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);}
+        @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
     }
     protected GradientDrawable bg(int color,int radius){
         GradientDrawable b=new GradientDrawable();b.setColor(color);b.setCornerRadius(dp(radius));
@@ -269,7 +310,7 @@ public abstract class FinanceUi extends FinanceHubController {
             if(choiceMode){
                 actions.addView(cancel,new LinearLayout.LayoutParams(-1,dp(60)));
             }else if(draftSave!=null){
-                cancel.setVisibility(View.GONE);
+                actions.removeView(cancel);
                 LinearLayout.LayoutParams draftParams=new LinearLayout.LayoutParams(0,dp(60),1);
                 Button draft=new Button(requireContext());draft.setText("Save draft");draft.setAllCaps(false);draft.setTextColor(INK);draft.setBackground(pillBackground(BUTTON_SAND));draft.setBackgroundTintList(android.content.res.ColorStateList.valueOf(BUTTON_SAND));actions.addView(draft,draftParams);
                 LinearLayout.LayoutParams primary=new LinearLayout.LayoutParams(0,dp(60),1);primary.leftMargin=dp(12);

@@ -79,7 +79,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         if(profile instanceof TextView)((TextView)profile).setText(new com.afrinuts.farmos.data.local.entity.UserEntity(sessionManager.getUserName(),null,null,null,null).getInitials());
         if(profile!=null)profile.setOnClickListener(v->showAccountMenu(profile));
         tabs=findViewById(R.id.tabLayout); fab=findViewById(R.id.fabAdd);
-        if(tabs!=null){tabs.setTabMode(TabLayout.MODE_FIXED);tabs.setTabGravity(TabLayout.GRAVITY_FILL);}
+        if(tabs!=null){tabs.setTabMode(TabLayout.MODE_FIXED);tabs.setTabGravity(TabLayout.GRAVITY_FILL);tabs.setBackground(bg(0xffefe8d8,30));}
         detailPane=findViewById(R.id.detailContainer);
         financeScroll=findViewById(R.id.financeScroll);
         content=findViewById(R.id.financeScreenContent);

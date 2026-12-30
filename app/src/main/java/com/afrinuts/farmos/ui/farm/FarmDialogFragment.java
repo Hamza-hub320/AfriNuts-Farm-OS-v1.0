@@ -189,6 +189,8 @@ public abstract class FarmDialogFragment extends DialogFragment {
             scrollContent.setFillViewport(false);
             scrollContent.setVerticalScrollBarEnabled(false);
             scrollContent.setScrollY(0);
+            scrollContent.setPadding(0,Math.round(8*density),0,Math.round(16*density));
+            scrollContent.setClipToPadding(false);
             body.addView(scrollContent, new android.widget.LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         } else {
