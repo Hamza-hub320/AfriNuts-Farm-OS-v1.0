@@ -181,7 +181,7 @@ public final class ExpensesScreen {
                     LinearLayout amountCol=new LinearLayout(h);amountCol.setGravity(Gravity.RIGHT);amountCol.setOrientation(LinearLayout.VERTICAL);LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-2,-2);ap.leftMargin=h.dp(10);card.addView(amountCol,ap);
                     TextView amount=h.label(FinanceDisplay.money(e.amountTtc),16,FinanceHubState.INK,true);amount.setText(expenseCardAmount(FinanceDisplay.money(e.amountTtc)));amount.setGravity(Gravity.RIGHT);amountCol.addView(amount);
                     String stateValue=e.state;if("APPROVED".equals(e.state)){long paid=finalPaidByExpense.getOrDefault(e.id,0L);stateValue=paid==0?"Approved unpaid":paid>=e.amountTtc?"Paid":"Partially paid";}
-                    TextView state=h.label(stateValue,12,FinanceHubState.GREEN,true);state.setGravity(Gravity.RIGHT);state.setBackground(h.bg(0xffe2f0e8,24));state.setPadding(h.dp(9),h.dp(4),h.dp(9),h.dp(4));amountCol.addView(state);
+                    TextView state=h.label(stateValue,12,FinanceHubState.GREEN,true);state.setGravity(Gravity.CENTER);state.setSingleLine(true);state.setMinWidth(0);state.setMinimumWidth(0);state.setBackground(h.bg(0xffe2f0e8,24));state.setPadding(h.dp(9),h.dp(4),h.dp(9),h.dp(4));amountCol.addView(state,new LinearLayout.LayoutParams(-2,-2));
                     if(e.simulation){TextView sim=h.label("SIM",11,0xff805d11,true);sim.setBackground(h.bg(0xfff4e8c9,22));sim.setPadding(h.dp(8),h.dp(3),h.dp(8),h.dp(3));amountCol.addView(sim);}
                     card.setOnClickListener(v->detail(h,e,cat));
                 }
