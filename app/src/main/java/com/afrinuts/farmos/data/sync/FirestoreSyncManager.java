@@ -27,6 +27,7 @@ import com.afrinuts.farmos.data.local.entity.ExpenseEntity;
 import com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity;
 import com.afrinuts.farmos.data.local.entity.ExpensePaymentEntity;
 import com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity;
+import com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity;
 import com.afrinuts.farmos.data.local.entity.SyncEntity;
 import com.afrinuts.farmos.data.local.entity.FarmEntity;
 import com.afrinuts.farmos.data.local.entity.PhotoEntity;
@@ -87,6 +88,7 @@ public class FirestoreSyncManager {
     private ListenerRegistration expenseRecordsListener;
     private ListenerRegistration expensePaymentsListener;
     private ListenerRegistration expenseCategoriesListener;
+    private ListenerRegistration recurringTemplatesListener;
     private ListenerRegistration revenuesListener;
     private ListenerRegistration tasksListener;
     private ListenerRegistration photosListener;
@@ -186,6 +188,7 @@ public class FirestoreSyncManager {
         if (canReadFinanceExpenseCollections(capacity)) {
             listenToExpenseRecords(financeChief, currentUserUid);
             listenToExpenseCategories();
+            listenToRecurringTemplates(financeChief, capacity);
             if (financeChief) listenToExpensePayments();
             if (!financeChief) requeueUnsyncedExpenseRecords(currentUserUid);
         }
@@ -363,6 +366,7 @@ public class FirestoreSyncManager {
         if (expenseRecordsListener != null) expenseRecordsListener.remove();
         if (expensePaymentsListener != null) expensePaymentsListener.remove();
         if (expenseCategoriesListener != null) expenseCategoriesListener.remove();
+        if (recurringTemplatesListener != null) recurringTemplatesListener.remove();
         if (revenuesListener != null) revenuesListener.remove();
         if (tasksListener != null) tasksListener.remove();
         if (photosListener != null) photosListener.remove();
@@ -490,6 +494,46 @@ public class FirestoreSyncManager {
             executor.execute(()->{boolean changed=false;for(DocumentChange dc:snapshots.getDocumentChanges()){if(dc.getType()==DocumentChange.Type.REMOVED){Log.w(TAG,"Ignoring REMOVED expense_category event: "+dc.getDocument().getId());continue;}ExpenseCategoryEntity remote=ExpenseFirestoreMapper.category(dc.getDocument(),farm);if(remote==null)continue;database.expenseCategoryDao().saveAll(Collections.singletonList(remote));changed=true;}if(changed)ExpensesScreen.refreshVisible(farm);});
         });
     }
+
+    /** Chiefs manage the collection; scoped recorders download only their role's templates. */
+    private void listenToRecurringTemplates(boolean chief, String capacity) {
+        Query query = db.collection(COLLECTION_FARMS).document(farmId).collection("recurring_expenses");
+        if (!chief) query = query.whereEqualTo("recorderCapacity", capacity);
+        final long farm = expenseFarmId();
+        recurringTemplatesListener = query.addSnapshotListener((snapshots, error) -> {
+            if (error != null) { Log.e(TAG, "Recurring-template listener failed", error); return; }
+            if (snapshots == null) return;
+            executor.execute(() -> {
+                for (DocumentChange change : snapshots.getDocumentChanges()) {
+                    DocumentSnapshot doc = change.getDocument();
+                    if (change.getType() == DocumentChange.Type.REMOVED) continue;
+                    RecurringTemplateEntity row = recurringTemplate(doc, farm);
+                    if (row != null) database.recurringTemplateDao().save(row);
+                }
+            });
+        });
+    }
+
+    private RecurringTemplateEntity recurringTemplate(DocumentSnapshot doc, long farm) {
+        try {
+            String capacity = doc.getString("recorderCapacity");
+            if (capacity == null || !java.util.Arrays.asList("CEO", "CFO", "COMMERCIAL_DIRECTOR", "COMPLIANCE_HR", "FARM_DIRECTOR", "NDC_MANAGER").contains(capacity)) return null;
+            RecurringTemplateEntity row = new RecurringTemplateEntity();
+            row.id = doc.getId(); row.farmId = farm;
+            row.title = value(doc, "title"); row.categoryKey = value(doc, "categoryKey"); row.payeeName = value(doc, "payeeName");
+            row.guideAmount = longValue(doc, "guideAmount"); row.guideNote = value(doc, "guideNote"); row.frequency = value(doc, "frequency");
+            row.firstDueDate = value(doc, "firstDueDate"); row.nextDueDate = value(doc, "nextDueDate"); row.endDate = value(doc, "endDate");
+            row.recorderCapacity = capacity; row.allocation = value(doc, "allocation"); row.evidenceRequired = Boolean.TRUE.equals(doc.getBoolean("evidenceRequired"));
+            row.contractAttachment = value(doc, "contractAttachment"); row.authorisationRef = value(doc, "authorisationRef"); row.status = value(doc, "status");
+            Object history = doc.get("history"); row.historyJson = history instanceof List ? new com.google.gson.Gson().toJson(history) : "[]";
+            row.lastDraftDueDate = value(doc, "lastDraftDueDate"); row.createdAt = longValue(doc, "createdAt"); row.updatedAt = longValue(doc, "updatedAt");
+            row.createdByUid = value(doc, "createdByUid"); row.updatedByUid = value(doc, "updatedByUid"); row.synced = true;
+            return row;
+        } catch (Exception error) { Log.w(TAG, "Ignoring malformed recurring template " + doc.getId(), error); return null; }
+    }
+
+    private static String value(DocumentSnapshot doc, String field) { String value = doc.getString(field); return value == null ? "" : value; }
+    private static long longValue(DocumentSnapshot doc, String field) { Long value = doc.getLong(field); return value == null ? 0 : value; }
 
     private void maybeRequeueMissingExpenseFields(DocumentSnapshot doc,ExpenseRecordEntity remote,String uid,long farm){
         if(uid.isEmpty()||!uid.equals(remote.recorderUid))return;

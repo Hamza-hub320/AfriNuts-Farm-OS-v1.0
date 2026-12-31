@@ -425,6 +425,66 @@ service cloud.firestore {
         || (financeScopedCapacity('FARM_DIRECTOR') && category in ['FARM_INPUTS','CASUAL_LABOUR','FUEL_LUBRICANTS','MAINTENANCE_REPAIRS','TRANSPORT_IN','UTILITIES'])
         || (financeScopedCapacity('NDC_MANAGER') && category in ['TRANSPORT_IN','BAGS_PACKAGING','STORAGE','MAINTENANCE_REPAIRS','FUEL_LUBRICANTS','SECURITY','UTILITIES']);
     }
+    function recurringCapacityForCurrentUser(capacity) {
+      return (capacity == 'CEO' && hasRole('CEO'))
+        || (capacity == 'CFO' && financeCfo())
+        || (capacity == 'COMMERCIAL_DIRECTOR' && financeCommercial())
+        || (capacity in ['COMPLIANCE_HR','FARM_DIRECTOR','NDC_MANAGER'] && financeScopedCapacity(capacity));
+    }
+    function recurringCategoryAllows(farmId, categoryKey, capacity) {
+      let category = get(/databases/$(database)/documents/farms/$(farmId)/expense_categories/$(categoryKey)).data;
+      return recurringCapacityForCurrentUser(capacity)
+        && category.get('active', true) == true
+        && category.get('recorderScopes', []) is list
+        && category.get('recorderScopes', []).hasAny([capacity]);
+    }
+    function recurringTemplateShape(d, farmId, id) {
+      return d.keys().hasOnly(['id','farmId','title','categoryKey','payeeName','guideAmount','guideNote','frequency',
+          'firstDueDate','nextDueDate','endDate','recorderCapacity','allocation','evidenceRequired','contractAttachment',
+          'authorisationRef','status','history','lastDraftDueDate','createdAt','updatedAt','createdByUid','updatedByUid'])
+        && d.get('id','') == id && d.get('farmId',0) == int(farmId)
+        && d.get('title','') is string && d.title.size() > 0
+        && d.get('categoryKey','') is string && d.categoryKey.size() > 0
+        && d.get('payeeName','') is string && d.payeeName.size() > 0
+        && d.get('guideAmount',0) is int && d.guideAmount > 0
+        && (d.guideAmount <= 50000 || (d.get('authorisationRef','') is string && d.authorisationRef.size() > 0))
+        && d.get('guideNote','') is string
+        && d.get('frequency','') in ['Weekly','Every 2 weeks','Monthly','Every 2 months','Quarterly','Every 6 months','Yearly']
+        && d.get('firstDueDate','') is string && d.firstDueDate.size() == 10
+        && d.get('nextDueDate','') is string && d.nextDueDate.size() == 10
+        && d.get('endDate','') is string
+        && d.get('recorderCapacity','') in ['CEO','CFO','COMMERCIAL_DIRECTOR','COMPLIANCE_HR','FARM_DIRECTOR','NDC_MANAGER']
+        && d.get('allocation','') is string
+        && d.get('evidenceRequired',false) is bool
+        && d.get('contractAttachment','') is string
+        && d.get('authorisationRef','') is string
+        && d.get('history',[]) is list
+        && d.get('status','') in ['ACTIVE','PAUSED','ENDED']
+        && d.get('createdAt',0) is int && d.get('updatedAt',0) is int;
+    }
+    function recurringTemplateRoleAllowed(farmId, data) {
+      return data.get('recorderCapacity','') in ['CEO','CFO']
+        || recurringCategoryAllows(farmId, data.get('categoryKey',''), data.get('recorderCapacity',''));
+    }
+    function recurringTemplateEditRoleAllowed(farmId) {
+      let d = request.resource.data;
+      return recurringTemplateRoleAllowed(farmId, d)
+        || (d.get('recorderCapacity','') == resource.data.get('recorderCapacity','')
+          && d.get('categoryKey','') == resource.data.get('categoryKey',''));
+    }
+    function recurringHolderAdvance(farmId) {
+      let d = request.resource.data;
+      let oldHistory = resource.data.get('history', []);
+      let newHistory = d.get('history', []);
+      return financeMember(farmId)
+        && recurringCapacityForCurrentUser(resource.data.get('recorderCapacity',''))
+        && d.get('recorderCapacity','') == resource.data.get('recorderCapacity','')
+        && d.diff(resource.data).affectedKeys().hasOnly(['lastDraftDueDate','updatedAt','history'])
+        && d.get('lastDraftDueDate','') is string
+        && d.lastDraftDueDate > resource.data.get('lastDraftDueDate','')
+        && newHistory is list && newHistory.size() == oldHistory.size() + 1
+        && newHistory.hasAll(oldHistory);
+    }
     function expenseRecordShape(d) {
       return d.get('id','') is string && d.get('farmId',0) is int
         && d.get('categoryKey','') is string && d.get('accountCode','') is string
@@ -1025,6 +1085,34 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reversedById','updatedAt','history'])
           );
         allow delete: if false;
+      }
+      match /recurring_expenses/{templateId} {
+        allow read: if financeMember(farmId) && (financeChief()
+          || (resource.data.get('recorderCapacity','') == 'COMMERCIAL_DIRECTOR' && financeCommercial())
+          || financeScopedCapacity(resource.data.get('recorderCapacity',''))
+          || (resource.data.get('recorderCapacity','') == 'CFO' && financeCfo())
+          || (resource.data.get('recorderCapacity','') == 'CEO' && hasRole('CEO')));
+        allow create: if financeMember(farmId) && financeChief()
+          && recurringTemplateShape(request.resource.data, farmId, templateId)
+          && recurringTemplateRoleAllowed(farmId, request.resource.data)
+          && request.resource.data.get('createdByUid','') == request.auth.uid
+          && request.resource.data.get('updatedByUid','') == request.auth.uid;
+        allow update: if financeMember(farmId) && (
+          (financeChief() && recurringTemplateShape(request.resource.data, farmId, templateId)
+            && recurringTemplateEditRoleAllowed(farmId)
+            && request.resource.data.get('createdByUid','') == resource.data.get('createdByUid','')
+            && request.resource.data.get('updatedByUid','') == request.auth.uid)
+          || recurringHolderAdvance(farmId));
+        allow delete: if false;
+      }
+      match /recurring_template_audit/{auditId} {
+        allow read: if financeMember(farmId) && financeChief();
+        allow create: if financeMember(farmId) && financeChief()
+          && request.resource.data.get('id','') == auditId
+          && request.resource.data.get('changedByUid','') == request.auth.uid
+          && request.resource.data.get('recorderCapacityBefore','') is string
+          && request.resource.data.get('recorderCapacityAfter','') is string;
+        allow update, delete: if false;
       }
       match /expense_payments/{paymentId} {
         allow read: if financeMember(farmId) && financeChief();

@@ -19,6 +19,7 @@ import com.afrinuts.farmos.data.local.dao.ExpenseDao;
 import com.afrinuts.farmos.data.local.dao.ExpenseRecordDao;
 import com.afrinuts.farmos.data.local.dao.ExpensePaymentDao;
 import com.afrinuts.farmos.data.local.dao.ExpenseCategoryDao;
+import com.afrinuts.farmos.data.local.dao.RecurringTemplateDao;
 import com.afrinuts.farmos.data.local.dao.FarmDao;
 import com.afrinuts.farmos.data.local.dao.InspectionDao;
 import com.afrinuts.farmos.data.local.dao.OrganicInputDao;
@@ -50,6 +51,7 @@ import com.afrinuts.farmos.data.local.entity.ExpenseEntity;
 import com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity;
 import com.afrinuts.farmos.data.local.entity.ExpensePaymentEntity;
 import com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity;
+import com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity;
 import com.afrinuts.farmos.data.local.entity.FarmEntity;
 import com.afrinuts.farmos.data.local.entity.InspectionEntity;
 import com.afrinuts.farmos.data.local.entity.OrganicInputEntity;
@@ -92,6 +94,7 @@ import com.afrinuts.farmos.data.local.entity.WarehousePartEntity;
                 ExpenseRecordEntity.class,
                 ExpensePaymentEntity.class,
                 ExpenseCategoryEntity.class,
+                RecurringTemplateEntity.class,
                 RevenueEntity.class,
                 TaskEntity.class,
                 TaskAssignmentHistoryEntity.class,
@@ -132,7 +135,7 @@ import com.afrinuts.farmos.data.local.entity.WarehousePartEntity;
                 com.afrinuts.farmos.data.local.entity.WarehouseProcessingPickEntity.class,
 
         },
-        version = 84,
+        version = 85,
         exportSchema = true
 )
 @TypeConverters({Converters.class})
@@ -147,6 +150,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract ExpenseRecordDao expenseRecordDao();
     public abstract ExpensePaymentDao expensePaymentDao();
     public abstract ExpenseCategoryDao expenseCategoryDao();
+    public abstract RecurringTemplateDao recurringTemplateDao();
 
     public abstract RevenueDao revenueDao();
 
@@ -267,7 +271,7 @@ public abstract class AppDatabase extends RoomDatabase {
                                     new Migration64To65(),
                                     new Migration65To66(),
                                     new Migration66To67(),
-                                    new Migration67To68(), new Migration68To69(), new Migration69To70(), new Migration70To71(), new Migration71To72(), new Migration72To73(), new Migration73To74(), new Migration74To75(), new Migration75To76(), new Migration76To77(), new Migration77To78(), new Migration78To79(), new Migration79To80(), new Migration80To81(), new Migration81To82(), new Migration82To83(), new Migration83To84()
+                                    new Migration67To68(), new Migration68To69(), new Migration69To70(), new Migration70To71(), new Migration71To72(), new Migration72To73(), new Migration73To74(), new Migration74To75(), new Migration75To76(), new Migration76To77(), new Migration77To78(), new Migration78To79(), new Migration79To80(), new Migration80To81(), new Migration81To82(), new Migration82To83(), new Migration83To84(), new Migration84To85()
 
                             )
                             .build();
