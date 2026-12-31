@@ -95,6 +95,7 @@ public abstract class FinanceAuditScreen extends WhoOwesWhomScreen {
             chip.setOnClickListener(v->{auditFilter=name;render();});chips.addView(chip);
         }
         target.addView(chips);
+        if(chief())addExpensePolicyAudit(target);
         if(selectedId!=null&&!("COMMERCIAL_DIRECTOR".equals(capacity))){
             TextView scope=label("Sale: "+selectedId+"  ·  Show all",13,GREEN,true);
             scope.setOnClickListener(v->{auditSaleId=null;auditFilter="All";render();});target.addView(scope);
@@ -120,6 +121,12 @@ public abstract class FinanceAuditScreen extends WhoOwesWhomScreen {
         }
         if(events.isEmpty())card.addView(label("No audit events match this view.",15,MUTED,false));
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(10);target.addView(card,cp);
+    }
+
+    private void addExpensePolicyAudit(LinearLayout target){
+        TextView heading=label("EXPENSE POLICY CHANGES",13,MUTED,true);LinearLayout.LayoutParams headingLp=new LinearLayout.LayoutParams(-1,-2);headingLp.topMargin=dp(16);target.addView(heading,headingLp);
+        LinearLayout card=detailCard();LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);cardLp.topMargin=dp(8);target.addView(card,cardLp);card.addView(label("Loading policy changes…",14,MUTED,false));
+        new Thread(()->{List<com.google.firebase.firestore.DocumentSnapshot> rows=new ArrayList<>();String failure="";try{com.google.firebase.firestore.QuerySnapshot snap=com.google.android.gms.tasks.Tasks.await(com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farm)).collection("expense_policy_audit").orderBy("changedAt",com.google.firebase.firestore.Query.Direction.DESCENDING).limit(30).get(),15,java.util.concurrent.TimeUnit.SECONDS);rows=snap.getDocuments();}catch(Exception e){failure="Could not load expense policy changes.";}List<com.google.firebase.firestore.DocumentSnapshot> result=rows;String error=failure;runOnUiThread(()->{if(isFinishing())return;card.removeAllViews();if(!error.isEmpty()){card.addView(label(error,14,MUTED,false));return;}if(result.isEmpty()){card.addView(label("No expense policy changes yet.",14,MUTED,false));return;}for(int i=0;i<result.size();i++){com.google.firebase.firestore.DocumentSnapshot row=result.get(i);if(i>0){View divider=new View(this);divider.setBackgroundColor(0xffe4dac5);card.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}String targetName=row.getString("target");if(targetName==null)targetName="Expense policy";String kind=row.getString("type");String old=row.getString("oldValue"),next=row.getString("newValue");String actor=row.getString("changedByName");Long at=row.getLong("changedAt");LinearLayout line=row();line.setGravity(Gravity.TOP);line.setPadding(0,dp(11),0,dp(11));ImageView glyph=new ImageView(this);glyph.setImageResource(R.drawable.ic_audit_document);glyph.setColorFilter(GREEN);glyph.setBackground(bg(0xffdcece2,12));glyph.setPadding(dp(9),dp(9),dp(9),dp(9));line.addView(glyph,dp(38),dp(38));LinearLayout copy=column();copy.setPadding(dp(12),0,0,0);copy.addView(label(targetName+(kind==null?"":" · "+kind),15,INK,true));if(old!=null||next!=null)copy.addView(label((old==null?"":old)+" → "+(next==null?"":next),14,MUTED,false));String actorLine=(actor==null?"Chief":actor)+(at==null?"":" · "+new SimpleDateFormat("d MMM yyyy · HH:mm",Locale.ENGLISH).format(new Date(at)));copy.addView(label(actorLine,13,MUTED,false));line.addView(copy,new LinearLayout.LayoutParams(0,-2,1));card.addView(line);}});},"expense-policy-audit-load").start();
     }
     protected void auditRow(LinearLayout card,JsonObject event,JsonObject sale){
         String kind=FinanceState.str(event,"kind"),category=auditCategory(kind);

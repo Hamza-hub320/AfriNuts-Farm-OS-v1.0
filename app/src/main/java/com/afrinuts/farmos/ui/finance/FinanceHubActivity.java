@@ -31,6 +31,7 @@ import java.util.*;
 public class FinanceHubActivity extends FinanceOverviewScreen {
     TextView paymentEvidenceStatus;
     boolean approvalsQueueOpen;
+    boolean expenseCategoriesOpen;
     private com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity receiptExpenseTarget;
 
     void pickExpenseReceipt(com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity expense,TextView button){
@@ -118,7 +119,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         tabs.post(this::configureTabSizing);
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
             public void onTabSelected(TabLayout.Tab t){
-                if(!"EXPENSES".equals(keys[t.getPosition()]))approvalsQueueOpen=false;
+                if(!"EXPENSES".equals(keys[t.getPosition()])){approvalsQueueOpen=false;expenseCategoriesOpen=false;}
                 if(!"FINANCE_AUDIT".equals(keys[t.getPosition()])){auditSaleId=null;auditFilter="All";}
                 styleTabs(t.getPosition());
                 render();
@@ -287,6 +288,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         int pos=Math.max(0,tabs.getSelectedTabPosition());
         String key=keys[Math.min(pos,keys.length-1)];
         boolean approvalsQueuePage="EXPENSES".equals(key)&&approvalsQueueOpen;
+        boolean expenseCategoriesPage="EXPENSES".equals(key)&&expenseCategoriesOpen;
         int screenShell=financeScreenShell(key,accountingRoute);
         financeScroll.removeAllViews();
         content=(LinearLayout)getLayoutInflater().inflate(screenShell,financeScroll,false);
@@ -312,7 +314,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         boolean chartPage="ACCOUNTING".equals(key)&&"CHART".equals(accountingRoute);
         if(chartSticky!=null)chartSticky.setVisibility(chartPage?View.VISIBLE:View.GONE);
         content.setPadding(0,dp(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||chartPage?0:12),0,dp(84));
-        boolean add=("EXPENSES".equals(key)&&!approvalsQueuePage)||((key.equals("OVERVIEW")||key.equals("SALE_PAYMENTS")||("ACCOUNTING".equals(key)&&("CHART".equals(accountingRoute)||"JOURNALS".equals(accountingRoute))))&&chief());
+        boolean add=("EXPENSES".equals(key)&&!approvalsQueuePage&&!expenseCategoriesPage)||((key.equals("OVERVIEW")||key.equals("SALE_PAYMENTS")||("ACCOUNTING".equals(key)&&("CHART".equals(accountingRoute)||"JOURNALS".equals(accountingRoute))))&&chief());
         fab.setVisibility(add?View.VISIBLE:View.GONE);
         fab.setContentDescription("EXPENSES".equals(key)?"Record expense":"ACCOUNTING".equals(key)?("CHART".equals(accountingRoute)?"Add account":"Add journal entry"):"Record receipt");
         fab.setOnClickListener(v->{if("EXPENSES".equals(key))ExpensesScreen.showRecord(this);else if("ACCOUNTING".equals(key)){if("CHART".equals(accountingRoute))newAccountDialog();else manualJournalDialog();}else receiptDialog(null);});
@@ -323,7 +325,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         }
         if(key.equals("OVERVIEW"))overview();
         else if(key.equals("SALE_PAYMENTS"))salesList();
-        else if(key.equals("EXPENSES")){if(approvalsQueuePage)ApprovalsQueueScreen.render(this);else ExpensesScreen.render(this);}
+        else if(key.equals("EXPENSES")){if(approvalsQueuePage)ApprovalsQueueScreen.render(this);else if(expenseCategoriesPage)ExpenseCategoriesScreen.render(this);else ExpensesScreen.render(this);}
         else if(key.equals("ACCOUNTING"))accountingScreen();
         else auditList(null,content);
         String link=getIntent().getStringExtra(EXTRA_FINANCE_SALE_ID);

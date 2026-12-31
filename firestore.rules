@@ -1040,6 +1040,24 @@ service cloud.firestore {
         allow create, update: if financeMember(farmId) && financeChief();
         allow delete: if false;
       }
+      match /expense_settings/{settingId} {
+        allow read: if financeMember(farmId) && financeChief();
+        allow create, update: if financeMember(farmId) && financeChief()
+          && settingId == 'policy'
+          && request.resource.data.get('receipt',25000) is int
+          && request.resource.data.get('supplier',100000) is int
+          && request.resource.data.get('auto',50000) is int
+          && request.resource.data.get('single',500000) is int
+          && request.resource.data.get('capital',500000) is int;
+        allow delete: if false;
+      }
+      match /expense_policy_audit/{auditId} {
+        allow read: if financeMember(farmId) && financeChief();
+        allow create: if financeMember(farmId) && financeChief()
+          && request.resource.data.get('id','') == auditId
+          && request.resource.data.get('changedBy','') == request.auth.uid;
+        allow update, delete: if false;
+      }
       match /expense_sequences/{year} {
         allow read: if financeMember(farmId) && financeChief();
         allow create, update: if financeMember(farmId) && financeChief()

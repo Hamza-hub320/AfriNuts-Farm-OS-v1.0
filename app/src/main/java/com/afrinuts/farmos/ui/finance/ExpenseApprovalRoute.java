@@ -17,27 +17,31 @@ public final class ExpenseApprovalRoute {
     private ExpenseApprovalRoute() {}
 
     public static Route classify(long amount,boolean noReceipt,boolean hasReceipt,boolean receiptVerified,String category,boolean founderReimbursement,JsonArray approvals) {
-        return classify(amount,noReceipt,hasReceipt,receiptVerified,category,founderReimbursement,approvals,true);
+        return classify(amount,noReceipt,hasReceipt,receiptVerified,category,founderReimbursement,approvals,true,new ExpensePolicy.Settings());
     }
 
-    private static Route classify(long amount,boolean noReceipt,boolean hasReceipt,boolean receiptVerified,String category,boolean founderReimbursement,JsonArray approvals,boolean autoApprovalEnabled) {
+    public static Route classify(long amount,boolean noReceipt,boolean hasReceipt,boolean receiptVerified,String category,boolean founderReimbursement,JsonArray approvals,ExpensePolicy.Settings settings){return classify(amount,noReceipt,hasReceipt,receiptVerified,category,founderReimbursement,approvals,true,settings);}
+
+    private static Route classify(long amount,boolean noReceipt,boolean hasReceipt,boolean receiptVerified,String category,boolean founderReimbursement,JsonArray approvals,boolean autoApprovalEnabled,ExpensePolicy.Settings settings) {
         String key=category==null?"":category.toUpperCase(java.util.Locale.ROOT);
         boolean excluded="OTHER".equals(key)||founderReimbursement||key.contains("FOUNDER")||key.contains("REIMBURSE");
-        if(amount>500000){
+        if(amount>settings.single){
             boolean hasApproval=false;if(approvals!=null)for(JsonElement item:approvals)if(item.isJsonObject()){JsonObject event=item.getAsJsonObject();String action=event.has("action")&&!event.get("action").isJsonNull()?event.get("action").getAsString():"";if(action.isEmpty()||"APPROVED".equals(action)){hasApproval=true;break;}}
             String copy=hasApproval?"1 of 2 approvals — waiting for the other chief.":"Above 500,000 FCFA — Hamza and Sekou both approve.";
             return new Route(Kind.DUAL,copy,false);
         }
         if(excluded)return new Route(Kind.EXCLUDED_CATEGORY,"Waiting for one chief — "+(founderReimbursement||key.contains("FOUNDER")||key.contains("REIMBURSE")?"founder reimbursement":"Other category")+" is never auto-approved.",false);
         if(noReceipt||!hasReceipt)return new Route(Kind.NO_RECEIPT,"Waiting for one chief — no-receipt expenses are never auto-approved, even under 50,000 FCFA.",false);
-        if(amount>50000)return new Route(Kind.SINGLE,com.afrinuts.farmos.utils.FinanceDisplay.money(amount)+" is above the 50,000 auto limit — one chief approves, never the recorder.",false);
+        if(amount>settings.auto)return new Route(Kind.SINGLE,com.afrinuts.farmos.utils.FinanceDisplay.money(amount)+" is above the "+com.afrinuts.farmos.utils.FinanceDisplay.money(settings.auto)+" auto limit — one chief approves, never the recorder.",false);
         if(!receiptVerified){String copy=autoApprovalEnabled?"Receipt not verified — the recorder must retry or re-attach it; the auto-approval check runs after verification.":"Receipt not verified — the recorder must retry or re-attach it. This predates auto-approval, so a chief decision is needed after verification.";return new Route(Kind.RECEIPT_PENDING,copy,false);}
         if(!autoApprovalEnabled)return new Route(Kind.SINGLE,"Auto-approval was not enabled when this expense was submitted — one chief must decide.",false);
-        return new Route(Kind.AUTO,"At or below 50,000 FCFA with receipt — auto-approval, then daily chief review.",true);
+        return new Route(Kind.AUTO,"At or below "+com.afrinuts.farmos.utils.FinanceDisplay.money(settings.auto)+" FCFA with receipt — auto-approval, then daily chief review.",true);
     }
 
     public static Route forExpense(ExpenseRecordEntity e,boolean verified,JsonArray approvals){
-        return classify(e.amountTtc,e.noReceiptDeclared,e.attachmentRefsJson!=null&&!e.attachmentRefsJson.trim().isEmpty()&&!"[]".equals(e.attachmentRefsJson),verified,e.categoryKey,"FOUNDER_REIMBURSEMENT".equalsIgnoreCase(e.categoryKey),approvals,"E2".equals(e.autoApprovalRuleVersion));
+        ExpensePolicy.Settings settings=ExpensePolicy.Settings.parse(e.autoApprovalRuleVersion);
+        boolean automatic=e.autoApprovalRuleVersion!=null&&e.autoApprovalRuleVersion.startsWith("E2");
+        return classify(e.amountTtc,e.noReceiptDeclared,e.attachmentRefsJson!=null&&!e.attachmentRefsJson.trim().isEmpty()&&!"[]".equals(e.attachmentRefsJson),verified,e.categoryKey,"FOUNDER_REIMBURSEMENT".equalsIgnoreCase(e.categoryKey),approvals,automatic,settings);
     }
 
     public static String queueSummary(java.util.List<ExpenseRecordEntity> rows,java.util.Map<String,Boolean> verified){

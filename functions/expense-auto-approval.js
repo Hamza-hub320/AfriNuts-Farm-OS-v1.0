@@ -1,10 +1,15 @@
 const crypto=require('node:crypto');
 
-function hasSubmissionMarker(row){return row?.autoApprovalRuleVersion==='E2';}
+function policy(row){
+  const defaults={receipt:25000,supplier:100000,auto:50000,single:500000,capital:500000};
+  for(const part of String(row?.autoApprovalRuleVersion||'').split('|').slice(1)){const [key,raw]=part.split('=');const value=Number(raw);if(Number.isSafeInteger(value)&&value>=0){if(key==='r')defaults.receipt=value;else if(key==='p')defaults.supplier=value;else if(key==='a')defaults.auto=value;else if(key==='s')defaults.single=value;else if(key==='c')defaults.capital=value;}}
+  return defaults;
+}
+function hasSubmissionMarker(row){return String(row?.autoApprovalRuleVersion||'').startsWith('E2');}
 function eligible(row){
   const category=String(row?.categoryKey||'').toUpperCase();
   return row?.state==='SUBMITTED'&&hasSubmissionMarker(row)&&Number.isInteger(row.amountTtc)
-    &&row.amountTtc>0&&row.amountTtc<=50000&&!row.noReceiptDeclared
+    &&row.amountTtc>0&&row.amountTtc<=policy(row).auto&&!row.noReceiptDeclared
     &&category!=='OTHER'&&!category.includes('FOUNDER')&&!category.includes('REIMBURSE');
 }
 function uuidFor(name){
@@ -32,7 +37,7 @@ function refusalReason(row){
   if(row.state!=='SUBMITTED')return `state_${String(row.state||'unknown').toLowerCase()}`;
   if(!hasSubmissionMarker(row))return 'pre_marker_submission';
   if(!Number.isInteger(row.amountTtc)||row.amountTtc<=0)return 'invalid_amount';
-  if(row.amountTtc>50000)return 'above_auto_limit';
+  if(row.amountTtc>policy(row).auto)return 'above_auto_limit';
   if(row.noReceiptDeclared)return 'no_receipt_declared';
   const category=String(row.categoryKey||'').toUpperCase();
   if(category==='OTHER'||category.includes('FOUNDER')||category.includes('REIMBURSE'))return 'excluded_category';
@@ -41,10 +46,10 @@ function refusalReason(row){
 }
 function route(row,receiptVerified){
   const category=String(row?.categoryKey||'').toUpperCase();
-  if(Number(row?.amountTtc)>500000)return 'DUAL';
+  if(Number(row?.amountTtc)>policy(row).single)return 'DUAL';
   if(category==='OTHER'||category.includes('FOUNDER')||category.includes('REIMBURSE'))return 'EXCLUDED_CATEGORY';
   if(row?.noReceiptDeclared||!Array.isArray(row?.attachmentRefs)||row.attachmentRefs.length===0)return 'NO_RECEIPT';
-  if(Number(row?.amountTtc)>50000)return 'SINGLE';
+  if(Number(row?.amountTtc)>policy(row).auto)return 'SINGLE';
   return receiptVerified?'AUTO':'RECEIPT_PENDING';
 }
 async function verifiedPaths(bucket,row,farmId,expenseId){
@@ -131,4 +136,4 @@ async function autoApproveExpense({db,bucket,farmId,expenseId,at=Date.now()}){
   if(!result){const latest=await recordRef.get();console.info('Expense auto-approval held',{expenseId:String(expenseId),reason:refusalReason(latest.exists?latest.data():null)||'state_changed_during_check'});}
   return result;
 }
-module.exports={hasSubmissionMarker,eligible,route,attachmentPaths,verifiedPaths,refusalReason,uuidFor,autoApproveExpense};
+module.exports={hasSubmissionMarker,eligible,route,attachmentPaths,verifiedPaths,refusalReason,uuidFor,autoApproveExpense,policy};
