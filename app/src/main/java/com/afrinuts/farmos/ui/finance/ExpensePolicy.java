@@ -10,17 +10,18 @@ import java.util.List;
 public final class ExpensePolicy {
     public static final class Category {
         public final String key, name, account;
-        public final boolean evidence, lot;
+        public final boolean evidence, lot, autoApproval;
         public final String[] scopes;
         public final boolean active;
         Category(String key,String name,String account,boolean evidence,boolean lot,String...scopes){
             this(key,name,account,evidence,lot,true,scopes);
         }
         Category(String key,String name,String account,boolean evidence,boolean lot,boolean active,String...scopes){
-            this.key=key;this.name=name;this.account=account;this.evidence=evidence;this.lot=lot;this.active=active;this.scopes=scopes;
+            this(key,name,account,evidence,lot,active,!"OTHER".equals(key),scopes);
         }
+        Category(String key,String name,String account,boolean evidence,boolean lot,boolean active,boolean autoApproval,String...scopes){this.key=key;this.name=name;this.account=account;this.evidence=evidence;this.lot=lot;this.active=active;this.autoApproval=autoApproval;this.scopes=scopes;}
         public String display(){return name+" · "+account;}
-        public ExpenseCategoryEntity entity(long farm,int order){ExpenseCategoryEntity e=new ExpenseCategoryEntity();e.key=key;e.farmId=farm;e.name=name;e.accountCode=account;e.evidenceRequired=evidence;e.lotAllocatable=lot;e.sortOrder=order;e.recorderScopesJson=new com.google.gson.Gson().toJson(Arrays.asList(scopes));return e;}
+        public ExpenseCategoryEntity entity(long farm,int order){ExpenseCategoryEntity e=new ExpenseCategoryEntity();e.key=key;e.farmId=farm;e.name=name;e.accountCode=account;e.evidenceRequired=evidence;e.lotAllocatable=lot;e.autoApprovalEnabled=autoApproval;e.sortOrder=order;e.recorderScopesJson=new com.google.gson.Gson().toJson(Arrays.asList(scopes));return e;}
     }
     public static final class Settings {
         public long receipt=25_000, supplier=100_000, auto=50_000, single=500_000, capital=500_000;
@@ -56,7 +57,7 @@ public final class ExpensePolicy {
     private ExpensePolicy(){}
     public static List<Category> categories(){return CATEGORIES;}
     public static List<Category> forCapacity(String capacity){List<Category> out=new ArrayList<>();for(Category c:CATEGORIES)if(c.active&&(capacity.equals("CEO")||capacity.equals("CFO")||Arrays.asList(c.scopes).contains(capacity)))out.add(c);return out;}
-    public static List<Category> forCapacity(com.afrinuts.farmos.data.local.database.AppDatabase db,long farm,String capacity){List<ExpenseCategoryEntity> stored=db.expenseCategoryDao().forFarm(farm);if(stored.isEmpty())return forCapacity(capacity);List<Category> out=new ArrayList<>();for(ExpenseCategoryEntity e:stored){if(!e.active)continue;List<String> scopes;try{scopes=new com.google.gson.Gson().fromJson(e.recorderScopesJson,new com.google.gson.reflect.TypeToken<List<String>>(){}.getType());}catch(Exception error){scopes=Collections.emptyList();}if("CEO".equals(capacity)||"CFO".equals(capacity)||scopes!=null&&scopes.contains(capacity))out.add(new Category(e.key,e.name,e.accountCode,e.evidenceRequired,e.lotAllocatable,e.active,scopes==null?new String[0]:scopes.toArray(new String[0])));}return out;}
+    public static List<Category> forCapacity(com.afrinuts.farmos.data.local.database.AppDatabase db,long farm,String capacity){List<ExpenseCategoryEntity> stored=db.expenseCategoryDao().forFarm(farm);if(stored.isEmpty())return forCapacity(capacity);List<Category> out=new ArrayList<>();for(ExpenseCategoryEntity e:stored){if(!e.active)continue;List<String> scopes;try{scopes=new com.google.gson.Gson().fromJson(e.recorderScopesJson,new com.google.gson.reflect.TypeToken<List<String>>(){}.getType());}catch(Exception error){scopes=Collections.emptyList();}if("CEO".equals(capacity)||"CFO".equals(capacity)||scopes!=null&&scopes.contains(capacity)){Category c=new Category(e.key,e.name,e.accountCode,e.evidenceRequired,e.lotAllocatable,e.active,scopes==null?new String[0]:scopes.toArray(new String[0]));out.add(new Category(c.key,c.name,c.account,c.evidence,c.lot,c.active,e.autoApprovalEnabled,c.scopes));}}return out;}
     public static Settings settings(android.content.Context context,long farm){android.content.SharedPreferences p=context.getSharedPreferences("expense_policy_"+farm,android.content.Context.MODE_PRIVATE);Settings s=new Settings();s.receipt=p.getLong("receipt",s.receipt);s.supplier=p.getLong("supplier",s.supplier);s.auto=p.getLong("auto",s.auto);s.single=p.getLong("single",s.single);s.capital=p.getLong("capital",s.capital);return s;}
     public static void updateCachedSetting(android.content.Context context,long farm,String key,long value){context.getSharedPreferences("expense_policy_"+farm,android.content.Context.MODE_PRIVATE).edit().putLong(key,value).apply();}
     public static void refreshSettingsFromServer(android.content.Context context,long farm){try{com.google.firebase.firestore.DocumentSnapshot doc=com.google.android.gms.tasks.Tasks.await(com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farm)).collection("expense_settings").document("policy").get(),12,java.util.concurrent.TimeUnit.SECONDS);if(!doc.exists())return;String[] keys={"receipt","supplier","auto","single","capital"};for(String key:keys){Long value=doc.getLong(key);if(value!=null)updateCachedSetting(context,farm,key,value);}}catch(Exception ignored){}}

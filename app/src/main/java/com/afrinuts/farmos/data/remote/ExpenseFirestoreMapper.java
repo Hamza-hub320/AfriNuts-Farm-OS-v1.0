@@ -49,7 +49,7 @@ public final class ExpenseFirestoreMapper {
     public static ExpenseCategoryEntity category(DocumentSnapshot doc, long farmFallback) {
         Map<String,Object> d=doc.getData(); if(d==null)return null;
         ExpenseCategoryEntity e=new ExpenseCategoryEntity();e.key=string(d,"key",doc.getId());e.farmId=number(d,"farmId",farmFallback);e.name=string(d,"name","");e.accountCode=string(d,"accountCode","");
-        e.evidenceRequired=bool(d,"evidenceRequired",false);e.lotAllocatable=bool(d,"lotAllocatable",false);e.active=bool(d,"active",true);e.sortOrder=(int)number(d,"sortOrder",0);e.recorderScopesJson=jsonArray(d.get("recorderScopes"));e.hasPostedExpenses=bool(d,"hasPostedExpenses",false);return e;
+        e.evidenceRequired=bool(d,"evidenceRequired",false);e.lotAllocatable=bool(d,"lotAllocatable",false);e.autoApprovalEnabled=bool(d,"autoApprovalEnabled",true);e.active=bool(d,"active",true);e.sortOrder=(int)number(d,"sortOrder",0);e.recorderScopesJson=jsonArray(d.get("recorderScopes"));e.travelRatesJson=d.get("travelRates") instanceof Map?GSON.toJson(d.get("travelRates")):"{}";e.hasPostedExpenses=bool(d,"hasPostedExpenses",false);return e;
     }
 
     private static String string(Map<String,Object> d,String key,String fallback){Object value=d.get(key);return value instanceof String?(String)value:fallback;}

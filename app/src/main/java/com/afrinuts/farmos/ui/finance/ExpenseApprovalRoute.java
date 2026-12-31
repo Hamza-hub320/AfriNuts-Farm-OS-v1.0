@@ -22,7 +22,7 @@ public final class ExpenseApprovalRoute {
 
     public static Route classify(long amount,boolean noReceipt,boolean hasReceipt,boolean receiptVerified,String category,boolean founderReimbursement,JsonArray approvals,ExpensePolicy.Settings settings){return classify(amount,noReceipt,hasReceipt,receiptVerified,category,founderReimbursement,approvals,true,settings);}
 
-    private static Route classify(long amount,boolean noReceipt,boolean hasReceipt,boolean receiptVerified,String category,boolean founderReimbursement,JsonArray approvals,boolean autoApprovalEnabled,ExpensePolicy.Settings settings) {
+    public static Route classify(long amount,boolean noReceipt,boolean hasReceipt,boolean receiptVerified,String category,boolean founderReimbursement,JsonArray approvals,boolean autoApprovalEnabled,ExpensePolicy.Settings settings) {
         String key=category==null?"":category.toUpperCase(java.util.Locale.ROOT);
         boolean excluded="OTHER".equals(key)||founderReimbursement||key.contains("FOUNDER")||key.contains("REIMBURSE");
         if(amount>settings.single){
@@ -40,7 +40,7 @@ public final class ExpenseApprovalRoute {
 
     public static Route forExpense(ExpenseRecordEntity e,boolean verified,JsonArray approvals){
         ExpensePolicy.Settings settings=ExpensePolicy.Settings.parse(e.autoApprovalRuleVersion);
-        boolean automatic=e.autoApprovalRuleVersion!=null&&e.autoApprovalRuleVersion.startsWith("E2");
+        boolean automatic=e.autoApprovalRuleVersion!=null&&e.autoApprovalRuleVersion.startsWith("E2")&&!e.autoApprovalRuleVersion.contains("|ca=0");
         return classify(e.amountTtc,e.noReceiptDeclared,e.attachmentRefsJson!=null&&!e.attachmentRefsJson.trim().isEmpty()&&!"[]".equals(e.attachmentRefsJson),verified,e.categoryKey,"FOUNDER_REIMBURSEMENT".equalsIgnoreCase(e.categoryKey),approvals,automatic,settings);
     }
 

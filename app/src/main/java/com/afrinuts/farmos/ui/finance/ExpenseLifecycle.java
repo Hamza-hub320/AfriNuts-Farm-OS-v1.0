@@ -61,7 +61,7 @@ final class ExpenseLifecycle {
                 boolean hasReceipt=row.attachmentRefsJson!=null&&!row.attachmentRefsJson.trim().isEmpty()&&!("[]".equals(row.attachmentRefsJson));
                 String category=row.categoryKey==null?"":row.categoryKey.toUpperCase(java.util.Locale.ROOT);
                 ExpensePolicy.Settings policy=ExpensePolicy.settings(context,farm);
-                row.autoApprovalRuleVersion=policy.snapshot();
+                row.autoApprovalRuleVersion=policy.snapshot()+((submittedCategory==null||submittedCategory.autoApprovalEnabled)&&!"OTHER".equalsIgnoreCase(row.categoryKey)?"|ca=1":"|ca=0");
                 ExpenseHistory.append(row,session.getUserUid(),com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles()),resubmitted?"RESUBMITTED":"SUBMITTED",resubmitted?"Expense resubmitted":"Expense submitted","",resubmitted?java.util.Collections.singletonMap("previous submission",String.valueOf(previousSubmit)):null,row.submittedAt);
                 AppDatabase.getInstance(context).expenseRecordDao().save(row);queue(context,farm,row);
                 callback.done("Submitted for approval.");

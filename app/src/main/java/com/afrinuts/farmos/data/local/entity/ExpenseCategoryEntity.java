@@ -13,8 +13,10 @@ public class ExpenseCategoryEntity {
     @NonNull public String accountCode = "";
     public boolean evidenceRequired;
     public boolean lotAllocatable;
+    public boolean autoApprovalEnabled = true;
     public boolean active = true;
     public int sortOrder;
     @NonNull public String recorderScopesJson = "[]";
+    @NonNull public String travelRatesJson = "{}";
     public boolean hasPostedExpenses;
 }

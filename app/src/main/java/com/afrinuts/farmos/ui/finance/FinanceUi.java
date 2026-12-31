@@ -230,21 +230,35 @@ public abstract class FinanceUi extends FinanceHubController {
         FinanceCheckRow(LinearLayout view,CheckBox control){this.view=view;this.control=control;}
     }
     protected FinanceCheckRow checkRow(String title,String explanation){
+        return checkRow(title,explanation,22);
+    }
+    protected FinanceCheckRow checkRow(String title,String explanation,int checkboxSize){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(52));row.setPadding(dp(8),dp(4),dp(8),dp(4));
-        CheckBox box=new CheckBox(this);box.setButtonDrawable(new FinanceCheckDrawable(dp(22)));box.setButtonTintList(null);box.setPadding(0,0,0,0);box.setClickable(false);box.setFocusable(false);box.setContentDescription(title);
+        CheckBox box=new CheckBox(this);box.setButtonDrawable(new FinanceCheckDrawable(dp(checkboxSize)));box.setButtonTintList(null);box.setPadding(0,0,0,0);box.setClickable(false);box.setFocusable(false);box.setContentDescription(title);
         LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.addView(label(title,15,INK,true));copy.addView(label(explanation,13,MUTED,false));
-        row.addView(box,new LinearLayout.LayoutParams(dp(48),dp(48)));LinearLayout.LayoutParams textLp=new LinearLayout.LayoutParams(0,-2,1);textLp.leftMargin=dp(8);row.addView(copy,textLp);row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->{if(box.isEnabled())box.setChecked(!box.isChecked());});return new FinanceCheckRow(row,box);
+        int controlSize=Math.max(48,checkboxSize+24);row.addView(box,new LinearLayout.LayoutParams(dp(controlSize),dp(controlSize)));LinearLayout.LayoutParams textLp=new LinearLayout.LayoutParams(0,-2,1);textLp.leftMargin=dp(8);row.addView(copy,textLp);row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->{if(box.isEnabled())box.setChecked(!box.isChecked());});return new FinanceCheckRow(row,box);
     }
     protected static final class FinanceToggleRow {
         public final LinearLayout view; public final androidx.appcompat.widget.SwitchCompat control; public final TextView explanation;
         FinanceToggleRow(LinearLayout view,androidx.appcompat.widget.SwitchCompat control,TextView explanation){this.view=view;this.control=control;this.explanation=explanation;}
     }
     protected FinanceToggleRow toggleRow(String title,String explanation){
-        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(56));row.setPadding(dp(8),dp(4),dp(8),dp(4));
-        androidx.appcompat.widget.SwitchCompat toggle=new androidx.appcompat.widget.SwitchCompat(this);toggle.setShowText(false);toggle.setSwitchMinWidth(dp(56));toggle.setPadding(0,0,0,0);toggle.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{WHITE,WHITE}));toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{GREEN,0xffe6deca}));toggle.setContentDescription(title);
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(15),dp(13),dp(15),dp(13));row.setTag("preserve_dialog_surface");
+        GradientDrawable surface=bg(0xfff6f1e7,16);surface.setStroke(dp(1),0xffe9e1cf);row.setBackground(surface);
+        androidx.appcompat.widget.SwitchCompat toggle=new androidx.appcompat.widget.SwitchCompat(this);
+        toggle.setShowText(false);toggle.setSplitTrack(false);
+        toggle.setSwitchMinWidth(dp(48));toggle.setSwitchPadding(0);toggle.setThumbTextPadding(0);
+        toggle.setPadding(0,0,0,0);toggle.setBackground(null);
+        toggle.setThumbDrawable(financeSwitchThumb());toggle.setTrackDrawable(financeSwitchTrack());
+        toggle.setThumbTintList(null);toggle.setTrackTintList(null);toggle.setContentDescription(title);
         LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.addView(label(title,15,INK,true));TextView note=label(explanation,13,MUTED,false);copy.addView(note);
-        row.addView(toggle,new LinearLayout.LayoutParams(dp(64),dp(48)));LinearLayout.LayoutParams textLp=new LinearLayout.LayoutParams(0,-2,1);textLp.leftMargin=dp(8);row.addView(copy,textLp);row.setOnClickListener(v->toggle.setChecked(!toggle.isChecked()));return new FinanceToggleRow(row,toggle,note);
+        row.addView(toggle,new LinearLayout.LayoutParams(dp(48),dp(48)));LinearLayout.LayoutParams textLp=new LinearLayout.LayoutParams(0,-2,1);textLp.leftMargin=dp(12);row.addView(copy,textLp);
+        row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->{if(toggle.isEnabled())toggle.setChecked(!toggle.isChecked());});return new FinanceToggleRow(row,toggle,note);
     }
+    private GradientDrawable switchPill(int color){GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.RECTANGLE);d.setCornerRadius(dp(14));d.setColor(color);d.setSize(dp(48),dp(28));return d;}
+    private StateListDrawable financeSwitchTrack(){StateListDrawable track=new StateListDrawable();track.addState(new int[]{-android.R.attr.state_enabled,android.R.attr.state_checked},switchPill(0xff9db8a8));track.addState(new int[]{-android.R.attr.state_enabled},switchPill(0xffede6d6));track.addState(new int[]{android.R.attr.state_checked},switchPill(GREEN));track.addState(new int[]{},switchPill(0xffe3dac6));return track;}
+    private InsetDrawable financeSwitchThumb(){GradientDrawable thumb=new GradientDrawable();thumb.setShape(GradientDrawable.OVAL);thumb.setColor(WHITE);thumb.setStroke(dp(1),0xffe0d5bd);thumb.setSize(dp(22),dp(22));return new InsetDrawable(thumb,dp(3),dp(3),dp(3),dp(3));}
     private static final class FinanceCheckDrawable extends android.graphics.drawable.Drawable {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final int size;
         FinanceCheckDrawable(int size){this.size=size;}
