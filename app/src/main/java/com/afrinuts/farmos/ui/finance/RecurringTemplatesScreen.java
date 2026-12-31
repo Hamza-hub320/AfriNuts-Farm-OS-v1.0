@@ -584,11 +584,13 @@ public final class RecurringTemplatesScreen {
     private static Template fromEntity(com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity row) {
         Template t = new Template(row.id); t.title = row.title; t.categoryKey = row.categoryKey; t.category = row.categoryKey;
         t.payee = row.payeeName; t.recorderCapacity = row.recorderCapacity; t.guide = row.guideAmount; t.guideNote = row.guideNote;
-        t.frequency = row.frequency; t.firstDue = displayDate(LocalDate.parse(row.firstDueDate)); t.nextIso = row.nextDueDate;
-        t.nextDate = row.nextDueDate.isEmpty() ? "" : displayDate(LocalDate.parse(row.nextDueDate));
-        t.next = row.nextDueDate.isEmpty() ? "" : "NEXT " + LocalDate.parse(row.nextDueDate).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)).toUpperCase(Locale.ROOT);
-        t.dueDay = row.nextDueDate.isEmpty() ? "" : ordinal(LocalDate.parse(row.nextDueDate).getDayOfMonth());
-        t.nextMonth = row.nextDueDate.isEmpty() ? "" : LocalDate.parse(row.nextDueDate).format(DateTimeFormatter.ofPattern("MMMM uuuu", Locale.ENGLISH));
+        t.frequency = row.frequency; t.firstDue = displayDate(LocalDate.parse(row.firstDueDate));
+        LocalDate nextDue = RecurringDraftEngine.nextDueDate(row);
+        t.nextIso = nextDue == null ? row.nextDueDate : nextDue.toString();
+        t.nextDate = t.nextIso.isEmpty() ? "" : displayDate(LocalDate.parse(t.nextIso));
+        t.next = t.nextIso.isEmpty() ? "" : "NEXT " + LocalDate.parse(t.nextIso).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)).toUpperCase(Locale.ROOT);
+        t.dueDay = t.nextIso.isEmpty() ? "" : ordinal(LocalDate.parse(t.nextIso).getDayOfMonth());
+        t.nextMonth = t.nextIso.isEmpty() ? "" : LocalDate.parse(t.nextIso).format(DateTimeFormatter.ofPattern("MMMM uuuu", Locale.ENGLISH));
         t.endDate = row.endDate.isEmpty() ? "None" : displayDate(LocalDate.parse(row.endDate)); t.authorisationRef = row.authorisationRef;
         t.contract = row.contractAttachment; t.allocation = row.allocation; t.evidence = row.evidenceRequired; t.status = row.status;
         t.createdAt = row.createdAt; t.lastDraftDueDate = row.lastDraftDueDate; t.createdByUid = row.createdByUid;
@@ -667,33 +669,7 @@ public final class RecurringTemplatesScreen {
     private static Spinner formPicker(FinanceHubActivity h, LinearLayout body, String label, List<String> options) {
         formLabel(h, body, label);
         Spinner picker = new Spinner(h, Spinner.MODE_DROPDOWN);
-        picker.setAdapter(new ArrayAdapter<String>(h, android.R.layout.simple_spinner_item, options) {
-            private TextView row(int position, boolean dropdown) {
-                TextView text = h.label(String.valueOf(getItem(position)), 15, FinanceHubState.INK, false);
-                text.setGravity(Gravity.CENTER_VERTICAL);
-                text.setSingleLine(!dropdown);
-                text.setMaxLines(dropdown ? 2 : 1);
-                text.setEllipsize(dropdown ? null : android.text.TextUtils.TruncateAt.END);
-                text.setPadding(h.dp(16), h.dp(dropdown ? 9 : 0), h.dp(16), h.dp(dropdown ? 9 : 0));
-                text.setMinHeight(h.dp(dropdown ? 52 : 56));
-                if (dropdown && position == picker.getSelectedItemPosition()) {
-                    text.setTextColor(GREEN);
-                    text.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                }
-                if (dropdown) {
-                    text.setBackground(position == picker.getSelectedItemPosition()
-                            ? h.bg(PALE_GREEN, 14) : h.bg(Color.WHITE, 14));
-                    text.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, -2));
-                }
-                return text;
-            }
-            @Override public View getView(int position, View convertView, android.view.ViewGroup parent) {
-                return row(position, false);
-            }
-            @Override public View getDropDownView(int position, View convertView, android.view.ViewGroup parent) {
-                return row(position, true);
-            }
-        });
+        picker.setAdapter(pickerAdapter(h, picker, options));
         android.graphics.drawable.GradientDrawable popup = outline(h, Color.WHITE, BORDER, 20);
         picker.setPopupBackgroundDrawable(popup);
         android.graphics.drawable.Drawable arrow = androidx.core.content.ContextCompat.getDrawable(h, com.afrinuts.farmos.R.drawable.ic_chevron_down);
@@ -716,8 +692,34 @@ public final class RecurringTemplatesScreen {
     }
 
     private static void setSpinnerItems(Spinner picker, List<String> labels, int selection) {
-        picker.setAdapter(new ArrayAdapter<>(picker.getContext(), android.R.layout.simple_spinner_dropdown_item, labels));
+        FinanceHubActivity h = (FinanceHubActivity) picker.getContext();
+        picker.setAdapter(pickerAdapter(h, picker, labels));
         picker.setSelection(Math.max(0, Math.min(selection, labels.size() - 1)));
+    }
+
+    private static ArrayAdapter<String> pickerAdapter(FinanceHubActivity h, Spinner picker, List<String> options) {
+        return new ArrayAdapter<String>(h, android.R.layout.simple_spinner_item, options) {
+            private TextView row(int position, boolean dropdown) {
+                TextView text = h.label(String.valueOf(getItem(position)), 15,
+                        dropdown && position == picker.getSelectedItemPosition() ? GREEN : FinanceHubState.INK, dropdown && position == picker.getSelectedItemPosition());
+                text.setGravity(Gravity.CENTER_VERTICAL);
+                text.setSingleLine(!dropdown);
+                text.setMaxLines(dropdown ? 2 : 1);
+                text.setEllipsize(dropdown ? android.text.TextUtils.TruncateAt.END : android.text.TextUtils.TruncateAt.END);
+                text.setPadding(h.dp(16), h.dp(dropdown ? 9 : 0), h.dp(16), h.dp(dropdown ? 9 : 0));
+                text.setMinHeight(h.dp(dropdown ? 52 : 56));
+                if (dropdown) {
+                    text.setBackgroundColor(Color.WHITE);
+                    if (position == picker.getSelectedItemPosition()) {
+                        text.setBackground(h.bg(PALE_GREEN, 10));
+                    }
+                    text.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, -2));
+                }
+                return text;
+            }
+            @Override public View getView(int position, View convertView, android.view.ViewGroup parent) { return row(position, false); }
+            @Override public View getDropDownView(int position, View convertView, android.view.ViewGroup parent) { return row(position, true); }
+        };
     }
 
     private static void setSpinnerValue(Spinner picker, String value) {
@@ -1139,45 +1141,20 @@ public final class RecurringTemplatesScreen {
     }
 
     private static void createDraft(FinanceHubActivity h, Template t) {
-        com.afrinuts.farmos.utils.SessionManager session = new com.afrinuts.farmos.utils.SessionManager(h);
-        if (session.getUserRole() == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.OWNER
-                || !h.capacity.equals(t.recorderCapacity)) {
-            android.widget.Toast.makeText(h, "This draft belongs to the " + capacityLabel(t.recorderCapacity)
-                    + " role. Open it in that role holder’s own session.", android.widget.Toast.LENGTH_LONG).show();
-            return;
+        com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity entity = new com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity();
+        entity.id = t.key; entity.farmId = h.farm; entity.recorderCapacity = t.recorderCapacity;
+        RecurringDraftEngine.open(h, entity, true);
+    }
+
+    static void openObligation(FinanceHubActivity h, com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity entity) {
+        if (new com.afrinuts.farmos.utils.SessionManager(h).getUserRole() == UserEntity.UserRole.OWNER) {
+            selected = fromEntity(entity);
+            h.recurringTemplatesOpen = true;
+            h.recurringTemplateDetailOpen = true;
+            h.render();
+        } else {
+            RecurringDraftEngine.open(h, entity, true);
         }
-        try {
-            if (java.time.LocalDate.parse(t.nextIso).isAfter(java.time.LocalDate.now())) {
-                android.widget.Toast.makeText(h, "There is no missed due date to create yet.", android.widget.Toast.LENGTH_LONG).show();
-                return;
-            }
-        } catch (Exception ignored) { }
-        ExpenseRecordEntity draft = new ExpenseRecordEntity();
-        draft.id = java.util.UUID.nameUUIDFromBytes(("recurring:" + t.key + ":" + t.nextIso)
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
-        draft.categoryKey = t.categoryKey;
-        draft.payeeName = t.payee;
-        draft.amountTtc = t.guide;
-        draft.amountHt = t.guide;
-        draft.incurredDate = t.nextIso;
-        draft.dueDate = t.nextIso;
-        String guideNote = t.guideNote == null || t.guideNote.trim().isEmpty() ? "" : " · " + t.guideNote.trim();
-        draft.description = t.title + " — " + t.nextMonth + (t.authorisationRef.isEmpty() ? "" : " · " + t.authorisationRef)
-                + " · Guide: " + com.afrinuts.farmos.utils.FinanceDisplay.money(t.guide) + " FCFA" + guideNote + " — confirm the actual amount";
-        draft.state = "DRAFT";
-        draft.recurringTemplateId = t.key;
-        new Thread(() -> {
-            ExpenseRecordEntity existing = com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(h)
-                    .expenseRecordDao().get(h.farm, draft.id);
-            h.runOnUiThread(() -> {
-                if (h.isFinishing()) return;
-                if (existing != null && !session.getUserUid().equals(existing.recorderUid)) {
-                    android.widget.Toast.makeText(h, "This due draft has already been opened by its recorder.", android.widget.Toast.LENGTH_LONG).show();
-                    return;
-                }
-                RecordExpenseDialog.show(h, existing == null ? draft : existing);
-            });
-        }, "recurring-draft-open").start();
     }
 
     private static void confirmPause(FinanceHubActivity h, Template t) {

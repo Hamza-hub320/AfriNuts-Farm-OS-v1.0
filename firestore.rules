@@ -485,6 +485,21 @@ service cloud.firestore {
         && newHistory is list && newHistory.size() == oldHistory.size() + 1
         && newHistory.hasAll(oldHistory);
     }
+    function recurringDraftFromTemplate(farmId, d, expenseId) {
+      return d.get('recurringTemplateId','') is string && d.recurringTemplateId.size() > 0
+        && get(/databases/$(database)/documents/farms/$(farmId)/recurring_expenses/$(d.recurringTemplateId)).data.get('status','') == 'ACTIVE'
+        && get(/databases/$(database)/documents/farms/$(farmId)/recurring_expenses/$(d.recurringTemplateId)).data.get('categoryKey','') == d.get('categoryKey','')
+        && get(/databases/$(database)/documents/farms/$(farmId)/recurring_expenses/$(d.recurringTemplateId)).data.get('recorderCapacity','') == d.get('recorderCapacity','')
+        && recurringCapacityForCurrentUser(get(/databases/$(database)/documents/farms/$(farmId)/recurring_expenses/$(d.recurringTemplateId)).data.get('recorderCapacity',''))
+        && d.get('dueDate','') is string
+        && expenseId == d.recurringTemplateId + '_' + d.dueDate;
+    }
+    function recurringDraftIdentityMatches(d, expenseId) {
+      return d.get('recurringTemplateId','') is string && d.recurringTemplateId.size() > 0
+        && d.recurringTemplateId == resource.data.get('recurringTemplateId','')
+        && d.get('dueDate','') == resource.data.get('dueDate','')
+        && expenseId == d.recurringTemplateId + '_' + d.dueDate;
+    }
     function expenseRecordShape(d) {
       return d.get('id','') is string && d.get('farmId',0) is int
         && d.get('categoryKey','') is string && d.get('accountCode','') is string
@@ -1025,7 +1040,8 @@ service cloud.firestore {
           && request.resource.data.id == expenseId && request.resource.data.farmId == int(farmId)
           && request.resource.data.recorderUid == request.auth.uid
           && request.resource.data.state in ['DRAFT','SUBMITTED']
-          && expenseCategoryInScope(request.resource.data.categoryKey);
+          && (expenseCategoryInScope(request.resource.data.categoryKey)
+            || recurringDraftFromTemplate(farmId, request.resource.data, expenseId));
         allow update: if financeMember(farmId) && (
           (financeChief() && resource.data.get('state','') in ['APPROVED','PAID']
             && resource.data.get('recorderUid','') != request.auth.uid
@@ -1049,7 +1065,8 @@ service cloud.firestore {
                 || (resource.data.get('state','') == 'RETURNED'
                   && request.resource.data.get('state','') == 'SUBMITTED'
                   && request.resource.data.get('approvals',[]) == []))
-              && expenseCategoryInScope(request.resource.data.get('categoryKey','')))
+              && (expenseCategoryInScope(request.resource.data.get('categoryKey',''))
+                || recurringDraftIdentityMatches(request.resource.data, expenseId)))
             || (financeChief() && resource.data.get('recorderUid','') != request.auth.uid
               && resource.data.get('state','') == 'SUBMITTED'
               && request.resource.data.get('state','') in ['SUBMITTED','APPROVED','REJECTED','RETURNED']

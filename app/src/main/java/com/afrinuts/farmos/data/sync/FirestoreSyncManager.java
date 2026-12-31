@@ -506,7 +506,10 @@ public class FirestoreSyncManager {
             executor.execute(() -> {
                 for (DocumentChange change : snapshots.getDocumentChanges()) {
                     DocumentSnapshot doc = change.getDocument();
-                    if (change.getType() == DocumentChange.Type.REMOVED) continue;
+                    if (change.getType() == DocumentChange.Type.REMOVED) {
+                        database.recurringTemplateDao().removeLocal(farm, doc.getId());
+                        continue;
+                    }
                     RecurringTemplateEntity row = recurringTemplate(doc, farm);
                     if (row != null) database.recurringTemplateDao().save(row);
                 }
