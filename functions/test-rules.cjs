@@ -16,6 +16,12 @@ async function put(path,fields,token){
   return fetch(base+path,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:JSON.stringify({fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,value(v)]))})});
 }
+async function commitBatch(writes,token){
+  const documents=writes.map(([path,fields])=>({update:{name:`projects/${project}/databases/(default)/documents/${path}`,
+    fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,value(v)]))}}));
+  return fetch(`http://${host}/v1/projects/${project}/databases/(default)/documents:commit`,{
+    method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({writes:documents})});
+}
 async function get(path,token){return fetch(base+path,{headers:{Authorization:'Bearer '+token}});}
 async function remove(path,token){return fetch(base+path,{method:'DELETE',headers:{Authorization:'Bearer '+token}});}
 async function list(collection,token){
@@ -474,6 +480,66 @@ async function main(){
   assert.equal((await get('farms/1/finance_audit_events/d91-receipt-audit',auth('d91supervisor'))).status,403,'Supervisor cannot read receipt event');
   assert.equal((await get('farms/1/finance_audit_events',auth('d91supervisor'))).status,403,'unfiltered audit list is denied to Supervisor');
 
-  console.log(`Firestore rules passed: ${assertionCount} assertions (Certs role matrix, evidence metadata, Supervisor area matrix, scoped tasks, supplier/warehouse gates, finance roles and trace fields)`);
+  // Fix 132: chief template writes validate category scope, while holder advances remain holder-only.
+  const recurringTemplate=(id,categoryKey,recorderCapacity,overrides={})=>({
+    id,farmId:1,title:'Seed caretaker salary',categoryKey,payeeName:'SIAKA SANGARE',guideAmount:25000,guideNote:'',frequency:'Monthly',
+    firstDueDate:'2027-01-31',nextDueDate:'2027-01-31',endDate:'2027-05-31',recorderCapacity,allocation:'None',
+    evidenceRequired:true,contractAttachment:'',authorisationRef:'',status:'ACTIVE',history:[],lastDraftDueDate:'',
+    createdAt:1,updatedAt:1,createdByUid:'d91ceo',updatedByUid:'d91ceo',...overrides});
+  const recurringAudit=(id,templateId,capacity)=>({id,templateId,farmId:1,changedByUid:'d91ceo',changedAt:1,
+    oldValue:'',newValue:'seeded salary',recorderCapacityBefore:'',recorderCapacityAfter:capacity});
+  const recurringCreateBatch=async(id,categoryKey,capacity)=>commitBatch([
+    [`farms/1/recurring_expenses/${id}`,recurringTemplate(id,categoryKey,capacity)],
+    [`farms/1/recurring_template_audit/${id}-audit`,recurringAudit(`${id}-audit`,id,capacity)]
+  ],auth('d91ceo'));
+  assert.equal((await recurringCreateBatch('fix132-a-no-category','SALARIES','COMPLIANCE_HR')).status,200,
+    'CEO batch creates Salaries / COMPLIANCE_HR from seeded scope without a category document');
+  console.log('Fix 132 (a): chief + missing seeded Salaries category + template/audit batch → ALLOWED');
+  assert.equal((await recurringCreateBatch('fix132-d-seeded-out-of-scope','SALARIES','FARM_DIRECTOR')).status,403,
+    'CEO cannot create Salaries / Farm Director when only the seeded scope exists');
+  console.log('Fix 132 (d): chief + seeded Salaries / Farm Director out of scope → REFUSED');
+  assert.equal((await put('farms/1/expense_categories/SALARIES',{active:true,recorderScopes:['COMPLIANCE_HR']},auth('d91ceo'))).status,200,
+    'chief may store the Salaries category scope');
+  assert.equal((await recurringCreateBatch('fix132-b-stored-allowed','SALARIES','COMPLIANCE_HR')).status,200,
+    'CEO creates Salaries / COMPLIANCE_HR when stored scope includes the role');
+  console.log('Fix 132 (b): chief + stored Salaries scope includes Compliance / HR → ALLOWED');
+  assert.equal((await put('farms/1/expense_categories/SALARIES',{active:true,recorderScopes:['FARM_DIRECTOR']},auth('d91ceo'))).status,200,
+    'chief may narrow the Salaries category scope');
+  assert.equal((await recurringCreateBatch('fix132-c-stored-denied','SALARIES','COMPLIANCE_HR')).status,403,
+    'stored Salaries scope excluding Compliance refuses the template and audit batch');
+  console.log('Fix 132 (c): chief + stored Salaries scope excludes Compliance / HR → REFUSED');
+  assert.equal((await put('farms/1/expense_categories/SALARIES',{active:true,recorderScopes:['COMPLIANCE_HR']},auth('d91ceo'))).status,200,
+    'restore stored Salaries scope for remaining checks');
+  assert.equal((await recurringCreateBatch('fix132-d-seeded-fallback','EMPLOYER_SOCIAL_CHARGES','FARM_DIRECTOR')).status,403,
+    'CEO cannot create a seeded out-of-scope category / Farm Director template');
+  assert.equal((await recurringCreateBatch('fix132-e-rent-ceo','RENT','CEO')).status,200,
+    'CEO may create a chiefs-only Rent template for CEO');
+  assert.equal((await recurringCreateBatch('fix132-e-rent-compliance','RENT','COMPLIANCE_HR')).status,403,
+    'CEO cannot create a chiefs-only Rent template for Compliance');
+  console.log('Fix 132 (e): Rent / CEO → ALLOWED; Rent / Compliance / HR → REFUSED');
+  const nonChiefTemplate=recurringTemplate('fix132-f-compliance-create','SALARIES','COMPLIANCE_HR',
+    {createdByUid:'d91compliance',updatedByUid:'d91compliance'});
+  assert.equal((await commitBatch([
+    ['farms/1/recurring_expenses/fix132-f-compliance-create',nonChiefTemplate],
+    ['farms/1/recurring_template_audit/fix132-f-compliance-create-audit',{
+      ...recurringAudit('fix132-f-compliance-create-audit','fix132-f-compliance-create','COMPLIANCE_HR'),changedByUid:'d91compliance'}]
+  ],auth('d91compliance'))).status,403,'Compliance / HR cannot create a recurring template or its audit');
+  console.log('Fix 132 (f): scoped recorder cannot create a template or audit → REFUSED');
+  const pausePath='farms/1/recurring_expenses/fix132-a-no-category';
+  const paused={...recurringTemplate('fix132-a-no-category','SALARIES','COMPLIANCE_HR'),status:'PAUSED',updatedAt:2,history:['Paused']};
+  assert.equal((await put(pausePath,paused,auth('d91ceo'))).status,200,'CEO can pause a seeded-scope scoped-role template');
+  const ended={...paused,status:'ENDED',updatedAt:3,history:['Paused','Ended']};
+  assert.equal((await put(pausePath,ended,auth('d91ceo'))).status,200,'CEO can end a seeded-scope scoped-role template');
+  console.log('Fix 132 (g): chief can pause and end a scoped-role template → ALLOWED');
+  const holderPath='farms/1/recurring_expenses/fix132-holder-advance';
+  const holderTemplate=recurringTemplate('fix132-holder-advance','SALARIES','COMPLIANCE_HR');
+  assert.equal((await put(holderPath,holderTemplate,auth('d91ceo'))).status,200,'CEO creates a holder-advance fixture');
+  const advanced={...holderTemplate,lastDraftDueDate:'2027-01-31',updatedAt:4,history:['Draft created']};
+  assert.equal((await put(holderPath,advanced,auth('d91compliance'))).status,200,'Compliance / HR holder may advance its template');
+  const forgedAdvance={...advanced,lastDraftDueDate:'2027-02-28',updatedAt:5,history:['Draft created','Draft created']};
+  assert.equal((await put(holderPath,forgedAdvance,auth('d91ndc'))).status,403,'Farm Director cannot advance a Compliance / HR template');
+  console.log('Fix 132 (h): matching Compliance holder advance → ALLOWED; Farm Director advance → REFUSED');
+
+  console.log(`Firestore rules passed: ${assertionCount} assertions (Certs role matrix, evidence metadata, Supervisor area matrix, scoped tasks, supplier/warehouse gates, finance roles, trace fields and Fix 132 recurring template scope)`);
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

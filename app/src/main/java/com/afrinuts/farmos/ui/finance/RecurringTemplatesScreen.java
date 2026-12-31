@@ -218,6 +218,7 @@ public final class RecurringTemplatesScreen {
     static void contractPicked(FinanceHubActivity h, android.net.Uri uri) { RecurringTemplateEditorDialog.contractPicked(h, uri); }
 
     static void saveEditor(FinanceHubActivity h, Dialog dialog, RecurringTemplateEditorDialog.EditorState state, Template original) {
+        if (state.saving) return;
         String title = state.titleInput.getText().toString().trim();
         if (title.isEmpty()) { RecurringTemplateEditorDialog.validation(state, "Enter a title for this template."); return; }
         ExpenseCategoryEntity category = categoryAt(state, state.category.getSelectedItemPosition());
@@ -305,6 +306,10 @@ public final class RecurringTemplatesScreen {
         audit.put("changedByUid", actorUid); audit.put("changedAt", now); audit.put("oldValue", editing ? old : "");
         audit.put("newValue", snapshot(saveTarget)); audit.put("recorderCapacityBefore", editing ? original.recorderCapacity : "");
         audit.put("recorderCapacityAfter", saveTarget.recorderCapacity);
+        state.saving = true;
+        state.saveButton.setEnabled(false);
+        state.saveButton.setText("Saving…");
+        state.cancelButton.setEnabled(false);
         new Thread(() -> {
             try {
                 com.google.firebase.firestore.FirebaseFirestore fs = com.google.firebase.firestore.FirebaseFirestore.getInstance();
@@ -323,9 +328,19 @@ public final class RecurringTemplatesScreen {
                     h.render();
                 });
             } catch (Exception error) {
-                h.runOnUiThread(() -> RecurringTemplateEditorDialog.validation(state, "Could not save the template. Nothing was changed — check the connection and save again."));
+                h.runOnUiThread(() -> {
+                    state.saving = false;
+                    state.saveButton.setEnabled(true);
+                    state.saveButton.setText("Save template");
+                    state.cancelButton.setEnabled(true);
+                    RecurringTemplateEditorDialog.serverFailure(state, RecurringTemplateEditorDialog.failureMessage(error, false));
+                });
             }
         }, "recurring-template-save").start();
+    }
+
+    static String templateFailureMessage(Throwable error, boolean change) {
+        return RecurringTemplateEditorDialog.failureMessage(error, change);
     }
 
     static String snapshot(Template t) {
@@ -812,7 +827,7 @@ public final class RecurringTemplatesScreen {
                 com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(h).recurringTemplateDao().save(entity);
                 h.runOnUiThread(() -> { if (!h.isFinishing()) { replaceTemplate(target); backToList(h); } });
             } catch (Exception error) {
-                h.runOnUiThread(() -> android.widget.Toast.makeText(h, "Could not update the template. Nothing was changed — check the connection and try again.", android.widget.Toast.LENGTH_LONG).show());
+                h.runOnUiThread(() -> android.widget.Toast.makeText(h, templateFailureMessage(error, true), android.widget.Toast.LENGTH_LONG).show());
             }
         }, "recurring-template-status").start();
     }

@@ -431,12 +431,19 @@ service cloud.firestore {
         || (capacity == 'COMMERCIAL_DIRECTOR' && financeCommercial())
         || (capacity in ['COMPLIANCE_HR','FARM_DIRECTOR','NDC_MANAGER'] && financeScopedCapacity(capacity));
     }
+    function recurringSeededCategoryAllows(categoryKey, capacity) {
+      return (capacity == 'COMPLIANCE_HR' && categoryKey in ['INSPECTION_CERTIFICATION','PROFESSIONAL_FEES','SALARIES','EMPLOYER_SOCIAL_CHARGES','CASUAL_LABOUR','TRAVEL'])
+        || (capacity == 'FARM_DIRECTOR' && categoryKey in ['FARM_INPUTS','CASUAL_LABOUR','FUEL_LUBRICANTS','MAINTENANCE_REPAIRS','TRANSPORT_IN','UTILITIES'])
+        || (capacity == 'NDC_MANAGER' && categoryKey in ['TRANSPORT_IN','BAGS_PACKAGING','STORAGE','MAINTENANCE_REPAIRS','FUEL_LUBRICANTS','SECURITY','UTILITIES'])
+        || (capacity == 'COMMERCIAL_DIRECTOR' && categoryKey in ['TRANSPORT_TO_BUYER','INSPECTION_CERTIFICATION','TRAVEL']);
+    }
     function recurringCategoryAllows(farmId, categoryKey, capacity) {
-      let category = get(/databases/$(database)/documents/farms/$(farmId)/expense_categories/$(categoryKey)).data;
-      return recurringCapacityForCurrentUser(capacity)
-        && category.get('active', true) == true
-        && category.get('recorderScopes', []) is list
-        && category.get('recorderScopes', []).hasAny([capacity]);
+      let categoryPath = /databases/$(database)/documents/farms/$(farmId)/expense_categories/$(categoryKey);
+      return exists(categoryPath)
+        ? get(categoryPath).data.get('active', true) == true
+          && get(categoryPath).data.get('recorderScopes', []) is list
+          && get(categoryPath).data.get('recorderScopes', []).hasAny([capacity])
+        : recurringSeededCategoryAllows(categoryKey, capacity);
     }
     function recurringTemplateShape(d, farmId, id) {
       return d.keys().hasOnly(['id','farmId','title','categoryKey','payeeName','guideAmount','guideNote','frequency',

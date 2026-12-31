@@ -48,22 +48,22 @@ public final class RecurringTemplateEditorDialog {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(h.dp(2), 0, h.dp(2), 0);
 
-        LinearLayout header = new LinearLayout(h);
-        header.setOrientation(LinearLayout.VERTICAL);
-        body.addView(header);
         LinearLayout headerTitle = new LinearLayout(h);
         headerTitle.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(headerTitle);
+        body.addView(headerTitle);
         TextView title = h.label(editing ? "Edit template" : "New template", 22, FinanceHubState.INK, true);
         title.setPadding(0, 0, h.dp(48), 0);
         headerTitle.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
+        LinearLayout intro = new LinearLayout(h);
+        intro.setOrientation(LinearLayout.VERTICAL);
+        body.addView(intro);
         LinearLayout badges = new LinearLayout(h);
         LinearLayout.LayoutParams badgesLp = top(h, 12);
-        header.addView(badges, badgesLp);
+        intro.addView(badges, badgesLp);
         addPill(h, badges, "CHIEF ONLY", 0xfff6ecd2, 0xff785300);
         addPill(h, badges, "FUTURE DRAFTS ONLY", PALE_GREEN, 0xff075d36);
-        formNotice(h, header, "Chief only — scoped recorders never see this sheet; they only receive the drafts it creates.");
+        formNotice(h, intro, "Chief only — scoped recorders never see this sheet; they only receive the drafts it creates.");
 
         state.titleInput = formInput(h, body, "Title", editing ? template.title : "", "e.g. Seed caretaker salary", false);
 
@@ -177,8 +177,10 @@ public final class RecurringTemplateEditorDialog {
         LinearLayout buttons = new LinearLayout(h);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
         android.widget.Button cancel = sheetAction(h, "Cancel", BUTTON_SAND, FinanceHubState.INK);
+        state.cancelButton = cancel;
         buttons.addView(cancel, new LinearLayout.LayoutParams(0, h.dp(56), 1));
         android.widget.Button save = sheetAction(h, "Save template", GREEN, Color.WHITE);
+        state.saveButton = save;
         LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(0, h.dp(56), 1);
         saveLp.leftMargin = h.dp(12);
         buttons.addView(save, saveLp);
@@ -188,6 +190,7 @@ public final class RecurringTemplateEditorDialog {
         state.category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                if (categoryInitialized[0]) clearErrorFor(state, state.category);
                 ExpenseCategoryEntity chosen = categoryAt(state, position);
                 List<String> eligible = eligibleRecorderCapacities(chosen);
                 String previousCapacity = selectedRecorderCapacity(state);
@@ -223,17 +226,22 @@ public final class RecurringTemplateEditorDialog {
         state.payee.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                clearErrorFor(state, state.payee);
+                clearErrorFor(state, state.oneOffPayee);
                 boolean oneOff = position == state.suppliers.size() + 1;
                 state.oneOffPayeeLabel.setVisibility(oneOff ? View.VISIBLE : View.GONE);state.oneOffPayee.setVisibility(oneOff ? View.VISIBLE : View.GONE);
                 if (oneOff && template != null && state.oneOffPayee.getText().length() == 0) state.oneOffPayee.setText(template.payee);
             }
         });
+        bindErrorClear(state, state.titleInput, state.guide, state.guideNote, state.oneOffPayee, state.authorisationRef);
+        bindErrorClear(state, state.firstDue, state.endDate);
+        bindSpinnerErrorClear(state, state.frequency, state.recorder, state.allocation);
         int existingPayee = findSupplierIndex(suppliers, editing ? template.payee : "");
         state.payee.setSelection(existingPayee>=0?existingPayee+1:(editing?suppliers.size()+1:0));boolean showOneOff=editing&&existingPayee<0;state.oneOffPayeeLabel.setVisibility(showOneOff?View.VISIBLE:View.GONE);state.oneOffPayee.setVisibility(showOneOff?View.VISIBLE:View.GONE);
 
         RecurringEditorDialog dialog = new RecurringEditorDialog();
         dialog.setContent(body);
-        cancel.setOnClickListener(v -> dialog.dismiss());
+        cancel.setOnClickListener(v -> { if (!state.saving) dialog.dismiss(); });
         save.setOnClickListener(v -> {
             Dialog current = dialog.getDialog();
             if (current != null) RecurringTemplatesScreen.saveEditor(h, current, state, template);
@@ -336,10 +344,12 @@ public final class RecurringTemplateEditorDialog {
     }
 
     static void validation(EditorState state, String message) {
+        clearInlineErrors(state);
         state.validation.setText(message);
         state.validation.setVisibility(View.VISIBLE);
-        View target = state.titleInput;
-        if (message.startsWith("Pick a category")) target = state.category;
+        View target = null;
+        if (message.startsWith("Enter a title")) target = state.titleInput;
+        else if (message.startsWith("Pick a category")) target = state.category;
         else if (message.startsWith("Enter a guide")) target = state.guide;
         else if (message.startsWith("The last draft")) target = state.endDate;
         else if (message.startsWith("Pick the recorder") || message.startsWith("The ")) target = state.recorder;
@@ -358,6 +368,87 @@ public final class RecurringTemplateEditorDialog {
             android.widget.ScrollView scroll = findScroll(field.getParent() instanceof View ? (View)field.getParent() : null);
             if (scroll != null) field.post(() -> scroll.smoothScrollTo(0, Math.max(0, field.getTop() - 24)));
         }
+        state.currentErrorTarget = target;
+    }
+
+    static void serverFailure(EditorState state, String message) {
+        clearInlineErrors(state);
+        state.currentErrorTarget = null;
+        state.validation.setText(message);
+        state.validation.setVisibility(View.VISIBLE);
+    }
+
+    static String failureMessage(Throwable error, boolean change) {
+        Throwable cause = error;
+        com.google.firebase.firestore.FirebaseFirestoreException firestore = null;
+        while (cause != null) {
+            if (cause instanceof com.google.firebase.firestore.FirebaseFirestoreException) {
+                firestore = (com.google.firebase.firestore.FirebaseFirestoreException) cause;
+                break;
+            }
+            if (cause.getCause() == cause) break;
+            cause = cause.getCause();
+        }
+        String code = firestore == null ? "OTHER" : firestore.getCode().name();
+        android.util.Log.e("RecurringTemplateSave", "operation=" + (change ? "templateChange" : "templateSave") + " code=" + code, error);
+        if (firestore != null && firestore.getCode() == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+            return change
+                    ? "The server refused this change. Nothing was changed — the template rules may not be deployed yet. Tell the builder: PERMISSION_DENIED on recurring template change."
+                    : "The server refused this save. Nothing was changed — the template rules may not be deployed yet. Tell the builder: PERMISSION_DENIED on recurring template save.";
+        }
+        if ((firestore != null && (firestore.getCode() == com.google.firebase.firestore.FirebaseFirestoreException.Code.UNAVAILABLE
+                || firestore.getCode() == com.google.firebase.firestore.FirebaseFirestoreException.Code.DEADLINE_EXCEEDED))
+                || cause instanceof java.util.concurrent.TimeoutException) {
+            return change
+                    ? "Could not reach the server. Nothing was changed — check the connection and try this change again."
+                    : "Could not reach the server. Nothing was changed — check the connection and save again.";
+        }
+        return change
+                ? "Could not save this change. Nothing was changed — save again, and tell the builder if it repeats."
+                : "Could not save the template. Nothing was changed — save again, and tell the builder if it repeats.";
+    }
+
+    private static void clearInlineErrors(EditorState state) {
+        for (TextView error : state.inlineErrors.values()) error.setVisibility(View.GONE);
+    }
+
+    private static void clearErrorFor(EditorState state, View field) {
+        if (field == null) return;
+        TextView inline = state.inlineErrors.get(field);
+        if (inline != null) inline.setVisibility(View.GONE);
+        if (state.currentErrorTarget == field) {
+            state.currentErrorTarget = null;
+            state.validation.setText("");
+            state.validation.setVisibility(View.GONE);
+        }
+    }
+
+    private static void bindErrorClear(EditorState state, View... fields) {
+        for (View field : fields) {
+            if (field instanceof EditText) {
+                ((EditText) field).addTextChangedListener(new android.text.TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+                    @Override public void onTextChanged(CharSequence s, int start, int before, int count) { clearErrorFor(state, field); }
+                    @Override public void afterTextChanged(android.text.Editable s) { }
+                });
+            } else if (field != null) {
+                field.setOnTouchListener((v, event) -> {
+                    if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) clearErrorFor(state, field);
+                    return false;
+                });
+            }
+        }
+    }
+
+    private static void bindSpinnerErrorClear(EditorState state, Spinner... fields) {
+        for (Spinner field : fields) field.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            int previous = -1;
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                if (previous != position) clearErrorFor(state, field);
+                previous = position;
+            }
+        });
     }
 
     private static android.widget.ScrollView findScroll(View view) { while (view != null) { if (view instanceof android.widget.ScrollView) return (android.widget.ScrollView)view; if (!(view.getParent() instanceof View)) break; view=(View)view.getParent(); } return null; }
@@ -384,8 +475,10 @@ public final class RecurringTemplateEditorDialog {
         EditText titleInput, oneOffPayee, guide, guideNote, authorisationRef;
         Spinner category, payee, frequency, recorder, allocation;
         TextView categoryHelper, firstDue, endDate, endDateHint, endDateLabel, oneOffPayeeLabel, recorderHelper, scopeWarning, contractLabel, contractStatus, validation;
+        View currentErrorTarget;
+        android.widget.Button saveButton, cancelButton;
         LinearLayout evidenceRow;
-        boolean ends, evidence;
+        boolean ends, evidence, saving;
         boolean evidenceTouched, saved;
         boolean syncingEvidence;
         String stagedContract;
@@ -411,10 +504,10 @@ public final class RecurringTemplateEditorDialog {
             return new MaterialAlertDialogBuilder(requireContext()).setView(sheetContent).create();
         }
 
-        @Override protected int maxSheetBodyHeightDp() { return 640; }
         @Override protected int pinnedHeaderChildCount() { return 1; }
         @Override protected boolean shouldSeparateSheetActions() { return false; }
-        @Override protected int sheetBottomInsetDp() { return 8; }
+        @Override protected int maxSheetBodyHeightDp() { return 720; }
+        @Override protected int sheetBottomInsetDp() { return 24; }
 
         @Override public void onDismiss(@NonNull DialogInterface dialog) {
             super.onDismiss(dialog);
