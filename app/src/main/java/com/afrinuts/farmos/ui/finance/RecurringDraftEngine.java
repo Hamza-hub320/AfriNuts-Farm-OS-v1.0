@@ -110,7 +110,7 @@ public final class RecurringDraftEngine {
         draft.id = draftId; draft.farmId = h.farm; draft.categoryKey = local.categoryKey; draft.accountCode = category.accountCode;
         draft.payeeName = local.payeeName; draft.amountHt = local.guideAmount; draft.amountTtc = local.guideAmount;
         draft.incurredDate = requestedDue.toString(); draft.dueDate = requestedDue.toString(); draft.state = "DRAFT";
-        draft.recorderUid = uid; draft.recorderCapacity = local.recorderCapacity; draft.recurringTemplateId = local.id;
+        draft.recorderUid = uid; draft.recorderCapacity = local.recorderCapacity; draft.recurringTemplateId = local.id; draft.allocationKind = "Farm-wide".equals(local.allocation) ? "FARM_WIDE" : "NONE";
         draft.description = local.title + " — " + requestedDue.format(DateTimeFormatter.ofPattern("MMMM uuuu", Locale.ENGLISH))
                 + (local.authorisationRef.isEmpty() ? "" : " · " + local.authorisationRef)
                 + " · Guide: " + com.afrinuts.farmos.utils.FinanceDisplay.money(local.guideAmount) + " FCFA"
@@ -164,7 +164,7 @@ public final class RecurringDraftEngine {
         d.put("currency", "XOF"); d.put("originalAmount", 0); d.put("exchangeRate", 0);
         d.put("incurredDate", e.incurredDate); d.put("dueDate", e.dueDate); d.put("description", e.description);
         d.put("attachmentRefs", Collections.emptyList()); d.put("noReceiptDeclared", false);
-        d.put("allocationKind", "NONE"); d.put("allocationLotRef", ""); d.put("allocationBlockId", "");
+        d.put("allocationKind", e.allocationKind == null || e.allocationKind.isEmpty() ? "NONE" : e.allocationKind); d.put("allocationLotRef", ""); d.put("allocationBlockId", "");
         d.put("allocationProgramme", ""); d.put("allocationSplits", Collections.emptyList()); d.put("state", "DRAFT");
         d.put("recorderUid", e.recorderUid); d.put("recorderCapacity", e.recorderCapacity); d.put("submittedAt", 0);
         d.put("approvals", Collections.emptyList()); d.put("autoApproved", false); d.put("autoApprovalRuleVersion", "");

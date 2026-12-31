@@ -43,7 +43,7 @@ public final class ExpensesScreen {
         String periodName=expensePeriod(h).getMonth().getDisplayName(java.time.format.TextStyle.FULL,Locale.ENGLISH);
         LinearLayout totalCard=metric(h,"Approved in "+periodName,"0",true,false,true,122),dueCard=metric(h,"Unpaid","0",false,false,true,122),waitingCard=metric(h,"Waiting approval","0",false,true,false,165),due30Card=metric(h,"Auto-approved to review","0",false,false,false,165);
         first.addView(totalCard,new LinearLayout.LayoutParams(0,h.dp(122),1));LinearLayout.LayoutParams metricGap=new LinearLayout.LayoutParams(0,h.dp(122),1);metricGap.leftMargin=h.dp(8);first.addView(dueCard,metricGap);
-        second.addView(waitingCard,new LinearLayout.LayoutParams(0,h.dp(165),1));LinearLayout.LayoutParams metricGap2=new LinearLayout.LayoutParams(0,h.dp(165),1);metricGap2.leftMargin=h.dp(8);second.addView(due30Card,metricGap2);
+        second.addView(waitingCard,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams metricGap2=new LinearLayout.LayoutParams(0,-2,1);metricGap2.leftMargin=h.dp(8);second.addView(due30Card,metricGap2);
         TextView total=(TextView)totalCard.getTag(),due=(TextView)dueCard.getTag(),waiting=(TextView)waitingCard.getTag(),due30=(TextView)due30Card.getTag();
         h.expenseApprovedSub=(TextView)totalCard.getChildAt(2);h.expenseDueSub=(TextView)dueCard.getChildAt(2);h.expenseWaitingSub=(TextView)waitingCard.getChildAt(2);h.expenseReviewSub=(TextView)due30Card.getChildAt(2);
         totalCard.setOnClickListener(v->stageMessage(h,"Expense reports"));dueCard.setOnClickListener(v->stageMessage(h,"Expense reports"));waitingCard.setOnClickListener(v->ApprovalsQueueScreen.open(h));due30Card.setOnClickListener(v->ApprovalsQueueScreen.open(h));

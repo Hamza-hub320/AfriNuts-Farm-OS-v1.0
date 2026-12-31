@@ -14,6 +14,8 @@ public interface ExpenseRecordDao {
     List<ExpenseRecordEntity> byFarm(long farm);
     @Query("SELECT * FROM expense_records_v2 WHERE farmId=:farm AND recorderUid=:uid ORDER BY incurredDate DESC, createdAt DESC")
     List<ExpenseRecordEntity> byRecorder(long farm, String uid);
+    @Query("SELECT * FROM expense_records_v2 WHERE farmId=:farm AND recurringTemplateId=:templateId ORDER BY incurredDate DESC, createdAt DESC")
+    List<ExpenseRecordEntity> byRecurringTemplate(long farm, String templateId);
     @Query("SELECT * FROM expense_records_v2 WHERE farmId=:farm AND recorderUid!=:uid")
     List<ExpenseRecordEntity> byOtherRecorders(long farm, String uid);
     @Query("SELECT * FROM expense_records_v2 WHERE farmId=:farm AND recorderUid=:uid AND synced=0")
