@@ -413,7 +413,7 @@ public final class RecurringTemplateEditorDialog {
 
         @Override protected int maxSheetBodyHeightDp() { return 640; }
         @Override protected int pinnedHeaderChildCount() { return 1; }
-        @Override protected boolean shouldSeparateSheetActions() { return true; }
+        @Override protected boolean shouldSeparateSheetActions() { return false; }
         @Override protected int sheetBottomInsetDp() { return 8; }
 
         @Override public void onDismiss(@NonNull DialogInterface dialog) {
