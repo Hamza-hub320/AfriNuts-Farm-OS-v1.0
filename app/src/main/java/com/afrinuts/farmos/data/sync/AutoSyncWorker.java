@@ -1369,7 +1369,12 @@ public class AutoSyncWorker extends Worker {
         boolean matchingRemote=false;
         try{com.google.firebase.firestore.DocumentSnapshot remote=com.google.android.gms.tasks.Tasks.await(recordRef.get(),30,TimeUnit.SECONDS);if(remote.exists()){
             if(!e.recorderUid.equals(remote.getString("recorderUid")))throw new SecurityException("Existing expense id belongs to another recorder; refusing to overwrite it.");
-            if("APPROVED".equals(remote.getString("state"))&&Boolean.TRUE.equals(remote.getBoolean("autoApproved"))){ExpenseRecordEntity serverRecord=com.afrinuts.farmos.data.remote.ExpenseFirestoreMapper.record(remote,farm);if(serverRecord!=null)database.expenseRecordDao().save(serverRecord);database.expenseRecordDao().markSynced(e.id);return;}
+            ExpenseRecordEntity serverRecord=com.afrinuts.farmos.data.remote.ExpenseFirestoreMapper.record(remote,farm);
+            if(ExpenseRecordReconciler.serverAdvanced(e,serverRecord)){
+                ExpenseRecordEntity adopted=ExpenseRecordReconciler.adopt(e,serverRecord);database.expenseRecordDao().save(adopted);
+                for(SyncEntity queued:database.syncDao().getByStringEntity("expense_record",e.id)){if(queued.getStatus()!=SyncEntity.SyncStatus.COMPLETED){queued.setStatus(SyncEntity.SyncStatus.COMPLETED);queued.setErrorMessage(null);database.syncDao().update(queued);}}
+                Log.i(TAG,"Adopted advanced server expense state="+serverRecord.state+" and closed stale sync rows id="+e.id);return;
+            }
             String mismatch=remoteExpenseContentMismatch(remote,p);
             matchingRemote=mismatch.isEmpty();
             if(!matchingRemote)Log.w(TAG,"Submitted expense receipt retry blocked by content field="+mismatch+" expenseId="+e.id);

@@ -21,7 +21,23 @@ function line(code,name,label,debit,credit,lotRef='',subledgerRef=''){
 function attachmentPaths(row,farmId,expenseId){
   if(!Array.isArray(row?.attachmentRefs)||row.attachmentRefs.length===0)return [];
   const prefix=`farms/${farmId}/expense_attachments/${expenseId}/`;
-  return row.attachmentRefs.filter(ref=>ref&&ref.supersededAt==null).map(ref=>typeof ref?.path==='string'?ref.path:'').filter(path=>path.startsWith(prefix)&&path.length>prefix.length);
+  return row.attachmentRefs.filter(ref=>ref&&ref.supersededAt==null).map(ref=>{
+    if(typeof ref.path==='string'&&ref.path.trim())return ref.path.trim();
+    const raw=String(ref.name||'receipt');let safe=raw.replace(/[^A-Za-z0-9._-]/g,'_');if(!safe)safe='receipt';
+    const storageId=String(ref.storageId||'').trim();return `${prefix}${storageId?`${storageId}-`:''}${safe}`;
+  }).filter(path=>path.startsWith(prefix)&&path.length>prefix.length);
+}
+function refusalReason(row){
+  if(!row)return 'record_missing';
+  if(row.state!=='SUBMITTED')return `state_${String(row.state||'unknown').toLowerCase()}`;
+  if(!hasSubmissionMarker(row))return 'pre_marker_submission';
+  if(!Number.isInteger(row.amountTtc)||row.amountTtc<=0)return 'invalid_amount';
+  if(row.amountTtc>50000)return 'above_auto_limit';
+  if(row.noReceiptDeclared)return 'no_receipt_declared';
+  const category=String(row.categoryKey||'').toUpperCase();
+  if(category==='OTHER'||category.includes('FOUNDER')||category.includes('REIMBURSE'))return 'excluded_category';
+  if(!Array.isArray(row.attachmentRefs)||row.attachmentRefs.filter(ref=>ref&&ref.supersededAt==null).length===0)return 'receipt_missing';
+  return '';
 }
 function route(row,receiptVerified){
   const category=String(row?.categoryKey||'').toUpperCase();
@@ -46,8 +62,10 @@ async function maxJournalNumber(collection,journal,year){
 async function autoApproveExpense({db,bucket,farmId,expenseId,at=Date.now()}){
   const farm=db.collection('farms').doc(String(farmId));
   const recordRef=farm.collection('expense_records').doc(String(expenseId));
-  const first=await recordRef.get();if(!first.exists||!eligible(first.data()))return false;
-  const row=first.data();const paths=await verifiedPaths(bucket,row,farmId,expenseId);if(paths.length===0)return false;
+  const first=await recordRef.get();if(!first.exists){console.info('Expense auto-approval held',{expenseId:String(expenseId),reason:'record_missing'});return false;}
+  const row=first.data();const reason=refusalReason(row);if(reason){console.info('Expense auto-approval held',{expenseId:String(expenseId),reason});return false;}
+  const activeRefs=(Array.isArray(row.attachmentRefs)?row.attachmentRefs:[]).filter(ref=>ref&&ref.supersededAt==null);
+  const paths=await verifiedPaths(bucket,row,farmId,expenseId);if(paths.length===0){const allPaths=attachmentPaths(row,farmId,expenseId);const held=allPaths.length!==activeRefs.length?'attachment_path_missing':'receipt_object_not_verified';console.info('Expense auto-approval held',{expenseId:String(expenseId),reason:held,activeRefs:activeRefs.length,derivedPaths:allPaths.length});return false;}
   const submittedAt=Number(row.submittedAt)||at;const referenceYear=new Date(submittedAt).getUTCFullYear();
   const expenseSequence=farm.collection('expense_sequences').doc(String(referenceYear));
   const journalCollection=farm.collection('journal_entries');
@@ -110,6 +128,7 @@ async function autoApproveExpense({db,bucket,farmId,expenseId,at=Date.now()}){
     tx.update(recordRef,{state:'APPROVED',reference,autoApproved:true,autoReviewReviewedAt:0,autoReviewReviewedBy:'',journalEntryId:expenseJournalId,approvals:approvalEvents,history,updatedAt:writesAt});
     return true;
   });
+  if(!result){const latest=await recordRef.get();console.info('Expense auto-approval held',{expenseId:String(expenseId),reason:refusalReason(latest.exists?latest.data():null)||'state_changed_during_check'});}
   return result;
 }
-module.exports={hasSubmissionMarker,eligible,route,attachmentPaths,verifiedPaths,uuidFor,autoApproveExpense};
+module.exports={hasSubmissionMarker,eligible,route,attachmentPaths,verifiedPaths,refusalReason,uuidFor,autoApproveExpense};

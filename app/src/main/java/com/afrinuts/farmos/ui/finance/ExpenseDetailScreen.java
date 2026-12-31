@@ -113,7 +113,7 @@ public final class ExpenseDetailScreen {
         String receiptText=receiptText(e,own,receiptUploaded);
         TextView receipt=addDetailRow(h,details,"Receipt",receiptText);
         if(receiptUploaded){receipt.setTextColor(FinanceHubState.GREEN);receipt.setOnClickListener(v->openReceipt(h,e));receipt.setContentDescription("Open attached receipt");}
-        else if(own&&!parseArray(e.attachmentRefsJson).isEmpty()){receipt.setTextColor(FinanceHubState.GREEN);receipt.setOnClickListener(v->retryReceipt(h,e,name,category));receipt.setContentDescription("Retry receipt upload");}
+        else if(own&&receiptMayBeRetried(e.state)&&!parseArray(e.attachmentRefsJson).isEmpty()){receipt.setTextColor(FinanceHubState.GREEN);receipt.setOnClickListener(v->retryReceipt(h,e,name,category));receipt.setContentDescription("Retry receipt upload");}
         if(!e.description.isEmpty())addDetailRow(h,details,"Description",e.description);
         form.addView(spaced(h,details));
 
@@ -182,7 +182,7 @@ public final class ExpenseDetailScreen {
     }
 
     private static void receiptAction(FinanceHubActivity h,ExpenseRecordEntity e,LinearLayout parent,boolean uploaded,String categoryName,ExpenseCategoryEntity category){
-        if(!new SessionManager(h).getUserUid().equals(e.recorderUid)||"REJECTED".equals(e.state)||"REVERSED".equals(e.state))return;
+        if(!new SessionManager(h).getUserUid().equals(e.recorderUid)||!receiptMayBeRetried(e.state))return;
         JsonArray refs=parseArray(e.attachmentRefsJson);String local=refs.isEmpty()?"":str(refs.get(refs.size()-1).getAsJsonObject(),"localPath");boolean localExists=!local.isEmpty()&&new File(local).exists();
         String label=refs.isEmpty()||!localExists?"Attach receipt":uploaded?"Replace receipt":"Retry receipt upload";
         Runnable pick=()->h.pickExpenseReceipt(e,null);
@@ -190,6 +190,8 @@ public final class ExpenseDetailScreen {
         if(parent!=null)action(h,parent,label,FinanceHubState.BUTTON_SAND,FinanceHubState.INK,pick);
         else Toast.makeText(h,"Choose the receipt file to attach.",Toast.LENGTH_SHORT).show();
     }
+
+    private static boolean receiptMayBeRetried(String state){return "DRAFT".equals(state)||"SUBMITTED".equals(state)||"RETURNED".equals(state);}
 
     private static void addHistory(FinanceHubActivity h,LinearLayout card,ExpenseRecordEntity e,Map<String,String> names){
         JsonArray events=ExpenseHistory.parse(e.historyJson);
@@ -244,7 +246,7 @@ public final class ExpenseDetailScreen {
         if(approvals.size()>0){JsonElement last=approvals.get(approvals.size()-1);if(last.isJsonObject()){JsonObject a=last.getAsJsonObject();String action=str(a,"action");if("RETURNED".equals(action))return "Returned by "+actorName(names,str(a,"uid"),str(a,"capacity"))+" · "+empty(str(a,"note"),"note not recorded");if("REJECTED".equals(action))return "Rejected by "+actorName(names,str(a,"uid"),str(a,"capacity"))+" · "+empty(str(a,"note"),"reason not recorded");}}
         ExpenseApprovalRoute.Route route=ExpenseApprovalRoute.forExpense(e,receiptUploaded,approvals);
         if(route.kind==ExpenseApprovalRoute.Kind.AUTO)return "Receipt verified — automatic approval is processing.";
-        return route.copy;
+        return route.copy.replace("the recorder",actorName(names,e.recorderUid,e.recorderCapacity));
     }
     private static String approvalSummary(ExpenseRecordEntity e,JsonArray approvals,Map<String,String> names){
         if(e.autoApproved)return approvalRoute(e,approvals,names,false);

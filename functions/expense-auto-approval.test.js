@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {eligible,route,attachmentPaths,uuidFor}=require('./expense-auto-approval');
+const {eligible,route,attachmentPaths,refusalReason,uuidFor}=require('./expense-auto-approval');
 function row(overrides={}){return {state:'SUBMITTED',amountTtc:50000,noReceiptDeclared:false,categoryKey:'FUEL_LUBRICANTS',attachmentRefs:[{path:'farms/7/expense_attachments/e1/receipt.pdf'}],autoApprovalRuleVersion:'E2',...overrides};}
 
 test('auto approval requires a fresh submission marker and the receipt-backed amount/category rule',()=>{
@@ -28,6 +28,11 @@ test('receipt object paths are restricted to this exact farm and expense',()=>{
   assert.deepEqual(attachmentPaths(row(),7,'e1'),['farms/7/expense_attachments/e1/receipt.pdf']);
   assert.deepEqual(attachmentPaths(row({attachmentRefs:[{path:'farms/8/expense_attachments/e1/x'}]}),7,'e1'),[]);
   assert.equal(uuidFor('7:EXPENSE:e1'),uuidFor('7:EXPENSE:e1'));
+});
+
+test('legacy receipt refs derive the same stable path as the Android client',()=>{
+  assert.deepEqual(attachmentPaths(row({attachmentRefs:[{storageId:'abc-123',name:'receipt photo.png'}]}),7,'e1'),['farms/7/expense_attachments/e1/abc-123-receipt_photo.png']);
+  assert.equal(refusalReason(row({autoApprovalRuleVersion:''})),'pre_marker_submission');
 });
 
 test('a replacement receipt supersedes the old path without requiring its lost local file',()=>{

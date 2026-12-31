@@ -3,6 +3,7 @@ package com.afrinuts.farmos.ui.finance;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity;
 import com.google.gson.JsonArray;
 import org.junit.Test;
 
@@ -20,5 +21,17 @@ public class ExpenseApprovalRouteTest {
         assertEquals(ExpenseApprovalRoute.Kind.EXCLUDED_CATEGORY,route(45000,false,"OTHER",true).kind);
         assertEquals(ExpenseApprovalRoute.Kind.RECEIPT_PENDING,route(40000,false,"FUEL_LUBRICANTS",false).kind);
         assertFalse(route(50001,false,"FUEL_LUBRICANTS",true).automatic);
+    }
+
+    @Test public void preMarkerVerifiedExpenseNamesChiefDecisionInsteadOfPromisingAutoApproval(){
+        ExpenseRecordEntity expense = new ExpenseRecordEntity();
+        expense.amountTtc = 40000;
+        expense.noReceiptDeclared = false;
+        expense.attachmentRefsJson = "[{\"path\":\"farms/1/expense_attachments/e1/receipt.pdf\"}]";
+        expense.categoryKey = "FARM_INPUTS";
+        expense.autoApprovalRuleVersion = "";
+        ExpenseApprovalRoute.Route result = ExpenseApprovalRoute.forExpense(expense, true, new JsonArray());
+        assertEquals(ExpenseApprovalRoute.Kind.SINGLE, result.kind);
+        assertTrue(result.copy.contains("one chief must decide"));
     }
 }

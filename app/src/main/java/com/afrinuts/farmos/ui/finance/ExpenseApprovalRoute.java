@@ -17,6 +17,10 @@ public final class ExpenseApprovalRoute {
     private ExpenseApprovalRoute() {}
 
     public static Route classify(long amount,boolean noReceipt,boolean hasReceipt,boolean receiptVerified,String category,boolean founderReimbursement,JsonArray approvals) {
+        return classify(amount,noReceipt,hasReceipt,receiptVerified,category,founderReimbursement,approvals,true);
+    }
+
+    private static Route classify(long amount,boolean noReceipt,boolean hasReceipt,boolean receiptVerified,String category,boolean founderReimbursement,JsonArray approvals,boolean autoApprovalEnabled) {
         String key=category==null?"":category.toUpperCase(java.util.Locale.ROOT);
         boolean excluded="OTHER".equals(key)||founderReimbursement||key.contains("FOUNDER")||key.contains("REIMBURSE");
         if(amount>500000){
@@ -27,12 +31,13 @@ public final class ExpenseApprovalRoute {
         if(excluded)return new Route(Kind.EXCLUDED_CATEGORY,"Waiting for one chief — "+(founderReimbursement||key.contains("FOUNDER")||key.contains("REIMBURSE")?"founder reimbursement":"Other category")+" is never auto-approved.",false);
         if(noReceipt||!hasReceipt)return new Route(Kind.NO_RECEIPT,"Waiting for one chief — no-receipt expenses are never auto-approved, even under 50,000 FCFA.",false);
         if(amount>50000)return new Route(Kind.SINGLE,com.afrinuts.farmos.utils.FinanceDisplay.money(amount)+" is above the 50,000 auto limit — one chief approves, never the recorder.",false);
-        if(!receiptVerified)return new Route(Kind.RECEIPT_PENDING,"Auto-approval waiting for the receipt upload — no chief action needed once it arrives.",false);
+        if(!receiptVerified){String copy=autoApprovalEnabled?"Receipt not verified — the recorder must retry or re-attach it; the auto-approval check runs after verification.":"Receipt not verified — the recorder must retry or re-attach it. This predates auto-approval, so a chief decision is needed after verification.";return new Route(Kind.RECEIPT_PENDING,copy,false);}
+        if(!autoApprovalEnabled)return new Route(Kind.SINGLE,"Auto-approval was not enabled when this expense was submitted — one chief must decide.",false);
         return new Route(Kind.AUTO,"At or below 50,000 FCFA with receipt — auto-approval, then daily chief review.",true);
     }
 
     public static Route forExpense(ExpenseRecordEntity e,boolean verified,JsonArray approvals){
-        return classify(e.amountTtc,e.noReceiptDeclared,e.attachmentRefsJson!=null&&!e.attachmentRefsJson.trim().isEmpty()&&!"[]".equals(e.attachmentRefsJson),verified,e.categoryKey,"FOUNDER_REIMBURSEMENT".equalsIgnoreCase(e.categoryKey),approvals);
+        return classify(e.amountTtc,e.noReceiptDeclared,e.attachmentRefsJson!=null&&!e.attachmentRefsJson.trim().isEmpty()&&!"[]".equals(e.attachmentRefsJson),verified,e.categoryKey,"FOUNDER_REIMBURSEMENT".equalsIgnoreCase(e.categoryKey),approvals,"E2".equals(e.autoApprovalRuleVersion));
     }
 
     public static String queueSummary(java.util.List<ExpenseRecordEntity> rows,java.util.Map<String,Boolean> verified){
