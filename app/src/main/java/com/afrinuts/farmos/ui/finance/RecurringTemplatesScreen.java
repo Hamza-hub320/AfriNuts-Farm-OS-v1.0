@@ -709,7 +709,7 @@ public final class RecurringTemplatesScreen {
                 text.setPadding(h.dp(16), h.dp(dropdown ? 9 : 0), h.dp(16), h.dp(dropdown ? 9 : 0));
                 text.setMinHeight(h.dp(dropdown ? 52 : 56));
                 if (dropdown) {
-                    text.setBackgroundColor(Color.WHITE);
+                    text.setBackgroundColor(Color.TRANSPARENT);
                     if (position == picker.getSelectedItemPosition()) {
                         text.setBackground(h.bg(PALE_GREEN, 10));
                     }
