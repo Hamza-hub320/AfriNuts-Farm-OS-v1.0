@@ -45,7 +45,7 @@ public final class ExpensesScreen {
         second.addView(waitingCard,new LinearLayout.LayoutParams(0,h.dp(165),1));LinearLayout.LayoutParams metricGap2=new LinearLayout.LayoutParams(0,h.dp(165),1);metricGap2.leftMargin=h.dp(8);second.addView(due30Card,metricGap2);
         TextView total=(TextView)totalCard.getTag(),due=(TextView)dueCard.getTag(),waiting=(TextView)waitingCard.getTag(),due30=(TextView)due30Card.getTag();
         h.expenseApprovedSub=(TextView)totalCard.getChildAt(2);h.expenseDueSub=(TextView)dueCard.getChildAt(2);h.expenseWaitingSub=(TextView)waitingCard.getChildAt(2);h.expenseReviewSub=(TextView)due30Card.getChildAt(2);
-        totalCard.setOnClickListener(v->stageMessage(h,"Expense reports"));dueCard.setOnClickListener(v->stageMessage(h,"Expense reports"));waitingCard.setOnClickListener(v->stageMessage(h,"Approvals queue"));due30Card.setOnClickListener(v->stageMessage(h,"Approvals queue"));
+        totalCard.setOnClickListener(v->stageMessage(h,"Expense reports"));dueCard.setOnClickListener(v->stageMessage(h,"Expense reports"));waitingCard.setOnClickListener(v->ApprovalsQueueScreen.open(h));due30Card.setOnClickListener(v->ApprovalsQueueScreen.open(h));
         h.expenseTotal=total;h.expenseDue=due;h.expenseWaiting=waiting;h.expenseDue30=due30;
         TextView empty=h.label("No expenses recorded for this period.",15,FinanceHubState.MUTED,false);empty.setGravity(Gravity.CENTER);empty.setPadding(0,h.dp(28),0,h.dp(28));h.expenseEmpty=empty;
         refresh(h);
@@ -56,7 +56,7 @@ public final class ExpensesScreen {
         android.widget.ImageView icon=new android.widget.ImageView(h);icon.setImageResource(iconId);icon.setColorFilter(FinanceHubState.GREEN);icon.setBackground(h.bg(0xffe2f0e8,18));icon.setPadding(h.dp(12),h.dp(12),h.dp(12),h.dp(12));card.addView(icon,new LinearLayout.LayoutParams(h.dp(48),h.dp(48)));
         LinearLayout copy=new LinearLayout(h);copy.setOrientation(LinearLayout.VERTICAL);LinearLayout.LayoutParams copyLp=new LinearLayout.LayoutParams(0,-2,1);copyLp.leftMargin=h.dp(12);card.addView(copy,copyLp);copy.addView(h.label(title,16,FinanceHubState.INK,true));copy.addView(h.label(subtitle,13,FinanceHubState.MUTED,false));
         android.widget.ImageView chevron=new android.widget.ImageView(h);chevron.setImageResource(com.afrinuts.farmos.R.drawable.ic_finance_back_chevron);chevron.setColorFilter(FinanceHubState.MUTED);chevron.setRotation(180);chevron.setScaleType(android.widget.ImageView.ScaleType.CENTER);chevron.setBackground(h.bg(0xfff5f0e6,30));card.addView(chevron,new LinearLayout.LayoutParams(h.dp(36),h.dp(36)));
-        card.setOnClickListener(v->Toast.makeText(h,title+" arrives in Stage B.",Toast.LENGTH_LONG).show());
+        card.setOnClickListener(v->{if("Approvals queue".equals(title))ApprovalsQueueScreen.open(h);else Toast.makeText(h,title+" arrives in Stage B.",Toast.LENGTH_LONG).show();});
     }
 
     private static java.time.YearMonth expensePeriod(FinanceHubActivity h){

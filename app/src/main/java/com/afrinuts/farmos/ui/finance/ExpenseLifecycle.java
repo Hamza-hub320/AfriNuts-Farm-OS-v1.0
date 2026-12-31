@@ -43,6 +43,17 @@ final class ExpenseLifecycle {
         new Thread(()->{try{approveOnServer(context,farm,row,session);callback.done("Approval recorded.");}catch(Exception e){callback.done(e.getMessage()==null?"Could not approve expense.":e.getMessage());}}).start();
     }
 
+    static void markAutoReviewed(Context context,long farm,ExpenseRecordEntity row,Result callback){
+        SessionManager session=new SessionManager(context);String uid=session.getUserUid();
+        if(uid.equals(row.recorderUid)){callback.done("Your own expense cannot be reviewed by you.");return;}
+        String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());if(!"CEO".equals(capacity)&&!"CFO".equals(capacity)){callback.done("Only a chief can review auto-approved expenses.");return;}
+        new Thread(()->{try{
+            long at=System.currentTimeMillis();com.google.firebase.firestore.DocumentReference ref=FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farm)).collection("expense_records").document(row.id);
+            Tasks.await(FirebaseFirestore.getInstance().runTransaction(tx->{com.google.firebase.firestore.DocumentSnapshot snapshot=tx.get(ref);if(!snapshot.exists())throw new IllegalStateException("This expense has not synced yet. Retry after sync finishes.");if(!snapshot.getBoolean("autoApproved")||snapshot.getLong("autoReviewReviewedAt")!=null&&snapshot.getLong("autoReviewReviewedAt")>0)throw new IllegalStateException("This expense no longer needs auto-approval review.");if(uid.equals(snapshot.getString("recorderUid")))throw new SecurityException("You recorded this expense — the other chief reviews it.");Map<String,Object> update=new java.util.HashMap<>();update.put("autoReviewReviewedAt",at);update.put("autoReviewReviewedBy",uid);update.put("updatedAt",at);tx.update(ref,update);return true;}),30,TimeUnit.SECONDS);
+            ExpenseRecordEntity local=AppDatabase.getInstance(context).expenseRecordDao().get(farm,row.id);if(local==null)local=row;local.autoReviewReviewedAt=at;local.autoReviewReviewedBy=uid;local.updatedAt=at;AppDatabase.getInstance(context).expenseRecordDao().save(local);queue(context,farm,local);callback.done("Auto-approved expenses marked reviewed.");
+        }catch(Exception error){callback.done(friendlyFailure(error));}},"expense-auto-review").start();
+    }
+
     static void returnOrReject(Context context,long farm,ExpenseRecordEntity row,String note,boolean reject,Result callback){
         SessionManager session=new SessionManager(context);
         String reason=note==null?"":note.trim();
@@ -80,7 +91,7 @@ final class ExpenseLifecycle {
     }
     private static boolean isChiefApproval(Map<String,Object> event){Object action=event.get("action");return action==null||"APPROVED".equals(action);}
     private static void approveOnServer(Context context,long farm,ExpenseRecordEntity local,SessionManager session)throws Exception{
-        if(local.amountTtc>25000&&!com.afrinuts.farmos.data.sync.ExpenseAttachmentVerifier.allUploaded(context,farm,local))
+        if(local.amountTtc>25000&&!local.noReceiptDeclared&&!com.afrinuts.farmos.data.sync.ExpenseAttachmentVerifier.allUploaded(context,farm,local))
             throw new IllegalStateException("Receipt not yet uploaded — approval waits for the receipt");
         String year=String.valueOf(LocalDate.now().getYear());FirebaseFirestore fs=FirebaseFirestore.getInstance();
         com.google.firebase.firestore.DocumentReference record=fs.collection("farms").document(String.valueOf(farm)).collection("expense_records").document(local.id);

@@ -983,7 +983,17 @@ service cloud.firestore {
               && request.resource.data.get('autoApproved',false) == true
               && request.resource.data.get('amountTtc',999999999) <= 50000
               && request.resource.data.get('attachmentRefs',[]).size() > 0
-              && request.resource.data.get('categoryKey','') != 'OTHER'));
+              && request.resource.data.get('categoryKey','') != 'OTHER')
+            || (financeChief() && resource.data.get('state','') == 'APPROVED'
+              && resource.data.get('autoApproved',false) == true
+              && resource.data.get('autoReviewReviewedAt',0) == 0
+              && resource.data.get('recorderUid','') != request.auth.uid
+              && request.resource.data.get('state','') == 'APPROVED'
+              && request.resource.data.get('autoApproved',false) == true
+              && request.resource.data.get('autoReviewReviewedAt',0) is int
+              && request.resource.data.get('autoReviewReviewedAt',0) > 0
+              && request.resource.data.get('autoReviewReviewedBy','') == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['autoReviewReviewedAt','autoReviewReviewedBy','updatedAt'])));
         allow delete: if false;
       }
       match /expense_payments/{paymentId} {
