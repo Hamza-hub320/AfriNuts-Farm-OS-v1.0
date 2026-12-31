@@ -190,7 +190,12 @@ public class SyncCenterActivity extends BaseActivity {
             LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, -2); ap.topMargin = dp(4); textCol.addView(attentionRow, ap);
         }
         if (!TextUtils.isEmpty(item.getErrorMessage())) {
-            TextView reason = text(item.getErrorMessage(), 11.5f, MUTED, false);
+            String errorMessage = item.getErrorMessage();
+            if (com.afrinuts.farmos.data.sync.ExpenseReceiptFailures.isReceiptFailure(errorMessage)) {
+                String expenseName = label.endsWith(" receipt") ? label.substring(0, label.length() - " receipt".length()) : label;
+                errorMessage = com.afrinuts.farmos.data.sync.ExpenseReceiptFailures.userMessage(errorMessage, expenseName);
+            }
+            TextView reason = text(errorMessage, 11.5f, MUTED, false);
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.topMargin = dp(3); textCol.addView(reason, rp);
         }
         boolean deferred = com.afrinuts.farmos.data.sync.SyncQueueCounts.isDeferredForAuthorizedAccount(item);
@@ -233,6 +238,16 @@ public class SyncCenterActivity extends BaseActivity {
         String raw = item.getEntityType() == null ? "record" : item.getEntityType().trim().toLowerCase(Locale.ROOT);
         long id = item.getEntityId();
         try {
+            if (raw.equals("expense_record")) {
+                com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity value = database.expenseRecordDao()
+                        .get(Long.parseLong(item.getFarmId()), item.getEntityStringId());
+                if (value != null) {
+                    com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity category =
+                            database.expenseCategoryDao().get(value.farmId, value.categoryKey);
+                    String name = category == null || TextUtils.isEmpty(category.name) ? value.categoryKey : category.name;
+                    return name + " receipt";
+                }
+            }
             if (raw.equals("block") || raw.equals("blocks")) { BlockEntity value = database.blockDao().getBlockById(id); if (value != null) return "Block " + value.getBlockName(); }
             if (raw.equals("expense") || raw.equals("expenses")) { ExpenseEntity value = database.expenseDao().getExpenseById(id); if (value != null) return value.getCategory().getDisplayName() + " expense"; }
             if (raw.equals("revenue") || raw.equals("revenues")) { RevenueEntity value = database.revenueDao().getRevenueById(id); if (value != null && !TextUtils.isEmpty(value.getInvoiceNumber())) return "Revenue " + value.getInvoiceNumber(); }

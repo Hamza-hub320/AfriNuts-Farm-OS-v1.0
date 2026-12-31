@@ -83,7 +83,9 @@ final class SyncPermissionPolicy {
     }
 
     static boolean isPermissionMessage(String message) {
-        return message != null && message.contains("PERMISSION_DENIED");
+        return message != null && (message.contains("PERMISSION_DENIED")
+                || ExpenseReceiptFailures.UPLOAD_DENIED.equals(ExpenseReceiptFailures.code(message))
+                || ExpenseReceiptFailures.RECORD_DENIED.equals(ExpenseReceiptFailures.code(message)));
     }
 
     static boolean shouldDeferPermissionFailure(SyncEntity.SyncStatus status, String message) {

@@ -234,6 +234,10 @@ public class SyncManager {
     }
 
     public void triggerAutoSync() {
+        triggerAutoSync(null);
+    }
+
+    private void triggerAutoSync(String explicitReceiptExpenseId) {
         Log.d(TAG, "triggerAutoSync called");
         if (currentFarmId <= 0) {
             Log.e(TAG, "No farm ID set, cannot sync");
@@ -261,9 +265,9 @@ public class SyncManager {
                     .setRequiresBatteryNotLow(true)
                     .build();
 
-            Data inputData = new Data.Builder()
-                    .putLong("farmId", currentFarmId)
-                    .build();
+            Data.Builder input = new Data.Builder().putLong("farmId", currentFarmId);
+            if (explicitReceiptExpenseId != null) input.putString("explicit_receipt_retry_id", explicitReceiptExpenseId);
+            Data inputData = input.build();
 
             OneTimeWorkRequest syncWork = new OneTimeWorkRequest.Builder(AutoSyncWorker.class)
                     .setConstraints(constraints)
@@ -434,10 +438,14 @@ public class SyncManager {
     }
 
     public void forceSyncNow() {
+        forceSyncNowForReceipt(null);
+    }
+
+    private void forceSyncNowForReceipt(String explicitReceiptExpenseId) {
         Log.d(TAG, "forceSyncNow called");
         isSyncing = false;
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_SYNC_WORK);
-        triggerAutoSync();
+        triggerAutoSync(explicitReceiptExpenseId);
 
         if (currentFarmId > 0) {
             FirestoreSyncManager firestoreSyncManager = FirestoreSyncManager.getInstance(context);
@@ -462,9 +470,22 @@ public class SyncManager {
     /** Resets only this recorder-owned expense queue item before an explicit receipt retry. */
     public void retryExpenseRecord(String expenseId) {
         new Thread(() -> {
-            SyncEntity item=database.syncDao().getSyncItemByStringId("expense_record",expenseId);
-            if(item!=null){item.setStatus(SyncEntity.SyncStatus.PENDING);item.setErrorMessage(null);item.setAttemptCount(0);database.syncDao().update(item);}
-            forceSyncNow();
+            java.util.List<SyncEntity> rows=database.syncDao().getByStringEntity("expense_record",expenseId);
+            SyncEntity item=null;
+            for(SyncEntity row:rows)if(row.getStatus()!=SyncEntity.SyncStatus.COMPLETED){item=row;break;}
+            if(item==null){
+                item=new SyncEntity("expense_record",expenseId,String.valueOf(currentFarmId),SyncEntity.SyncAction.UPDATE);
+                database.syncDao().insert(item);
+            }else{
+                item.setAction(SyncEntity.SyncAction.UPDATE);item.setStatus(SyncEntity.SyncStatus.PENDING);
+                item.setErrorMessage(null);item.setAttemptCount(0);item.setLastAttemptAt(0);database.syncDao().update(item);
+            }
+            // A historical queue row may have been duplicated by earlier attach/retry taps.
+            // Keep one active update for this expense and settle any extras.
+            for(SyncEntity duplicate:rows)if(duplicate.getId()!=item.getId()&&duplicate.getStatus()!=SyncEntity.SyncStatus.COMPLETED){
+                duplicate.setStatus(SyncEntity.SyncStatus.COMPLETED);duplicate.setErrorMessage(null);database.syncDao().update(duplicate);
+            }
+            forceSyncNowForReceipt(expenseId);
         },"expense-receipt-retry").start();
     }
 

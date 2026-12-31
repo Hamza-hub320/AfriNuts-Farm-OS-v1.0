@@ -10,13 +10,15 @@ public final class ExpenseReceiptStatus {
     public static boolean allUploaded(String refsJson) {
         try {
             JsonArray refs = com.google.gson.JsonParser.parseString(refsJson == null ? "[]" : refsJson).getAsJsonArray();
-            if (refs.size() == 0) return false;
+            int activeRefs = 0;
             for (JsonElement element : refs) {
                 if (!element.isJsonObject()) return false;
                 JsonObject ref = element.getAsJsonObject();
+                if (ref.has("supersededAt") && !ref.get("supersededAt").isJsonNull()) continue;
+                activeRefs++;
                 if (!ref.has("uploadedAt") || ref.get("uploadedAt").isJsonNull()) return false;
             }
-            return true;
+            return activeRefs > 0;
         } catch (Exception invalid) { return false; }
     }
 }

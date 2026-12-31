@@ -97,7 +97,6 @@ public class MainActivity extends AppCompatActivity {
     private boolean isBound = false;
     private SyncStatusReceiver syncReceiver;
     private boolean isSyncInitialized = false;
-    private final java.util.Set<String> shownExpenseReceiptFailureToasts = new java.util.HashSet<>();
 
     private static ExecutorService backgroundExecutor;
 
@@ -2299,7 +2298,7 @@ public class MainActivity extends AppCompatActivity {
             java.util.List<String[]> receiptFailures = new java.util.ArrayList<>();
             for (com.afrinuts.farmos.data.local.entity.SyncEntity item : pending) {
                 if (!"expense_record".equals(item.getEntityType()) || item.getErrorMessage() == null
-                        || !item.getErrorMessage().contains("expense_attachments/")) continue;
+                        || !com.afrinuts.farmos.data.sync.ExpenseReceiptFailures.isReceiptFailure(item.getErrorMessage())) continue;
                 try {
                     long farm = Long.parseLong(item.getFarmId());
                     com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity expense =
@@ -2309,19 +2308,20 @@ public class MainActivity extends AppCompatActivity {
                             db.expenseCategoryDao().get(farm, expense.categoryKey);
                     String name = category == null || category.name == null || category.name.trim().isEmpty()
                             ? expense.categoryKey.replace('_', ' ').toLowerCase(java.util.Locale.ROOT) : category.name;
-                    receiptFailures.add(new String[]{expense.id, name});
+                    receiptFailures.add(new String[]{expense.id, name, item.getErrorMessage()});
                 } catch (Exception ignored) { }
             }
             runOnUiThread(() -> {
                 if (!receiptFailures.isEmpty()) {
                     for (String[] failed : receiptFailures) {
-                        String toastKey = failed[0] + ":PERMISSION_DENIED";
-                        if (shownExpenseReceiptFailureToasts.add(toastKey)) {
-                            Toast.makeText(MainActivity.this, failed[1] + " saved. Its receipt could not upload yet — it will retry; a chief cannot approve it until the receipt arrives.", Toast.LENGTH_LONG).show();
+                        if (com.afrinuts.farmos.data.sync.ExpenseReceiptFailures.shouldShowFailureToast(MainActivity.this,failed[0],failed[2])) {
+                            Toast.makeText(MainActivity.this, com.afrinuts.farmos.data.sync.ExpenseReceiptFailures.userMessage(failed[2], failed[1]), Toast.LENGTH_LONG).show();
                         }
                     }
+                } else if (error != null && com.afrinuts.farmos.data.sync.ExpenseReceiptFailures.isReceiptFailure(error)) {
+                    Toast.makeText(MainActivity.this, com.afrinuts.farmos.data.sync.ExpenseReceiptFailures.userMessage(error, "This expense"), Toast.LENGTH_LONG).show();
                 } else if (error != null && error.contains("expense_attachments/")) {
-                    Toast.makeText(MainActivity.this, "A saved expense receipt could not upload yet. It will retry when the connection is available.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, "A saved expense receipt could not upload yet. Retry it from the expense detail.", Toast.LENGTH_LONG).show();
                 } else if (error != null && error.startsWith("PERMISSION_DENIED")) {
                     Toast.makeText(MainActivity.this, "A saved change could not sync yet. It will retry after access is restored.", Toast.LENGTH_LONG).show();
                 } else {

@@ -2,6 +2,8 @@ package com.afrinuts.farmos.ui.finance;
 
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -26,9 +28,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Screen 5: oldest-first expense approvals and automatic-approval review. */
 public final class ApprovalsQueueScreen {
+    private static final Handler REFRESH_HANDLER = new Handler(Looper.getMainLooper());
+    private static final ExecutorService REFRESH_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "expense-approvals-refresh");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final java.util.Map<FinanceHubActivity,Runnable> REFRESH_JOBS =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private ApprovalsQueueScreen() {}
 
     public static void open(FinanceHubActivity h) {
@@ -42,7 +54,7 @@ public final class ApprovalsQueueScreen {
 
     public static void render(FinanceHubActivity h) {
         LinearLayout root=h.content;
-        TextView back=h.label("‹  Expenses",15,FinanceHubState.GREEN,true);back.setPadding(0,h.dp(2),0,h.dp(5));back.setOnClickListener(v->{h.approvalsQueueOpen=false;h.render();});root.addView(back);
+        stopRefresh(h);TextView back=h.label("‹  Expenses",15,FinanceHubState.GREEN,true);back.setPadding(0,h.dp(2),0,h.dp(5));back.setOnClickListener(v->{h.approvalsQueueOpen=false;stopRefresh(h);h.render();});root.addView(back);
         LinearLayout heading=new LinearLayout(h);heading.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams headingLp=new LinearLayout.LayoutParams(-1,-2);headingLp.topMargin=h.dp(12);root.addView(heading,headingLp);heading.addView(h.label("Approvals queue",22,FinanceHubState.INK,true),new LinearLayout.LayoutParams(0,-2,1));heading.addView(h.label("Oldest first",14,FinanceHubState.MUTED,true));
         LinearLayout summary=new LinearLayout(h);LinearLayout.LayoutParams summaryLp=new LinearLayout.LayoutParams(-1,-2);summaryLp.topMargin=h.dp(12);root.addView(summary,summaryLp);LinearLayout waitingCard=metric(h,"Waiting for approval","—","Loading saved expenses…",true);LinearLayout valueCard=metric(h,"Value waiting","—","SIM excluded",false);summary.addView(waitingCard,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams valueLp=new LinearLayout.LayoutParams(0,-2,1);valueLp.leftMargin=h.dp(10);summary.addView(valueCard,valueLp);
         LinearLayout banner=new LinearLayout(h);banner.setGravity(Gravity.TOP);banner.setPadding(h.dp(15),h.dp(13),h.dp(15),h.dp(13));GradientDrawable bannerBg=h.bg(0xffe2f0e8,20);bannerBg.setStroke(h.dp(1),0xffb8d9c5);banner.setBackground(bannerBg);TextView check=h.label("✓",18,FinanceHubState.GREEN,true);banner.addView(check);TextView bannerText=h.label("Your own submissions are hidden here. A recorder never approves their own expense — it waits for the other chief.",14,0xff075d36,true);LinearLayout.LayoutParams bannerTextLp=new LinearLayout.LayoutParams(0,-2,1);bannerTextLp.leftMargin=h.dp(12);banner.addView(bannerText,bannerTextLp);LinearLayout.LayoutParams bannerLp=new LinearLayout.LayoutParams(-1,-2);bannerLp.topMargin=h.dp(12);root.addView(banner,bannerLp);
@@ -52,7 +64,15 @@ public final class ApprovalsQueueScreen {
         TextView reviewLabel=h.label("AUTO-APPROVED · CHIEF REVIEW",14,FinanceHubState.MUTED,true);LinearLayout.LayoutParams reviewLabelLp=new LinearLayout.LayoutParams(-1,-2);reviewLabelLp.topMargin=h.dp(16);root.addView(reviewLabel,reviewLabelLp);
         LinearLayout reviewList=new LinearLayout(h);reviewList.setOrientation(LinearLayout.VERTICAL);root.addView(reviewList);
         Thread loader=new Thread(()->load(h,waitingCard,valueCard,waitingList,reviewList),"expense-approvals-queue");loader.start();
+        scheduleRefresh(h,waitingCard,valueCard,waitingList,reviewList);
     }
+
+    private static void scheduleRefresh(FinanceHubActivity h,LinearLayout waitingCard,LinearLayout valueCard,LinearLayout waitingList,LinearLayout reviewList){
+        Runnable prior=REFRESH_JOBS.get(h);if(prior!=null)REFRESH_HANDLER.removeCallbacks(prior);
+        Runnable job=new Runnable(){@Override public void run(){if(h.isFinishing()||!h.approvalsQueueOpen){REFRESH_JOBS.remove(h);return;}REFRESH_EXECUTOR.execute(()->load(h,waitingCard,valueCard,waitingList,reviewList));REFRESH_HANDLER.postDelayed(this,5000);}};
+        REFRESH_JOBS.put(h,job);REFRESH_HANDLER.postDelayed(job,5000);
+    }
+    private static void stopRefresh(FinanceHubActivity h){Runnable prior=REFRESH_JOBS.remove(h);if(prior!=null)REFRESH_HANDLER.removeCallbacks(prior);}
 
     private static void load(FinanceHubActivity h,LinearLayout waitingCard,LinearLayout valueCard,LinearLayout waitingList,LinearLayout reviewList) {
         try {
@@ -94,7 +114,7 @@ public final class ApprovalsQueueScreen {
         android.widget.ImageView icon=new android.widget.ImageView(h);icon.setImageResource(ExpensesScreen.expenseIcon(e.categoryKey));ExpensesScreen.styleExpenseIcon(h,icon,e.categoryKey,18);icon.setPadding(h.dp(11),h.dp(11),h.dp(11),h.dp(11));identity.addView(icon,new LinearLayout.LayoutParams(h.dp(48),h.dp(48)));
         LinearLayout copy=new LinearLayout(h);copy.setOrientation(LinearLayout.VERTICAL);LinearLayout.LayoutParams copyLp=new LinearLayout.LayoutParams(0,-2,1);copyLp.leftMargin=h.dp(10);identity.addView(copy,copyLp);String name=category==null?e.categoryKey:category.name;TextView title=h.label(name,16,FinanceHubState.INK,true);title.setMaxLines(2);copy.addView(title);String recorder=names.getOrDefault(e.recorderUid,"Recorder");long stamp=e.submittedAt>0?e.submittedAt:e.createdAt;String subtitle=recorder+" recorded · "+new SimpleDateFormat("d MMM",Locale.ENGLISH).format(new Date(stamp));String badge=badge(e,actionable);TextView status=h.label(badge,10,badge.startsWith("DUAL")?0xffb3402a:badge.startsWith("NO RECEIPT")?0xff80601d:FinanceHubState.GREEN,true);status.setGravity(Gravity.CENTER);status.setPadding(h.dp(8),h.dp(4),h.dp(8),h.dp(4));status.setBackground(h.bg(badge.startsWith("DUAL")?0xfffae4dd:badge.startsWith("NO RECEIPT")?0xfff5ebd0:0xffe2f0e8,24));LinearLayout.LayoutParams statusLp=new LinearLayout.LayoutParams(-2,-2);statusLp.topMargin=h.dp(5);copy.addView(status,statusLp);if(receiptBlocked){copy.addView(h.label("Receipt not yet uploaded — "+recorder+" must retry or re-attach it from their expense detail. Approval unlocks when it arrives.",13,FinanceHubState.MUTED,false));}else if("DUAL · 1 OF 2".equals(badge)){String approvedBy=firstApprovedBy(e,names);String missing=otherChief(e,chiefNames,capacity);copy.addView(h.label(approvedBy+" approved — waiting "+missing,13,FinanceHubState.MUTED,false));}else if(!e.noReceiptDeclared){copy.addView(h.label(subtitle,13,FinanceHubState.MUTED,false));}else{copy.addView(h.label(recorder+" recorded · no receipt declared · never auto-approved",13,FinanceHubState.MUTED,false));}
         LinearLayout amountCol=new LinearLayout(h);amountCol.setOrientation(LinearLayout.VERTICAL);amountCol.setGravity(Gravity.RIGHT);LinearLayout.LayoutParams amountLp=new LinearLayout.LayoutParams(-2,-2);amountLp.leftMargin=h.dp(8);identity.addView(amountCol,amountLp);TextView amount=h.label(FinanceDisplay.money(e.amountTtc),16,FinanceHubState.INK,true);amount.setText(FinanceDisplay.money(e.amountTtc)+" FCFA");amount.setGravity(Gravity.RIGHT);amountCol.addView(amount);if(e.simulation){TextView sim=chip(h,"SIM · "+(e.amountTtc>500000?"DUAL":"SINGLE"),0xfff5ebd0,0xff80601d);LinearLayout.LayoutParams simLp=new LinearLayout.LayoutParams(-2,-2);simLp.topMargin=h.dp(5);amountCol.addView(sim,simLp);}else if("DUAL · 1 OF 2".equals(badge)){}else if(e.noReceiptDeclared){amountCol.addView(chip(h,"NO RECEIPT",0xfff5ebd0,0xff80601d));}
-        if(actionable){LinearLayout actions=new LinearLayout(h);actions.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams actionsLp=new LinearLayout.LayoutParams(-1,h.dp(46));actionsLp.topMargin=h.dp(12);card.addView(actions,actionsLp);TextView approve=button(h,"✓  Approve",FinanceHubState.GREEN,Color.WHITE,()->approve(h,e));TextView ret=button(h,"Return",FinanceHubState.BUTTON_SAND,FinanceHubState.INK,()->reason(h,e,false));TextView reject=button(h,"Reject",0xfffae4dd,0xffa83827,()->reason(h,e,true));addThird(actions,h,approve,false);addThird(actions,h,ret,true);addThird(actions,h,reject,true);}else {TextView auto=chip(h,"AUTO ✓",0xffe2f0e8,FinanceHubState.GREEN);LinearLayout.LayoutParams autoLp=new LinearLayout.LayoutParams(-2,-2);autoLp.topMargin=h.dp(10);card.addView(auto,autoLp);card.setOnClickListener(v->ExpenseDetailScreen.show(h,e,category));}
+        if(actionable){LinearLayout actions=new LinearLayout(h);actions.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams actionsLp=new LinearLayout.LayoutParams(-1,h.dp(46));actionsLp.topMargin=h.dp(12);card.addView(actions,actionsLp);TextView ret=button(h,"Return",FinanceHubState.BUTTON_SAND,FinanceHubState.INK,()->reason(h,e,false));TextView reject=button(h,"Reject",0xfffae4dd,0xffa83827,()->reason(h,e,true));if(receiptBlocked){addThird(actions,h,ret,false);addThird(actions,h,reject,true);}else{TextView approve=button(h,"✓  Approve",FinanceHubState.GREEN,Color.WHITE,()->approve(h,e));addThird(actions,h,approve,false);addThird(actions,h,ret,true);addThird(actions,h,reject,true);}}else {TextView auto=chip(h,"AUTO ✓",0xffe2f0e8,FinanceHubState.GREEN);LinearLayout.LayoutParams autoLp=new LinearLayout.LayoutParams(-2,-2);autoLp.topMargin=h.dp(10);card.addView(auto,autoLp);card.setOnClickListener(v->ExpenseDetailScreen.show(h,e,category));}
         LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);cardLp.topMargin=h.dp(10);card.setLayoutParams(cardLp);if(actionable)card.setOnClickListener(v->ExpenseDetailScreen.show(h,e,category));return card;
     }
 

@@ -297,8 +297,16 @@ public class AutoSyncWorker extends Worker {
             ExpenseRecordEntity row=database.expenseRecordDao().get(Long.parseLong(item.getFarmId()),item.getEntityStringId());
             if(row==null)return false;
             String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
+            // Only the explicit detail-screen retry bypasses the local category gate. The
+            // server still enforces recorder ownership and the receipt-only SUBMITTED branch.
+            String explicitRetry=getInputData().getString("explicit_receipt_retry_id");
+            if (row.id.equals(explicitRetry) && session.getUserUid()!=null && session.getUserUid().equals(row.recorderUid)
+                    && "SUBMITTED".equals(row.state)) {
+                Log.i(TAG,"Explicit receipt retry scope capacity="+capacity+" category="+row.categoryKey+" recorderMatch=true");
+                return false;
+            }
             return !("CEO".equals(capacity)||"CFO".equals(capacity)||
-                (session.getUserUid().equals(row.recorderUid)&&com.afrinuts.farmos.ui.finance.ExpensePolicy.forCapacity(capacity).stream().anyMatch(c->c.key.equals(row.categoryKey))));
+                (session.getUserUid()!=null&&session.getUserUid().equals(row.recorderUid)&&com.afrinuts.farmos.ui.finance.ExpensePolicy.forCapacity(capacity).stream().anyMatch(c->c.key.equals(row.categoryKey))));
         }
         if ("expense_payment".equals(type)) {
             String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
@@ -520,6 +528,15 @@ public class AutoSyncWorker extends Worker {
             syncItem.setStatus(SyncEntity.SyncStatus.FAILED);
             syncItem.setAttemptCount(syncItem.getAttemptCount() + 1);
             String reason = e.getMessage();
+            if ("expense_record".equals(syncItem.getEntityType()) && hasReceiptReference(syncItem)) {
+                String receiptCause = ExpenseReceiptFailures.classify(e);
+                String expenseName = receiptExpenseName(syncItem);
+                String explanation = ExpenseReceiptFailures.userMessage(receiptCause, expenseName);
+                syncItem.setErrorMessage(ExpenseReceiptFailures.encode(receiptCause, explanation));
+                Log.e(TAG, "Receipt sync failed cause=" + receiptCause + " queue=" + syncItem.getId(), e);
+                database.syncDao().update(syncItem);
+                return false;
+            }
             com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role =
                     new com.afrinuts.farmos.utils.SessionManager(getApplicationContext()).getUserRole();
             syncItem.setErrorMessage(denied ? SyncPermissionPolicy.permissionError(role,
@@ -1346,19 +1363,33 @@ public class AutoSyncWorker extends Worker {
         p.addProperty("rejectionReason",e.rejectionReason);p.addProperty("returnNote",e.returnNote);p.addProperty("journalEntryId",e.journalEntryId);p.addProperty("reversalOfId",e.reversalOfId);p.addProperty("reversedById",e.reversedById);p.addProperty("correctionOfId",e.correctionOfId);p.add("history",jsonArray(e.historyJson));p.addProperty("reversalReason",e.reversalReason);p.addProperty("reversedByUid",e.reversedByUid);p.addProperty("reversedAt",e.reversedAt);p.addProperty("simulation",e.simulation);
         p.addProperty("recurringTemplateId",e.recurringTemplateId.isEmpty()?null:e.recurringTemplateId);p.addProperty("capitalAssetId",e.capitalAssetId.isEmpty()?null:e.capitalAssetId);p.addProperty("createdAt",e.createdAt);p.addProperty("updatedAt",e.updatedAt);
         p.add("attachmentRefs",expenseAttachmentRefsForServer(refs));
+        // Persist the stable path locally before Firestore or Storage can be attempted.
+        e.attachmentRefsJson=refs.toString();database.expenseRecordDao().save(e);
         com.google.firebase.firestore.DocumentReference recordRef=FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(item.getFarmId()).collection("expense_records").document(e.id);
         boolean matchingRemote=false;
         try{com.google.firebase.firestore.DocumentSnapshot remote=com.google.android.gms.tasks.Tasks.await(recordRef.get(),30,TimeUnit.SECONDS);if(remote.exists()){
             if(!e.recorderUid.equals(remote.getString("recorderUid")))throw new SecurityException("Existing expense id belongs to another recorder; refusing to overwrite it.");
             if("APPROVED".equals(remote.getString("state"))&&Boolean.TRUE.equals(remote.getBoolean("autoApproved"))){ExpenseRecordEntity serverRecord=com.afrinuts.farmos.data.remote.ExpenseFirestoreMapper.record(remote,farm);if(serverRecord!=null)database.expenseRecordDao().save(serverRecord);database.expenseRecordDao().markSynced(e.id);return;}
-            matchingRemote=remoteExpenseContentMatches(remote,p);
+            String mismatch=remoteExpenseContentMismatch(remote,p);
+            matchingRemote=mismatch.isEmpty();
+            if(!matchingRemote)Log.w(TAG,"Submitted expense receipt retry blocked by content field="+mismatch+" expenseId="+e.id);
             if(!matchingRemote&&"SUBMITTED".equals(remote.getString("state")))throw new SecurityException("Submitted expense content changed locally; recorder update was not sent.");
+            if("SUBMITTED".equals(remote.getString("state"))){
+                // Submitted records only accept this receipt-only patch. Never write the
+                // full local document over a submitted server record.
+                writeSubmittedReceiptPatch(recordRef,e,refs);
+                matchingRemote=true;
+            }
         }}
         catch(Exception readFailure){Throwable cause=readFailure.getCause();if(!(cause instanceof com.google.firebase.firestore.FirebaseFirestoreException)||((com.google.firebase.firestore.FirebaseFirestoreException)cause).getCode()!=com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED)throw readFailure;}
         if(!matchingRemote)com.google.android.gms.tasks.Tasks.await(recordRef.set(firestoreMap(p),SetOptions.merge()),30,TimeUnit.SECONDS);
         if(item.getAction()==SyncEntity.SyncAction.CREATE){item.setAction(SyncEntity.SyncAction.UPDATE);database.syncDao().update(item);}
         // Storage rules read the expense record, so write its path references first.
         uploadPendingExpenseAttachments(farm,e,refs);
+        e.attachmentRefsJson=refs.toString();
+        database.expenseRecordDao().save(e);
+        // Store the verified marker too, so a clean-device download sees the same receipt state.
+        writeSubmittedReceiptPatch(recordRef,e,refs);
         database.expenseRecordDao().markSynced(e.id);
     }
 
@@ -1369,8 +1400,8 @@ public class AutoSyncWorker extends Worker {
             com.google.gson.JsonObject source=element.getAsJsonObject();String local=source.has("localPath")?source.get("localPath").getAsString():"";
             String name=source.has("name")?source.get("name").getAsString():"receipt";
             String safe=name.replaceAll("[^A-Za-z0-9._-]","_");if(safe.isEmpty())safe="receipt";
-            String path=source.has("path")?source.get("path").getAsString():"";
-            if(path.isEmpty()){String version=source.has("storageId")?source.get("storageId").getAsString():java.util.UUID.randomUUID().toString();path="farms/"+farm+"/expense_attachments/"+e.id+"/"+version+"-"+safe;source.addProperty("path",path);}
+            String path=ExpenseAttachmentPaths.forRef(farm,e.id,source);
+            if(!source.has("path")||source.get("path").isJsonNull()||source.get("path").getAsString().trim().isEmpty())source.addProperty("path",path);
             com.google.gson.JsonObject ref=source.deepCopy();ref.addProperty("path",path);ref.addProperty("name",name);if(!local.isEmpty())ref.addProperty("localPath",local);output.add(ref);
         }
         return output;
@@ -1407,18 +1438,27 @@ public class AutoSyncWorker extends Worker {
         e.attachmentRefsJson=refs.toString();database.expenseRecordDao().save(e);
     }
 
-    private boolean remoteExpenseContentMatches(com.google.firebase.firestore.DocumentSnapshot remote,com.google.gson.JsonObject local){
-        String[] strings={"categoryKey","accountCode","supplierId","payeeName","currency","incurredDate","dueDate","description","state","allocationKind","allocationLotRef","allocationBlockId","allocationProgramme","recorderUid","recorderCapacity","paymentMethod","paymentReference","paymentValueDate","capitalTreatment","rejectionReason","returnNote","autoApprovalRuleVersion","correctionOfId","reversalReason","reversedByUid"};
-        for(String key:strings){String expected=local.has(key)&&!local.get(key).isJsonNull()?local.get(key).getAsString():"";String actual=remote.getString(key);if(actual==null)actual="";if(!expected.equals(actual))return false;}
-        String[] numbers={"amountTtc","amountHt","vatAmount","originalAmount","exchangeRate","submittedAt","reversedAt"};
-        for(String key:numbers){if(!local.has(key))continue;Long actual=remote.getLong(key);if(actual==null||actual.longValue()!=local.get(key).getAsLong())return false;}
-        String[] booleans={"noReceiptDeclared","payOnApproval","autoApproved","simulation"};
-        for(String key:booleans){if(!local.has(key))continue;Boolean actual=remote.getBoolean(key);if(actual==null||actual.booleanValue()!=local.get(key).getAsBoolean())return false;}
-        String[] arrays={"approvals","history","allocationSplits"};
-        com.google.gson.Gson gson=new com.google.gson.Gson();
-        for(String key:arrays){com.google.gson.JsonElement actual=com.google.gson.JsonParser.parseString(gson.toJson(remote.get(key)));com.google.gson.JsonElement expected=local.has(key)?local.get(key):new com.google.gson.JsonArray();if(!expected.equals(actual))return false;}
-        com.google.gson.JsonElement remoteRefs=com.google.gson.JsonParser.parseString(gson.toJson(remote.get("attachmentRefs")));com.google.gson.JsonArray localRefs=expenseAttachmentRefsForServer(local.has("attachmentRefs")?local.getAsJsonArray("attachmentRefs"):new com.google.gson.JsonArray());if(!localRefs.equals(remoteRefs))return false;
-        return true;
+    private String remoteExpenseContentMismatch(com.google.firebase.firestore.DocumentSnapshot remote,com.google.gson.JsonObject local){
+        return ExpenseSubmittedContent.firstMismatch(local,remote.getData()==null?java.util.Collections.emptyMap():remote.getData());
+    }
+
+    private void writeSubmittedReceiptPatch(com.google.firebase.firestore.DocumentReference recordRef,ExpenseRecordEntity e,com.google.gson.JsonArray refs)throws Exception{
+        com.google.gson.JsonObject patch=new com.google.gson.JsonObject();
+        patch.add("attachmentRefs",expenseAttachmentRefsForServer(refs));
+        patch.addProperty("noReceiptDeclared",e.noReceiptDeclared);
+        patch.addProperty("updatedAt",e.updatedAt);
+        patch.add("history",jsonArray(e.historyJson));
+        com.google.android.gms.tasks.Tasks.await(recordRef.set(firestoreMap(patch),SetOptions.merge()),30,TimeUnit.SECONDS);
+    }
+
+    private boolean hasReceiptReference(SyncEntity item){
+        try{ExpenseRecordEntity e=database.expenseRecordDao().get(Long.parseLong(item.getFarmId()),item.getEntityStringId());return e!=null&&com.google.gson.JsonParser.parseString(e.attachmentRefsJson==null?"[]":e.attachmentRefsJson).isJsonArray()&&!com.google.gson.JsonParser.parseString(e.attachmentRefsJson==null?"[]":e.attachmentRefsJson).getAsJsonArray().isEmpty();}
+        catch(Exception ignored){return false;}
+    }
+
+    private String receiptExpenseName(SyncEntity item){
+        try{ExpenseRecordEntity e=database.expenseRecordDao().get(Long.parseLong(item.getFarmId()),item.getEntityStringId());if(e==null)return "This expense";com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity category=database.expenseCategoryDao().get(e.farmId,e.categoryKey);return category==null||category.name==null||category.name.trim().isEmpty()?e.categoryKey:category.name;}
+        catch(Exception ignored){return "This expense";}
     }
 
     private com.google.firebase.storage.StorageException storageException(Throwable error){
