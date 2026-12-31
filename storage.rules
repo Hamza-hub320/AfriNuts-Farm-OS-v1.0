@@ -9,9 +9,11 @@ service firebase.storage {
     function sameFarm(farmId) { return active() && string(user().get('farmId', '')) == farmId; }
     function roleIs(role) { return active() && user().get('role', '') == role; }
     function businessRole(role) {
-      let r = user().get('businessRoles', ['__NO_ROLE__']);
-      return (r is list && r.hasAny([role]))
-        || (r is string && r.matches('(?i)(^|.*,)[ ]*' + role + '[ ]*(,.*|$)'));
+      let userData = user();
+      let roleList = userData.get('businessRoles', []);
+      let roleString = userData.get('businessRoles', '');
+      return (roleList is list && roleList.hasAny([role]))
+        || (roleString is string && roleString.matches('(?i)(^|.*,)[ ]*' + role + '[ ]*(,.*|$)'));
     }
     function internal(farmId) {
       return sameFarm(farmId) && user().get('role', '') in ['OWNER', 'CEO', 'COMPLIANCE_OFFICER', 'MANAGER'];
