@@ -9,7 +9,7 @@ service firebase.storage {
     function sameFarm(farmId) { return active() && string(user().get('farmId', '')) == farmId; }
     function roleIs(role) { return active() && user().get('role', '') == role; }
     function businessRole(role) {
-      let r = user().get('businessRoles', []);
+      let r = user().get('businessRoles', ['__NO_ROLE__']);
       return (r is list && r.hasAny([role]))
         || (r is string && r.matches('(?i)(^|.*,)[ ]*' + role + '[ ]*(,.*|$)'));
     }
