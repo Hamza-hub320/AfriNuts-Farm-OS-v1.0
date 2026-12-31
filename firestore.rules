@@ -966,24 +966,34 @@ service cloud.firestore {
           && request.resource.data.recorderUid == request.auth.uid
           && request.resource.data.state in ['DRAFT','SUBMITTED']
           && expenseCategoryInScope(request.resource.data.categoryKey);
-        allow update: if financeMember(farmId) && expenseRecordShape(request.resource.data)
-          && request.resource.data.id == resource.data.id
+        allow update: if financeMember(farmId) && (
+          (financeChief() && resource.data.get('state','') in ['APPROVED','PAID']
+            && resource.data.get('recorderUid','') != request.auth.uid
+            && request.resource.data.get('state','') == 'REVERSED'
+            && request.resource.data.get('reversalReason','').size() > 0
+            && request.resource.data.get('reversedByUid','') == request.auth.uid
+            && request.resource.data.get('reversedAt',0) is int
+            && request.resource.data.get('reversedAt',0) > 0
+            && request.resource.data.get('history',[]).size() >= resource.data.get('history',[]).size()
+            && request.resource.data.get('history',[]).hasAll(resource.data.get('history',[]))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','reversalReason','reversedByUid','reversedAt','updatedAt','history']))
+          || (request.resource.data.id == resource.data.id
+        && request.resource.data.get('history',[]).size() >= resource.data.get('history',[]).size()
+        && request.resource.data.get('history',[]).hasAll(resource.data.get('history',[]))
           && ((resource.data.get('recorderUid','') == request.auth.uid
               && resource.data.get('state','') in ['DRAFT','RETURNED']
               && request.resource.data.get('state','') in ['DRAFT','SUBMITTED','RETURNED']
               && request.resource.data.get('recorderUid','') == resource.data.get('recorderUid','')
               && request.resource.data.get('reference',null) == resource.data.get('reference',null)
-              && request.resource.data.get('approvals',[]) == resource.data.get('approvals',[])
+              && (request.resource.data.get('approvals',[]) == resource.data.get('approvals',[])
+                || (resource.data.get('state','') == 'RETURNED'
+                  && request.resource.data.get('state','') == 'SUBMITTED'
+                  && request.resource.data.get('approvals',[]) == []))
               && expenseCategoryInScope(request.resource.data.get('categoryKey','')))
             || (financeChief() && resource.data.get('recorderUid','') != request.auth.uid
               && resource.data.get('state','') == 'SUBMITTED'
-              && request.resource.data.get('state','') in ['SUBMITTED','APPROVED','REJECTED','RETURNED'])
-            || (financeChief() && resource.data.get('state','') == 'SUBMITTED'
-              && request.resource.data.get('state','') == 'APPROVED'
-              && request.resource.data.get('autoApproved',false) == true
-              && request.resource.data.get('amountTtc',999999999) <= 50000
-              && request.resource.data.get('attachmentRefs',[]).size() > 0
-              && request.resource.data.get('categoryKey','') != 'OTHER')
+              && request.resource.data.get('state','') in ['SUBMITTED','APPROVED','REJECTED','RETURNED']
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','approvals','updatedAt','history','reference','returnNote','rejectionReason']))
             || (financeChief() && resource.data.get('state','') == 'APPROVED'
               && resource.data.get('autoApproved',false) == true
               && resource.data.get('autoReviewReviewedAt',0) == 0
@@ -993,7 +1003,27 @@ service cloud.firestore {
               && request.resource.data.get('autoReviewReviewedAt',0) is int
               && request.resource.data.get('autoReviewReviewedAt',0) > 0
               && request.resource.data.get('autoReviewReviewedBy','') == request.auth.uid
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['autoReviewReviewedAt','autoReviewReviewedBy','updatedAt'])));
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['autoReviewReviewedAt','autoReviewReviewedBy','updatedAt']))
+            )));
+        allow update: if financeMember(farmId)
+          && resource.data.get('recorderUid','') == request.auth.uid
+          && resource.data.get('state','') == 'SUBMITTED'
+          && request.resource.data.get('state','') == 'SUBMITTED'
+          && request.resource.data.get('approvals',[]) == resource.data.get('approvals',[])
+          && request.resource.data.get('history',[]).size() >= resource.data.get('history',[]).size()
+          && request.resource.data.get('history',[]).hasAll(resource.data.get('history',[]))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['attachmentRefs','noReceiptDeclared','updatedAt','history']);
+        allow update: if financeMember(farmId)
+          && request.resource.data.get('history',[]).size() >= resource.data.get('history',[]).size()
+          && request.resource.data.get('history',[]).hasAll(resource.data.get('history',[]))
+          && (((resource.data.get('state','') == 'REJECTED'
+              && resource.data.get('recorderUid','') == request.auth.uid
+              && request.resource.data.get('state','') == 'REJECTED')
+            || (resource.data.get('state','') == 'REVERSED'
+              && (resource.data.get('recorderUid','') == request.auth.uid || financeChief())
+              && request.resource.data.get('state','') == 'REVERSED'))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reversedById','updatedAt','history'])
+          );
         allow delete: if false;
       }
       match /expense_payments/{paymentId} {

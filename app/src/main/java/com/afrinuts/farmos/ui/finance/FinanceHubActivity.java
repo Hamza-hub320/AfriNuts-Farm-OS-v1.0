@@ -31,6 +31,13 @@ import java.util.*;
 public class FinanceHubActivity extends FinanceOverviewScreen {
     TextView paymentEvidenceStatus;
     boolean approvalsQueueOpen;
+    private com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity receiptExpenseTarget;
+
+    void pickExpenseReceipt(com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity expense,TextView button){
+        receiptExpenseTarget=expense;evidencePicker=button;
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        pick.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/pdf","image/*"});startActivityForResult(pick,4721);
+    }
 
     @Override protected void onActivityResult(int request,int result,Intent intent) {
         super.onActivityResult(request,result,intent);
@@ -51,7 +58,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
                     byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
                 }
                 String display=name;
-                runOnUiThread(()->{pendingEvidence=file;pendingEvidenceName=display;if(target!=null){
+                runOnUiThread(()->{if(receiptExpenseTarget!=null){com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity expense=receiptExpenseTarget;receiptExpenseTarget=null;evidencePicker=null;ExpenseLifecycle.attachReceipt(this,expense,file,display,message->runOnUiThread(()->{Toast.makeText(this,message,Toast.LENGTH_LONG).show();ExpenseDetailScreen.show(this,expense,AppDatabase.getInstance(this).expenseCategoryDao().get(farm,expense.categoryKey));}));return;}pendingEvidence=file;pendingEvidenceName=display;if(target!=null){
                     target.setText(display);
                     setPaymentEvidenceAttached();
                     if(target.getParent() instanceof ViewGroup){

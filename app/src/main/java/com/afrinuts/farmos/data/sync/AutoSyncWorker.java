@@ -1343,7 +1343,7 @@ public class AutoSyncWorker extends Worker {
         p.addProperty("allocationKind",e.allocationKind);p.addProperty("allocationLotRef",e.allocationLotRef.isEmpty()?null:e.allocationLotRef);p.addProperty("allocationBlockId",e.allocationBlockId.isEmpty()?null:e.allocationBlockId);p.addProperty("allocationProgramme",e.allocationProgramme.isEmpty()?null:e.allocationProgramme);p.add("allocationSplits",jsonArray(e.allocationSplitsJson));
         p.addProperty("state",e.state);p.addProperty("recorderUid",e.recorderUid);p.addProperty("recorderCapacity",e.recorderCapacity);p.addProperty("submittedAt",e.submittedAt);p.add("approvals",jsonArray(e.approvalsJson));p.addProperty("autoApproved",e.autoApproved);p.addProperty("autoApprovalRuleVersion",e.autoApprovalRuleVersion);p.addProperty("autoReviewReviewedAt",e.autoReviewReviewedAt);p.addProperty("autoReviewReviewedBy",e.autoReviewReviewedBy);
         p.addProperty("payOnApproval",e.payOnApproval);p.addProperty("paymentMethod",e.paymentMethod);p.addProperty("paymentReference",e.paymentReference);p.addProperty("paymentValueDate",e.paymentValueDate);p.addProperty("capitalTreatment",e.capitalTreatment);
-        p.addProperty("rejectionReason",e.rejectionReason);p.addProperty("returnNote",e.returnNote);p.addProperty("journalEntryId",e.journalEntryId);p.addProperty("reversalOfId",e.reversalOfId);p.addProperty("reversedById",e.reversedById);p.addProperty("simulation",e.simulation);
+        p.addProperty("rejectionReason",e.rejectionReason);p.addProperty("returnNote",e.returnNote);p.addProperty("journalEntryId",e.journalEntryId);p.addProperty("reversalOfId",e.reversalOfId);p.addProperty("reversedById",e.reversedById);p.addProperty("correctionOfId",e.correctionOfId);p.add("history",jsonArray(e.historyJson));p.addProperty("reversalReason",e.reversalReason);p.addProperty("reversedByUid",e.reversedByUid);p.addProperty("reversedAt",e.reversedAt);p.addProperty("simulation",e.simulation);
         p.addProperty("recurringTemplateId",e.recurringTemplateId.isEmpty()?null:e.recurringTemplateId);p.addProperty("capitalAssetId",e.capitalAssetId.isEmpty()?null:e.capitalAssetId);p.addProperty("createdAt",e.createdAt);p.addProperty("updatedAt",e.updatedAt);
         p.add("attachmentRefs",expenseAttachmentRefsForServer(refs));
         com.google.firebase.firestore.DocumentReference recordRef=FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(item.getFarmId()).collection("expense_records").document(e.id);
@@ -1369,13 +1369,15 @@ public class AutoSyncWorker extends Worker {
             com.google.gson.JsonObject source=element.getAsJsonObject();String local=source.has("localPath")?source.get("localPath").getAsString():"";
             String name=source.has("name")?source.get("name").getAsString():"receipt";
             String safe=name.replaceAll("[^A-Za-z0-9._-]","_");if(safe.isEmpty())safe="receipt";
-            String path="farms/"+farm+"/expense_attachments/"+e.id+"/"+safe;
-            com.google.gson.JsonObject ref=new com.google.gson.JsonObject();ref.addProperty("path",path);ref.addProperty("name",name);if(!local.isEmpty())ref.addProperty("localPath",local);output.add(ref);
+            String path=source.has("path")?source.get("path").getAsString():"";
+            if(path.isEmpty()){String version=source.has("storageId")?source.get("storageId").getAsString():java.util.UUID.randomUUID().toString();path="farms/"+farm+"/expense_attachments/"+e.id+"/"+version+"-"+safe;source.addProperty("path",path);}
+            com.google.gson.JsonObject ref=source.deepCopy();ref.addProperty("path",path);ref.addProperty("name",name);if(!local.isEmpty())ref.addProperty("localPath",local);output.add(ref);
         }
         return output;
     }
     private void uploadPendingExpenseAttachments(long farm,ExpenseRecordEntity e,com.google.gson.JsonArray refs)throws Exception{
         for(com.google.gson.JsonElement element:refs){if(!element.isJsonObject())continue;com.google.gson.JsonObject ref=element.getAsJsonObject();
+            if(ref.has("supersededAt")&&!ref.get("supersededAt").isJsonNull())continue;
             String local=ref.has("localPath")?ref.get("localPath").getAsString():"";
             java.io.File file=local.isEmpty()?null:new java.io.File(local);
             if(file!=null&&!file.isFile())throw new java.io.IOException("Expense receipt file is missing: "+(ref.has("name")?ref.get("name").getAsString():"receipt"));
@@ -1406,12 +1408,16 @@ public class AutoSyncWorker extends Worker {
     }
 
     private boolean remoteExpenseContentMatches(com.google.firebase.firestore.DocumentSnapshot remote,com.google.gson.JsonObject local){
-        String[] strings={"categoryKey","accountCode","supplierId","payeeName","currency","incurredDate","dueDate","description","state","allocationKind","allocationLotRef","allocationBlockId","allocationProgramme","recorderUid","recorderCapacity","paymentMethod","paymentReference","paymentValueDate","capitalTreatment","rejectionReason","returnNote","autoApprovalRuleVersion"};
+        String[] strings={"categoryKey","accountCode","supplierId","payeeName","currency","incurredDate","dueDate","description","state","allocationKind","allocationLotRef","allocationBlockId","allocationProgramme","recorderUid","recorderCapacity","paymentMethod","paymentReference","paymentValueDate","capitalTreatment","rejectionReason","returnNote","autoApprovalRuleVersion","correctionOfId","reversalReason","reversedByUid"};
         for(String key:strings){String expected=local.has(key)&&!local.get(key).isJsonNull()?local.get(key).getAsString():"";String actual=remote.getString(key);if(actual==null)actual="";if(!expected.equals(actual))return false;}
-        String[] numbers={"amountTtc","amountHt","vatAmount","originalAmount","exchangeRate","submittedAt"};
+        String[] numbers={"amountTtc","amountHt","vatAmount","originalAmount","exchangeRate","submittedAt","reversedAt"};
         for(String key:numbers){if(!local.has(key))continue;Long actual=remote.getLong(key);if(actual==null||actual.longValue()!=local.get(key).getAsLong())return false;}
         String[] booleans={"noReceiptDeclared","payOnApproval","autoApproved","simulation"};
         for(String key:booleans){if(!local.has(key))continue;Boolean actual=remote.getBoolean(key);if(actual==null||actual.booleanValue()!=local.get(key).getAsBoolean())return false;}
+        String[] arrays={"approvals","history","allocationSplits"};
+        com.google.gson.Gson gson=new com.google.gson.Gson();
+        for(String key:arrays){com.google.gson.JsonElement actual=com.google.gson.JsonParser.parseString(gson.toJson(remote.get(key)));com.google.gson.JsonElement expected=local.has(key)?local.get(key):new com.google.gson.JsonArray();if(!expected.equals(actual))return false;}
+        com.google.gson.JsonElement remoteRefs=com.google.gson.JsonParser.parseString(gson.toJson(remote.get("attachmentRefs")));com.google.gson.JsonArray localRefs=expenseAttachmentRefsForServer(local.has("attachmentRefs")?local.getAsJsonArray("attachmentRefs"):new com.google.gson.JsonArray());if(!localRefs.equals(remoteRefs))return false;
         return true;
     }
 

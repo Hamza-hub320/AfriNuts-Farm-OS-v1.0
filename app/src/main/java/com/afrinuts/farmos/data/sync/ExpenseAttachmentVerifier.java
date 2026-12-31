@@ -20,6 +20,7 @@ public final class ExpenseAttachmentVerifier {
             for (JsonElement element : refs) {
                 if (!element.isJsonObject()) return false;
                 JsonObject ref = element.getAsJsonObject();
+                if (ref.has("supersededAt") && !ref.get("supersededAt").isJsonNull()) continue;
                 if (ref.has("uploadedAt") && !ref.get("uploadedAt").isJsonNull()) continue;
                 String path = ref.has("path") ? ref.get("path").getAsString() : "";
                 if (path.isEmpty()) {

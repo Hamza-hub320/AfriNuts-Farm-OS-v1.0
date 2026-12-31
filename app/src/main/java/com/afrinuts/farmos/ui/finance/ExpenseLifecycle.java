@@ -22,20 +22,57 @@ import java.util.concurrent.TimeUnit;
 final class ExpenseLifecycle {
     interface Result { void done(String message); }
     private ExpenseLifecycle(){}
+    static void attachReceipt(Context context,ExpenseRecordEntity row,java.io.File file,String name,Result callback){
+        SessionManager session=new SessionManager(context);if(!session.getUserUid().equals(row.recorderUid)){callback.done("Only the recorder can attach or replace this receipt.");return;}
+        new Thread(()->{try{if(!java.util.Arrays.asList("DRAFT","SUBMITTED","RETURNED").contains(row.state))throw new IllegalStateException("A receipt can be attached only while the expense is draft, waiting, or returned.");
+            com.google.gson.JsonArray refs=ExpenseHistory.parse(row.attachmentRefsJson);long at=System.currentTimeMillis();for(com.google.gson.JsonElement item:refs)if(item.isJsonObject()&&!item.getAsJsonObject().has("supersededAt"))item.getAsJsonObject().addProperty("supersededAt",at);com.google.gson.JsonObject ref=new com.google.gson.JsonObject();ref.addProperty("localPath",file.getAbsolutePath());ref.addProperty("name",name);ref.addProperty("storageId",java.util.UUID.randomUUID().toString());refs.add(ref);row.attachmentRefsJson=refs.toString();row.noReceiptDeclared=false;ExpenseHistory.append(row,session.getUserUid(),com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles()),"RECEIPT_ATTACHED",refs.size()>1?"Receipt replaced":"Receipt attached", "",java.util.Collections.singletonMap("receipt",name),at);row.updatedAt=at;AppDatabase db=AppDatabase.getInstance(context);db.expenseRecordDao().save(row);queue(context,row.farmId,row);retryReceipt(context,row,callback);
+        }catch(Exception error){callback.done(error.getMessage()==null?"Could not attach the receipt.":error.getMessage());}},"expense-receipt-attach").start();
+    }
+    static void retryReceipt(Context context,ExpenseRecordEntity row,Result callback){
+        SessionManager session=new SessionManager(context);if(!session.getUserUid().equals(row.recorderUid)){callback.done("Only the recorder can retry this receipt upload.");return;}
+        com.afrinuts.farmos.data.sync.SyncManager.getInstance(context).retryExpenseRecord(row.id);
+        new Thread(()->{AppDatabase db=AppDatabase.getInstance(context);for(int attempt=0;attempt<36;attempt++){try{Thread.sleep(1000);}catch(InterruptedException ignored){Thread.currentThread().interrupt();break;}ExpenseRecordEntity current=db.expenseRecordDao().get(row.farmId,row.id);if(current!=null&&com.afrinuts.farmos.data.sync.ExpenseAttachmentVerifier.allUploaded(context,row.farmId,current)){long at=System.currentTimeMillis();ExpenseHistory.append(current,session.getUserUid(),com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles()),"RECEIPT_UPLOADED","Receipt upload verified", "",null,at);current.updatedAt=at;db.expenseRecordDao().save(current);queue(context,current.farmId,current);callback.done(current.categoryKey+" receipt uploaded — a chief can approve now.");return;}}
+            callback.done("The receipt is still not uploaded. Check the connection or attach a replacement file from this expense.");
+        },"expense-receipt-verify").start();
+    }
     static void submit(Context context,long farm,ExpenseRecordEntity row,boolean automatic,Result callback){
         SessionManager session=new SessionManager(context);AppDatabase db=AppDatabase.getInstance(context);
         new Thread(()->{
             try {
                 String error=ExpensePolicy.submitError(row.amountTtc,!"[]".equals(row.attachmentRefsJson),row.noReceiptDeclared,row.categoryKey,Boolean.toString(!row.supplierId.isEmpty()),row.description);
                 if(!error.isEmpty())throw new IllegalArgumentException(error);
-                row.state="SUBMITTED";row.submittedAt=System.currentTimeMillis();row.updatedAt=row.submittedAt;
+                boolean resubmitted="RETURNED".equals(row.state);long previousSubmit=row.submittedAt;row.state="SUBMITTED";row.submittedAt=System.currentTimeMillis();row.updatedAt=row.submittedAt;
+                if(resubmitted)row.approvalsJson="[]";
                 boolean hasReceipt=row.attachmentRefsJson!=null&&!row.attachmentRefsJson.trim().isEmpty()&&!("[]".equals(row.attachmentRefsJson));
                 String category=row.categoryKey==null?"":row.categoryKey.toUpperCase(java.util.Locale.ROOT);
                 row.autoApprovalRuleVersion=row.amountTtc<=50000&&hasReceipt&&!row.noReceiptDeclared&&!("OTHER".equals(category)||category.contains("FOUNDER")||category.contains("REIMBURSE"))?"E2":"";
+                ExpenseHistory.append(row,session.getUserUid(),com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles()),resubmitted?"RESUBMITTED":"SUBMITTED",resubmitted?"Expense resubmitted":"Expense submitted","",resubmitted?java.util.Collections.singletonMap("previous submission",String.valueOf(previousSubmit)):null,row.submittedAt);
                 AppDatabase.getInstance(context).expenseRecordDao().save(row);queue(context,farm,row);
                 callback.done("Submitted for approval.");
             }catch(Exception e){callback.done(e.getMessage()==null?"Could not submit expense.":e.getMessage());}
         }).start();
+    }
+
+    static void reverse(Context context,long farm,ExpenseRecordEntity row,String reason,Result callback){
+        SessionManager session=new SessionManager(context);String uid=session.getUserUid();String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
+        if(!"CEO".equals(capacity)&&!"CFO".equals(capacity)){callback.done("Only a chief can reverse an expense.");return;}
+        if(uid.equals(row.recorderUid)){callback.done("You recorded this expense — the other chief must reverse it.");return;}
+        if(reason==null||reason.trim().isEmpty()){callback.done("Enter a reason before reversing this expense.");return;}
+        new Thread(()->{try{
+            long at=System.currentTimeMillis();String why=reason.trim();com.google.firebase.firestore.DocumentReference ref=FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farm)).collection("expense_records").document(row.id);
+            Tasks.await(FirebaseFirestore.getInstance().runTransaction(tx->{com.google.firebase.firestore.DocumentSnapshot snap=tx.get(ref);if(!snap.exists())throw new IllegalStateException("This expense has not synced yet.");String state=snap.getString("state");if(!"APPROVED".equals(state)&&!"PAID".equals(state))throw new IllegalStateException("Only an approved or paid expense can be reversed.");if(uid.equals(snap.getString("recorderUid")))throw new SecurityException("You recorded this expense — the other chief must reverse it.");Map<String,Object> update=new java.util.HashMap<>();update.put("state","REVERSED");update.put("reversalReason",why);update.put("reversedByUid",uid);update.put("reversedAt",at);update.put("updatedAt",at);List<Map<String,Object>> history=(List<Map<String,Object>>)snap.get("history");history=history==null?new ArrayList<>():new ArrayList<>(history);Map<String,Object> event=new java.util.HashMap<>();event.put("id",java.util.UUID.randomUUID().toString());event.put("type","REVERSED");event.put("uid",uid);event.put("capacity",capacity);event.put("at",at);event.put("text","Expense reversed");event.put("reason",why);event.put("changes",java.util.Collections.emptyMap());history.add(event);update.put("history",history);tx.update(ref,update);return true;}),30,TimeUnit.SECONDS);
+            AppDatabase db=AppDatabase.getInstance(context);ExpenseRecordEntity current=db.expenseRecordDao().get(farm,row.id);if(current==null)current=row;current.state="REVERSED";current.reversalReason=why;current.reversedByUid=uid;current.reversedAt=at;current.updatedAt=at;com.google.firebase.firestore.DocumentSnapshot reversedSnap=Tasks.await(ref.get(),30,TimeUnit.SECONDS);if(reversedSnap.get("history")!=null)current.historyJson=new com.google.gson.Gson().toJson(reversedSnap.get("history"));
+            reverseJournal(context,farm,current,current.journalEntryId,"EXPENSE_REVERSAL:"+current.id,why);
+            for(ExpensePaymentEntity payment:db.expensePaymentDao().forExpense(farm,current.id))reverseJournal(context,farm,current,payment.journalEntryId,"EXPENSE_PAYMENT_REVERSAL:"+payment.id,why);
+            db.expenseRecordDao().save(current);queue(context,farm,current);callback.done("Expense reversed. Its original and mirror journal entries remain visible; record the corrected expense separately.");
+        }catch(Exception error){callback.done(friendlyFailure(error));}} ,"expense-reversal").start();
+    }
+
+    private static void reverseJournal(Context context,long farm,ExpenseRecordEntity expense,String entryId,String source,String reason){
+        if(entryId==null||entryId.isEmpty())return;AppDatabase db=AppDatabase.getInstance(context);if(db.accountingDao().bySource(farm,source)!=null)return;com.afrinuts.farmos.data.local.entity.JournalEntryEntity original=db.accountingDao().entry(farm,entryId);if(original==null)return;
+        AccountingCore.Entry mirror=new AccountingCore.Entry();mirror.journal=original.journal;mirror.date=System.currentTimeMillis();mirror.sourceId=source;mirror.sourceKind="EXPENSE_REVERSAL";mirror.reversesId=original.id;mirror.reason=reason;mirror.narration="Reversal of expense "+expense.reference+" — "+reason;mirror.simulation=expense.simulation;
+        for(com.afrinuts.farmos.data.local.entity.JournalLineEntity old:db.accountingDao().lines(farm,original.id)){com.google.gson.JsonObject line=new com.google.gson.JsonObject();line.addProperty("code",old.code);line.addProperty("name",old.name);line.addProperty("label",old.label);line.addProperty("debit",old.credit);line.addProperty("credit",old.debit);line.addProperty("lotRef",old.lotRef);line.addProperty("subledgerRef",old.subledgerRef);line.addProperty("programme",old.programme);mirror.lines.add(line);}
+        new AccountingCore(context,farm).postAutomatic(mirror);
     }
     static void approve(Context context,long farm,ExpenseRecordEntity row,Result callback){
         SessionManager session=new SessionManager(context);
@@ -72,10 +109,12 @@ final class ExpenseLifecycle {
                     if(session.getUserUid().equals(snap.getString("recorderUid")))throw new SecurityException("You recorded this expense — the other chief must decide.");
                     List<Map<String,Object>> actions=(List<Map<String,Object>>)snap.get("approvals");actions=actions==null?new ArrayList<>():new ArrayList<>(actions);
                     Map<String,Object> event=new java.util.HashMap<>();event.put("uid",session.getUserUid());event.put("capacity",capacity);event.put("at",at);event.put("action",reject?"REJECTED":"RETURNED");event.put("note",reason);actions.add(event);
-                    Map<String,Object> update=new java.util.HashMap<>();update.put("state",reject?"REJECTED":"RETURNED");update.put("approvals",actions);update.put("updatedAt",at);update.put(reject?"rejectionReason":"returnNote",reason);tx.update(ref,update);return update;
+                    List<Map<String,Object>> history=(List<Map<String,Object>>)snap.get("history");history=history==null?new ArrayList<>():new ArrayList<>(history);Map<String,Object> audit=new java.util.HashMap<>();audit.put("id",java.util.UUID.randomUUID().toString());audit.put("type",reject?"REJECTED":"RETURNED");audit.put("uid",session.getUserUid());audit.put("capacity",capacity);audit.put("at",at);audit.put("text",reject?"Expense rejected":"Expense returned");audit.put("reason",reason);audit.put("changes",java.util.Collections.emptyMap());history.add(audit);
+                    Map<String,Object> update=new java.util.HashMap<>();update.put("state",reject?"REJECTED":"RETURNED");update.put("approvals",actions);update.put("history",history);update.put("updatedAt",at);update.put(reject?"rejectionReason":"returnNote",reason);tx.update(ref,update);return update;
                 }),30,TimeUnit.SECONDS);
                 row.state=reject?"REJECTED":"RETURNED";row.approvalsJson=new com.google.gson.Gson().toJson(result.get("approvals"));row.updatedAt=at;
                 if(reject)row.rejectionReason=reason;else row.returnNote=reason;
+                row.historyJson=new com.google.gson.Gson().toJson(result.get("history"));
                 AppDatabase db=AppDatabase.getInstance(context);db.expenseRecordDao().save(row);queue(context,farm,row);
                 callback.done(reject?"Expense rejected. The reason is visible to its recorder.":"Expense returned. The note is visible to its recorder.");
             }catch(Exception error){callback.done(friendlyFailure(error));}
@@ -110,6 +149,7 @@ final class ExpenseLifecycle {
             for(Map<String,Object> approval:approvals)if(isChiefApproval(approval)&&capacity.equals(approval.get("capacity")))throw new IllegalStateException("This chief has already approved this expense.");Map<String,Object> a=new java.util.HashMap<>();a.put("uid",session.getUserUid());a.put("capacity",capacity);a.put("at",System.currentTimeMillis());a.put("action","APPROVED");a.put("note","");approvals.add(a);
             boolean dual=total>500000;boolean complete=!dual||("CEO".equals(capacity)&&approvals.stream().anyMatch(x->isChiefApproval(x)&&"CFO".equals(x.get("capacity"))))||("CFO".equals(capacity)&&approvals.stream().anyMatch(x->isChiefApproval(x)&&"CEO".equals(x.get("capacity"))));
             Map<String,Object> update=new java.util.HashMap<>();update.put("approvals",approvals);update.put("updatedAt",System.currentTimeMillis());
+            long approvalAt=System.currentTimeMillis();List<Map<String,Object>> history=(List<Map<String,Object>>)snap.get("history");history=history==null?new ArrayList<>():new ArrayList<>(history);Map<String,Object> audit=new java.util.HashMap<>();audit.put("id",java.util.UUID.randomUUID().toString());audit.put("type","APPROVAL_STEP");audit.put("uid",session.getUserUid());audit.put("capacity",capacity);audit.put("at",approvalAt);audit.put("text",complete?"Expense approved":"Approval step recorded");audit.put("reason",dual&&!complete?"Waiting for the other chief":"");audit.put("changes",java.util.Collections.emptyMap());history.add(audit);update.put("history",history);
             if(complete){com.google.firebase.firestore.DocumentSnapshot seq=tx.get(counter);long next=seq.exists()&&seq.getLong("next")!=null?seq.getLong("next"):1;String reference=String.format(java.util.Locale.ROOT,"EXP-%s-%04d",year,next);tx.set(counter,java.util.Collections.singletonMap("next",next+1),com.google.firebase.firestore.SetOptions.merge());update.put("state","APPROVED");update.put("reference",reference);}
             tx.update(record,update);Map<String,Object> result=new java.util.HashMap<>();result.put("approved",complete);result.put("approvals",approvals);return result;
         }),30,TimeUnit.SECONDS);
@@ -117,6 +157,7 @@ final class ExpenseLifecycle {
         ExpenseRecordEntity updated=AppDatabase.getInstance(context).expenseRecordDao().get(farm,local.id);
         if(updated==null)updated=local;
         List<Map<String,Object>> approvals=(List<Map<String,Object>>)server.get("approvals");if(approvals!=null)updated.approvalsJson=new com.google.gson.Gson().toJson(approvals);
+        if(server.get("history")!=null)updated.historyJson=new com.google.gson.Gson().toJson(server.get("history"));
         updated.state=server.getString("state")==null?updated.state:server.getString("state");updated.reference=server.getString("reference")==null?"":server.getString("reference");
         if("APPROVED".equals(updated.state)){post(context,farm,updated);updated.journalEntryId=java.util.UUID.nameUUIDFromBytes((farm+":EXPENSE:"+updated.id).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();if(updated.payOnApproval)postImmediatePayment(context,farm,updated,session);}
         updated.updatedAt=System.currentTimeMillis();AppDatabase.getInstance(context).expenseRecordDao().save(updated);queue(context,farm,updated);

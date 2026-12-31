@@ -54,6 +54,11 @@ public class ExpenseRecordEntity {
     @NonNull public String journalEntryId = "";
     @NonNull public String reversalOfId = "";
     @NonNull public String reversedById = "";
+    @NonNull public String correctionOfId = "";
+    @NonNull public String historyJson = "[]";
+    @NonNull public String reversalReason = "";
+    @NonNull public String reversedByUid = "";
+    public long reversedAt;
     public boolean simulation;
     @NonNull public String recurringTemplateId = "";
     @NonNull public String capitalAssetId = "";

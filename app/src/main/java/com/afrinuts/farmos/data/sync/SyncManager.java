@@ -459,6 +459,15 @@ public class SyncManager {
         retryPermissionFailuresAndSync(true, null);
     }
 
+    /** Resets only this recorder-owned expense queue item before an explicit receipt retry. */
+    public void retryExpenseRecord(String expenseId) {
+        new Thread(() -> {
+            SyncEntity item=database.syncDao().getSyncItemByStringId("expense_record",expenseId);
+            if(item!=null){item.setStatus(SyncEntity.SyncStatus.PENDING);item.setErrorMessage(null);item.setAttemptCount(0);database.syncDao().update(item);}
+            forceSyncNow();
+        },"expense-receipt-retry").start();
+    }
+
     /** Sync Center uses the same reset path while retaining its pending/offline toast decisions. */
     public void retryPermissionFailuresAndSync(ExplicitSyncCallback callback) {
         retryPermissionFailuresAndSync(false, callback);

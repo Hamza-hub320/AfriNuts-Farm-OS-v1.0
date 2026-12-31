@@ -29,3 +29,11 @@ test('receipt object paths are restricted to this exact farm and expense',()=>{
   assert.deepEqual(attachmentPaths(row({attachmentRefs:[{path:'farms/8/expense_attachments/e1/x'}]}),7,'e1'),[]);
   assert.equal(uuidFor('7:EXPENSE:e1'),uuidFor('7:EXPENSE:e1'));
 });
+
+test('a replacement receipt supersedes the old path without requiring its lost local file',()=>{
+  const replacement=row({attachmentRefs:[
+    {path:'farms/7/expense_attachments/e1/old.pdf',supersededAt:10},
+    {path:'farms/7/expense_attachments/e1/new.pdf'}
+  ]});
+  assert.deepEqual(attachmentPaths(replacement,7,'e1'),['farms/7/expense_attachments/e1/new.pdf']);
+});
