@@ -110,11 +110,14 @@ public final class RecurringDraftEngine {
         draft.id = draftId; draft.farmId = h.farm; draft.categoryKey = local.categoryKey; draft.accountCode = category.accountCode;
         draft.payeeName = local.payeeName; draft.amountHt = local.guideAmount; draft.amountTtc = local.guideAmount;
         draft.incurredDate = requestedDue.toString(); draft.dueDate = requestedDue.toString(); draft.state = "DRAFT";
-        draft.recorderUid = uid; draft.recorderCapacity = local.recorderCapacity; draft.recurringTemplateId = local.id; draft.allocationKind = "Farm-wide".equals(local.allocation) ? "FARM_WIDE" : "NONE";
+        draft.recorderUid = uid; draft.recorderCapacity = local.recorderCapacity; draft.recurringTemplateId = local.id;
+        draft.allocationKind = "Farm-wide".equalsIgnoreCase(local.allocation) ? "FARM_WIDE" : "NONE";
+        String note=local.guideNote==null?"":local.guideNote.trim();if(note.matches("[0-9\\s,._-]+"))note="";String encodedNote=note.isEmpty()?"":java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(note.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        draft.autoApprovalRuleVersion = (local.evidenceRequired ? "RECURRING|e=1|rg=" : "RECURRING|e=0|rg=")+local.guideAmount+(encodedNote.isEmpty()?"":"|rn="+encodedNote);
         draft.description = local.title + " — " + requestedDue.format(DateTimeFormatter.ofPattern("MMMM uuuu", Locale.ENGLISH))
                 + (local.authorisationRef.isEmpty() ? "" : " · " + local.authorisationRef)
                 + " · Guide: " + com.afrinuts.farmos.utils.FinanceDisplay.money(local.guideAmount) + " FCFA"
-                + (local.guideNote.isEmpty() ? "" : " · " + local.guideNote) + " — confirm the actual amount";
+                + (local.guideNote.isEmpty()||local.guideNote.trim().matches("[0-9\\s,._-]+") ? "" : " · " + local.guideNote) + " — confirm the actual amount";
         draft.createdAt = now; draft.updatedAt = now; draft.synced = true;
         List<String> history = parseHistory(local.historyJson);
         String historyRow = "Draft created · " + RecurringRecorderRoles.label(local.recorderCapacity) + " · " + requestedDue;
@@ -174,6 +177,7 @@ public final class RecurringDraftEngine {
         d.put("journalEntryId", ""); d.put("reversalOfId", ""); d.put("reversedById", ""); d.put("correctionOfId", "");
         d.put("history", Collections.emptyList()); d.put("reversalReason", ""); d.put("reversedByUid", "");
         d.put("reversedAt", 0); d.put("simulation", false); d.put("recurringTemplateId", e.recurringTemplateId);
+        d.put("autoApprovalRuleVersion",e.autoApprovalRuleVersion);
         d.put("capitalAssetId", ""); d.put("createdAt", e.createdAt); d.put("updatedAt", e.updatedAt);
         return d;
     }

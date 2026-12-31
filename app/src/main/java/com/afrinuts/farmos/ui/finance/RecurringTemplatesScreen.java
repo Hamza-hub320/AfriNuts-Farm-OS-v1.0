@@ -46,10 +46,11 @@ public final class RecurringTemplatesScreen {
     static final int MUTED = 0xff5f5a52;
 
     private static String selectedId = "";
+    static String selectedIdForRefresh(){return selectedId;}
     private RecurringTemplatesScreen() {}
 
     static void render(FinanceHubActivity h) {
-        if (!h.chief()) { refuseRecorder(h); return; }
+        if (!isChiefOrOwner(h)) { refuseRecorder(h); return; }
         new Thread(() -> {
             List<Template> rows = new ArrayList<>(); boolean failed=false;
             try { for (com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity entity : com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(h).recurringTemplateDao().forFarm(h.farm)) rows.add(fromEntity(entity)); }
@@ -108,7 +109,7 @@ public final class RecurringTemplatesScreen {
     }
 
     static void renderDetail(FinanceHubActivity h) {
-        if(!h.chief()){refuseRecorder(h);return;}
+        if(!isChiefOrOwner(h)){refuseRecorder(h);return;}
         String id=selectedId;
         new Thread(()->{
             com.afrinuts.farmos.data.local.database.AppDatabase db=com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(h);
@@ -150,6 +151,8 @@ public final class RecurringTemplatesScreen {
         menuButton.setVisibility("ENDED".equals(t.status)?View.GONE:View.VISIBLE);
         menuButton.setOnClickListener(v -> showTemplateMenu(h, menuButton, t));
         addHero(h, root, t);
+        LocalDate dueToday=null;try{LocalDate candidate=LocalDate.parse(t.nextIso);if(!candidate.isAfter(LocalDate.now())&&"ACTIVE".equals(t.status)&&("None".equals(t.endDate)||!candidate.isAfter(parseDate(t.endDate))))dueToday=candidate;}catch(Exception ignored){}
+        if(dueToday!=null){String dueCopy="Draft due "+dueToday.format(DateTimeFormatter.ofPattern("d MMM uuuu",Locale.ENGLISH))+" — waiting for the "+capacityLabel(t.recorderCapacity)+" to record it. Guide "+com.afrinuts.farmos.utils.FinanceDisplay.money(t.guide)+" FCFA.";root.addView(notice(h,dueCopy),top(h,10));}
         addStats(h, root, t);
         root.addView(notice(h, "Edits apply to drafts created from now on. Drafts already created keep what they were created with."), top(h, 12));
         addDetails(h, root, t);
@@ -193,6 +196,7 @@ public final class RecurringTemplatesScreen {
     }
 
     private static void openEditor(FinanceHubActivity h, Template template) {
+        h.recurringEditorOpen=true;
         new Thread(() -> {
             List<ExpenseCategoryEntity> categories = new ArrayList<>();
             List<UserEntity> users = new ArrayList<>();
@@ -227,8 +231,18 @@ public final class RecurringTemplatesScreen {
         try { guide = Long.parseLong(state.guide.getText().toString().replace(",", "").trim()); }
         catch (Exception e) { guide = 0; }
         if (guide <= 0) { RecurringTemplateEditorDialog.validation(state, "Enter a guide amount above 0 FCFA."); return; }
+        String guideNote=state.guideNote.getText().toString().trim();
+        if(!guideNote.isEmpty()&&guideNote.matches("[0-9\\s,._-]+")){RecurringTemplateEditorDialog.validation(state,"Guide note is words for the recorder, for example 'confirm the actual FCFA paid' — the guide amount already shows the figure.");return;}
         LocalDate firstDue = parseDate(state.firstDue.getText().toString());
         LocalDate endDue = parseDate(state.endDate.getText().toString());
+        if(!firstDue.isAfter(LocalDate.now())&&!state.confirmedDueDate.equals(firstDue.toString())){
+            String roleText=recorderPositionForDue(state);
+            String time=firstDue.isBefore(LocalDate.now())?"in the past":"today";
+            new com.google.android.material.dialog.MaterialAlertDialogBuilder(h).setTitle("First draft due "+displayDate(firstDue))
+                    .setMessage("That is "+time+". The "+roleText+" will see it as due as soon as this saves. Save anyway?")
+                    .setNegativeButton("Change date",(d,w)->{})
+                    .setPositiveButton("Save — due "+displayDate(firstDue),(d,w)->{state.confirmedDueDate=firstDue.toString();saveEditor(h,dialog,state,original);}).show();return;
+        }
         if (state.ends && endDue.isBefore(firstDue)) { RecurringTemplateEditorDialog.validation(state, "The last draft date cannot be before the first due date."); return; }
         int recorderPosition = state.recorder.getSelectedItemPosition();
         if (recorderPosition <= 0 || recorderPosition - 1 >= state.eligibleRecorderCapacities.size()) {
@@ -265,7 +279,7 @@ public final class RecurringTemplatesScreen {
         target.category = category.key;
         target.payee = payee;
         target.guide = guide;
-        target.guideNote = state.guideNote.getText().toString().trim();
+        target.guideNote = guideNote;
         target.frequency = String.valueOf(state.frequency.getSelectedItem());
         target.firstDue = state.firstDue.getText().toString();
         if (!editing || !original.firstDue.equals(target.firstDue)) {
@@ -323,6 +337,7 @@ public final class RecurringTemplatesScreen {
                     if (h.isFinishing()) return;
                     selectedId = saveTarget.key;
                     h.recurringTemplateDetailOpen = editing;
+                    h.recurringEditorOpen=false;
                     state.saved = true;
                     dialog.dismiss();
                     h.render();
@@ -338,6 +353,8 @@ public final class RecurringTemplatesScreen {
             }
         }, "recurring-template-save").start();
     }
+
+    private static String recorderPositionForDue(RecurringTemplateEditorDialog.EditorState state){int pos=state.recorder.getSelectedItemPosition();return pos>0&&pos-1<state.eligibleRecorderCapacities.size()?capacityLabel(state.eligibleRecorderCapacities.get(pos-1)):"selected recorder role";}
 
     static String templateFailureMessage(Throwable error, boolean change) {
         return RecurringTemplateEditorDialog.failureMessage(error, change);
@@ -382,7 +399,7 @@ public final class RecurringTemplatesScreen {
         LocalDate nextDue = RecurringDraftEngine.nextDueDate(row);
         t.nextIso = nextDue == null ? row.nextDueDate : nextDue.toString();
         t.nextDate = t.nextIso.isEmpty() ? "" : displayDate(LocalDate.parse(t.nextIso));
-        t.next = t.nextIso.isEmpty() ? "" : "NEXT " + LocalDate.parse(t.nextIso).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)).toUpperCase(Locale.ROOT);
+        t.next = t.nextIso.isEmpty() ? "" : (LocalDate.parse(t.nextIso).isAfter(LocalDate.now())?"NEXT ":"DUE ") + LocalDate.parse(t.nextIso).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)).toUpperCase(Locale.ROOT);
         t.dueDay = t.nextIso.isEmpty() ? "" : ordinal(LocalDate.parse(t.nextIso).getDayOfMonth());
         t.nextMonth = t.nextIso.isEmpty() ? "" : LocalDate.parse(t.nextIso).format(DateTimeFormatter.ofPattern("MMMM uuuu", Locale.ENGLISH));
         t.endDate = row.endDate.isEmpty() ? "None" : displayDate(LocalDate.parse(row.endDate)); t.authorisationRef = row.authorisationRef;
@@ -466,6 +483,9 @@ public final class RecurringTemplatesScreen {
     }
 
     static TextView dateField(FinanceHubActivity h, LinearLayout body, String label, String value) {
+        return dateField(h,body,label,value,date->{});
+    }
+    static TextView dateField(FinanceHubActivity h, LinearLayout body, String label, String value,java.util.function.Consumer<LocalDate> onChanged) {
         formLabel(h, body, label);
         TextView field = h.label(value, 15, FinanceHubState.INK, false);
         field.setGravity(Gravity.CENTER_VERTICAL);
@@ -475,7 +495,7 @@ public final class RecurringTemplatesScreen {
         body.addView(field, top(h, 6));
         field.setOnClickListener(v -> {
             LocalDate date = parseDate(field.getText().toString());
-            new DatePickerDialog(h, (picker, year, month, day) -> field.setText(displayDate(LocalDate.of(year, month + 1, day))), date.getYear(), date.getMonthValue() - 1, date.getDayOfMonth()).show();
+            new DatePickerDialog(h, (picker, year, month, day) -> {LocalDate selected=LocalDate.of(year,month+1,day);field.setText(displayDate(selected));onChanged.accept(selected);}, date.getYear(), date.getMonthValue() - 1, date.getDayOfMonth()).show();
         });
         return field;
     }
@@ -628,7 +648,7 @@ public final class RecurringTemplatesScreen {
         amount.setOrientation(LinearLayout.VERTICAL);
         amount.setGravity(Gravity.RIGHT | Gravity.TOP);
         LinearLayout.LayoutParams amountLp = new LinearLayout.LayoutParams(-2, -2);
-        amountLp.leftMargin = h.dp(6);amountLp.width=Math.max(h.dp(72),amountLp.width);
+        amountLp.leftMargin = h.dp(6);
         row.addView(amount, amountLp);
         TextView value = h.label(com.afrinuts.farmos.utils.FinanceDisplay.money(t.guide), 17, "ACTIVE".equals(t.status) ? FinanceHubState.INK : MUTED, true);
         value.setGravity(Gravity.RIGHT);
@@ -638,12 +658,12 @@ public final class RecurringTemplatesScreen {
         TextView guide = h.label("guide", 12, MUTED, false);
         guide.setGravity(Gravity.RIGHT);
         amount.addView(guide);
-        String pill = "ACTIVE".equals(t.status) ? t.next : "PAUSED".equals(t.status) ? "PAUSED" : "ENDED " + t.endedDate;
+        String pill = "ACTIVE".equals(t.status) ? activeDatePill(t) : "PAUSED".equals(t.status) ? "PAUSED" : "ENDED " + t.endedDate;
         TextView badge = h.label(pill, 11, "ACTIVE".equals(t.status) ? (t.sandy ? 0xff80601d : 0xff6d675d) : 0xff817b71, true);
         badge.setSingleLine(true);
         badge.setMaxLines(1);
         badge.setEllipsize(null);
-        badge.setMaxWidth(h.dp(130));
+        badge.setMaxWidth(h.dp(220));
         badge.setGravity(Gravity.CENTER);
         badge.setPadding(h.dp(9), h.dp(4), h.dp(9), h.dp(4));
         badge.setBackground(h.bg("ACTIVE".equals(t.status) && t.sandy ? 0xfff3ead8 : 0xffefebe2, 18));
@@ -653,8 +673,10 @@ public final class RecurringTemplatesScreen {
 
         row.setClickable(true);
         row.setFocusable(true);
-        row.setOnClickListener(v -> { selectedId = t.key; h.recurringTemplateDetailOpen = true; h.render(); });
+        row.setOnClickListener(v -> new Thread(()->{com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity entity=com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(h).recurringTemplateDao().get(h.farm,t.key);if(entity!=null)h.runOnUiThread(()->openObligation(h,entity));else h.runOnUiThread(()->{selectedId=t.key;h.recurringDetailFromHome=false;h.recurringTemplateDetailOpen=true;h.render();});}).start());
     }
+
+    private static String activeDatePill(Template t){try{LocalDate date=LocalDate.parse(t.nextIso);return (date.isAfter(LocalDate.now())?"NEXT ":"DUE ")+date.format(DateTimeFormatter.ofPattern("d MMM",Locale.ENGLISH)).toUpperCase(Locale.ROOT);}catch(Exception ignored){return t.next;}}
 
     private static void addHero(FinanceHubActivity h, LinearLayout root, Template t) {
         LinearLayout hero = surface(h, root, 14, 18);
@@ -732,7 +754,7 @@ public final class RecurringTemplatesScreen {
 
     private static void addDrafts(FinanceHubActivity h,LinearLayout root,Template t,List<ExpenseRecordEntity> drafts){
         LinearLayout card=surface(h,root,12,16);LinearLayout header=new LinearLayout(h);header.setGravity(Gravity.CENTER_VERTICAL);card.addView(header);header.addView(h.label("Drafts created",17,FinanceHubState.INK,true),new LinearLayout.LayoutParams(0,-2,1));header.addView(h.label("Tap opens the expense",12,MUTED,true));
-        if(drafts.isEmpty()){card.addView(h.label("No drafts created yet. The first draft appears on the due date.",14,MUTED,false),top(h,10));return;}
+        if(drafts.isEmpty()){LocalDate due=null;try{due=LocalDate.parse(t.nextIso);}catch(Exception ignored){}String emptyCopy=due!=null&&!due.isAfter(LocalDate.now())?"No draft created yet — the "+RecurringRecorderRoles.label(t.recorderCapacity)+" opens the due draft from their Expenses home.":"No draft created yet. The next draft is due "+(due==null?t.nextDate:due.format(DateTimeFormatter.ofPattern("d MMM uuuu",Locale.ENGLISH)))+".";card.addView(h.label(emptyCopy,14,MUTED,false),top(h,10));return;}
         for(int i=0;i<drafts.size();i++){ExpenseRecordEntity draft=drafts.get(i);LinearLayout line=new LinearLayout(h);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(0,h.dp(10),0,h.dp(10));card.addView(line);LinearLayout left=new LinearLayout(h);left.setOrientation(LinearLayout.VERTICAL);line.addView(left,new LinearLayout.LayoutParams(0,-2,1));left.addView(h.label(formatStoredDate(draft.incurredDate),14,MUTED,true));String state="DRAFT".equals(draft.state)?"Draft":"SUBMITTED".equals(draft.state)?"Waiting chief":"APPROVED".equals(draft.state)?(!draft.paymentValueDate.isEmpty()?"Paid":"Approved · unpaid"):"RETURNED".equals(draft.state)?"Returned":"REJECTED".equals(draft.state)?"Rejected":draft.state.substring(0,1)+draft.state.substring(1).toLowerCase(Locale.ROOT);TextView pill=h.label(state,11,"Paid".equals(state)?GREEN:0xff80601d,true);pill.setBackground(h.bg("Paid".equals(state)?PALE_GREEN:0xfff3ead8,16));pill.setPadding(h.dp(8),h.dp(4),h.dp(8),h.dp(4));left.addView(pill,top(h,4));TextView amount=h.label(com.afrinuts.farmos.utils.FinanceDisplay.money(draft.amountTtc)+" FCFA",15,FinanceHubState.INK,true);amount.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);line.addView(amount,new LinearLayout.LayoutParams(-2,-2));line.setOnClickListener(v->ExpensesScreen.openDetail(h,draft));if(i<drafts.size()-1){View divider=new View(h);divider.setBackgroundColor(BORDER);card.addView(divider,new LinearLayout.LayoutParams(-1,h.dp(1)));}}
     }
 
@@ -742,7 +764,9 @@ public final class RecurringTemplatesScreen {
 
     private static void addActions(FinanceHubActivity h, LinearLayout root, Template t) {
         LinearLayout first=new LinearLayout(h);root.addView(first,top(h,12));
-        if("ACTIVE".equals(t.status))buttonPair(h,first,"Create draft now",false,()->createDraft(h,t),"Edit template",true,()->openEditor(h,t));
+        boolean canCreate=false;try{LocalDate next=LocalDate.parse(t.nextIso);canCreate=!"OWNER".equals(h.capacity)&&h.capacity.equals(t.recorderCapacity)&&"ACTIVE".equals(t.status)&&!next.isAfter(LocalDate.now())&&("None".equals(t.endDate)||!next.isAfter(parseDate(t.endDate)));}catch(Exception ignored){}
+        if("ACTIVE".equals(t.status)&&canCreate)buttonPair(h,first,"Create draft now",false,()->createDraft(h,t),"Edit template",true,()->openEditor(h,t));
+        else if("ACTIVE".equals(t.status))buttonPair(h,first,"Edit template",true,()->openEditor(h,t),"",false,()->{});
         else buttonPair(h,first,"Edit template",true,()->openEditor(h,t),"",false,()->{});
     }
 
@@ -753,13 +777,19 @@ public final class RecurringTemplatesScreen {
     }
 
     static void openObligation(FinanceHubActivity h, com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity entity) {
-        if (new com.afrinuts.farmos.utils.SessionManager(h).getUserRole() == UserEntity.UserRole.OWNER) {
+        boolean holder=!"OWNER".equals(h.capacity)&&h.capacity.equals(entity.recorderCapacity);
+        boolean due=RecurringDraftEngine.dueDate(entity,LocalDate.now())!=null;
+        if(holder&&!due){selectedId=entity.id;h.recurringDetailFromHome=false;h.recurringTemplatesOpen=true;h.recurringTemplateDetailOpen=true;h.render();return;}
+        if (!holder && isChiefOrOwner(h)) {
             selectedId = entity.id;
+            h.recurringDetailFromHome=true;
             h.recurringTemplatesOpen = true;
             h.recurringTemplateDetailOpen = true;
             h.render();
-        } else {
+        } else if(holder) {
             RecurringDraftEngine.open(h, entity, true);
+        } else {
+            android.widget.Toast.makeText(h,"This recurring obligation belongs to the "+RecurringRecorderRoles.label(entity.recorderCapacity)+" role. It is not available in this session.",android.widget.Toast.LENGTH_LONG).show();
         }
     }
 
@@ -805,7 +835,7 @@ public final class RecurringTemplatesScreen {
         target.history.add(event.split(" · ", 2)[0] + " · " + actor + " · " + when + (event.contains(" · ") ? " · " + event.substring(event.indexOf(" · ") + 3) : ""));
         if (target.createdAt <= 0) {
             replaceTemplate(target);
-            backToList(h);
+            h.recurringTemplatesOpen=true;h.recurringTemplateDetailOpen=true;h.render();
             return;
         }
         long now = System.currentTimeMillis();
@@ -825,7 +855,7 @@ public final class RecurringTemplatesScreen {
                 batch.set(fs.collection("farms").document(farm).collection("recurring_template_audit").document(auditId), audit);
                 com.google.android.gms.tasks.Tasks.await(batch.commit(), 30, java.util.concurrent.TimeUnit.SECONDS);
                 com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(h).recurringTemplateDao().save(entity);
-                h.runOnUiThread(() -> { if (!h.isFinishing()) { replaceTemplate(target); backToList(h); } });
+                h.runOnUiThread(() -> { if (!h.isFinishing()) { replaceTemplate(target);h.recurringTemplatesOpen=true;h.recurringTemplateDetailOpen=true;h.render(); } });
             } catch (Exception error) {
                 h.runOnUiThread(() -> android.widget.Toast.makeText(h, templateFailureMessage(error, true), android.widget.Toast.LENGTH_LONG).show());
             }
@@ -880,6 +910,10 @@ public final class RecurringTemplatesScreen {
             }
         });
         dialog.show();
+    }
+
+    static void showDueChoice(FinanceHubActivity h,com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity template,ExpenseRecordEntity existing){
+        LocalDate due=existing==null?RecurringDraftEngine.dueDate(template,LocalDate.now()):parseDate(existing.incurredDate);if(due==null)due=LocalDate.now();AlertDialog dialog=new AlertDialog.Builder(h).create();LinearLayout sheet=new LinearLayout(h);sheet.setOrientation(LinearLayout.VERTICAL);sheet.setPadding(h.dp(22),h.dp(22),h.dp(22),h.dp(18));sheet.setBackground(outline(h,Color.WHITE,BORDER,28));sheet.addView(h.label("A recurring draft is due",21,FinanceHubState.INK,true));sheet.addView(h.label(template.title+" — due "+formatStoredDate(due.toString())+", guide "+com.afrinuts.farmos.utils.FinanceDisplay.money(template.guideAmount)+" FCFA",15,MUTED,false),top(h,10));LinearLayout actions=new LinearLayout(h);actions.setOrientation(LinearLayout.VERTICAL);sheet.addView(actions,top(h,18));TextView open=dialogAction(h,"Open due draft",GREEN,Color.WHITE);actions.addView(open,new LinearLayout.LayoutParams(-1,h.dp(54)));TextView other=dialogAction(h,"Record a different expense",BUTTON_SAND,FinanceHubState.INK);LinearLayout.LayoutParams otherLp=new LinearLayout.LayoutParams(-1,h.dp(54));otherLp.topMargin=h.dp(10);actions.addView(other,otherLp);open.setOnClickListener(v->{dialog.dismiss();if(existing!=null)RecordExpenseDialog.show(h,existing);else RecurringDraftEngine.open(h,template,true);});other.setOnClickListener(v->{dialog.dismiss();RecordExpenseDialog.show(h);});dialog.setView(sheet,0,0,0,0);dialog.setOnShowListener(d->{if(dialog.getWindow()!=null){dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));dialog.getWindow().setLayout(Math.min(h.getResources().getDisplayMetrics().widthPixels-h.dp(32),h.dp(560)),-2);}});dialog.show();
     }
 
     private static TextView dialogAction(FinanceHubActivity h, String text, int fill, int foreground) {
@@ -987,6 +1021,7 @@ public final class RecurringTemplatesScreen {
 
     private static void backToList(FinanceHubActivity h) {
         h.recurringTemplateDetailOpen = false;
+        if(h.recurringDetailFromHome){h.recurringDetailFromHome=false;h.recurringTemplatesOpen=false;}
         h.render();
     }
 
@@ -996,6 +1031,7 @@ public final class RecurringTemplatesScreen {
         h.render();
         android.widget.Toast.makeText(h, "Recurring templates are managed by a chief. Your drafts appear in your expense list.", android.widget.Toast.LENGTH_LONG).show();
     }
+    private static boolean isChiefOrOwner(FinanceHubActivity h){return h.chief()||"OWNER".equals(h.capacity);}
 
     private static String joinTitles(List<Template> rows){StringBuilder value=new StringBuilder();for(Template t:rows){if(value.length()>0)value.append(", ");value.append(t.title);}return value.toString();}
 

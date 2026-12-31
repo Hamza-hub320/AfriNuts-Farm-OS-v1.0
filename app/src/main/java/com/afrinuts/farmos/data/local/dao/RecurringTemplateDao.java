@@ -14,4 +14,5 @@ public interface RecurringTemplateDao {
     @Query("SELECT * FROM recurring_templates WHERE farmId=:farm AND recorderCapacity=:capacity ORDER BY title COLLATE NOCASE") List<RecurringTemplateEntity> forCapacity(long farm, String capacity);
     @Query("SELECT * FROM recurring_templates WHERE farmId=:farm AND id=:id LIMIT 1") RecurringTemplateEntity get(long farm, String id);
     @Query("DELETE FROM recurring_templates WHERE farmId=:farm AND id=:id") void removeLocal(long farm, String id);
+    @Query("DELETE FROM recurring_templates WHERE farmId=:farm AND recorderCapacity!=:capacity AND synced=1") int purgeSyncedOtherCapacities(long farm,String capacity);
 }

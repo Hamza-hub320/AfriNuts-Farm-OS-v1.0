@@ -54,14 +54,16 @@ final class ExpenseLifecycle {
             try {
                 String error=ExpensePolicy.submitError(row.amountTtc,!"[]".equals(row.attachmentRefsJson),row.noReceiptDeclared,row.categoryKey,Boolean.toString(!row.supplierId.isEmpty()),row.description,ExpensePolicy.settings(context,farm));
                 ExpenseCategoryEntity submittedCategory=db.expenseCategoryDao().get(farm,row.categoryKey);
-                if(error.isEmpty()&&submittedCategory!=null&&submittedCategory.evidenceRequired&&(row.attachmentRefsJson==null||row.attachmentRefsJson.trim().isEmpty()||"[]".equals(row.attachmentRefsJson)))error="Attach the required evidence for this category.";
+                boolean recurringEvidence=!row.recurringTemplateId.isEmpty()&&row.autoApprovalRuleVersion.contains("|e=1");
+                if(error.isEmpty()&&((submittedCategory!=null&&submittedCategory.evidenceRequired)||recurringEvidence)&&(row.attachmentRefsJson==null||row.attachmentRefsJson.trim().isEmpty()||"[]".equals(row.attachmentRefsJson)))error="Attach the required evidence for this category or recurring template.";
                 if(!error.isEmpty())throw new IllegalArgumentException(error);
                 boolean resubmitted="RETURNED".equals(row.state);long previousSubmit=row.submittedAt;row.state="SUBMITTED";row.submittedAt=System.currentTimeMillis();row.updatedAt=row.submittedAt;
                 if(resubmitted)row.approvalsJson="[]";
                 boolean hasReceipt=row.attachmentRefsJson!=null&&!row.attachmentRefsJson.trim().isEmpty()&&!("[]".equals(row.attachmentRefsJson));
                 String category=row.categoryKey==null?"":row.categoryKey.toUpperCase(java.util.Locale.ROOT);
                 ExpensePolicy.Settings policy=ExpensePolicy.settings(context,farm);
-                row.autoApprovalRuleVersion=policy.snapshot()+((submittedCategory==null||submittedCategory.autoApprovalEnabled)&&!"OTHER".equalsIgnoreCase(row.categoryKey)?"|ca=1":"|ca=0");
+                String recurringSnapshot="";if(!row.recurringTemplateId.isEmpty()){String old=row.autoApprovalRuleVersion==null?"":row.autoApprovalRuleVersion;for(String part:old.split("\\|"))if(part.startsWith("|e=")||part.startsWith("e=")||part.startsWith("rg=")||part.startsWith("rn="))recurringSnapshot+="|"+part;}
+                row.autoApprovalRuleVersion=policy.snapshot()+((submittedCategory==null||submittedCategory.autoApprovalEnabled)&&!"OTHER".equalsIgnoreCase(row.categoryKey)?"|ca=1":"|ca=0")+recurringSnapshot;
                 ExpenseHistory.append(row,session.getUserUid(),com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles()),resubmitted?"RESUBMITTED":"SUBMITTED",resubmitted?"Expense resubmitted":"Expense submitted","",resubmitted?java.util.Collections.singletonMap("previous submission",String.valueOf(previousSubmit)):null,row.submittedAt);
                 AppDatabase.getInstance(context).expenseRecordDao().save(row);queue(context,farm,row);
                 callback.done("Submitted for approval.");

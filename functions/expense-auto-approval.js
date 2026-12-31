@@ -6,10 +6,11 @@ function policy(row){
   return defaults;
 }
 function hasSubmissionMarker(row){return String(row?.autoApprovalRuleVersion||'').startsWith('E2');}
+function recurringEvidenceRequired(row){return String(row?.autoApprovalRuleVersion||'').split('|').includes('e=1');}
 function eligible(row){
   const category=String(row?.categoryKey||'').toUpperCase();
   return row?.state==='SUBMITTED'&&hasSubmissionMarker(row)&&Number.isInteger(row.amountTtc)
-    &&row.amountTtc>0&&row.amountTtc<=policy(row).auto&&!row.noReceiptDeclared
+    &&row.amountTtc>0&&row.amountTtc<=policy(row).auto&&!row.noReceiptDeclared&&!recurringEvidenceRequired(row)
     &&category!=='OTHER'&&!category.includes('FOUNDER')&&!category.includes('REIMBURSE');
 }
 function uuidFor(name){
@@ -39,6 +40,7 @@ function refusalReason(row){
   if(!Number.isInteger(row.amountTtc)||row.amountTtc<=0)return 'invalid_amount';
   if(row.amountTtc>policy(row).auto)return 'above_auto_limit';
   if(row.noReceiptDeclared)return 'no_receipt_declared';
+  if(recurringEvidenceRequired(row))return 'recurring_template_requires_chief_review';
   const category=String(row.categoryKey||'').toUpperCase();
   if(category==='OTHER'||category.includes('FOUNDER')||category.includes('REIMBURSE'))return 'excluded_category';
   if(!Array.isArray(row.attachmentRefs)||row.attachmentRefs.filter(ref=>ref&&ref.supersededAt==null).length===0)return 'receipt_missing';
@@ -49,6 +51,7 @@ function route(row,receiptVerified){
   if(Number(row?.amountTtc)>policy(row).single)return 'DUAL';
   if(category==='OTHER'||category.includes('FOUNDER')||category.includes('REIMBURSE'))return 'EXCLUDED_CATEGORY';
   if(row?.noReceiptDeclared||!Array.isArray(row?.attachmentRefs)||row.attachmentRefs.length===0)return 'NO_RECEIPT';
+  if(recurringEvidenceRequired(row))return 'SINGLE';
   if(Number(row?.amountTtc)>policy(row).auto)return 'SINGLE';
   return receiptVerified?'AUTO':'RECEIPT_PENDING';
 }
@@ -136,4 +139,4 @@ async function autoApproveExpense({db,bucket,farmId,expenseId,at=Date.now()}){
   if(!result){const latest=await recordRef.get();console.info('Expense auto-approval held',{expenseId:String(expenseId),reason:refusalReason(latest.exists?latest.data():null)||'state_changed_during_check'});}
   return result;
 }
-module.exports={hasSubmissionMarker,eligible,route,attachmentPaths,verifiedPaths,refusalReason,uuidFor,autoApproveExpense,policy};
+module.exports={hasSubmissionMarker,recurringEvidenceRequired,eligible,route,attachmentPaths,verifiedPaths,refusalReason,uuidFor,autoApproveExpense,policy};

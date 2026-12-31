@@ -168,7 +168,7 @@ public class FirestoreSyncManager {
         com.afrinuts.farmos.data.local.entity.UserEntity.UserRole role = session.getUserRole();
         String businessRoles = session.getBusinessRoles();
         String capacity = com.afrinuts.farmos.utils.AccessMap.financeCapacity(role, businessRoles);
-        boolean financeChief = "CEO".equals(capacity) || "CFO".equals(capacity);
+        boolean financeChief = "OWNER".equals(capacity) || "CEO".equals(capacity) || "CFO".equals(capacity);
         String key = farmId + ":" + currentUserUid + ":" + role + ":" + businessRoles;
         if (key.equals(listeningKey)) return;
         stopListening();
@@ -184,7 +184,7 @@ public class FirestoreSyncManager {
                 || (role == com.afrinuts.farmos.data.local.entity.UserEntity.UserRole.MANAGER
                     && com.afrinuts.farmos.utils.AccessMap.canAccessPlantAsManager(businessRoles));
         if (plantRead) warehouseReadSync.start(farmId);
-        if (!financeChief) clearLocalFinanceData(farmId,currentUserUid);
+        if (!financeChief) clearLocalFinanceData(farmId,currentUserUid,capacity);
         if (canReadFinanceExpenseCollections(capacity)) {
             listenToExpenseRecords(financeChief, currentUserUid);
             listenToExpenseCategories();
@@ -269,13 +269,20 @@ public class FirestoreSyncManager {
         listenToIntegrityFindings(isSupervisor, currentUserUid);
     }
 
-    private void clearLocalFinanceData(String targetFarmId,String currentUserUid) {
+    private void clearLocalFinanceData(String targetFarmId,String currentUserUid,String currentCapacity) {
         executor.execute(() -> database.runInTransaction(() -> {
             database.revenueDao().deleteAll();
             database.expenseDao().deleteAll();
             database.syncDao().deleteByEntityType("revenues");
             database.syncDao().deleteByEntityType("expenses");
             long localFarm;try{localFarm=Long.parseLong(targetFarmId);}catch(Exception ignored){localFarm=0;}String keepUid=currentUserUid==null?"":currentUserUid;
+            for(RecurringTemplateEntity row:database.recurringTemplateDao().forFarm(localFarm)){
+                if(row==null||row.id==null||row.id.trim().isEmpty()||row.farmId!=localFarm){Log.e(TAG,"Retaining recurring template with corrupt identity; purge refused");continue;}
+                if(currentCapacity.equals(row.recorderCapacity))continue;
+                java.util.List<com.afrinuts.farmos.data.local.entity.SyncEntity> queue=database.syncDao().getByStringEntity("recurring_template",row.id);
+                if(!ExpenseCachePurgePolicy.mayPurge(row.synced,queue)){Log.w(TAG,"Retaining recurring template "+row.id+"; "+ExpenseCachePurgePolicy.retentionReason(row.synced,queue));continue;}
+                database.recurringTemplateDao().removeLocal(localFarm,row.id);database.syncDao().deleteCompletedByStringId("recurring_template",row.id);
+            }
             for(ExpenseRecordEntity row:database.expenseRecordDao().byOtherRecorders(localFarm,keepUid)) {
                 try {
                     if(row==null||row.id==null||row.id.trim().isEmpty()||row.farmId!=localFarm){Log.e(TAG,"Retaining expense_record row with corrupt identity; purge refused");continue;}
@@ -463,7 +470,7 @@ public class FirestoreSyncManager {
         Log.d(TAG, "Blocks listener registered");
     }
 
-    private boolean canReadFinanceExpenseCollections(String capacity){return "CEO".equals(capacity)||"CFO".equals(capacity)||"COMMERCIAL_DIRECTOR".equals(capacity)||"COMPLIANCE_HR".equals(capacity)||"FARM_DIRECTOR".equals(capacity)||"NDC_MANAGER".equals(capacity);}
+    private boolean canReadFinanceExpenseCollections(String capacity){return "OWNER".equals(capacity)||"CEO".equals(capacity)||"CFO".equals(capacity)||"COMMERCIAL_DIRECTOR".equals(capacity)||"COMPLIANCE_HR".equals(capacity)||"FARM_DIRECTOR".equals(capacity)||"NDC_MANAGER".equals(capacity);}
 
     private long expenseFarmId(){try{return Long.parseLong(farmId);}catch(Exception ignored){return 0;}}
 
@@ -501,8 +508,10 @@ public class FirestoreSyncManager {
         if (!chief) query = query.whereEqualTo("recorderCapacity", capacity);
         final long farm = expenseFarmId();
         recurringTemplatesListener = query.addSnapshotListener((snapshots, error) -> {
-            if (error != null) { Log.e(TAG, "Recurring-template listener failed", error); return; }
+            if (error != null) { Log.e(TAG, "Recurring-template listener failed for farm="+farm+" capacity="+capacity, error); ExpensesScreen.refreshVisible(farm,"",true); return; }
             if (snapshots == null) return;
+            if(snapshots.getDocumentChanges().isEmpty()){ExpensesScreen.refreshVisible(farm,"",false);return;}
+            String selectedChange=snapshots.getDocumentChanges().size()==1?snapshots.getDocumentChanges().get(0).getDocument().getId():"";
             executor.execute(() -> {
                 for (DocumentChange change : snapshots.getDocumentChanges()) {
                     DocumentSnapshot doc = change.getDocument();
@@ -513,6 +522,7 @@ public class FirestoreSyncManager {
                     RecurringTemplateEntity row = recurringTemplate(doc, farm);
                     if (row != null) database.recurringTemplateDao().save(row);
                 }
+                ExpensesScreen.refreshVisible(farm,selectedChange,false);
             });
         });
     }

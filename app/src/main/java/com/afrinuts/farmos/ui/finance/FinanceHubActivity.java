@@ -34,6 +34,9 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
     boolean expenseCategoriesOpen;
     boolean recurringTemplatesOpen;
     boolean recurringTemplateDetailOpen;
+    boolean recurringDetailFromHome;
+    boolean recurringEditorOpen;
+    boolean recurringListenerError;
     private com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity receiptExpenseTarget;
 
     void pickExpenseReceipt(com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity expense,TextView button){
@@ -320,7 +323,8 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         tabs.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||recurringTemplateDetailPage?View.GONE:View.VISIBLE);
         boolean chartPage="ACCOUNTING".equals(key)&&"CHART".equals(accountingRoute);
         if(chartSticky!=null)chartSticky.setVisibility(chartPage?View.VISIBLE:View.GONE);
-        content.setPadding(0,dp(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||chartPage||recurringTemplateDetailPage?0:12),0,dp(84));
+        int contentBottom=(!approvalsQueuePage&&!expenseCategoriesPage&&!recurringTemplatesPage&&"EXPENSES".equals(key))?160:84;
+        content.setPadding(0,dp(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||chartPage||recurringTemplateDetailPage?0:12),0,dp(contentBottom));
         boolean add=("EXPENSES".equals(key)&&!approvalsQueuePage&&!expenseCategoriesPage&&!recurringTemplatesPage)||((key.equals("OVERVIEW")||key.equals("SALE_PAYMENTS")||("ACCOUNTING".equals(key)&&("CHART".equals(accountingRoute)||"JOURNALS".equals(accountingRoute))))&&chief());
         fab.setVisibility(add?View.VISIBLE:View.GONE);
         fab.setContentDescription("EXPENSES".equals(key)?"Record expense":"ACCOUNTING".equals(key)?("CHART".equals(accountingRoute)?"Add account":"Add journal entry"):"Record receipt");

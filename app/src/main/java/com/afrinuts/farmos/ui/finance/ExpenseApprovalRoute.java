@@ -40,7 +40,7 @@ public final class ExpenseApprovalRoute {
 
     public static Route forExpense(ExpenseRecordEntity e,boolean verified,JsonArray approvals){
         ExpensePolicy.Settings settings=ExpensePolicy.Settings.parse(e.autoApprovalRuleVersion);
-        boolean automatic=e.autoApprovalRuleVersion!=null&&e.autoApprovalRuleVersion.startsWith("E2")&&!e.autoApprovalRuleVersion.contains("|ca=0");
+        boolean automatic=e.autoApprovalRuleVersion!=null&&e.autoApprovalRuleVersion.startsWith("E2")&&!e.autoApprovalRuleVersion.contains("|ca=0")&&!e.autoApprovalRuleVersion.contains("|e=1");
         return classify(e.amountTtc,e.noReceiptDeclared,e.attachmentRefsJson!=null&&!e.attachmentRefsJson.trim().isEmpty()&&!"[]".equals(e.attachmentRefsJson),verified,e.categoryKey,"FOUNDER_REIMBURSEMENT".equalsIgnoreCase(e.categoryKey),approvals,automatic,settings);
     }
 

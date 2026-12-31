@@ -24,6 +24,13 @@ test('approval route boundary classification is stable',()=>{
   assert.equal(route(row({amountTtc:40000}),false),'RECEIPT_PENDING');
 });
 
+test('recurring template evidence keeps its draft on a chief route and out of auto approval',()=>{
+  const recurring=row({recurringTemplateId:'template-1',autoApprovalRuleVersion:'E2|r=25000|a=50000|ca=1|e=1|rg=27000'});
+  assert.equal(eligible(recurring),false);
+  assert.equal(route(recurring,true),'SINGLE');
+  assert.equal(refusalReason(recurring),'recurring_template_requires_chief_review');
+});
+
 test('receipt object paths are restricted to this exact farm and expense',()=>{
   assert.deepEqual(attachmentPaths(row(),7,'e1'),['farms/7/expense_attachments/e1/receipt.pdf']);
   assert.deepEqual(attachmentPaths(row({attachmentRefs:[{path:'farms/8/expense_attachments/e1/x'}]}),7,'e1'),[]);

@@ -87,11 +87,11 @@ public final class RecurringTemplateEditorDialog {
         state.guideNote = formInput(h, body, "Guide note (optional)", editing ? template.guideNote : "", "e.g. confirm the actual FCFA paid", false);
 
         state.frequency = formPicker(h, body, "Frequency", Arrays.asList("Weekly", "Every 2 weeks", "Monthly", "Every 2 months", "Quarterly", "Every 6 months", "Yearly"));
-        if (editing) setSpinnerValue(state.frequency, template.frequency);
+        if (editing) setSpinnerValue(state.frequency, template.frequency); else setSpinnerValue(state.frequency,"Monthly");
         helper(h, body, "Weekly · Every 2 weeks · Monthly · Every 2 months · Quarterly · Every 6 months · Yearly");
 
         LocalDate today = LocalDate.now();
-        state.firstDue = dateField(h, body, "First due date", editing ? template.firstDue : displayDate(today));
+        state.firstDue = RecurringTemplatesScreen.dateField(h, body, "First due date", editing ? template.firstDue : displayDate(today),date->{state.confirmedDueDate="";if(state.updateDueCopy!=null)state.updateDueCopy.run();});
         LinearLayout endsRow = toggleRow(h, body, "This template ends", "Off — no end date", editing && !"None".equals(template.endDate), checked -> {
             state.ends = checked;
             state.endDateLabel.setVisibility(checked ? View.VISIBLE : View.GONE);
@@ -169,6 +169,10 @@ public final class RecurringTemplateEditorDialog {
         body.addView(onSave, onSaveLp);
         onSave.addView(h.label("ON SAVE", 12, MUTED, true));
         onSave.addView(h.label("Edits apply to drafts created from now on.", 15, FinanceHubState.INK, true), top(h, 5));
+        state.onSaveDue=h.label("",14,MUTED,false);onSave.addView(state.onSaveDue,top(h,5));
+        Runnable updateDueCopy=()->{String role="the selected recorder role";int pos=state.recorder.getSelectedItemPosition();if(pos>0&&pos-1<state.eligibleRecorderCapacities.size())role=RecurringTemplatesScreen.capacityLabel(state.eligibleRecorderCapacities.get(pos-1));state.onSaveDue.setText("First draft due "+state.firstDue.getText()+" for the "+role+".");};state.updateDueCopy=updateDueCopy;
+        state.recorder.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> parent){}public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){updateDueCopy.run();}});
+        updateDueCopy.run();
         onSave.addView(h.label("Drafts already created keep what they were created with.", 14, MUTED, false), top(h, 3));
 
         state.validation = h.label("", 13, 0xffb3402a, true);
@@ -247,9 +251,11 @@ public final class RecurringTemplateEditorDialog {
             if (current != null) RecurringTemplatesScreen.saveEditor(h, current, state, template);
         });
         dialog.onClosed = () -> {
+            h.recurringEditorOpen=false;
             if (activeEditor == state) activeEditor = null;
             if (!state.saved) {
-                h.recurringTemplateDetailOpen = false;
+                h.recurringTemplatesOpen=true;
+                h.recurringTemplateDetailOpen = template!=null;
                 h.render();
             }
         };
@@ -474,11 +480,13 @@ public final class RecurringTemplateEditorDialog {
         List<String> eligibleRecorderCapacities = new ArrayList<>();
         EditText titleInput, oneOffPayee, guide, guideNote, authorisationRef;
         Spinner category, payee, frequency, recorder, allocation;
-        TextView categoryHelper, firstDue, endDate, endDateHint, endDateLabel, oneOffPayeeLabel, recorderHelper, scopeWarning, contractLabel, contractStatus, validation;
+        TextView categoryHelper, firstDue, endDate, endDateHint, endDateLabel, oneOffPayeeLabel, recorderHelper, scopeWarning, contractLabel, contractStatus, validation, onSaveDue;
         View currentErrorTarget;
         android.widget.Button saveButton, cancelButton;
         LinearLayout evidenceRow;
         boolean ends, evidence, saving;
+        String confirmedDueDate="";
+        Runnable updateDueCopy;
         boolean evidenceTouched, saved;
         boolean syncingEvidence;
         String stagedContract;
