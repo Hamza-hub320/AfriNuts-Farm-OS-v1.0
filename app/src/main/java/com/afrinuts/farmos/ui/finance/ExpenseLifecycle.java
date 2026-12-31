@@ -59,20 +59,13 @@ final class ExpenseLifecycle {
         if(uid.equals(row.recorderUid)){callback.done("You recorded this expense — the other chief must reverse it.");return;}
         if(reason==null||reason.trim().isEmpty()){callback.done("Enter a reason before reversing this expense.");return;}
         new Thread(()->{try{
-            long at=System.currentTimeMillis();String why=reason.trim();com.google.firebase.firestore.DocumentReference ref=FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farm)).collection("expense_records").document(row.id);
-            Tasks.await(FirebaseFirestore.getInstance().runTransaction(tx->{com.google.firebase.firestore.DocumentSnapshot snap=tx.get(ref);if(!snap.exists())throw new IllegalStateException("This expense has not synced yet.");String state=snap.getString("state");if(!"APPROVED".equals(state)&&!"PAID".equals(state))throw new IllegalStateException("Only an approved or paid expense can be reversed.");if(uid.equals(snap.getString("recorderUid")))throw new SecurityException("You recorded this expense — the other chief must reverse it.");Map<String,Object> update=new java.util.HashMap<>();update.put("state","REVERSED");update.put("reversalReason",why);update.put("reversedByUid",uid);update.put("reversedAt",at);update.put("updatedAt",at);List<Map<String,Object>> history=(List<Map<String,Object>>)snap.get("history");history=history==null?new ArrayList<>():new ArrayList<>(history);Map<String,Object> event=new java.util.HashMap<>();event.put("id",java.util.UUID.randomUUID().toString());event.put("type","REVERSED");event.put("uid",uid);event.put("capacity",capacity);event.put("at",at);event.put("text","Expense reversed");event.put("reason",why);event.put("changes",java.util.Collections.emptyMap());history.add(event);update.put("history",history);tx.update(ref,update);return true;}),30,TimeUnit.SECONDS);
-            AppDatabase db=AppDatabase.getInstance(context);ExpenseRecordEntity current=db.expenseRecordDao().get(farm,row.id);if(current==null)current=row;current.state="REVERSED";current.reversalReason=why;current.reversedByUid=uid;current.reversedAt=at;current.updatedAt=at;com.google.firebase.firestore.DocumentSnapshot reversedSnap=Tasks.await(ref.get(),30,TimeUnit.SECONDS);if(reversedSnap.get("history")!=null)current.historyJson=new com.google.gson.Gson().toJson(reversedSnap.get("history"));
-            reverseJournal(context,farm,current,current.journalEntryId,"EXPENSE_REVERSAL:"+current.id,why);
-            for(ExpensePaymentEntity payment:db.expensePaymentDao().forExpense(farm,current.id))reverseJournal(context,farm,current,payment.journalEntryId,"EXPENSE_PAYMENT_REVERSAL:"+payment.id,why);
-            db.expenseRecordDao().save(current);queue(context,farm,current);callback.done("Expense reversed. Its original and mirror journal entries remain visible; record the corrected expense separately.");
+            Map<String,Object> request=new java.util.HashMap<>();request.put("farmId",String.valueOf(farm));request.put("expenseId",row.id);request.put("reason",reason.trim());
+            Tasks.await(com.google.firebase.functions.FirebaseFunctions.getInstance().getHttpsCallable("reverseExpense").call(request),60,TimeUnit.SECONDS);
+            com.google.firebase.firestore.DocumentReference ref=FirebaseFirestore.getInstance().collection("farms").document(String.valueOf(farm)).collection("expense_records").document(row.id);
+            com.google.firebase.firestore.DocumentSnapshot reversedSnap=Tasks.await(ref.get(com.google.firebase.firestore.Source.SERVER),30,TimeUnit.SECONDS);
+            AppDatabase db=AppDatabase.getInstance(context);ExpenseRecordEntity current=db.expenseRecordDao().get(farm,row.id);if(current==null)current=row;current.state="REVERSED";current.reversalReason=reason.trim();current.reversedByUid=uid;current.reversedAt=reversedSnap.getLong("reversedAt")==null?System.currentTimeMillis():reversedSnap.getLong("reversedAt");current.updatedAt=current.reversedAt;if(reversedSnap.get("history")!=null)current.historyJson=new com.google.gson.Gson().toJson(reversedSnap.get("history"));
+            db.expenseRecordDao().save(current);new AccountingCore(context,farm).loadRemote();queue(context,farm,current);callback.done("Expense reversed. Its original and mirror journal entries remain visible; record the corrected expense separately.");
         }catch(Exception error){callback.done(friendlyFailure(error));}} ,"expense-reversal").start();
-    }
-
-    private static void reverseJournal(Context context,long farm,ExpenseRecordEntity expense,String entryId,String source,String reason){
-        if(entryId==null||entryId.isEmpty())return;AppDatabase db=AppDatabase.getInstance(context);if(db.accountingDao().bySource(farm,source)!=null)return;com.afrinuts.farmos.data.local.entity.JournalEntryEntity original=db.accountingDao().entry(farm,entryId);if(original==null)return;
-        AccountingCore.Entry mirror=new AccountingCore.Entry();mirror.journal=original.journal;mirror.date=System.currentTimeMillis();mirror.sourceId=source;mirror.sourceKind="EXPENSE_REVERSAL";mirror.reversesId=original.id;mirror.reason=reason;mirror.narration="Reversal of expense "+expense.reference+" — "+reason;mirror.simulation=expense.simulation;
-        for(com.afrinuts.farmos.data.local.entity.JournalLineEntity old:db.accountingDao().lines(farm,original.id)){com.google.gson.JsonObject line=new com.google.gson.JsonObject();line.addProperty("code",old.code);line.addProperty("name",old.name);line.addProperty("label",old.label);line.addProperty("debit",old.credit);line.addProperty("credit",old.debit);line.addProperty("lotRef",old.lotRef);line.addProperty("subledgerRef",old.subledgerRef);line.addProperty("programme",old.programme);mirror.lines.add(line);}
-        new AccountingCore(context,farm).postAutomatic(mirror);
     }
     static void approve(Context context,long farm,ExpenseRecordEntity row,Result callback){
         SessionManager session=new SessionManager(context);
@@ -125,6 +118,7 @@ final class ExpenseLifecycle {
         Throwable root=error;while(root.getCause()!=null&&root.getCause()!=root)root=root.getCause();
         String message=root.getMessage()==null?"":root.getMessage();
         if(message.contains("PERMISSION_DENIED"))return "The server did not allow that change. No expense state was changed.";
+        message=message.replaceFirst("(?i)^(FAILED_PRECONDITION|INVALID_ARGUMENT|UNAUTHENTICATED|PERMISSION_DENIED)\\s*:\\s*","");
         if(message.isEmpty())return "The expense could not be updated. Try again after sync finishes.";
         return message;
     }

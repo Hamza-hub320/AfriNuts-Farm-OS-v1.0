@@ -111,6 +111,9 @@ dependencies {
 // Cloud Firestore
     implementation("com.google.firebase:firebase-firestore")
 
+// Callable server-side finance transactions
+    implementation("com.google.firebase:firebase-functions")
+
 // Firebase Storage (for photos)
     implementation("com.google.firebase:firebase-storage")
 

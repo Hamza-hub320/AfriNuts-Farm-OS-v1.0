@@ -1,6 +1,7 @@
 const {onDocumentWritten, onDocumentCreated} = require('firebase-functions/v2/firestore');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
 const {onObjectFinalized} = require('firebase-functions/v2/storage');
+const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {initializeApp} = require('firebase-admin/app');
 const {getFirestore} = require('firebase-admin/firestore');
 const {getStorage} = require('firebase-admin/storage');
@@ -9,6 +10,7 @@ const D = require('./domain');
 const {dispatchReservations,dispatchEligible,bestDispatchBin}=require('./dispatch-bins');
 const {isConfirmedDispatch} = require('./dispatch-email-trigger');
 const {autoApproveExpense} = require('./expense-auto-approval');
+const {reverseExpense} = require('./expense-reversal');
 initializeApp();
 const db=getFirestore(), farm=id=>db.collection('farms').doc(String(id));
 const events=f=>f.collection('warehouse_notification_events');
@@ -788,6 +790,20 @@ exports.expenseReceiptAutoApproval = onObjectFinalized({retry:true},async event=
   const match=/^farms\/([^/]+)\/expense_attachments\/([^/]+)\//.exec(path);
   if(!match)return;
   return runExpenseAutoApproval(match[1],match[2]);
+});
+
+exports.reverseExpense = onCall(async request=>{
+  if(!request.auth)throw new HttpsError('unauthenticated','Sign in before reversing an expense.');
+  const farmId=String(request.data?.farmId||''),expenseId=String(request.data?.expenseId||''),reason=String(request.data?.reason||'').trim();
+  if(!/^\d+$/.test(farmId)||!expenseId||!reason)throw new HttpsError('invalid-argument','Farm, expense and typed reason are required.');
+  const profile=data(await db.collection('users').doc(request.auth.uid).get());
+  if(!profile||profile.isActive===false||String(profile.farmId)!==farmId)throw new HttpsError('permission-denied','You cannot reverse expenses for this farm.');
+  const roles=Array.isArray(profile.businessRoles)?profile.businessRoles.map(String):String(profile.businessRoles||'').split(',');
+  const chief=profile.role==='OWNER'||profile.role==='CEO'||(profile.role==='MANAGER'&&roles.some(role=>role.trim().toUpperCase()==='CFO'));
+  const capacity=profile.role==='MANAGER'?'CFO':'CEO';
+  if(!chief)throw new HttpsError('permission-denied','Only a chief can reverse an expense.');
+  try{return await reverseExpense({db,farmId,expenseId,actorUid:request.auth.uid,actorName:profile.name||profile.displayName||'',capacity,reason});}
+  catch(error){throw new HttpsError('failed-precondition',error.message||'Expense reversal could not be completed.');}
 });
 
 // Dispatch confirmation writes an outbound location move after the warehouse

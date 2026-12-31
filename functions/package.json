@@ -6,8 +6,8 @@
     "node": "22"
   },
   "scripts": {
-    "test": "node --test domain.test.js staging-ready.test.js dispatch-ready.test.js dispatch-email-trigger.test.js expense-auto-approval.test.js",
-    "test:expense-emulator": "node --test expense-auto-approval.emulator.test.js"
+    "test": "node --test domain.test.js staging-ready.test.js dispatch-ready.test.js dispatch-email-trigger.test.js expense-auto-approval.test.js expense-reversal.test.js",
+    "test:expense-emulator": "node --test expense-auto-approval.emulator.test.js expense-reversal.emulator.test.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",
