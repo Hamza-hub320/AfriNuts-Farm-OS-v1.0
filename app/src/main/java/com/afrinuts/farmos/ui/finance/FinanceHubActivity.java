@@ -33,6 +33,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
     boolean approvalsQueueOpen;
     boolean expenseCategoriesOpen;
     boolean recurringTemplatesOpen;
+    boolean expenseReportsOpen;
     boolean recurringTemplateDetailOpen;
     boolean recurringDetailFromHome;
     boolean recurringEditorOpen;
@@ -126,7 +127,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         tabs.post(this::configureTabSizing);
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
             public void onTabSelected(TabLayout.Tab t){
-                if(!"EXPENSES".equals(keys[t.getPosition()])){approvalsQueueOpen=false;expenseCategoriesOpen=false;recurringTemplatesOpen=false;recurringTemplateDetailOpen=false;}
+                if(!"EXPENSES".equals(keys[t.getPosition()])){approvalsQueueOpen=false;expenseCategoriesOpen=false;recurringTemplatesOpen=false;recurringTemplateDetailOpen=false;expenseReportsOpen=false;}
                 if(!"FINANCE_AUDIT".equals(keys[t.getPosition()])){auditSaleId=null;auditFilter="All";}
                 styleTabs(t.getPosition());
                 render();
@@ -297,6 +298,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         boolean approvalsQueuePage="EXPENSES".equals(key)&&approvalsQueueOpen;
         boolean expenseCategoriesPage="EXPENSES".equals(key)&&expenseCategoriesOpen;
         boolean recurringTemplatesPage="EXPENSES".equals(key)&&recurringTemplatesOpen;
+        boolean expenseReportsPage="EXPENSES".equals(key)&&expenseReportsOpen;
         boolean recurringTemplateDetailPage=recurringTemplatesPage&&recurringTemplateDetailOpen;
         int screenShell=financeScreenShell(key,accountingRoute);
         financeScroll.removeAllViews();
@@ -323,9 +325,9 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         tabs.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||recurringTemplateDetailPage?View.GONE:View.VISIBLE);
         boolean chartPage="ACCOUNTING".equals(key)&&"CHART".equals(accountingRoute);
         if(chartSticky!=null)chartSticky.setVisibility(chartPage?View.VISIBLE:View.GONE);
-        int contentBottom=(!approvalsQueuePage&&!expenseCategoriesPage&&!recurringTemplatesPage&&"EXPENSES".equals(key))?160:84;
+        int contentBottom=(!approvalsQueuePage&&!expenseCategoriesPage&&!recurringTemplatesPage&&!expenseReportsPage&&"EXPENSES".equals(key))?160:84;
         content.setPadding(0,dp(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||chartPage||recurringTemplateDetailPage?0:12),0,dp(contentBottom));
-        boolean add=("EXPENSES".equals(key)&&!approvalsQueuePage&&!expenseCategoriesPage&&!recurringTemplatesPage)||((key.equals("OVERVIEW")||key.equals("SALE_PAYMENTS")||("ACCOUNTING".equals(key)&&("CHART".equals(accountingRoute)||"JOURNALS".equals(accountingRoute))))&&chief());
+        boolean add=("EXPENSES".equals(key)&&!approvalsQueuePage&&!expenseCategoriesPage&&!recurringTemplatesPage&&!expenseReportsPage)||((key.equals("OVERVIEW")||key.equals("SALE_PAYMENTS")||("ACCOUNTING".equals(key)&&("CHART".equals(accountingRoute)||"JOURNALS".equals(accountingRoute))))&&chief());
         fab.setVisibility(add?View.VISIBLE:View.GONE);
         fab.setContentDescription("EXPENSES".equals(key)?"Record expense":"ACCOUNTING".equals(key)?("CHART".equals(accountingRoute)?"Add account":"Add journal entry"):"Record receipt");
         fab.setOnClickListener(v->{if("EXPENSES".equals(key))ExpensesScreen.showRecord(this);else if("ACCOUNTING".equals(key)){if("CHART".equals(accountingRoute))newAccountDialog();else manualJournalDialog();}else receiptDialog(null);});
@@ -336,7 +338,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         }
         if(key.equals("OVERVIEW"))overview();
         else if(key.equals("SALE_PAYMENTS"))salesList();
-        else if(key.equals("EXPENSES")){if(approvalsQueuePage)ApprovalsQueueScreen.render(this);else if(expenseCategoriesPage)ExpenseCategoriesScreen.render(this);else if(recurringTemplatesPage&&recurringTemplateDetailOpen)RecurringTemplatesScreen.renderDetail(this);else if(recurringTemplatesPage)RecurringTemplatesScreen.render(this);else ExpensesScreen.render(this);}
+        else if(key.equals("EXPENSES")){if(approvalsQueuePage)ApprovalsQueueScreen.render(this);else if(expenseCategoriesPage)ExpenseCategoriesScreen.render(this);else if(recurringTemplatesPage&&recurringTemplateDetailOpen)RecurringTemplatesScreen.renderDetail(this);else if(recurringTemplatesPage)RecurringTemplatesScreen.render(this);else if(expenseReportsPage)ExpenseReportsScreen.render(this);else ExpensesScreen.render(this);}
         else if(key.equals("ACCOUNTING"))accountingScreen();
         else auditList(null,content);
         String link=getIntent().getStringExtra(EXTRA_FINANCE_SALE_ID);
@@ -349,7 +351,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         if(financeScroll!=null){if(restoreMarginListScroll){int y=marginListScrollY;content.post(()->{financeScroll.scrollTo(0,y);restoreMarginListScroll=false;});}else content.post(()->financeScroll.scrollTo(0,0));}
     }
     private int financeScreenShell(String key,String route){
-        if("EXPENSES".equals(key))return R.layout.finance_screen_expenses;
+        if("EXPENSES".equals(key))return expenseReportsOpen?R.layout.finance_screen_expense_reports:R.layout.finance_screen_expenses;
         if("OVERVIEW".equals(key))return R.layout.finance_screen_overview;
         if("SALE_PAYMENTS".equals(key))return R.layout.finance_screen_sales;
         if("FINANCE_AUDIT".equals(key))return R.layout.finance_screen_audit;
@@ -365,6 +367,8 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         if("ARAP".equals(route))return R.layout.finance_screen_who_owes_whom;
         return R.layout.finance_screen_accounting_home;
     }
+
+    @Override public void onBackPressed(){if(expenseReportsOpen&&ExpenseReportsScreen.onBack(this))return;super.onBackPressed();}
 
     protected void accountingScreen(){
         if(!chief()){content.addView(label("Accounting is available to the Owner, CEO and CFO.",15,MUTED,false));return;}
