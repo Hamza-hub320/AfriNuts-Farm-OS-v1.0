@@ -193,6 +193,16 @@
             android:background="@color/background"
             android:visibility="gone" />
 
+        <LinearLayout
+            android:id="@+id/expenseReportSticky"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingTop="4dp"
+            android:paddingBottom="8dp"
+            android:background="@color/background"
+            android:visibility="gone" />
+
         <ScrollView
             android:id="@+id/financeScroll"
             android:layout_width="match_parent"

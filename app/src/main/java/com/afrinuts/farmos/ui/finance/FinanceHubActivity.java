@@ -37,6 +37,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
     boolean recurringTemplateDetailOpen;
     boolean recurringDetailFromHome;
     boolean recurringEditorOpen;
+    boolean expenseReportDetailOpen;
     boolean recurringListenerError;
     private com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity receiptExpenseTarget;
 
@@ -127,7 +128,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         tabs.post(this::configureTabSizing);
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
             public void onTabSelected(TabLayout.Tab t){
-                if(!"EXPENSES".equals(keys[t.getPosition()])){approvalsQueueOpen=false;expenseCategoriesOpen=false;recurringTemplatesOpen=false;recurringTemplateDetailOpen=false;expenseReportsOpen=false;}
+                if(!"EXPENSES".equals(keys[t.getPosition()])){approvalsQueueOpen=false;expenseCategoriesOpen=false;recurringTemplatesOpen=false;recurringTemplateDetailOpen=false;expenseReportsOpen=false;expenseReportDetailOpen=false;}
                 if(!"FINANCE_AUDIT".equals(keys[t.getPosition()])){auditSaleId=null;auditFilter="All";}
                 styleTabs(t.getPosition());
                 render();
@@ -299,6 +300,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         boolean expenseCategoriesPage="EXPENSES".equals(key)&&expenseCategoriesOpen;
         boolean recurringTemplatesPage="EXPENSES".equals(key)&&recurringTemplatesOpen;
         boolean expenseReportsPage="EXPENSES".equals(key)&&expenseReportsOpen;
+        boolean expenseReportDetailPage=expenseReportsPage&&expenseReportDetailOpen;
         boolean recurringTemplateDetailPage=recurringTemplatesPage&&recurringTemplateDetailOpen;
         int screenShell=financeScreenShell(key,accountingRoute);
         financeScroll.removeAllViews();
@@ -320,13 +322,16 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         if(marginSticky!=null){marginSticky.removeAllViews();marginSticky.setVisibility(marginPage?View.VISIBLE:View.GONE);if(marginPage)marginTopBar();}
         if(arapSticky!=null){arapSticky.removeAllViews();arapSticky.setVisibility(arapPage?View.VISIBLE:View.GONE);if(arapPage)arapTopBar();}
         LinearLayout recurringSticky=findViewById(R.id.recurringTemplateSticky);if(recurringSticky!=null){recurringSticky.removeAllViews();recurringSticky.setVisibility(recurringTemplateDetailPage?View.VISIBLE:View.GONE);}
-        View financeHeader=findViewById(R.id.financeHeader);if(financeHeader!=null)financeHeader.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||recurringTemplateDetailPage?View.GONE:View.VISIBLE);
-        View rootContent=findViewById(R.id.financeRootContent);if(rootContent!=null)rootContent.setPadding(rootContent.getPaddingLeft(),recurringTemplateDetailPage?0:accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage?0:dp(20),rootContent.getPaddingRight(),rootContent.getPaddingBottom());
-        tabs.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||recurringTemplateDetailPage?View.GONE:View.VISIBLE);
+        LinearLayout expenseReportSticky=findViewById(R.id.expenseReportSticky);if(expenseReportSticky!=null){expenseReportSticky.removeAllViews();expenseReportSticky.setVisibility(expenseReportDetailPage?View.VISIBLE:View.GONE);}
+        View financeHeader=findViewById(R.id.financeHeader);if(financeHeader!=null)financeHeader.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||recurringTemplateDetailPage||expenseReportDetailPage?View.GONE:View.VISIBLE);
+        View rootContent=findViewById(R.id.financeRootContent);if(rootContent!=null)rootContent.setPadding(rootContent.getPaddingLeft(),recurringTemplateDetailPage||expenseReportDetailPage?0:accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage?0:dp(20),rootContent.getPaddingRight(),rootContent.getPaddingBottom());
+        tabs.setVisibility(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||recurringTemplateDetailPage||expenseReportDetailPage?View.GONE:View.VISIBLE);
+        if(fab!=null)fab.setVisibility(expenseReportDetailPage?View.GONE:View.VISIBLE);
+        setNavbarVisibleImmediately(!expenseReportDetailPage);
         boolean chartPage="ACCOUNTING".equals(key)&&"CHART".equals(accountingRoute);
         if(chartSticky!=null)chartSticky.setVisibility(chartPage?View.VISIBLE:View.GONE);
-        int contentBottom=(!approvalsQueuePage&&!expenseCategoriesPage&&!recurringTemplatesPage&&!expenseReportsPage&&"EXPENSES".equals(key))?160:84;
-        content.setPadding(0,dp(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||chartPage||recurringTemplateDetailPage?0:12),0,dp(contentBottom));
+        int contentBottom=expenseReportDetailPage?16:(!approvalsQueuePage&&!expenseCategoriesPage&&!recurringTemplatesPage&&!expenseReportsPage&&"EXPENSES".equals(key))?160:84;
+        content.setPadding(0,dp(accountDetailPage||journalEntryPage||trialBalancePage||profitLossPage||balanceSheetPage||marginPage||arapPage||chartPage||recurringTemplateDetailPage||expenseReportDetailPage?0:12),0,dp(contentBottom));
         boolean add=("EXPENSES".equals(key)&&!approvalsQueuePage&&!expenseCategoriesPage&&!recurringTemplatesPage&&!expenseReportsPage)||((key.equals("OVERVIEW")||key.equals("SALE_PAYMENTS")||("ACCOUNTING".equals(key)&&("CHART".equals(accountingRoute)||"JOURNALS".equals(accountingRoute))))&&chief());
         fab.setVisibility(add?View.VISIBLE:View.GONE);
         fab.setContentDescription("EXPENSES".equals(key)?"Record expense":"ACCOUNTING".equals(key)?("CHART".equals(accountingRoute)?"Add account":"Add journal entry"):"Record receipt");

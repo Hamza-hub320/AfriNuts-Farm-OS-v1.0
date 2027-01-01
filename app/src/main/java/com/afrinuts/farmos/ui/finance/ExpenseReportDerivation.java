@@ -48,6 +48,8 @@ final class ExpenseReportDerivation {
         final List<Row> periodApproved=new ArrayList<>(), allApproved=new ArrayList<>(), otherRows=new ArrayList<>(), reversed=new ArrayList<>(), noReceipt=new ArrayList<>(), autoReview=new ArrayList<>();
         final Map<String,Summary> categories=new LinkedHashMap<>(), suppliers=new LinkedHashMap<>(), allocations=new LinkedHashMap<>(), pairs=new LinkedHashMap<>();
         final List<Summary> categoryRows=new ArrayList<>(), supplierRows=new ArrayList<>(), allocationRows=new ArrayList<>(), pairRows=new ArrayList<>();
+        final Map<String,Summary> lots=new LinkedHashMap<>();
+        final List<Summary> lotRows=new ArrayList<>();
         final List<List<Row>> ageing=new ArrayList<>();
         final long[] ageingTotals=new long[5];
         long approved, unpaid, capAsset, recoverableVat, ledgerMovement, ledgerExpected, ledger401;
@@ -96,6 +98,7 @@ final class ExpenseReportDerivation {
         out.supplierRows.addAll(out.suppliers.values());sortSummaries(out.supplierRows,false);
         out.allocationRows.addAll(out.allocations.values());sortSummaries(out.allocationRows,true);
         out.pairRows.addAll(out.pairs.values());sortSummaries(out.pairRows,true);
+        out.lotRows.addAll(out.lots.values());sortSummaries(out.lotRows,true);
         out.periodApproved.sort(Comparator.comparingLong((Row r)->r.expense.amountTtc).reversed());
         out.noReceipt.sort(Comparator.comparingLong((Row r)->r.expense.amountTtc).reversed());
         out.otherRows.sort(Comparator.comparing((Row r)->r.expense.incurredDate).reversed());
@@ -109,10 +112,10 @@ final class ExpenseReportDerivation {
     private static void addCategory(Report out,Row row){String key=row.expense.categoryKey;Summary s=out.categories.computeIfAbsent(key,k->summary(k,row.category+(row.account.isEmpty()?"":" · "+row.account)));s.approved+=row.expense.amountTtc;s.count++;s.rows.add(row);}
     private static void addSupplier(Report out,Row row){String key=row.expense.supplierId==null||row.expense.supplierId.trim().isEmpty()?normalise(row.expense.payeeName):"id:"+row.expense.supplierId;Summary s=out.suppliers.computeIfAbsent(key,k->summary(k,empty(row.expense.payeeName,"Payee not recorded")));s.rows.add(row);s.unpaid+=row.outstanding;s.paid+=row.paid;s.overdue|=row.outstanding>0&&beforeToday(row.expense.dueDate);if(inPeriod(row.expense.incurredDate,out.period)){s.approved+=row.expense.amountTtc;s.count++;}}
     private static void addAllocation(Report out,Row row){String kind=empty(row.expense.allocationKind,"NONE").toUpperCase(Locale.ROOT);String label=allocationLabel(kind);String detail="BLOCK".equals(kind)?row.expense.allocationBlockId:"SPLIT".equals(kind)?row.expense.allocationSplitsJson:"";String key=kind+"|"+detail;Summary s=out.allocations.computeIfAbsent(key,k->summary(k,detail.isEmpty()?label:label+" · "+detail));s.approved+=row.expense.amountTtc;s.count++;s.rows.add(row);}
-    private static void addLot(Report out,Row row){String lot=empty(row.expense.allocationLotRef,"Lot not recorded");Summary s=out.allocations.computeIfAbsent("LOT|"+lot,k->summary(k,"Lot · "+lot));s.approved+=row.expense.amountTtc;s.count++;s.rows.add(row);}
+    private static void addLot(Report out,Row row){String lot=empty(row.expense.allocationLotRef,"Lot not recorded");Summary s=out.lots.computeIfAbsent(lot,k->summary(k,lot));s.approved+=row.expense.amountTtc;s.count++;s.rows.add(row);}
     private static void addApprovalPairs(Report out,Row row){
-        if(row.expense.autoApproved){pair(out,row,empty(row.expense.recorderCapacity,"Recorder")+" → Auto-approved · chief review");return;}
-        try{JsonArray approvals=JsonParser.parseString(row.expense.approvalsJson==null?"[]":row.expense.approvalsJson).getAsJsonArray();if(approvals.size()==0){pair(out,row,empty(row.expense.recorderCapacity,"Recorder")+" → Chief");return;}for(JsonElement element:approvals)if(element.isJsonObject()){JsonObject approval=element.getAsJsonObject();String capacity=approval.has("capacity")?approval.get("capacity").getAsString():"Chief";pair(out,row,empty(row.expense.recorderCapacity,"Recorder")+" → "+capacity);}}catch(Exception ignored){pair(out,row,empty(row.expense.recorderCapacity,"Recorder")+" → Chief");}
+        if(row.expense.autoApproved){String review=row.expense.autoReviewReviewedAt>0?"Auto-approved · reviewed":"Auto-approved · unreviewed";pair(out,row,RecurringRecorderRoles.label(empty(row.expense.recorderCapacity,"Recorder"))+" → "+review);return;}
+        try{JsonArray approvals=JsonParser.parseString(row.expense.approvalsJson==null?"[]":row.expense.approvalsJson).getAsJsonArray();if(approvals.size()==0){pair(out,row,RecurringRecorderRoles.label(empty(row.expense.recorderCapacity,"Recorder"))+" → Chief");return;}for(JsonElement element:approvals)if(element.isJsonObject()){JsonObject approval=element.getAsJsonObject();String capacity=approval.has("capacity")?approval.get("capacity").getAsString():"Chief";pair(out,row,RecurringRecorderRoles.label(empty(row.expense.recorderCapacity,"Recorder"))+" → "+RecurringRecorderRoles.label(capacity));}}catch(Exception ignored){pair(out,row,RecurringRecorderRoles.label(empty(row.expense.recorderCapacity,"Recorder"))+" → Chief");}
     }
     private static void pair(Report out,Row row,String label){Summary s=out.pairs.computeIfAbsent(label,k->summary(k,label));s.approved+=row.expense.amountTtc;s.count++;s.rows.add(row);}
     private static void addAgeing(Report out,Row row,LocalDate today){LocalDate due=parse(row.expense.dueDate);if(due==null){out.ageing.get(0).add(row);out.ageingTotals[0]+=row.outstanding;return;}long days=ChronoUnit.DAYS.between(due,today);int b=ageBucket(days);out.ageing.get(b).add(row);out.ageingTotals[b]+=row.outstanding;}
