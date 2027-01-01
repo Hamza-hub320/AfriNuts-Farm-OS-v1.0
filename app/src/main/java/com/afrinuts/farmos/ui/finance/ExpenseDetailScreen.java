@@ -136,7 +136,11 @@ public final class ExpenseDetailScreen {
         if(("DRAFT".equals(e.state)||"RETURNED".equals(e.state))&&own){
             actionPair(h,actionButtons,"Edit expense",FinanceHubState.BUTTON_SAND,FinanceHubState.INK,()->RecordExpenseDialog.show(h,e),"Submit expense",FinanceHubState.GREEN,Color.WHITE,()->ExpenseLifecycle.submit(h,h.farm,e,false,message->h.runOnUiThread(()->actionResult(h,message))));
             receiptAction(h,e,actionButtons,receiptUploaded,name,category);
-            if("DRAFT".equals(e.state)){if(e.synced)addDetailRow(h,actions,"Delete draft","This draft is already on the server. Delete is blocked; it cannot be removed from the expense register.");else action(h,actionButtons,"Delete draft",FinanceHubState.BUTTON_SAND,FinanceHubState.INK,()->confirmDeleteDraft(h,e));}
+            if("DRAFT".equals(e.state)){if(e.synced&&canDiscardLocally(e))action(h,actionButtons,"Discard draft",0xfff7e2dc,0xff9b3b2b,()->discardDialog(h,e,category,name));else if(!e.synced)action(h,actionButtons,"Delete draft",FinanceHubState.BUTTON_SAND,FinanceHubState.INK,()->confirmDeleteDraft(h,e));}
+        }else if("DRAFT".equals(e.state)&&e.synced&&chief&&canDiscardLocally(e)){
+            action(h,actionButtons,"Discard draft",0xfff7e2dc,0xff9b3b2b,()->discardDialog(h,e,category,name));
+        }else if("DISCARDED".equals(e.state)&&(own||chief)){
+            addDetailRow(h,actions,"Available actions","Discarded — this draft was never submitted. Nothing was posted.");
         }else if("SUBMITTED".equals(e.state)&&chief&&!own){
             if(e.amountTtc>25000&&!receiptUploaded)addDetailRow(h,actions,"Approval","Receipt not yet uploaded — "+actorName(names,e.recorderUid,e.recorderCapacity)+" must retry or re-attach it from their expense detail. Approval unlocks when it arrives.");
             else action(h,actionButtons,"Approve expense",FinanceHubState.GREEN,Color.WHITE,()->ExpenseLifecycle.approve(h,h.farm,e,message->h.runOnUiThread(()->actionResult(h,message))));
@@ -171,6 +175,22 @@ public final class ExpenseDetailScreen {
         form.addView(h.label("This posts mirror journal entries and keeps the original expense visible as Reversed. Recorded payments are reversed in full first. Record the corrected expense separately and send it through approval again.",14,FinanceHubState.MUTED,false));
         android.widget.EditText reason=h.input(form,"Reason for reversal","",false);reason.setMinLines(3);reason.setGravity(Gravity.TOP|Gravity.START);
         h.showForm("Reverse expense",form,"Reverse expense",()->{String why=reason.getText().toString().trim();if(why.isEmpty()){Toast.makeText(h,"Enter a reason before reversing this expense.",Toast.LENGTH_LONG).show();return false;}ExpenseLifecycle.reverse(h,h.farm,e,why,message->h.runOnUiThread(()->actionResult(h,message)));return true;});
+    }
+
+    private static void discardDialog(FinanceHubActivity h,ExpenseRecordEntity e,ExpenseCategoryEntity category,String categoryName){
+        LinearLayout form=new LinearLayout(h);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(h.dp(2),0,h.dp(2),0);
+        String record=categoryName+" · "+empty(e.payeeName,"Payee not recorded")+" · "+FinanceDisplay.money(e.amountTtc)+" FCFA · "+empty(e.incurredDate,"date not recorded");
+        form.addView(h.label(record,15,FinanceHubState.INK,true));
+        TextView warning=h.label("This draft was never submitted and nothing is posted. Discarding removes it from Drafts and Needs attention. The record and your reason stay in History for audit. This cannot be undone.",14,FinanceHubState.MUTED,false);
+        LinearLayout.LayoutParams warningLp=new LinearLayout.LayoutParams(-1,-2);warningLp.topMargin=h.dp(10);form.addView(warning,warningLp);
+        android.widget.EditText reason=h.input(form,"Reason for discarding","",false);reason.setMinLines(3);reason.setGravity(Gravity.TOP|Gravity.START);
+        h.showForm("Discard draft?",form,"Discard draft",()->{
+            String text=reason.getText().toString().trim();if(text.isEmpty()){reason.setError("Enter a reason before discarding this draft.");return false;}
+            ExpenseLifecycle.discard(h,h.farm,e,text,message->h.runOnUiThread(()->{
+                Toast.makeText(h,message,Toast.LENGTH_LONG).show();
+                if(message.startsWith("Draft discarded")||message.startsWith("Draft discard queued")){ExpensesScreen.refresh(h);ExpenseDetailScreen.show(h,e,category);}
+            }));return true;
+        });
     }
 
     private static void retryReceipt(FinanceHubActivity h,ExpenseRecordEntity e,String name,ExpenseCategoryEntity category){
@@ -273,7 +293,8 @@ public final class ExpenseDetailScreen {
     private static void actionPair(FinanceHubActivity h,LinearLayout parent,String first,int firstBg,int firstFg,Runnable firstRun,String second,int secondBg,int secondFg,Runnable secondRun){LinearLayout row=new LinearLayout(h);row.setOrientation(LinearLayout.HORIZONTAL);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=h.dp(12);parent.addView(row,rp);TextView a=actionChip(h,first,firstBg,firstFg,firstRun),b=actionChip(h,second,secondBg,secondFg,secondRun);LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,h.dp(50),1);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,h.dp(50),1);bp.leftMargin=h.dp(10);row.addView(a,ap);row.addView(b,bp);}
     private static TextView actionChip(FinanceHubActivity h,String title,int bg,int fg,Runnable run){TextView button=h.label(title,13,fg,true);button.setGravity(Gravity.CENTER);button.setPadding(h.dp(8),h.dp(6),h.dp(8),h.dp(6));button.setBackground(h.bg(bg,28));button.setOnClickListener(v->run.run());return button;}
     private static String allocation(ExpenseRecordEntity e){if("NONE".equals(e.allocationKind)||e.allocationKind==null||e.allocationKind.isEmpty())return "None — not allocated";if("FARM_WIDE".equals(e.allocationKind))return "Farm-wide";if("NDC_WIDE".equals(e.allocationKind))return "NDC-wide";if("LOT".equals(e.allocationKind))return "Lot "+e.allocationLotRef;if("BLOCK".equals(e.allocationKind))return "Block "+e.allocationBlockId;if("PROGRAMME".equals(e.allocationKind))return "Certification programme · "+empty(e.allocationProgramme,"scope not recorded");if("SPLIT".equals(e.allocationKind))return "Split allocation · "+e.allocationSplitsJson;return e.allocationKind;}
-    private static String displayState(String state){return "SUBMITTED".equals(state)?"Waiting for approval":"APPROVED".equals(state)?"Approved · unpaid":"REVERSED".equals(state)?"Reversed":state;}
+    private static String displayState(String state){return "SUBMITTED".equals(state)?"Waiting for approval":"APPROVED".equals(state)?"Approved · unpaid":"REVERSED".equals(state)?"Reversed":"DISCARDED".equals(state)?"Discarded":state;}
+    private static boolean canDiscardLocally(ExpenseRecordEntity e){return "DRAFT".equals(e.state)&&e.submittedAt==0&&ExpenseHistory.parse(e.approvalsJson).isEmpty()&&(e.journalEntryId==null||e.journalEntryId.trim().isEmpty());}
     private static String actorName(Map<String,String> names,String uid,String capacity){String person=names.get(uid);if(person!=null&&!person.isEmpty())return person;if(capacity==null||capacity.isEmpty())return "Farm OS";String clean=capacity.toLowerCase(Locale.ROOT).replace('_',' ');StringBuilder title=new StringBuilder();for(String word:clean.split("\\s+")){if(title.length()>0)title.append(' ');title.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));}return title.toString();}
     private static String dateTime(long value){return value<=0?"Not recorded":new java.text.SimpleDateFormat("d MMM yyyy · HH:mm",Locale.getDefault()).format(new java.util.Date(value));}
     private static String empty(String value,String fallback){return value==null||value.trim().isEmpty()?fallback:value;}

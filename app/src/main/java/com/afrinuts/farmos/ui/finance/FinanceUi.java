@@ -336,7 +336,7 @@ public abstract class FinanceUi extends FinanceHubController {
                 submit.setOnClickListener(v->{if(save.save())dismiss();});
             }else{
                 Button submit=new Button(requireContext());submitButton=submit;submit.setText(confirm);submit.setAllCaps(false);
-                boolean destructive="Deactivate".equalsIgnoreCase(confirm);
+                boolean destructive="Deactivate".equalsIgnoreCase(confirm)||"Discard draft".equalsIgnoreCase(confirm);
                 submit.setTextColor(destructive?0xffb3402a:WHITE);
                 submit.setBackground(pillBackground(destructive?RED:GREEN));
                 submit.setEnabled(enabledWhen==null||enabledWhen.getAsBoolean());

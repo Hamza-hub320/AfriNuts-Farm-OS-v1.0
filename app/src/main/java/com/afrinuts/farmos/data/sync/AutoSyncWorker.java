@@ -1352,6 +1352,7 @@ public class AutoSyncWorker extends Worker {
         ExpenseRecordEntity e=database.expenseRecordDao().get(farm,item.getEntityStringId());
         if(e==null)throw new IllegalStateException("Expense record not found locally");
         if(item.getAction()==SyncEntity.SyncAction.DELETE)throw new SecurityException("Expense records cannot be deleted; reverse them instead.");
+        if("DISCARDED".equals(e.state)){syncDiscardedExpenseRecord(item,e,farm);return;}
         com.google.gson.JsonObject p=new com.google.gson.JsonObject();
         p.addProperty("id",e.id);p.addProperty("reference",e.reference.isEmpty()?null:e.reference);p.addProperty("farmId",e.farmId);
         p.addProperty("categoryKey",e.categoryKey);p.addProperty("accountCode",e.accountCode);p.addProperty("supplierId",e.supplierId.isEmpty()?null:e.supplierId);p.addProperty("payeeName",e.payeeName);
@@ -1396,6 +1397,41 @@ public class AutoSyncWorker extends Worker {
         // Store the verified marker too, so a clean-device download sees the same receipt state.
         writeSubmittedReceiptPatch(recordRef,e,refs);
         database.expenseRecordDao().markSynced(e.id);
+    }
+
+    /** A queued discard is deliberately a three-field server transition, never a full-record upload. */
+    private void syncDiscardedExpenseRecord(SyncEntity item,ExpenseRecordEntity local,long farm)throws Exception{
+        com.google.firebase.firestore.DocumentReference ref=FirebaseFirestore.getInstance().collection(COLLECTION_FARMS)
+                .document(item.getFarmId()).collection("expense_records").document(local.id);
+        com.google.gson.JsonArray history=jsonArray(local.historyJson);
+        com.google.gson.JsonObject event=history.size()==0?null:history.get(history.size()-1).isJsonObject()?history.get(history.size()-1).getAsJsonObject():null;
+        if(event==null||!"DISCARDED".equals(event.has("type")?event.get("type").getAsString():""))
+            throw new IllegalStateException("This draft could not be discarded — it may have been submitted. Nothing was changed.");
+        try{
+            com.google.android.gms.tasks.Tasks.await(FirebaseFirestore.getInstance().runTransaction(tx->{
+                com.google.firebase.firestore.DocumentSnapshot remote=tx.get(ref);
+                if(!remote.exists())throw new IllegalStateException("This draft could not be discarded — it may have been submitted. Nothing was changed.");
+                if("DISCARDED".equals(remote.getString("state")))return true;
+                Object approvals=remote.get("approvals");String journal=remote.getString("journalEntryId");
+                if(!"DRAFT".equals(remote.getString("state"))||remote.getLong("submittedAt")==null||remote.getLong("submittedAt")!=0
+                        ||!(approvals instanceof java.util.List)||!((java.util.List<?>)approvals).isEmpty()
+                        ||journal==null||!journal.trim().isEmpty())
+                    throw new IllegalStateException("This draft could not be discarded — it may have been submitted. Nothing was changed.");
+                java.util.Map<String,Object> update=new java.util.HashMap<>();update.put("state","DISCARDED");update.put("updatedAt",local.updatedAt);
+                update.put("history",new com.google.gson.Gson().fromJson(local.historyJson,java.util.List.class));tx.update(ref,update);return true;
+            }),30,TimeUnit.SECONDS);
+            com.google.firebase.firestore.DocumentSnapshot server=com.google.android.gms.tasks.Tasks.await(ref.get(com.google.firebase.firestore.Source.SERVER),30,TimeUnit.SECONDS);
+            ExpenseRecordEntity confirmed=com.afrinuts.farmos.data.remote.ExpenseFirestoreMapper.record(server,farm);confirmed.synced=true;
+            database.expenseRecordDao().save(confirmed);
+            for(SyncEntity queued:database.syncDao().getByStringEntity("expense_record",local.id))if(queued.getStatus()!=SyncEntity.SyncStatus.COMPLETED){queued.setStatus(SyncEntity.SyncStatus.COMPLETED);queued.setErrorMessage(null);database.syncDao().update(queued);}
+        }catch(Exception failure){
+            try{com.google.firebase.firestore.DocumentSnapshot server=com.google.android.gms.tasks.Tasks.await(ref.get(com.google.firebase.firestore.Source.SERVER),15,TimeUnit.SECONDS);if(server.exists()){ExpenseRecordEntity authoritative=com.afrinuts.farmos.data.remote.ExpenseFirestoreMapper.record(server,farm);authoritative.synced=true;database.expenseRecordDao().save(authoritative);}}
+            catch(Exception ignored){}
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(()->android.widget.Toast.makeText(getApplicationContext(),
+                    "This draft could not be discarded — it may have been submitted. Nothing was changed.",android.widget.Toast.LENGTH_LONG).show());
+            if(failure instanceof IllegalStateException&&failure.getMessage()!=null&&failure.getMessage().contains("could not be discarded"))throw failure;
+            throw new IllegalStateException("This draft could not be discarded — it may have been submitted. Nothing was changed.",failure);
+        }
     }
 
     private com.google.gson.JsonArray uploadExpenseAttachments(long farm,ExpenseRecordEntity e){

@@ -103,6 +103,8 @@ public final class RecurringDraftEngine {
         DocumentReference templateRef = fs.collection("farms").document(farm).collection("recurring_expenses").document(local.id);
         String draftId = draftId(local.id, requestedDue);
         DocumentReference expenseRef = fs.collection("farms").document(farm).collection("expense_records").document(draftId);
+        final DocumentReference[] targetRef = {expenseRef};
+        final boolean[] reopenedDiscarded = {false};
         ExpenseCategoryEntity category = AppDatabase.getInstance(h).expenseCategoryDao().get(h.farm, local.categoryKey);
         if (category == null) throw new IllegalStateException("Template category is unavailable");
         long now = System.currentTimeMillis();
@@ -122,40 +124,52 @@ public final class RecurringDraftEngine {
         List<String> history = parseHistory(local.historyJson);
         String historyRow = "Draft created · " + RecurringRecorderRoles.label(local.recorderCapacity) + " · " + requestedDue;
         final ExpenseRecordEntity result = Tasks.await(fs.runTransaction(transaction -> {
+            targetRef[0] = expenseRef; reopenedDiscarded[0] = false; draft.id = draftId;
             com.google.firebase.firestore.DocumentSnapshot remoteTemplate = transaction.get(templateRef);
             com.google.firebase.firestore.DocumentSnapshot remoteDraft = transaction.get(expenseRef);
             if (remoteDraft.exists()) {
+                if ("DISCARDED".equals(remoteDraft.getString("state"))) {
+                    String replacementId = draftId + "_" + UUID.randomUUID();
+                    DocumentReference replacementRef = fs.collection("farms").document(farm).collection("expense_records").document(replacementId);
+                    if (transaction.get(replacementRef).exists()) return null;
+                    targetRef[0] = replacementRef; reopenedDiscarded[0] = true;
+                    draft.id = replacementId;
+                } else {
                 String existingUid = remoteDraft.getString("recorderUid");
                 return uid.equals(existingUid) ? ExpenseFirestoreMapper.record(remoteDraft, h.farm) : null;
+                }
             }
             if (!remoteTemplate.exists() || !"ACTIVE".equals(remoteTemplate.getString("status"))
                     || !local.recorderCapacity.equals(remoteTemplate.getString("recorderCapacity"))
                     || !local.categoryKey.equals(remoteTemplate.getString("categoryKey"))) return null;
             String lastDraft = remoteTemplate.getString("lastDraftDueDate");
-            if (lastDraft != null && !lastDraft.isEmpty() && !requestedDue.isAfter(LocalDate.parse(lastDraft))) return null;
+            if (lastDraft != null && !lastDraft.isEmpty() && !requestedDue.isAfter(LocalDate.parse(lastDraft))
+                    && !(reopenedDiscarded[0] && requestedDue.equals(LocalDate.parse(lastDraft)))) return null;
             String start = remoteTemplate.getString("nextDueDate");
             if (start == null || start.isEmpty()) start = remoteTemplate.getString("firstDueDate");
             LocalDate currentDue = lastDraft == null || lastDraft.isEmpty() ? LocalDate.parse(start) : advance(LocalDate.parse(lastDraft), remoteTemplate.getString("frequency"));
-            if (dueOnly && (!currentDue.equals(requestedDue) || currentDue.isAfter(LocalDate.now()))) return null;
+            if (dueOnly && ((!currentDue.equals(requestedDue) && !reopenedDiscarded[0]) || currentDue.isAfter(LocalDate.now()) && !reopenedDiscarded[0])) return null;
             String end = remoteTemplate.getString("endDate");
             if (end != null && !end.isEmpty() && requestedDue.isAfter(LocalDate.parse(end))) return null;
             Map<String,Object> expense = expensePayload(draft);
-            transaction.set(expenseRef, expense);
-            List<String> appended = new ArrayList<>();
-            Object old = remoteTemplate.get("history");
-            if (old instanceof List) for (Object item : (List<?>) old) if (item instanceof String) appended.add((String) item);
-            appended.add(historyRow);
-            Map<String,Object> update = new HashMap<>(); update.put("lastDraftDueDate", requestedDue.toString());
-            update.put("updatedAt", now); update.put("history", appended);
-            transaction.update(templateRef, update);
+            transaction.set(targetRef[0], expense);
+            if (!reopenedDiscarded[0]) {
+                List<String> appended = new ArrayList<>();
+                Object old = remoteTemplate.get("history");
+                if (old instanceof List) for (Object item : (List<?>) old) if (item instanceof String) appended.add((String) item);
+                appended.add(historyRow);
+                Map<String,Object> update = new HashMap<>(); update.put("lastDraftDueDate", requestedDue.toString());
+                update.put("updatedAt", now); update.put("history", appended);
+                transaction.update(templateRef, update);
+            }
             return draft;
         }), 30, TimeUnit.SECONDS);
         if (result == null) return null;
         if (result.recorderUid == null || result.recorderUid.isEmpty()) result.recorderUid = uid;
         if (result.recorderCapacity == null || result.recorderCapacity.isEmpty()) result.recorderCapacity = local.recorderCapacity;
         if (result.recurringTemplateId == null || result.recurringTemplateId.isEmpty()) result.recurringTemplateId = local.id;
-        local.lastDraftDueDate = requestedDue.toString(); local.updatedAt = now;
-        history.add(historyRow); local.historyJson = new com.google.gson.Gson().toJson(history);
+        if (!reopenedDiscarded[0]) { local.lastDraftDueDate = requestedDue.toString(); local.updatedAt = now;
+            history.add(historyRow); local.historyJson = new com.google.gson.Gson().toJson(history); }
         return result;
     }
 

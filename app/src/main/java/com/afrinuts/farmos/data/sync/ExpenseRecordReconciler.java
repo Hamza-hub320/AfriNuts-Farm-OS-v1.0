@@ -15,7 +15,7 @@ public final class ExpenseRecordReconciler {
     public static boolean serverAdvanced(ExpenseRecordEntity local, ExpenseRecordEntity remote) {
         if (local == null || remote == null || local.state.equals(remote.state)) return false;
         String from = local.state, to = remote.state;
-        if ("DRAFT".equals(from)) return "SUBMITTED".equals(to) || "RETURNED".equals(to) || "REJECTED".equals(to) || "APPROVED".equals(to) || "PAID".equals(to) || "REVERSED".equals(to);
+        if ("DRAFT".equals(from)) return "SUBMITTED".equals(to) || "RETURNED".equals(to) || "REJECTED".equals(to) || "APPROVED".equals(to) || "PAID".equals(to) || "REVERSED".equals(to) || "DISCARDED".equals(to);
         if ("SUBMITTED".equals(from)) return "APPROVED".equals(to) || "PAID".equals(to) || "RETURNED".equals(to) || "REJECTED".equals(to) || "REVERSED".equals(to);
         if ("RETURNED".equals(from)) return "SUBMITTED".equals(to) || "REJECTED".equals(to) || "APPROVED".equals(to) || "PAID".equals(to) || "REVERSED".equals(to);
         if ("APPROVED".equals(from)) return "PAID".equals(to) || "REVERSED".equals(to);

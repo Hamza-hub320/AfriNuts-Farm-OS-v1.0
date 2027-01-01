@@ -132,6 +132,53 @@ final class ExpenseLifecycle {
         },"expense-return-reject").start();
     }
 
+    static void discard(Context context,long farm,ExpenseRecordEntity row,String reason,Result callback){
+        SessionManager session=new SessionManager(context);String uid=session.getUserUid();
+        String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
+        boolean chief="CEO".equals(capacity)||"CFO".equals(capacity);
+        if(!uid.equals(row.recorderUid)&&!chief){callback.done("Only the recorder or a chief can discard this draft.");return;}
+        if(reason==null||reason.trim().isEmpty()){callback.done("Enter a reason before discarding this draft.");return;}
+        if(!row.synced||!"DRAFT".equals(row.state)||row.submittedAt!=0||!ExpenseHistory.parse(row.approvalsJson).isEmpty()||row.journalEntryId!=null&&!row.journalEntryId.trim().isEmpty()){
+            callback.done("This draft could not be discarded — it may have been submitted. Nothing was changed.");return;
+        }
+        final String trimmedReason=reason.trim();
+        if(!com.afrinuts.farmos.utils.NetworkUtils.isConnected(context)){
+            long at=System.currentTimeMillis();
+            ExpenseHistory.append(row,uid,capacity,"DISCARDED","Draft discarded",trimmedReason,java.util.Collections.emptyMap(),at);
+            row.state="DISCARDED";row.updatedAt=at;
+            AppDatabase db=AppDatabase.getInstance(context);db.expenseRecordDao().save(row);queue(context,farm,row);
+            callback.done("Draft discard queued — waiting for server confirmation.");return;
+        }
+        new Thread(()->{try{
+            FirebaseFirestore fs=FirebaseFirestore.getInstance();
+            com.google.firebase.firestore.DocumentReference ref=fs.collection("farms").document(String.valueOf(farm)).collection("expense_records").document(row.id);
+            long at=System.currentTimeMillis();
+            Tasks.await(fs.runTransaction(tx->{
+                com.google.firebase.firestore.DocumentSnapshot snapshot=tx.get(ref);
+                if(!snapshot.exists()||!"DRAFT".equals(snapshot.getString("state"))
+                        ||snapshot.getLong("submittedAt")==null||snapshot.getLong("submittedAt")!=0
+                        ||snapshot.get("approvals")==null||!((List<?>)snapshot.get("approvals")).isEmpty()
+                        ||snapshot.getString("journalEntryId")==null||!snapshot.getString("journalEntryId").trim().isEmpty())
+                    throw new IllegalStateException("This draft could not be discarded — it may have been submitted. Nothing was changed.");
+                if(!uid.equals(snapshot.getString("recorderUid"))&&!chief)
+                    throw new SecurityException("Only the recorder or a chief can discard this draft.");
+                List<Map<String,Object>> history=new ArrayList<>();Object oldHistory=snapshot.get("history");
+                if(oldHistory instanceof List)for(Object item:(List<?>)oldHistory)if(item instanceof Map)history.add(new java.util.HashMap<>((Map<String,Object>)item));
+                Map<String,Object> event=new java.util.HashMap<>();event.put("id",java.util.UUID.randomUUID().toString());event.put("type","DISCARDED");event.put("uid",uid);event.put("capacity",capacity);event.put("at",at);event.put("text","Draft discarded");event.put("reason",trimmedReason);event.put("changes",java.util.Collections.emptyMap());history.add(event);
+                Map<String,Object> update=new java.util.HashMap<>();update.put("state","DISCARDED");update.put("updatedAt",at);update.put("history",history);tx.update(ref,update);return true;
+            }),30,TimeUnit.SECONDS);
+            com.google.firebase.firestore.DocumentSnapshot server=Tasks.await(ref.get(com.google.firebase.firestore.Source.SERVER),30,TimeUnit.SECONDS);
+            if(!server.exists()||!"DISCARDED".equals(server.getString("state")))throw new IllegalStateException("The server did not confirm the discarded state.");
+            AppDatabase db=AppDatabase.getInstance(context);ExpenseRecordEntity current=db.expenseRecordDao().get(farm,row.id);if(current==null)current=row;
+            ExpenseRecordEntity remote=com.afrinuts.farmos.data.remote.ExpenseFirestoreMapper.record(server,farm);
+            current.state=remote.state;current.updatedAt=remote.updatedAt;current.historyJson=remote.historyJson;current.synced=true;db.expenseRecordDao().save(current);
+            row.state=remote.state;row.updatedAt=remote.updatedAt;row.historyJson=remote.historyJson;row.synced=true;
+            for(SyncEntity queued:db.syncDao().getByStringEntity("expense_record",row.id))if(queued.getStatus()!=SyncEntity.SyncStatus.COMPLETED){queued.setStatus(SyncEntity.SyncStatus.COMPLETED);queued.setErrorMessage(null);db.syncDao().update(queued);}
+            db.syncDao().deleteCompletedByStringId("expense_record",row.id);
+            callback.done("Draft discarded. Its record and reason remain in History.");
+        }catch(Exception error){String message=error.getMessage()==null?"":error.getMessage();if(message.contains("PERMISSION_DENIED")||message.contains("permission-denied"))message="This draft could not be discarded — it may have been submitted. Nothing was changed.";if(!message.startsWith("This draft could not be discarded")&&!message.startsWith("Only the recorder"))message="This draft could not be discarded — it may have been submitted. Nothing was changed.";callback.done(message);}},"expense-discard").start();
+    }
+
     private static String friendlyFailure(Throwable error){
         Throwable root=error;while(root.getCause()!=null&&root.getCause()!=root)root=root.getCause();
         String message=root.getMessage()==null?"":root.getMessage();

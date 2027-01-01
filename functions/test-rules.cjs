@@ -16,6 +16,11 @@ async function put(path,fields,token){
   return fetch(base+path,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:JSON.stringify({fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,value(v)]))})});
 }
+async function patchFields(path,fields,token){
+  const mask=Object.keys(fields).map(key=>'updateMask.fieldPaths='+encodeURIComponent(key)).join('&');
+  return fetch(base+path+'?'+mask,{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,value(v)]))})});
+}
 async function commitBatch(writes,token){
   const documents=writes.map(([path,fields])=>({update:{name:`projects/${project}/databases/(default)/documents/${path}`,
     fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,value(v)]))}}));
@@ -540,6 +545,45 @@ async function main(){
   assert.equal((await put(holderPath,forgedAdvance,auth('d91ndc'))).status,403,'Farm Director cannot advance a Compliance / HR template');
   console.log('Fix 132 (h): matching Compliance holder advance → ALLOWED; Farm Director advance → REFUSED');
 
-  console.log(`Firestore rules passed: ${assertionCount} assertions (Certs role matrix, evidence metadata, Supervisor area matrix, scoped tasks, supplier/warehouse gates, finance roles, trace fields and Fix 132 recurring template scope)`);
+  // Fix 135: only a never-submitted DRAFT can be softly discarded, with an append-only reason tombstone.
+  const discardRecord=(id,overrides={})=>({id,farmId:1,reference:'',categoryKey:'SALARIES',accountCode:'607',supplierId:'',payeeName:'Seed caretaker',
+    amountHt:24999,vatAmount:0,amountTtc:24999,currency:'XOF',originalAmount:0,exchangeRate:0,incurredDate:'2026-12-31',dueDate:'2027-01-31',
+    description:'Seed caretaker example',attachmentRefs:[],noReceiptDeclared:false,allocationKind:'NONE',allocationLotRef:'',allocationBlockId:'',
+    allocationProgramme:'',allocationSplits:[],state:'DRAFT',recorderUid:'d91compliance',recorderCapacity:'COMPLIANCE_HR',submittedAt:0,approvals:[],
+    journalEntryId:'',simulation:false,payOnApproval:false,paymentMethod:'BANK',paymentReference:'',paymentValueDate:'',capitalTreatment:'EXPENSE',
+    autoApprovalRuleVersion:'',history:[],recurringTemplateId:'SALARIES',...overrides});
+  const discardEvent=(uid,reason='Leftover example draft')=>({id:'discard-event-'+uid,type:'DISCARDED',uid,capacity:uid==='d91compliance'?'COMPLIANCE_HR':'CEO',
+    at:2,text:'Draft discarded',reason,changes:{}});
+  const seedDiscard=(id,overrides={})=>put('farms/1/expense_records/'+id,discardRecord(id,overrides),'owner');
+  const discard=(id,uid,overrides={})=>patchFields('farms/1/expense_records/'+id,{state:'DISCARDED',updatedAt:2,history:[discardEvent(uid)],...overrides},auth(uid));
+  const ordinaryExpense=(id,overrides={})=>({ ...discardRecord(id,{recurringTemplateId:''}),recorderUid:'d91compliance',recorderCapacity:'COMPLIANCE_HR',...overrides });
+  assert.equal((await put('farms/1/expense_records/fix135-ordinary-create',ordinaryExpense('fix135-ordinary-create'),auth('d91compliance'))).status,200,'ordinary scoped expense may be created without a template link');
+  assert.equal((await put('farms/1/expense_records/fix135-bogus-create',ordinaryExpense('fix135-bogus-create',{recurringTemplateId:'SALARIES'}),auth('d91compliance'))).status,403,'new expense cannot use a category key as a template link');
+  await seedDiscard('fix135-own-bogus-link');
+  const ownDiscard=await discard('fix135-own-bogus-link','d91compliance');
+  assert.equal(ownDiscard.status,200,'recorder may discard own never-submitted draft with bogus recurring link');
+  await seedDiscard('fix135-empty-link',{recurringTemplateId:''});
+  assert.equal((await discard('fix135-empty-link','d91compliance')).status,200,'recorder may discard own never-submitted draft with empty template link');
+  await seedDiscard('fix135-chief-other',{recorderUid:'d91ndc',recorderCapacity:'NDC_MANAGER'});
+  assert.equal((await discard('fix135-chief-other','d91ceo')).status,200,'chief may discard another recorder never-submitted draft');
+  await seedDiscard('fix135-non-recorder');
+  assert.equal((await discard('fix135-non-recorder','d91ndc')).status,403,'scoped non-recorder cannot discard another draft');
+  await seedDiscard('fix135-has-approval',{approvals:[{uid:'d91ceo',action:'APPROVED'}]});
+  assert.equal((await discard('fix135-has-approval','d91ceo')).status,403,'a draft with an approval cannot be discarded');
+  await seedDiscard('fix135-has-journal',{journalEntryId:'posted-journal'});
+  assert.equal((await discard('fix135-has-journal','d91ceo')).status,403,'a draft with a journal cannot be discarded');
+  for(const [id,state,submittedAt] of [['fix135-submitted','SUBMITTED',1],['fix135-returned','RETURNED',1],['fix135-approved','APPROVED',1]]){
+    await seedDiscard(id,{state,submittedAt,approvals:state==='SUBMITTED'?[{uid:'d91ceo',action:'SUBMITTED'}]:[]});
+    assert.equal((await discard(id,'d91ceo')).status,403,state+' cannot be discarded');
+  }
+  await seedDiscard('fix135-amount-edit');
+  assert.equal((await discard('fix135-amount-edit','d91compliance',{amountTtc:25000})).status,403,'discard cannot edit amount');
+  await seedDiscard('fix135-history-shrink',{history:[{id:'recorded',type:'RECORDED',uid:'d91compliance',at:1,text:'Recorded'}]});
+  assert.equal((await patchFields('farms/1/expense_records/fix135-history-shrink',{state:'DISCARDED',updatedAt:2,history:[]},auth('d91compliance'))).status,403,'history cannot shrink on discard');
+  assert.equal((await patchFields('farms/1/expense_records/fix135-own-bogus-link',{state:'DRAFT',updatedAt:3,history:[discardEvent('d91compliance')]},auth('d91compliance'))).status,403,'DISCARDED is terminal');
+  assert.equal((await remove('farms/1/expense_records/fix135-own-bogus-link',auth('d91ceo'))).status,403,'discard never enables hard delete');
+  console.log('Fix 135: recorder/chief discard allowed with bogus/empty link; non-recorder, submitted/returned/approved, approvals, journal, amount edits, history shrink, terminal update, and hard delete refused');
+
+  console.log(`Firestore rules passed: ${assertionCount} assertions (Certs role matrix, evidence metadata, Supervisor area matrix, scoped tasks, supplier/warehouse gates, finance roles, trace fields, Fix 132 recurring template scope, and Fix 135 discard matrix)`);
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
