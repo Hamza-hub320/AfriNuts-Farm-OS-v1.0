@@ -128,7 +128,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         tabs.post(this::configureTabSizing);
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener(){
             public void onTabSelected(TabLayout.Tab t){
-                if(!"EXPENSES".equals(keys[t.getPosition()])){approvalsQueueOpen=false;expenseCategoriesOpen=false;recurringTemplatesOpen=false;recurringTemplateDetailOpen=false;expenseReportsOpen=false;expenseReportDetailOpen=false;}
+                if(!"EXPENSES".equals(keys[t.getPosition()])){ExpenseReportsScreen.clearDrill();approvalsQueueOpen=false;expenseCategoriesOpen=false;recurringTemplatesOpen=false;recurringTemplateDetailOpen=false;expenseReportsOpen=false;expenseReportDetailOpen=false;}
                 if(!"FINANCE_AUDIT".equals(keys[t.getPosition()])){auditSaleId=null;auditFilter="All";}
                 styleTabs(t.getPosition());
                 render();
@@ -248,7 +248,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         divider.setBackgroundColor(0xFFE9E1CF);
         menu.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
         addMenuRow(menu, popup, "Logout", R.drawable.ic_logout, () -> com.afrinuts.farmos.ui.LogoutConfirmationDialog.show(this, () -> {
-                    sessionManager.logout();
+                    ExpenseReportsScreen.clearDrill();expenseReportsOpen=false;expenseReportDetailOpen=false;sessionManager.logout();
                     com.afrinuts.farmos.data.notifications.WarehousePushTokens.signOut();
                     Intent intent = new Intent(this, LoginActivity.class);
                     intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);

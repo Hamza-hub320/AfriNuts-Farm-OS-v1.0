@@ -60,7 +60,7 @@ public final class ExpensesScreen {
         card.setOnClickListener(v->{if("Approvals queue".equals(title))ApprovalsQueueScreen.open(h);else if("Categories & thresholds".equals(title)){h.expenseCategoriesOpen=true;h.approvalsQueueOpen=false;h.recurringTemplatesOpen=false;h.render();}else if("Recurring templates".equals(title)){h.recurringTemplatesOpen=true;h.approvalsQueueOpen=false;h.expenseCategoriesOpen=false;h.expenseReportsOpen=false;h.render();}else if("Expense reports".equals(title)){openReports(h);}else Toast.makeText(h,title+" arrives in Stage B.",Toast.LENGTH_LONG).show();});
     }
 
-    private static void openReports(FinanceHubActivity h){if(!h.chief()){Toast.makeText(h,"Expense reports are available to the CEO and CFO.",Toast.LENGTH_LONG).show();return;}h.expenseReportsOpen=true;h.approvalsQueueOpen=false;h.expenseCategoriesOpen=false;h.recurringTemplatesOpen=false;h.recurringTemplateDetailOpen=false;h.render();}
+    private static void openReports(FinanceHubActivity h){if(!h.chief()){Toast.makeText(h,"Expense reports are available to the CEO and CFO.",Toast.LENGTH_LONG).show();return;}ExpenseReportsScreen.clearDrill();h.expenseReportDetailOpen=false;h.expenseReportsOpen=true;h.approvalsQueueOpen=false;h.expenseCategoriesOpen=false;h.recurringTemplatesOpen=false;h.recurringTemplateDetailOpen=false;h.render();}
 
     private static java.time.YearMonth expensePeriod(FinanceHubActivity h){
         return h.expensePeriod==null?java.time.YearMonth.now():h.expensePeriod;
