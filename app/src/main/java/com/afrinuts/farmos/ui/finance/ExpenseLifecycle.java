@@ -250,7 +250,7 @@ final class ExpenseLifecycle {
         AppDatabase db=AppDatabase.getInstance(context);if(db.accountingDao().bySource(farm,"EXPENSE:"+e.id)!=null)return;
         ExpenseCategoryEntity category=db.expenseCategoryDao().get(farm,e.categoryKey);String name=ExpensePolicy.label(e.categoryKey,category);
         AccountingCore.Entry entry=new AccountingCore.Entry();entry.journal="ACH";entry.date=LocalDate.parse(e.incurredDate).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();entry.sourceId="EXPENSE:"+e.id;entry.sourceKind="EXPENSE_APPROVAL";entry.simulation=e.simulation;entry.narration=name+" · "+e.payeeName+" · incurred "+e.incurredDate;
-        if(e.amountHt>0){boolean capital="ASSET".equals(e.capitalTreatment);entry.lines.add(line(capital?"218":e.accountCode,capital?"Equipment / fixed asset":name,(capital?"Capitalised asset · ":"Expense · ")+e.categoryKey,e.amountHt,0,e.allocationLotRef,e.supplierId));}
+        if(e.amountHt>0){boolean capital="ASSET".equals(e.capitalTreatment);entry.lines.add(line(capital?"218":e.accountCode,capital?"Equipment / fixed asset":name,(capital?"Capitalised asset · ":"Expense · ")+name,e.amountHt,0,e.allocationLotRef,e.supplierId));}
         if(e.vatAmount>0)entry.lines.add(line("445","Recoverable VAT","VAT · accountant validation",e.vatAmount,0,"",e.supplierId));
         entry.lines.add(line("401","We owe suppliers","Fournisseurs · "+e.payeeName,0,e.amountTtc,e.allocationLotRef,e.supplierId.isEmpty()?e.payeeName:e.supplierId));
         new AccountingCore(context,farm).postAutomatic(entry);e.journalEntryId=entry.id;

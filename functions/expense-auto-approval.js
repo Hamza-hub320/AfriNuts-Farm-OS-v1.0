@@ -104,18 +104,21 @@ async function autoApproveExpense({db,bucket,farmId,expenseId,at=Date.now()}){
       payOnApproval?tx.get(paymentJournalRef):Promise.resolve(null),tx.get(expenseCounter),
       payOnApproval?tx.get(paymentCounter):Promise.resolve(null)
     ]);
+    const categoryKey=String(current.categoryKey||'');
+    const categorySnap=categoryKey?await tx.get(farm.collection('expense_categories').doc(categoryKey)):null;
+    const categoryName=String(categorySnap?.data()?.name||categoryKey.toLowerCase().replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())||'Expense');
     const reference=String(current.reference||'')||`EXP-${referenceYear}-${String(Math.max(1,Number(seqSnap.data()?.next)||1)).padStart(4,'0')}`;
     const approvalEvents=Array.isArray(current.approvals)?current.approvals.slice():[];
     approvalEvents.push({uid:'system:auto-approval',capacity:'SYSTEM',at,action:'AUTO_APPROVED',rule:'Auto-approved ≤50,000 with receipt',recorderUid:current.recorderUid||'',amountTtc:current.amountTtc,receiptReference:paths.join(', ')});
     const cost=Number(current.amountHt)||0,vat=Number(current.vatAmount)||0,total=Number(current.amountTtc)||0;
-    const expenseLines=[];if(cost>0){const capital=current.capitalTreatment==='ASSET';expenseLines.push(line(capital?'218':String(current.accountCode||'605'),capital?'Equipment / fixed asset':String(current.categoryKey||'Expense'),`${capital?'Capitalised asset · ': 'Expense · '}${current.categoryKey||''}`,cost,0,current.allocationLotRef,current.supplierId||current.payeeName));}
+    const expenseLines=[];if(cost>0){const capital=current.capitalTreatment==='ASSET';expenseLines.push(line(capital?'218':String(current.accountCode||'605'),capital?'Equipment / fixed asset':categoryName,`${capital?'Capitalised asset · ': 'Expense · '}${categoryName}`,cost,0,current.allocationLotRef,current.supplierId||current.payeeName));}
     if(vat>0)expenseLines.push(line('445','Recoverable VAT','VAT · accountant validation',vat,0,'',current.supplierId||current.payeeName));
     expenseLines.push(line('401','We owe suppliers',`Fournisseurs · ${current.payeeName||''}`,0,total,current.allocationLotRef,current.supplierId||current.payeeName));
     const expenseDebit=expenseLines.reduce((sum,x)=>sum+x.debit,0),expenseCredit=expenseLines.reduce((sum,x)=>sum+x.credit,0);
     if(expenseLines.length<2||expenseDebit<=0||expenseDebit!==expenseCredit)throw new Error('Unbalanced auto-approval journal rejected');
     const expenseNumber=Math.max(Number(expenseCounterSnap.data()?.sequence)||0,expenseExistingMax)+1;
     const writesAt=Math.max(at,Number(current.updatedAt||0)+1);
-    const expenseJournal={id:expenseJournalId,kind:'JOURNAL',farmId:Number(farmId),number:`ACH-${expenseFiscalYear}-${String(expenseNumber).padStart(3,'0')}`,journal:'ACH',fiscalYear:expenseFiscalYear,date:expenseDate,postedAt:writesAt,narration:`${current.categoryKey||'Expense'} · ${current.payeeName||''} · incurred ${current.incurredDate||''}`,sourceId:`EXPENSE:${expenseId}`,sourceKind:'EXPENSE_APPROVAL',actor:'Farm OS',capacity:'System event',reversesId:'',reason:'',total:expenseDebit,debitTotal:expenseDebit,creditTotal:expenseCredit,simulation:!!current.simulation,manual:false,lines:expenseLines};
+    const expenseJournal={id:expenseJournalId,kind:'JOURNAL',farmId:Number(farmId),number:`ACH-${expenseFiscalYear}-${String(expenseNumber).padStart(3,'0')}`,journal:'ACH',fiscalYear:expenseFiscalYear,date:expenseDate,postedAt:writesAt,narration:`${categoryName} · ${current.payeeName||''} · incurred ${current.incurredDate||''}`,sourceId:`EXPENSE:${expenseId}`,sourceKind:'EXPENSE_APPROVAL',actor:'Farm OS',capacity:'System event',reversesId:'',reason:'',total:expenseDebit,debitTotal:expenseDebit,creditTotal:expenseCredit,simulation:!!current.simulation,manual:false,lines:expenseLines};
     let payment=null,paymentJournal=null,paymentNumber=0;
     if(payOnApproval&&total>0){
       paymentNumber=Math.max(Number(paymentCounterSnap.data()?.sequence)||0,paymentExistingMax)+1;
