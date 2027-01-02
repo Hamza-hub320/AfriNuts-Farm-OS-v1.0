@@ -805,17 +805,49 @@ public final class RecurringTemplatesScreen {
     }
 
     private static void confirmEnd(FinanceHubActivity h, Template t) {
+        AlertDialog dialog = new AlertDialog.Builder(h).create();
+        LinearLayout sheet = new LinearLayout(h);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(h.dp(22), h.dp(22), h.dp(22), h.dp(18));
+        sheet.setBackground(outline(h, Color.WHITE, BORDER, 28));
+        sheet.addView(h.label("End template", 22, FinanceHubState.INK, true));
+        TextView copy = h.label("End " + t.title + "? No draft will ever be created from it again. Its drafts, expenses and history stay. This cannot be undone — create a new template to start again.", 16, MUTED, false);
+        sheet.addView(copy, top(h, 12));
         EditText reason = new EditText(h);
         reason.setHint("Reason for ending");
         reason.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        new AlertDialog.Builder(h).setTitle("End " + t.title + "?")
-                .setMessage("No draft will ever be created from it again. Its drafts, expenses and history stay. This cannot be undone — create a new template to start again.")
-                .setView(reason).setNegativeButton("Cancel", null)
-                .setPositiveButton("End template", (d, w) -> {
-                    String value = reason.getText().toString().trim();
-                    if (value.isEmpty()) { confirmEnd(h, t); return; }
-                    setTemplateStatus(h, t, "ENDED", "Ended · " + value);
-                }).show();
+        reason.setTextSize(15);
+        reason.setMinLines(2);
+        reason.setMaxLines(4);
+        reason.setGravity(Gravity.TOP | Gravity.START);
+        reason.setPadding(h.dp(14), h.dp(12), h.dp(14), h.dp(12));
+        reason.setBackground(outline(h, SAND, BORDER, 16));
+        sheet.addView(reason, top(h, 16));
+        LinearLayout actions = new LinearLayout(h);
+        sheet.addView(actions, top(h, 18));
+        TextView cancel = dialogAction(h, "Cancel", BUTTON_SAND, FinanceHubState.INK);
+        actions.addView(cancel, new LinearLayout.LayoutParams(0, h.dp(56), 1));
+        TextView end = dialogAction(h, "End template", 0xfff5dfd9, 0xffb3402a);
+        LinearLayout.LayoutParams endLp = new LinearLayout.LayoutParams(0, h.dp(56), 1);
+        endLp.leftMargin = h.dp(12);
+        actions.addView(end, endLp);
+        dialog.setView(sheet, 0, 0, 0, 0);
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        end.setOnClickListener(v -> {
+            String value = reason.getText().toString().trim();
+            if (value.isEmpty()) { reason.setError("Enter a reason for ending this template."); reason.requestFocus(); return; }
+            dialog.dismiss();
+            setTemplateStatus(h, t, "ENDED", "Ended · " + value);
+        });
+        dialog.setOnShowListener(d -> {
+            android.view.Window window = dialog.getWindow();
+            if (window != null) {
+                window.setBackgroundDrawableResource(android.R.color.transparent);
+                window.setDimAmount(0.48f);
+                window.setLayout(h.getResources().getDisplayMetrics().widthPixels - h.dp(40), android.view.WindowManager.LayoutParams.WRAP_CONTENT);
+            }
+        });
+        dialog.show();
     }
 
     private static void setTemplateStatus(FinanceHubActivity h, Template original, String status, String event) {

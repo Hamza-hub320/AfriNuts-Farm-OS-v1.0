@@ -30,10 +30,10 @@ public final class ExpenseReceiptFailures {
     public static String userMessage(String value, String expenseName) {
         String name = expenseName == null || expenseName.trim().isEmpty() ? "This expense" : expenseName.trim();
         switch (code(value)) {
-            case CONTENT_CHANGED: return name + ": the server refused the receipt-only change because submitted details changed. Restore the submitted details, then retry.";
-            case RECORD_DENIED: return name + ": the server refused the receipt record change, so the receipt was not sent. Sign in as the recorder and retry.";
+            case CONTENT_CHANGED: return name + ": the expense changed while its receipt was uploading. Open the expense and attach the receipt again.";
+            case RECORD_DENIED: return name + ": the receipt is still waiting to sync. Ask the person who recorded this expense to open it and retry.";
             case FILE_MISSING: return name + ": the receipt file is missing on this device. Attach it again from this expense.";
-            case UPLOAD_DENIED: return name + ": receipt upload was denied. Sign in as the recorder and retry.";
+            case UPLOAD_DENIED: return name + ": the receipt could not upload yet. Open the expense and retry the receipt.";
             case NETWORK: return name + ": the receipt upload could not reach the server. Check the connection and retry.";
             case UPLOAD_FAILED: return name + ": the receipt upload did not finish. Retry or attach the receipt again.";
             default: return value == null || value.isEmpty() ? name + ": the receipt upload did not finish." : value;

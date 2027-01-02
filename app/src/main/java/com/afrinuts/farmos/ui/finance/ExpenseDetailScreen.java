@@ -40,6 +40,7 @@ public final class ExpenseDetailScreen {
             boolean own = new SessionManager(h).getUserUid().equals(expense.recorderUid);
             if (!h.chief() && !own) { android.util.Log.w("ExpenseDetail", "Blocked scoped detail for another recorder's expense " + expense.id); return; }
             List<ExpensePaymentEntity> payments=db.expensePaymentDao().forExpense(h.farm, expense.id);
+            Map<String,Boolean> paymentQueueOpen=new HashMap<>();for(ExpensePaymentEntity payment:payments){boolean open=false;for(com.afrinuts.farmos.data.local.entity.SyncEntity queued:db.syncDao().getByStringEntity("expense_payment",payment.id))if(queued.getStatus()!=com.afrinuts.farmos.data.local.entity.SyncEntity.SyncStatus.COMPLETED){open=true;break;}paymentQueueOpen.put(payment.id,open);}
             long paid=0; for(ExpensePaymentEntity payment:payments) if(!payment.simulation) paid+=payment.amount;
             Map<String,String> names=new HashMap<>();
             Map<String,String> linkedExpenses=new HashMap<>(),paymentJournalNumbers=new HashMap<>();
@@ -53,7 +54,7 @@ public final class ExpenseDetailScreen {
             boolean hasRefs=!parseArray(expense.attachmentRefsJson).isEmpty();
             boolean uploaded=hasRefs&&com.afrinuts.farmos.data.sync.ExpenseAttachmentVerifier.allUploaded(h,h.farm,expense);
             long paidAmount=paid;
-            h.runOnUiThread(() -> bind(h, expense, detailCategory, payments, paidAmount, uploaded, names,reversalEntries,linkedExpenses,paymentJournalNumbers));
+            h.runOnUiThread(() -> bind(h, expense, detailCategory, payments, paidAmount, uploaded, names,reversalEntries,linkedExpenses,paymentJournalNumbers,paymentQueueOpen));
         }, "finance-expense-detail").start();
     }
 
@@ -63,7 +64,7 @@ public final class ExpenseDetailScreen {
     }
 
     private static void bind(FinanceHubActivity h, ExpenseRecordEntity e, ExpenseCategoryEntity category,
-                             List<ExpensePaymentEntity> payments,long paid,boolean receiptUploaded,Map<String,String> names,List<com.afrinuts.farmos.data.local.entity.JournalEntryEntity> reversalEntries,Map<String,String> linkedExpenses,Map<String,String> paymentJournalNumbers) {
+                             List<ExpensePaymentEntity> payments,long paid,boolean receiptUploaded,Map<String,String> names,List<com.afrinuts.farmos.data.local.entity.JournalEntryEntity> reversalEntries,Map<String,String> linkedExpenses,Map<String,String> paymentJournalNumbers,Map<String,Boolean> paymentQueueOpen) {
         if (h.isFinishing()) return;
         String name=ExpensePolicy.label(e.categoryKey,category);
         boolean own=new SessionManager(h).getUserUid().equals(e.recorderUid), chief=h.chief();
@@ -88,7 +89,8 @@ public final class ExpenseDetailScreen {
         LinearLayout totals=new LinearLayout(h);totals.setOrientation(LinearLayout.HORIZONTAL);
         addStat(h,totals,"Amount",e.amountTtc);addStat(h,totals,"Paid",paid);addStat(h,totals,"Outstanding",outstanding);
         form.addView(spaced(h,totals));
-        boolean paymentNotSynced=false;for(ExpensePaymentEntity payment:payments)if(!payment.synced&&!payment.simulation)paymentNotSynced=true;if(paymentNotSynced){LinearLayout syncNote=detailCard(h,0xfff6f1e7);addDetailRow(h,syncNote,"Payment sync","Payment saved on this device — not yet synced.");form.addView(spaced(h,syncNote));}
+        boolean paymentNotSynced=false,evidenceNotUploaded=false,openPaymentQueue=false;for(ExpensePaymentEntity payment:payments)if(!payment.simulation){paymentNotSynced|=!payment.synced;evidenceNotUploaded|=paymentEvidencePending(payment);openPaymentQueue|=Boolean.TRUE.equals(paymentQueueOpen.get(payment.id));}
+        if(paymentNotSynced||evidenceNotUploaded){LinearLayout syncNote=detailCard(h,0xfff6f1e7);String note=paymentNotSynced?"Saved on this device — not yet synced":"Payment recorded · evidence not yet uploaded";addDetailRow(h,syncNote,"Payment sync",note);if(chief&&openPaymentQueue){TextView retry=h.label("Retry sync",14,FinanceHubState.GREEN,true);retry.setGravity(Gravity.CENTER);retry.setMinHeight(h.dp(48));retry.setPadding(h.dp(14),h.dp(4),h.dp(14),h.dp(4));retry.setBackground(h.bg(Color.WHITE,24));retry.setOnClickListener(v->{com.afrinuts.farmos.data.sync.SyncManager.getInstance(h).retryExpensePayment(firstOpenPaymentId(payments,paymentQueueOpen));Toast.makeText(h,"Payment sync retried.",Toast.LENGTH_SHORT).show();});syncNote.addView(retry);}form.addView(spaced(h,syncNote));}
 
         JsonArray approvals=parseArray(e.approvalsJson);
         LinearLayout timeline=detailCard(h,Color.WHITE);timeline.addView(section(h,"State"));
@@ -128,7 +130,7 @@ public final class ExpenseDetailScreen {
         addJournalRow(h,journal,posted?"ACH · posted":"On approval — not posted yet","Dr "+account+" / Cr 401 Fournisseurs",FinanceDisplay.money(e.amountTtc),posted);
         long paymentJournalAmount=paid;
         addJournalRow(h,journal,"On payment","Dr 401 Fournisseurs / Cr 521 Banques",paymentJournalAmount>0?FinanceDisplay.money(paymentJournalAmount):"not yet",paymentJournalAmount>0&&payments.stream().anyMatch(p->!p.simulation&&!p.journalEntryId.isEmpty()));
-        for(ExpensePaymentEntity payment:payments)if(chief&&!payment.simulation&&!payment.journalEntryId.isEmpty())addLinkedRow(h,journal,"Payment entry · "+empty(paymentJournalNumbers.get(payment.journalEntryId),"journal"),payment.journalEntryId,()->openJournal(h,payment.journalEntryId));
+        for(ExpensePaymentEntity payment:payments)if(chief&&!payment.simulation&&!payment.journalEntryId.isEmpty())addLinkedRow(h,journal,"Payment entry · "+empty(paymentJournalNumbers.get(payment.journalEntryId),"Payment entry"),payment.journalEntryId,()->openJournal(h,payment.journalEntryId));
         for(com.afrinuts.farmos.data.local.entity.JournalEntryEntity reversal:reversalEntries)if(chief)addLinkedRow(h,journal,"Mirror entry · "+reversal.number,reversal.id,()->openJournal(h,reversal.id));
         form.addView(spaced(h,journal));}
 
@@ -198,7 +200,11 @@ public final class ExpenseDetailScreen {
     }
 
     private static void withdrawDialog(FinanceHubActivity h,ExpenseRecordEntity e,ExpenseCategoryEntity category){
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(h).setTitle("Withdraw this expense?").setMessage("It returns to Drafts, leaves the approvals queue, and nothing is posted. You can edit and submit it again.").setNegativeButton("Cancel",null).setPositiveButton("Withdraw to draft",(dialog,which)->ExpenseLifecycle.withdraw(h,h.farm,e,message->h.runOnUiThread(()->{Toast.makeText(h,message,Toast.LENGTH_LONG).show();if(message.startsWith("Expense withdrawn")){ExpensesScreen.refresh(h);show(h,e,category);}}))).show();
+        LinearLayout form=new LinearLayout(h);form.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout note=new LinearLayout(h);note.setOrientation(LinearLayout.VERTICAL);note.setPadding(h.dp(16),h.dp(14),h.dp(16),h.dp(14));android.graphics.drawable.GradientDrawable surface=h.bg(0xfff7f1e5,20);surface.setStroke(h.dp(1),0xffe8dcc6);note.setBackground(surface);
+        note.addView(h.label("It returns to Drafts, leaves the approvals queue, and nothing is posted. You can edit and submit it again.",15,FinanceHubState.MUTED,false));
+        form.addView(note,new LinearLayout.LayoutParams(-1,-2));
+        h.showForm("Withdraw this expense?",form,"Withdraw to draft",()->{ExpenseLifecycle.withdraw(h,h.farm,e,message->h.runOnUiThread(()->{Toast.makeText(h,message,Toast.LENGTH_LONG).show();if(message.startsWith("Expense withdrawn")){ExpensesScreen.refresh(h);show(h,e,category);}}));return true;});
     }
 
     private static void retryReceipt(FinanceHubActivity h,ExpenseRecordEntity e,String name,ExpenseCategoryEntity category){
@@ -224,10 +230,16 @@ public final class ExpenseDetailScreen {
     private static void addHistory(FinanceHubActivity h,LinearLayout card,ExpenseRecordEntity e,Map<String,String> names){
         JsonArray events=ExpenseHistory.parse(e.historyJson);
         if(events.size()==0){addDetailRow(h,card,"Recorded",actorName(names,e.recorderUid,e.recorderCapacity)+" · "+dateTime(e.createdAt));return;}
-        for(JsonElement item:events){if(!item.isJsonObject())continue;JsonObject event=item.getAsJsonObject();String type=str(event,"type"),label=historyEventLabel(type);String text=label+" · "+actorName(names,str(event,"uid"),str(event,"capacity"))+" · "+dateTime(num(event,"at"));String description=str(event,"text");if(historyTextIsHuman(description)&&!description.equalsIgnoreCase(label)&&!description.toLowerCase(Locale.ROOT).startsWith(label.toLowerCase(Locale.ROOT)))text+=" · "+description;String reason=str(event,"reason");if(historyTextIsHuman(reason))text+=" · "+reason;JsonObject changes=event.has("changes")&&event.get("changes").isJsonObject()?event.getAsJsonObject("changes"):new JsonObject();for(Map.Entry<String,JsonElement> change:changes.entrySet()){String readable=historyChange(change.getKey(),change.getValue());if(!readable.isEmpty())text+=" · "+readable;}addDetailRow(h,card,label,text);}
+        for(JsonElement item:events){if(!item.isJsonObject())continue;JsonObject event=item.getAsJsonObject();String type=str(event,"type"),label=historyEventLabel(type);String text=actorName(names,str(event,"uid"),str(event,"capacity"))+" · "+dateTime(num(event,"at"));String description=stripHistoryLabel(str(event,"text"),label);if(historyTextIsHuman(description))text+=" · "+description;String reason=str(event,"reason");if(historyTextIsHuman(reason))text+=" · "+reason;JsonObject changes=event.has("changes")&&event.get("changes").isJsonObject()?event.getAsJsonObject("changes"):new JsonObject();for(Map.Entry<String,JsonElement> change:changes.entrySet()){String readable=historyChange(change.getKey(),change.getValue());if(!readable.isEmpty())text+=" · "+readable;}addDetailRow(h,card,label,text);}
     }
 
-    private static String historyEventLabel(String type){switch(type==null?"":type.toUpperCase(Locale.ROOT)){case "RECORDED":return "Recorded";case "SUBMITTED":return "Submitted";case "RESUBMITTED":return "Resubmitted";case "RECEIPT_ATTACHED":return "Receipt attached";case "RECEIPT_REPLACED":return "Receipt replaced";case "RECEIPT_UPLOADED":case "RECEIPT_VERIFIED":return "Receipt verified";case "AUTO_APPROVED":return "Auto-approved";case "APPROVED":case "APPROVAL_STEP":return "Approved";case "RETURNED":return "Returned";case "REJECTED":return "Rejected";case "WITHDRAWN":return "Withdrawn to draft";case "PAYMENT_RECORDED":return "Payment recorded";case "REVERSED":return "Reversed";case "DISCARDED":return "Discarded";case "CORRECTED":return "Corrected";default:return ExpensePolicy.label(type);}}
+    private static String stripHistoryLabel(String description,String label){String clean=description==null?"":description.trim();if(clean.equalsIgnoreCase(label))return "";if(clean.length()>label.length()&&clean.regionMatches(true,0,label,0,label.length())&&Character.isWhitespace(clean.charAt(label.length())))return clean.substring(label.length()).replaceFirst("^[\\s·:—-]+","").trim();return clean;}
+
+    private static boolean paymentEvidencePending(ExpensePaymentEntity payment){JsonArray refs=parseArray(payment.attachmentRefsJson);for(JsonElement item:refs)if(item.isJsonObject()){JsonObject ref=item.getAsJsonObject();if(ref.has("localPath")&&!ref.get("localPath").getAsString().isEmpty())return true;if(ref.has("uploadState")&&"pending".equalsIgnoreCase(ref.get("uploadState").getAsString()))return true;}return false;}
+    private static String firstOpenPaymentId(List<ExpensePaymentEntity> payments,Map<String,Boolean> queue){for(ExpensePaymentEntity payment:payments)if(Boolean.TRUE.equals(queue.get(payment.id)))return payment.id;return "";}
+
+    private static String historyEventLabel(String type){switch(type==null?"":type.toUpperCase(Locale.ROOT)){case "RECORDED":return "Recorded";case "SUBMITTED":return "Submitted";case "RESUBMITTED":return "Resubmitted";case "RECEIPT_ATTACHED":return "Receipt attached";case "RECEIPT_REPLACED":return "Receipt replaced";case "RECEIPT_UPLOADED":case "RECEIPT_VERIFIED":return "Receipt verified";case "AUTO_APPROVED":return "Auto-approved";case "APPROVED":case "APPROVAL_STEP":return "Approved";case "RETURNED":return "Returned";case "REJECTED":return "Rejected";case "WITHDRAWN":return "Withdrawn to draft";case "PAYMENT_RECORDED":return "Payment recorded";case "REVERSED":return "Reversed";case "DISCARDED":return "Discarded";case "CORRECTED":return "Corrected";default:return plainHistoryLabel(type);}}
+    private static String plainHistoryLabel(String value){String clean=value==null?"":value.trim().replace('_',' ').replaceAll("\\s+"," ");if(clean.isEmpty()||!historyTextIsHuman(clean))return "Update";return clean.substring(0,1).toUpperCase(Locale.ROOT)+clean.substring(1).toLowerCase(Locale.ROOT);}
     private static boolean historyTextIsHuman(String value){if(value==null||value.trim().isEmpty())return false;String lower=value.toLowerCase(Locale.ROOT);return !lower.matches("(?s).*\\bfix\\s*#?\\d+.*")&&!lower.contains("backfill")&&!lower.contains("autoapprovalruleversion")&&!lower.contains("receiptverified")&&!lower.contains("route:")&&!lower.contains("farms/")&&!lower.contains("storageid")&&!lower.contains("localpath")&&!lower.matches("(?s).*\\bdr\\s+\\d{3}.*")&&!lower.matches("(?s).*\\bcr\\s+\\d{3}.*")&&!lower.matches("(?s).*\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b.*")&&!lower.matches("(?s).*\\bexp-\\d{4}-\\d+\\b.*");}
     private static String historyChange(String key,JsonElement value){if(value==null||value.isJsonNull())return "";String field=key==null?"":key.trim().toLowerCase(Locale.ROOT);String raw;try{raw=value.getAsString();}catch(Exception ignored){return "";}String[] pair=raw.split("\\s+→\\s+",2);String before=pair.length==2?pair[0]:"",after=pair.length==2?pair[1]:raw;switch(field){case "amount":before=historyAmount(before);after=historyAmount(after);return after.isEmpty()?"":before.isEmpty()?"Amount: "+after:"Amount: "+before+" → "+after;case "category":before=ExpensePolicy.label(before);after=ExpensePolicy.label(after);return after.isEmpty()?"":before.isEmpty()?"Category: "+after:"Category: "+before+" → "+after;case "payee":case "incurred date":case "due date":case "description":case "allocation":String title=field.equals("payee")?"Payee":field.equals("incurred date")?"Incurred date":field.equals("due date")?"Due date":field.equals("description")?"Description":"Allocation";if(field.equals("allocation")){before=historyAllocation(before);after=historyAllocation(after);}if(after.isEmpty()||!historyTextIsHuman(after)||!before.isEmpty()&&!historyTextIsHuman(before))return "";return before.isEmpty()?title+": "+after:title+": "+before+" → "+after;default:return "";}}
     private static String historyAmount(String value){try{return FinanceDisplay.money(Long.parseLong(value.trim()))+" FCFA";}catch(Exception ignored){return "";}}

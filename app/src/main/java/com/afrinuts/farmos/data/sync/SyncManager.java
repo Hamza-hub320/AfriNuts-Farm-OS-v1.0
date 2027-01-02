@@ -489,6 +489,20 @@ public class SyncManager {
         },"expense-receipt-retry").start();
     }
 
+    /** Retry the existing payment queue row without creating a second payment. */
+    public void retryExpensePayment(String paymentId) {
+        new Thread(() -> {
+            java.util.List<SyncEntity> rows=database.syncDao().getByStringEntity("expense_payment",paymentId);
+            SyncEntity item=null;
+            for(SyncEntity row:rows)if(row.getStatus()!=SyncEntity.SyncStatus.COMPLETED){item=row;break;}
+            if(item==null)return;
+            item.setStatus(SyncEntity.SyncStatus.PENDING);item.setErrorMessage(null);item.setAttemptCount(0);item.setLastAttemptAt(0);
+            database.syncDao().update(item);
+            for(SyncEntity duplicate:rows)if(duplicate.getId()!=item.getId()&&duplicate.getStatus()!=SyncEntity.SyncStatus.COMPLETED){duplicate.setStatus(SyncEntity.SyncStatus.COMPLETED);duplicate.setErrorMessage(null);database.syncDao().update(duplicate);}
+            forceSyncNow();
+        },"expense-payment-retry").start();
+    }
+
     /** Sync Center uses the same reset path while retaining its pending/offline toast decisions. */
     public void retryPermissionFailuresAndSync(ExplicitSyncCallback callback) {
         retryPermissionFailuresAndSync(false, callback);

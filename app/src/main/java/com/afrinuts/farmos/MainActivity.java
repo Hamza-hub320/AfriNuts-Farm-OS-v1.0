@@ -2296,7 +2296,17 @@ public class MainActivity extends AppCompatActivity {
                     com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(MainActivity.this);
             java.util.List<com.afrinuts.farmos.data.local.entity.SyncEntity> pending = db.syncDao().getPendingSyncItems();
             java.util.List<String[]> receiptFailures = new java.util.ArrayList<>();
+            java.util.List<String[]> paymentFailures = new java.util.ArrayList<>();
             for (com.afrinuts.farmos.data.local.entity.SyncEntity item : pending) {
+                if ("expense_payment".equals(item.getEntityType()) && item.getErrorMessage() != null) {
+                    try {
+                        long farm=Long.parseLong(item.getFarmId());
+                        com.afrinuts.farmos.data.local.entity.ExpensePaymentEntity payment=db.expensePaymentDao().get(farm,item.getEntityStringId());
+                        com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity parent=payment==null?null:db.expenseRecordDao().get(farm,payment.expenseId);
+                        if(parent!=null){com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity category=db.expenseCategoryDao().get(farm,parent.categoryKey);paymentFailures.add(new String[]{parent.id,com.afrinuts.farmos.ui.finance.ExpensePolicy.label(parent.categoryKey,category)});}
+                    } catch(Exception ignored) { }
+                    continue;
+                }
                 if (!"expense_record".equals(item.getEntityType()) || item.getErrorMessage() == null
                         || !com.afrinuts.farmos.data.sync.ExpenseReceiptFailures.isReceiptFailure(item.getErrorMessage())) continue;
                 try {
@@ -2317,6 +2327,11 @@ public class MainActivity extends AppCompatActivity {
                             Toast.makeText(MainActivity.this, com.afrinuts.farmos.data.sync.ExpenseReceiptFailures.userMessage(failed[2], failed[1]), Toast.LENGTH_LONG).show();
                         }
                     }
+                } else if (!paymentFailures.isEmpty()) {
+                    String[] failed=paymentFailures.get(0);
+                    android.content.SharedPreferences prefs=getSharedPreferences("expense_payment_failure_toasts",MODE_PRIVATE);
+                    long now=System.currentTimeMillis(),last=prefs.getLong(failed[0],0);
+                    if(last==0||now-last>30000){prefs.edit().putLong(failed[0],now).apply();Toast.makeText(MainActivity.this,failed[1]+" payment could not sync yet — open the expense to retry",Toast.LENGTH_LONG).show();}
                 } else if (error != null && com.afrinuts.farmos.data.sync.ExpenseReceiptFailures.isReceiptFailure(error)) {
                     Toast.makeText(MainActivity.this, com.afrinuts.farmos.data.sync.ExpenseReceiptFailures.userMessage(error, "This expense"), Toast.LENGTH_LONG).show();
                 } else if (error != null && error.contains("expense_attachments/")) {
