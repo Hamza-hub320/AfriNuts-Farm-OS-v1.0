@@ -56,6 +56,18 @@ public final class ExpensePolicy {
     ));
     private ExpensePolicy(){}
     public static List<Category> categories(){return CATEGORIES;}
+    /** One display source for expense category names; keys remain keys in storage and policy. */
+    public static String label(String key){return label(key,null);}
+    public static String label(String key,ExpenseCategoryEntity stored){
+        if(stored!=null&&stored.name!=null&&!stored.name.trim().isEmpty())return stored.name.trim();
+        String wanted=key==null?"":key.trim();
+        if(!wanted.isEmpty())for(Category category:CATEGORIES)if(category.key.equalsIgnoreCase(wanted))return category.name;
+        if(wanted.isEmpty())return "Expense";
+        String words=wanted.replace('_',' ').replace('-',' ').toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+"," ").trim();
+        StringBuilder readable=new StringBuilder();boolean start=true;
+        for(int i=0;i<words.length();i++){char c=words.charAt(i);if(Character.isWhitespace(c)){start=true;readable.append(c);}else{readable.append(start?Character.toUpperCase(c):c);start=false;}}
+        return readable.toString();
+    }
     public static List<Category> forCapacity(String capacity){List<Category> out=new ArrayList<>();for(Category c:CATEGORIES)if(c.active&&(capacity.equals("CEO")||capacity.equals("CFO")||Arrays.asList(c.scopes).contains(capacity)))out.add(c);return out;}
     public static List<Category> forCapacity(com.afrinuts.farmos.data.local.database.AppDatabase db,long farm,String capacity){List<ExpenseCategoryEntity> stored=db.expenseCategoryDao().forFarm(farm);if(stored.isEmpty())return forCapacity(capacity);List<Category> out=new ArrayList<>();for(ExpenseCategoryEntity e:stored){if(!e.active)continue;List<String> scopes;try{scopes=new com.google.gson.Gson().fromJson(e.recorderScopesJson,new com.google.gson.reflect.TypeToken<List<String>>(){}.getType());}catch(Exception error){scopes=Collections.emptyList();}if("CEO".equals(capacity)||"CFO".equals(capacity)||scopes!=null&&scopes.contains(capacity)){Category c=new Category(e.key,e.name,e.accountCode,e.evidenceRequired,e.lotAllocatable,e.active,scopes==null?new String[0]:scopes.toArray(new String[0]));out.add(new Category(c.key,c.name,c.account,c.evidence,c.lot,c.active,e.autoApprovalEnabled,c.scopes));}}return out;}
     public static Settings settings(android.content.Context context,long farm){android.content.SharedPreferences p=context.getSharedPreferences("expense_policy_"+farm,android.content.Context.MODE_PRIVATE);Settings s=new Settings();s.receipt=p.getLong("receipt",s.receipt);s.supplier=p.getLong("supplier",s.supplier);s.auto=p.getLong("auto",s.auto);s.single=p.getLong("single",s.single);s.capital=p.getLong("capital",s.capital);return s;}

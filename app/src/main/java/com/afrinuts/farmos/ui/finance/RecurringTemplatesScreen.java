@@ -53,7 +53,7 @@ public final class RecurringTemplatesScreen {
         if (!isChiefOrOwner(h)) { refuseRecorder(h); return; }
         new Thread(() -> {
             List<Template> rows = new ArrayList<>(); boolean failed=false;
-            try { for (com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity entity : com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(h).recurringTemplateDao().forFarm(h.farm)) rows.add(fromEntity(entity)); }
+            try { com.afrinuts.farmos.data.local.database.AppDatabase db=com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(h); for (com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity entity : db.recurringTemplateDao().forFarm(h.farm)) rows.add(fromEntity(entity,db.expenseCategoryDao().get(h.farm,entity.categoryKey))); }
             catch (Exception error) { failed=true; }
             final boolean loadFailed=failed;
             h.runOnUiThread(() -> { if(h.isFinishing()||!h.recurringTemplatesOpen||h.recurringTemplateDetailOpen)return; if(loadFailed){LinearLayout root=h.content;root.removeAllViews();heading(h,root,"Recurring templates","Drafts, never auto-posted");root.addView(h.label("Could not load recurring templates on this device. Nothing was changed — go back and open this screen again.",14,MUTED,false),top(h,16));}else renderList(h,rows); });
@@ -115,7 +115,7 @@ public final class RecurringTemplatesScreen {
             com.afrinuts.farmos.data.local.database.AppDatabase db=com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(h);
             com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity row=db.recurringTemplateDao().get(h.farm,id);
             List<ExpenseRecordEntity> drafts=row==null?Collections.emptyList():db.expenseRecordDao().byRecurringTemplate(h.farm,id);
-            h.runOnUiThread(()->{if(h.isFinishing())return;if(row==null){h.recurringTemplateDetailOpen=false;h.render();android.widget.Toast.makeText(h,"That template is not on this device yet.",android.widget.Toast.LENGTH_LONG).show();return;}renderDetailLoaded(h,fromEntity(row),drafts);});
+            h.runOnUiThread(()->{if(h.isFinishing())return;if(row==null){h.recurringTemplateDetailOpen=false;h.render();android.widget.Toast.makeText(h,"That template is not on this device yet.",android.widget.Toast.LENGTH_LONG).show();return;}renderDetailLoaded(h,fromEntity(row,db.expenseCategoryDao().get(h.farm,row.categoryKey)),drafts);});
         },"recurring-template-detail-load").start();
     }
 
@@ -392,8 +392,8 @@ public final class RecurringTemplatesScreen {
         data.put("updatedByUid", row.updatedByUid); return data;
     }
 
-    private static Template fromEntity(com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity row) {
-        Template t = new Template(row.id); t.title = row.title; t.categoryKey = row.categoryKey; t.category = row.categoryKey;
+    private static Template fromEntity(com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity row,ExpenseCategoryEntity category) {
+        Template t = new Template(row.id); t.title = row.title; t.categoryKey = row.categoryKey; t.category = row.categoryKey; t.categoryLabel=ExpensePolicy.label(row.categoryKey,category);
         t.payee = row.payeeName; t.recorderCapacity = row.recorderCapacity; t.guide = row.guideAmount; t.guideNote = row.guideNote;
         t.frequency = row.frequency; t.firstDue = displayDate(LocalDate.parse(row.firstDueDate));
         LocalDate nextDue = RecurringDraftEngine.nextDueDate(row);
@@ -415,7 +415,7 @@ public final class RecurringTemplatesScreen {
     }
 
     static Template copyTemplate(Template source) {
-        Template copy=new Template(source.key);copy.title=source.title;copy.category=source.category;copy.categoryKey=source.categoryKey;copy.payee=source.payee;copy.recorderCapacity=source.recorderCapacity;copy.guide=source.guide;copy.frequency=source.frequency;copy.next=source.next;copy.nextDate=source.nextDate;copy.dueDay=source.dueDay;copy.firstDue=source.firstDue;copy.endDate=source.endDate;copy.guideNote=source.guideNote;copy.endedDate=source.endedDate;copy.authorisationRef=source.authorisationRef;copy.evidence=source.evidence;copy.sandy=source.sandy;copy.icon=source.icon;copy.status=source.status;copy.nextIso=source.nextIso;copy.nextMonth=source.nextMonth;copy.contract=source.contract;copy.allocation=source.allocation;copy.createdAt=source.createdAt;copy.createdByUid=source.createdByUid;copy.lastDraftDueDate=source.lastDraftDueDate;copy.history.addAll(source.history);return copy;
+        Template copy=new Template(source.key);copy.title=source.title;copy.category=source.category;copy.categoryKey=source.categoryKey;copy.categoryLabel=source.categoryLabel;copy.payee=source.payee;copy.recorderCapacity=source.recorderCapacity;copy.guide=source.guide;copy.frequency=source.frequency;copy.next=source.next;copy.nextDate=source.nextDate;copy.dueDay=source.dueDay;copy.firstDue=source.firstDue;copy.endDate=source.endDate;copy.guideNote=source.guideNote;copy.endedDate=source.endedDate;copy.authorisationRef=source.authorisationRef;copy.evidence=source.evidence;copy.sandy=source.sandy;copy.icon=source.icon;copy.status=source.status;copy.nextIso=source.nextIso;copy.nextMonth=source.nextMonth;copy.contract=source.contract;copy.allocation=source.allocation;copy.createdAt=source.createdAt;copy.createdByUid=source.createdByUid;copy.lastDraftDueDate=source.lastDraftDueDate;copy.history.addAll(source.history);return copy;
     }
 
     static List<String> categoryLabels(List<ExpenseCategoryEntity> categories, String selectedKey) {
@@ -695,7 +695,7 @@ public final class RecurringTemplatesScreen {
         labelsLp.leftMargin = h.dp(14);
         heroTop.addView(labels, labelsLp);
         labels.addView(h.label(t.title, 20, FinanceHubState.INK, true));
-        labels.addView(h.label(categoryName(t.category) + " · " + t.payee, 14, MUTED, false));
+        labels.addView(h.label(categoryName(t) + " · " + t.payee, 14, MUTED, false));
         LinearLayout pills = new LinearLayout(h);
         pills.setGravity(Gravity.LEFT);
         LinearLayout.LayoutParams pillsLp = top(h, 12);
@@ -737,7 +737,7 @@ public final class RecurringTemplatesScreen {
     private static void addDetails(FinanceHubActivity h, LinearLayout root, Template t) {
         LinearLayout card = surface(h, root, 12, 16);
         card.addView(h.label("Details", 18, FinanceHubState.INK, true));
-        detailRow(h, card, "Category", categoryName(t.category), true);
+        detailRow(h, card, "Category", categoryName(t), true);
         detailRow(h, card, "Payee", t.payee, true);
         detailRow(h, card, "Guide amount", com.afrinuts.farmos.utils.FinanceDisplay.money(t.guide) + " FCFA guide", true);
         detailRow(h, card, "Guide note", t.guideNote, true);
@@ -956,17 +956,7 @@ public final class RecurringTemplatesScreen {
         root.addView(pill, lp);
     }
 
-    private static String categoryName(String key) {
-        switch (key) {
-            case "SALARIES": return "Salaries";
-            case "PHONE_INTERNET": return "Phone & internet";
-            case "RENT": return "Rent";
-            case "SECURITY": return "Security";
-            case "UTILITIES": return "Utilities";
-            case "CASUAL_LABOUR": return "Casual labour";
-            default: return key;
-        }
-    }
+    private static String categoryName(Template template) { return template.categoryLabel==null||template.categoryLabel.trim().isEmpty()?ExpensePolicy.label(template.category):template.categoryLabel; }
 
     private static LinearLayout surface(FinanceHubActivity h, LinearLayout root, int topMargin, int padding) {
         LinearLayout card = new LinearLayout(h);
@@ -1043,7 +1033,7 @@ public final class RecurringTemplatesScreen {
 
     static final class Template {
         final String key;
-        String title, categoryKey, category, payee, recorderCapacity, frequency, nextDate, dueDay, firstDue, endDate, guideNote, authorisationRef, nextIso, nextMonth;
+        String title, categoryKey, category, categoryLabel, payee, recorderCapacity, frequency, nextDate, dueDay, firstDue, endDate, guideNote, authorisationRef, nextIso, nextMonth;
         String contract = "";
         String endedDate;
         long guide;
@@ -1055,7 +1045,7 @@ public final class RecurringTemplatesScreen {
         long createdAt;
         String createdByUid = "", lastDraftDueDate = "";
         Template(String key) {
-            this.key=key; this.title=""; this.categoryKey=""; this.category=""; this.payee=""; this.recorderCapacity="";
+            this.key=key; this.title=""; this.categoryKey=""; this.category=""; this.categoryLabel=""; this.payee=""; this.recorderCapacity="";
             this.guide=0; this.frequency="Monthly"; this.next=""; this.nextDate=""; this.dueDay=""; this.firstDue=""; this.endDate="None";
             this.guideNote=""; this.endedDate=""; this.authorisationRef=""; this.evidence=false; this.sandy=false;
             this.icon=com.afrinuts.farmos.R.drawable.ic_photo_expense; this.status="ACTIVE"; this.nextIso=""; this.nextMonth="";

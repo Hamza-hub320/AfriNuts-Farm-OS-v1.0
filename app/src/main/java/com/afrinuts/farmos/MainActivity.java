@@ -2306,8 +2306,7 @@ public class MainActivity extends AppCompatActivity {
                     if (expense == null) continue;
                     com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity category =
                             db.expenseCategoryDao().get(farm, expense.categoryKey);
-                    String name = category == null || category.name == null || category.name.trim().isEmpty()
-                            ? expense.categoryKey.replace('_', ' ').toLowerCase(java.util.Locale.ROOT) : category.name;
+                    String name = com.afrinuts.farmos.ui.finance.ExpensePolicy.label(expense.categoryKey,category);
                     receiptFailures.add(new String[]{expense.id, name, item.getErrorMessage()});
                 } catch (Exception ignored) { }
             }

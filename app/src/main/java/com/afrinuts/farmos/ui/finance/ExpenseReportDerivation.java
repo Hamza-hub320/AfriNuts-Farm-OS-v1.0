@@ -71,7 +71,7 @@ final class ExpenseReportDerivation {
         Map<String,Row> rows=new LinkedHashMap<>();
         for(ExpenseRecordEntity e:expenses){
             if(e.simulation){if(inPeriod(e.incurredDate,period)){out.simCount++;if("LOT".equalsIgnoreCase(e.allocationKind))out.simLotCount++;}continue;}
-            ExpenseCategoryEntity cat=cats.get(e.categoryKey);String name=cat==null?fallbackCategory(e):cat.name;
+            ExpenseCategoryEntity cat=cats.get(e.categoryKey);String name=ExpensePolicy.label(e.categoryKey,cat);
             String code=e.accountCode==null||e.accountCode.trim().isEmpty()?(cat==null?"":cat.accountCode):e.accountCode;
             Row row=new Row(e,name,code,paidByExpense.getOrDefault(e.id,0L),paidInPeriodByExpense.getOrDefault(e.id,0L));rows.put(e.id,row);
             if("APPROVED".equals(e.state)){
@@ -142,7 +142,6 @@ final class ExpenseReportDerivation {
     }
 
     private static boolean isOther(ExpenseRecordEntity e,Map<String,ExpenseCategoryEntity> cats){ExpenseCategoryEntity c=cats.get(e.categoryKey);return "OTHER".equalsIgnoreCase(e.categoryKey)||c!=null&&"other".equalsIgnoreCase(c.name.trim());}
-    private static String fallbackCategory(ExpenseRecordEntity e){String s=empty(e.categoryKey,"Expense").replace('_',' ').toLowerCase(Locale.ROOT);return Character.toUpperCase(s.charAt(0))+s.substring(1);}
     private static String allocationLabel(String kind){switch(kind){case "LOT":return "Lot";case "FARM_WIDE":return "Farm-wide";case "BLOCK":return "One block";case "SPLIT":return "Split";case "NONE":return "None";default:return kind.replace('_',' ');}}
     private static Summary summary(String key,String name){Summary s=new Summary();s.key=key;s.name=name;return s;}
     private static List<Summary> values(Map<String,Summary> map){return new ArrayList<>(map.values());}

@@ -31,7 +31,7 @@ final class RecordPaymentDialog {
         new Thread(()->{
             AppDatabase db=AppDatabase.getInstance(h);long paid=0;for(ExpensePaymentEntity p:db.expensePaymentDao().forExpense(h.farm,expense.id))paid+=p.amount;
             long outstanding=Math.max(0,expense.amountTtc-paid);
-            List<AccountEntity> accounts=db.accountingDao().accounts(h.farm);com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity category=db.expenseCategoryDao().get(h.farm,expense.categoryKey);String categoryName=category==null?expense.categoryKey:category.name;
+            List<AccountEntity> accounts=db.accountingDao().accounts(h.farm);com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity category=db.expenseCategoryDao().get(h.farm,expense.categoryKey);String categoryName=ExpensePolicy.label(expense.categoryKey,category);
             h.runOnUiThread(()->open(h,expense,outstanding,accounts,categoryName));
         }).start();
     }

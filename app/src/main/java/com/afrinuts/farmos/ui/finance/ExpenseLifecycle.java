@@ -46,7 +46,7 @@ final class ExpenseLifecycle {
 
     private static String categoryDisplayName(AppDatabase db,ExpenseRecordEntity row){
         com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity category=db.expenseCategoryDao().get(row.farmId,row.categoryKey);
-        return category==null||category.name==null||category.name.trim().isEmpty()?row.categoryKey:category.name;
+        return ExpensePolicy.label(row.categoryKey,category);
     }
     static void submit(Context context,long farm,ExpenseRecordEntity row,boolean automatic,Result callback){
         SessionManager session=new SessionManager(context);AppDatabase db=AppDatabase.getInstance(context);
@@ -223,7 +223,7 @@ final class ExpenseLifecycle {
     }
     private static void post(Context context,long farm,ExpenseRecordEntity e){
         AppDatabase db=AppDatabase.getInstance(context);if(db.accountingDao().bySource(farm,"EXPENSE:"+e.id)!=null)return;
-        ExpenseCategoryEntity category=db.expenseCategoryDao().get(farm,e.categoryKey);String name=category==null?e.categoryKey:category.name;
+        ExpenseCategoryEntity category=db.expenseCategoryDao().get(farm,e.categoryKey);String name=ExpensePolicy.label(e.categoryKey,category);
         AccountingCore.Entry entry=new AccountingCore.Entry();entry.journal="ACH";entry.date=LocalDate.parse(e.incurredDate).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();entry.sourceId="EXPENSE:"+e.id;entry.sourceKind="EXPENSE_APPROVAL";entry.simulation=e.simulation;entry.narration=name+" · "+e.payeeName+" · incurred "+e.incurredDate;
         if(e.amountHt>0){boolean capital="ASSET".equals(e.capitalTreatment);entry.lines.add(line(capital?"218":e.accountCode,capital?"Equipment / fixed asset":name,(capital?"Capitalised asset · ":"Expense · ")+e.categoryKey,e.amountHt,0,e.allocationLotRef,e.supplierId));}
         if(e.vatAmount>0)entry.lines.add(line("445","Recoverable VAT","VAT · accountant validation",e.vatAmount,0,"",e.supplierId));

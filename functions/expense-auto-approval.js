@@ -131,8 +131,8 @@ async function autoApproveExpense({db,bucket,farmId,expenseId,at=Date.now()}){
     const next=seqSnap.exists?Math.max(Number(seqSnap.data()?.next)||1,Number(String(reference).split('-').pop())+1):Number(String(reference).split('-').pop())+1;
     tx.set(expenseSequence,{next},{merge:true});
     const history=Array.isArray(current.history)?current.history.slice():[];
-    history.push({id:uuidFor(`${farmId}:EXPENSE_RECEIPT_VERIFIED:${expenseId}`),type:'RECEIPT_UPLOADED',uid:'system:storage-verification',capacity:'SYSTEM',at:writesAt,text:'Receipt upload verified',reason:'',changes:{receipt:paths.join(', ')}});
-    history.push({id:uuidFor(`${farmId}:EXPENSE_AUTO_APPROVED:${expenseId}`),type:'AUTO_APPROVED',uid:'system:auto-approval',capacity:'SYSTEM',at:writesAt,text:'Expense auto-approved with receipt',reason:'Auto-approved up to 50,000 FCFA with receipt',changes:{route:'AUTO',amount:String(total)}});
+    history.push({id:uuidFor(`${farmId}:EXPENSE_RECEIPT_VERIFIED:${expenseId}`),type:'RECEIPT_UPLOADED',uid:'system:storage-verification',capacity:'SYSTEM',at:writesAt,text:'Receipt upload verified',reason:''});
+    history.push({id:uuidFor(`${farmId}:EXPENSE_AUTO_APPROVED:${expenseId}`),type:'AUTO_APPROVED',uid:'system:auto-approval',capacity:'SYSTEM',at:writesAt,text:'Expense auto-approved with receipt',reason:'Auto-approved up to 50,000 FCFA with receipt',changes:{amount:String(total)}});
     tx.update(recordRef,{state:'APPROVED',reference,autoApproved:true,autoReviewReviewedAt:0,autoReviewReviewedBy:'',journalEntryId:expenseJournalId,approvals:approvalEvents,history,updatedAt:writesAt});
     return true;
   });

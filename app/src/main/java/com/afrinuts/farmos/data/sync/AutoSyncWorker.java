@@ -1498,7 +1498,7 @@ public class AutoSyncWorker extends Worker {
     }
 
     private String receiptExpenseName(SyncEntity item){
-        try{ExpenseRecordEntity e=database.expenseRecordDao().get(Long.parseLong(item.getFarmId()),item.getEntityStringId());if(e==null)return "This expense";com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity category=database.expenseCategoryDao().get(e.farmId,e.categoryKey);return category==null||category.name==null||category.name.trim().isEmpty()?e.categoryKey:category.name;}
+        try{ExpenseRecordEntity e=database.expenseRecordDao().get(Long.parseLong(item.getFarmId()),item.getEntityStringId());if(e==null)return "This expense";com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity category=database.expenseCategoryDao().get(e.farmId,e.categoryKey);return com.afrinuts.farmos.ui.finance.ExpensePolicy.label(e.categoryKey,category);}
         catch(Exception ignored){return "This expense";}
     }
 

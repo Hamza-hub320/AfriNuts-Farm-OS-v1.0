@@ -244,7 +244,7 @@ public class SyncCenterActivity extends BaseActivity {
                 if (value != null) {
                     com.afrinuts.farmos.data.local.entity.ExpenseCategoryEntity category =
                             database.expenseCategoryDao().get(value.farmId, value.categoryKey);
-                    String name = category == null || TextUtils.isEmpty(category.name) ? value.categoryKey : category.name;
+                    String name = com.afrinuts.farmos.ui.finance.ExpensePolicy.label(value.categoryKey,category);
                     return name + " receipt";
                 }
             }
