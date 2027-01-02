@@ -400,6 +400,7 @@ public abstract class SaleDetailScreen extends FinanceAuditScreen {
                 if(detailDialog!=dialog)return;
                 detailDialog=null;
                 clearDetailState();
+                if(suppressDetailOriginReturn){suppressDetailOriginReturn=false;detailOriginTab="";return;}
                 returnToDetailOrigin();
             });
             dialog.show();
@@ -649,6 +650,8 @@ public abstract class SaleDetailScreen extends FinanceAuditScreen {
     protected void closeDetail(){
         if(detailDialog!=null){Dialog current=detailDialog;current.dismiss();return;}
         if(detailPane!=null){detailPane.removeAllViews();detailPane.setVisibility(View.GONE);}
-        clearDetailState();returnToDetailOrigin();
+        clearDetailState();
+        if(suppressDetailOriginReturn){suppressDetailOriginReturn=false;detailOriginTab="";return;}
+        returnToDetailOrigin();
     }
 }

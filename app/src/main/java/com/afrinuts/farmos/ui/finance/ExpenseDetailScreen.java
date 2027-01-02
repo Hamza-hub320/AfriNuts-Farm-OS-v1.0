@@ -124,14 +124,14 @@ public final class ExpenseDetailScreen {
         form.addView(spaced(h,details));
 
         if(chief){LinearLayout journal=detailCard(h,Color.WHITE);LinearLayout journalHeader=new LinearLayout(h);journalHeader.setGravity(Gravity.CENTER_VERTICAL);journalHeader.addView(section(h,"Journal"),new LinearLayout.LayoutParams(0,-2,1));
-        boolean posted=!empty(e.journalEntryId,"").isEmpty();if(chief&&posted){TextView open=h.label("Open entry",14,FinanceHubState.GREEN,true);journalHeader.addView(open);open.setOnClickListener(v->openJournal(h,e.journalEntryId));}
+        boolean posted=!empty(e.journalEntryId,"").isEmpty();if(chief&&posted){TextView open=h.label("Open entry",14,FinanceHubState.GREEN,true);journalHeader.addView(open);open.setOnClickListener(v->openJournal(h,e.id,e.journalEntryId));}
         journal.addView(journalHeader);
         String account=empty(e.accountCode,"category account");
         addJournalRow(h,journal,posted?"ACH · posted":"On approval — not posted yet","Dr "+account+" / Cr 401 Fournisseurs",FinanceDisplay.money(e.amountTtc),posted);
         long paymentJournalAmount=paid;
         addJournalRow(h,journal,"On payment","Dr 401 Fournisseurs / Cr 521 Banques",paymentJournalAmount>0?FinanceDisplay.money(paymentJournalAmount):"not yet",paymentJournalAmount>0&&payments.stream().anyMatch(p->!p.simulation&&!p.journalEntryId.isEmpty()));
-        for(ExpensePaymentEntity payment:payments)if(chief&&!payment.simulation&&!payment.journalEntryId.isEmpty())addLinkedRow(h,journal,"Payment entry · "+empty(paymentJournalNumbers.get(payment.journalEntryId),"Payment entry"),payment.journalEntryId,()->openJournal(h,payment.journalEntryId));
-        for(com.afrinuts.farmos.data.local.entity.JournalEntryEntity reversal:reversalEntries)if(chief)addLinkedRow(h,journal,"Mirror entry · "+reversal.number,reversal.id,()->openJournal(h,reversal.id));
+        for(ExpensePaymentEntity payment:payments)if(chief&&!payment.simulation&&!payment.journalEntryId.isEmpty())addLinkedRow(h,journal,"Payment entry · "+empty(paymentJournalNumbers.get(payment.journalEntryId),"Payment entry"),payment.journalEntryId,()->openJournal(h,e.id,payment.journalEntryId));
+        for(com.afrinuts.farmos.data.local.entity.JournalEntryEntity reversal:reversalEntries)if(chief)addLinkedRow(h,journal,"Mirror entry · "+reversal.number,reversal.id,()->openJournal(h,e.id,reversal.id));
         form.addView(spaced(h,journal));}
 
         if(e.simulation){LinearLayout simNote=detailCard(h,FinanceHubState.AMBER);addDetailRow(h,simNote,"SIM expense",chief?"Its journal is SIM-tagged and excluded from the books, lot margin and every total.":"SIM expense — excluded from the books, lot margin and every total.");form.addView(spaced(h,simNote));}
@@ -308,7 +308,21 @@ public final class ExpenseDetailScreen {
         new Thread(()->{try{File file=local.isEmpty()?new File(h.getCacheDir(),"expense-"+e.id+"-"+name):new File(local);if(!file.exists()){if(path.isEmpty())throw new java.io.IOException("Receipt path unavailable");com.google.android.gms.tasks.Tasks.await(com.google.firebase.storage.FirebaseStorage.getInstance().getReference().child(path).getFile(file),60,java.util.concurrent.TimeUnit.SECONDS);}Uri uri=FileProvider.getUriForFile(h,h.getPackageName()+".fileprovider",file);String mime=name.toLowerCase(Locale.ROOT).endsWith(".pdf")?"application/pdf":"image/*";h.runOnUiThread(()->{try{h.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(Exception ex){Toast.makeText(h,"No receipt viewer is available on this device.",Toast.LENGTH_LONG).show();}});}catch(Exception error){android.util.Log.w("ExpenseDetail","Receipt open failed for expense "+e.id,error);h.runOnUiThread(()->Toast.makeText(h,"The receipt could not be opened. Try again when it is online.",Toast.LENGTH_LONG).show());}},"expense-receipt-open").start();
     }
 
-    private static void openJournal(FinanceHubActivity h,String entryId){if(entryId==null||entryId.isEmpty())return;androidx.fragment.app.Fragment form=h.getSupportFragmentManager().findFragmentByTag("finance-form");if(form instanceof FinanceUi.FinanceFormDialog)((FinanceUi.FinanceFormDialog)form).dismiss();h.selectedEntryId=entryId;h.accountingRoute="ENTRY";h.closeDetail();for(int i=0;i<h.keys.length;i++)if("ACCOUNTING".equals(h.keys[i])){h.tabs.getTabAt(i).select();return;}Toast.makeText(h,"Accounting entry is not available for this role.",Toast.LENGTH_LONG).show();}
+    private static void openJournal(FinanceHubActivity h,String expenseId,String entryId){
+        if(entryId==null||entryId.isEmpty())return;
+        int accountingIndex=-1;
+        if(h.keys!=null)for(int i=0;i<h.keys.length;i++)if("ACCOUNTING".equals(h.keys[i])){accountingIndex=i;break;}
+        if(accountingIndex<0){Toast.makeText(h,"Accounting entry is not available for this role.",Toast.LENGTH_LONG).show();return;}
+        androidx.fragment.app.Fragment form=h.getSupportFragmentManager().findFragmentByTag("finance-form");
+        if(form instanceof FinanceUi.FinanceFormDialog)((FinanceUi.FinanceFormDialog)form).dismiss();
+        h.expenseJournalOriginId=expenseId;
+        h.expenseJournalOriginScrollY=h.detailOriginScrollY;
+        h.selectedEntryId=entryId;
+        h.accountingRoute="ENTRY";
+        h.suppressDetailOriginReturn=true;
+        h.closeDetail();
+        if(h.tabs.getSelectedTabPosition()==accountingIndex)h.render();else h.tabs.getTabAt(accountingIndex).select();
+    }
 
     private static LinearLayout detailCard(FinanceHubActivity h,int color){LinearLayout card=new LinearLayout(h);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(h.dp(14),h.dp(12),h.dp(14),h.dp(12));android.graphics.drawable.GradientDrawable bg=h.bg(color,18);bg.setStroke(h.dp(1),0xffe9e1cf);card.setBackground(bg);return card;}
     private static LinearLayout spaced(FinanceHubActivity h,View view){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=h.dp(9);view.setLayoutParams(p);return (LinearLayout)view;}

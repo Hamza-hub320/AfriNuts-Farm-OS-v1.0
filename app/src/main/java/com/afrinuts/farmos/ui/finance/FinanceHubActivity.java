@@ -20,6 +20,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.afrinuts.farmos.data.remote.PortalApiClient;
 import com.afrinuts.farmos.data.local.database.AppDatabase;
 import com.afrinuts.farmos.data.local.entity.QualityBatchEntity;
+import com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity;
 import com.afrinuts.farmos.utils.*;
 import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
@@ -374,7 +375,33 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
         return R.layout.finance_screen_accounting_home;
     }
 
-    @Override public void onBackPressed(){if(expenseReportsOpen&&ExpenseReportsScreen.onBack(this))return;super.onBackPressed();}
+    @Override public void onBackPressed(){if("ENTRY".equals(accountingRoute)&&returnFromExpenseJournal())return;if(expenseReportsOpen&&ExpenseReportsScreen.onBack(this))return;super.onBackPressed();}
+
+    protected boolean returnFromExpenseJournal(){
+        String expenseId=expenseJournalOriginId;
+        if(expenseId==null||expenseId.isEmpty())return false;
+        int restoreY=expenseJournalOriginScrollY;
+        expenseJournalOriginId="";
+        expenseJournalOriginScrollY=0;
+        selectedEntryId="";
+        accountingRoute="HOME";
+        new Thread(()->{
+            ExpenseRecordEntity expense;
+            try{expense=AppDatabase.getInstance(this).expenseRecordDao().get(farm,expenseId);}catch(Exception ignored){expense=null;}
+            ExpenseRecordEntity result=expense;
+            runOnUiThread(()->{
+                if(isFinishing())return;
+                if(result==null){Toast.makeText(this,"The originating expense is not available on this device.",Toast.LENGTH_LONG).show();return;}
+                int expensesIndex=-1;
+                if(keys!=null)for(int i=0;i<keys.length;i++)if("EXPENSES".equals(keys[i])){expensesIndex=i;break;}
+                if(expensesIndex<0){Toast.makeText(this,"Expenses are not available for this role.",Toast.LENGTH_LONG).show();return;}
+                if(tabs.getSelectedTabPosition()==expensesIndex)render();else tabs.getTabAt(expensesIndex).select();
+                if(financeScroll!=null)financeScroll.post(()->financeScroll.scrollTo(0,restoreY));
+                ExpenseDetailScreen.show(this,result,null);
+            });
+        },"expense-journal-return").start();
+        return true;
+    }
 
     protected void accountingScreen(){
         if(!chief()){content.addView(label("Accounting is available to the Owner, CEO and CFO.",15,MUTED,false));return;}
