@@ -14,12 +14,19 @@ public final class ExpenseRecordReconciler {
 
     public static boolean serverAdvanced(ExpenseRecordEntity local, ExpenseRecordEntity remote) {
         if (local == null || remote == null || local.state.equals(remote.state)) return false;
+        if ("SUBMITTED".equals(local.state) && "RETURNED".equals(remote.state)
+                && local.submittedAt > remote.updatedAt && hasNewerResubmit(local.historyJson, remote.updatedAt)) return false;
         String from = local.state, to = remote.state;
         if ("DRAFT".equals(from)) return "SUBMITTED".equals(to) || "RETURNED".equals(to) || "REJECTED".equals(to) || "APPROVED".equals(to) || "PAID".equals(to) || "REVERSED".equals(to) || "DISCARDED".equals(to);
         if ("SUBMITTED".equals(from)) return "APPROVED".equals(to) || "PAID".equals(to) || "RETURNED".equals(to) || "REJECTED".equals(to) || "REVERSED".equals(to);
         if ("RETURNED".equals(from)) return "SUBMITTED".equals(to) || "REJECTED".equals(to) || "APPROVED".equals(to) || "PAID".equals(to) || "REVERSED".equals(to);
         if ("APPROVED".equals(from)) return "PAID".equals(to) || "REVERSED".equals(to);
         return "PAID".equals(from) && "REVERSED".equals(to);
+    }
+
+    private static boolean hasNewerResubmit(String historyJson,long timestamp){
+        for(JsonElement item:array(historyJson)){if(!item.isJsonObject())continue;JsonObject row=item.getAsJsonObject();String type=ExpenseAttachmentPaths.string(row,"type");if(!"RESUBMITTED".equals(type))continue;try{if(row.has("at")&&row.get("at").getAsLong()>timestamp)return true;}catch(RuntimeException ignored){}}
+        return false;
     }
 
     public static ExpenseRecordEntity adopt(ExpenseRecordEntity local, ExpenseRecordEntity remote) {

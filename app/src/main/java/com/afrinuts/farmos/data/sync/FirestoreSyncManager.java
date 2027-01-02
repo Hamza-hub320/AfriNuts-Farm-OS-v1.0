@@ -189,7 +189,7 @@ public class FirestoreSyncManager {
             listenToExpenseRecords(financeChief, currentUserUid);
             listenToExpenseCategories();
             listenToRecurringTemplates(financeChief, capacity);
-            if (financeChief) listenToExpensePayments();
+            listenToExpensePayments(financeChief,currentUserUid);
             if (!financeChief) requeueUnsyncedExpenseRecords(currentUserUid);
         }
         String supervisorArea = com.afrinuts.farmos.utils.AccessMap.supervisorArea(role, businessRoles);
@@ -296,6 +296,7 @@ public class FirestoreSyncManager {
                 try {
                     if(row==null||row.id==null||row.id.trim().isEmpty()||row.farmId!=localFarm){Log.e(TAG,"Retaining expense_payment row with corrupt identity; purge refused");continue;}
                     if(currentUserUid!=null&&currentUserUid.equals(row.recordedByUid))continue;
+                    ExpenseRecordEntity parent=database.expenseRecordDao().get(localFarm,row.expenseId);if(parent!=null&&currentUserUid!=null&&currentUserUid.equals(parent.recorderUid))continue;
                     java.util.List<com.afrinuts.farmos.data.local.entity.SyncEntity> queue=database.syncDao().getByStringEntity("expense_payment",row.id);
                     if(!ExpenseCachePurgePolicy.mayPurge(row.synced,queue)){Log.w(TAG,"Retaining expense_payment "+row.id+"; "+ExpenseCachePurgePolicy.retentionReason(row.synced,queue));continue;}
                     database.expensePaymentDao().deleteById(localFarm,row.id);
@@ -488,8 +489,8 @@ public class FirestoreSyncManager {
         });
     }
 
-    private void listenToExpensePayments(){
-        final long farm=expenseFarmId();expensePaymentsListener=db.collection(COLLECTION_FARMS).document(farmId).collection("expense_payments").addSnapshotListener((snapshots,error)->{
+    private void listenToExpensePayments(boolean chief,String uid){
+        final long farm=expenseFarmId();Query payments=db.collection(COLLECTION_FARMS).document(farmId).collection("expense_payments");if(!chief)payments=payments.whereEqualTo("expenseRecorderUid",uid);expensePaymentsListener=payments.addSnapshotListener((snapshots,error)->{
             if(error!=null){Log.e(TAG,"Expense-payment listener failed",error);return;}if(snapshots==null)return;
             executor.execute(()->{boolean changed=false;for(DocumentChange dc:snapshots.getDocumentChanges()){DocumentSnapshot doc=dc.getDocument();if(dc.getType()==DocumentChange.Type.REMOVED){Log.w(TAG,"Ignoring REMOVED expense_payment event: "+doc.getId());continue;}ExpensePaymentEntity remote=ExpenseFirestoreMapper.payment(doc,farm);if(remote==null)continue;ExpensePaymentEntity local=database.expensePaymentDao().get(farm,remote.id);if(local==null){database.expensePaymentDao().save(remote);changed=true;}else if(remote.updatedAt>local.updatedAt||(!remote.reversalOfId.isEmpty()&&local.reversalOfId.isEmpty())||!remote.kind.equals(local.kind)){database.expensePaymentDao().save(remote);completeExpenseSyncRows("expense_payment",remote.id);changed=true;}}if(changed)ExpensesScreen.refreshVisible(farm);});
         });

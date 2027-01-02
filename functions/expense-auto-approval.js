@@ -11,6 +11,7 @@ function eligible(row){
   const category=String(row?.categoryKey||'').toUpperCase();
   return row?.state==='SUBMITTED'&&hasSubmissionMarker(row)&&Number.isInteger(row.amountTtc)
     &&row.amountTtc>0&&row.amountTtc<=policy(row).auto&&!row.noReceiptDeclared&&!recurringEvidenceRequired(row)
+    &&!String(row?.correctionOfId||'').trim()
     &&category!=='OTHER'&&!category.includes('FOUNDER')&&!category.includes('REIMBURSE');
 }
 function uuidFor(name){
@@ -37,6 +38,7 @@ function refusalReason(row){
   if(!row)return 'record_missing';
   if(row.state!=='SUBMITTED')return `state_${String(row.state||'unknown').toLowerCase()}`;
   if(!hasSubmissionMarker(row))return 'pre_marker_submission';
+  if(String(row.correctionOfId||'').trim())return 'corrected_rejected_expense';
   if(!Number.isInteger(row.amountTtc)||row.amountTtc<=0)return 'invalid_amount';
   if(row.amountTtc>policy(row).auto)return 'above_auto_limit';
   if(row.noReceiptDeclared)return 'no_receipt_declared';
@@ -49,6 +51,7 @@ function refusalReason(row){
 function route(row,receiptVerified){
   const category=String(row?.categoryKey||'').toUpperCase();
   if(Number(row?.amountTtc)>policy(row).single)return 'DUAL';
+  if(String(row?.correctionOfId||'').trim())return 'SINGLE';
   if(category==='OTHER'||category.includes('FOUNDER')||category.includes('REIMBURSE'))return 'EXCLUDED_CATEGORY';
   if(row?.noReceiptDeclared||!Array.isArray(row?.attachmentRefs)||row.attachmentRefs.length===0)return 'NO_RECEIPT';
   if(recurringEvidenceRequired(row))return 'SINGLE';

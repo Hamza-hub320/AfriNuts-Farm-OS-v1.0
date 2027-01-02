@@ -75,6 +75,7 @@ public class FinanceHubActivity extends FinanceOverviewScreen {
                         if(required instanceof TextView){((TextView)required).setText("ATTACHED");((TextView)required).setTextColor(FinanceHubState.MUTED);}
                         else {View optional=parent.findViewWithTag("attachment_optional");if(optional!=null)optional.setVisibility(View.GONE);}
                     }
+                    androidx.fragment.app.Fragment active=getSupportFragmentManager().findFragmentByTag("finance-form");if(active instanceof FinanceUi.FinanceFormDialog){FinanceUi.FinanceFormDialog dialog=(FinanceUi.FinanceFormDialog)active;if(dialog.form!=null){View route=dialog.form.findViewById(R.id.expense_route_refresh);Object refresh=route==null?null:route.getTag(R.id.expense_route_refresh);if(refresh instanceof Runnable)((Runnable)refresh).run();dialog.refreshActions();}}
                 }});
             } catch(Exception e) {runOnUiThread(()->Toast.makeText(this,"Could not attach file",Toast.LENGTH_LONG).show());}
         }).start();

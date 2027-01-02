@@ -77,11 +77,14 @@ public final class RecurringDraftEngine {
                 AppDatabase db = AppDatabase.getInstance(h);
                 RecurringTemplateEntity current = db.recurringTemplateDao().get(h.farm, template.id);
                 if (current == null) { message(h, "This template is not synced on this device yet."); return; }
+                ExpenseCategoryEntity category=db.expenseCategoryDao().get(h.farm,current.categoryKey);
+                if(category==null){message(h,"The category for this template is unavailable on this device. Sync Categories & thresholds, then try again.");return;}
+                if(!RecurringRecorderRoles.isChief(current.recorderCapacity)&&!RecurringRecorderRoles.forCategory(category).contains(current.recorderCapacity)){message(h,"The "+RecurringRecorderRoles.label(current.recorderCapacity)+" role is no longer in scope for "+category.name+". A chief must edit the template or widen the category scope.");return;}
                 LocalDate due = dueDate(current, LocalDate.now());
                 if (due == null && dueOnly) { message(h, "There is no due draft for this template yet."); return; }
                 if (due == null) due = LocalDate.now();
                 ExpenseRecordEntity draft = createOnServer(h, current, due, session.getUserUid(), dueOnly);
-                if (draft == null) { message(h, "This due draft was already opened by its recorder."); return; }
+                if (draft == null) { message(h, "A draft for this due date already exists, or the template changed on the server. Refresh and try again; ask a chief if the template needs updating."); return; }
                 db.expenseRecordDao().save(draft);
                 db.recurringTemplateDao().save(current);
                 h.runOnUiThread(() -> {
@@ -91,7 +94,7 @@ public final class RecurringDraftEngine {
                 });
             } catch (Exception error) {
                 android.util.Log.w("RecurringDraftEngine", "Could not create recurring expense draft", error);
-                message(h, "Could not open the draft. Nothing was changed — check the connection and try again.");
+                String detail=String.valueOf(error.getMessage()==null?"":error.getMessage()).toLowerCase(java.util.Locale.ROOT);message(h,detail.contains("permission_denied")||detail.contains("permission denied")?"The server refused to open this due draft. Check the template recorder and category scope, then ask a chief to update it.":"Could not open the due draft because sync did not finish. Nothing was changed — check the connection and retry.");
             }
         }, "recurring-draft-create").start();
     }

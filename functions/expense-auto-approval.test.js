@@ -13,6 +13,13 @@ test('auto approval requires a fresh submission marker and the receipt-backed am
   assert.equal(eligible(row({categoryKey:'FOUNDER_REIMBURSEMENT'})),false);
 });
 
+test('a corrected copy of a rejected expense waits for one chief and cannot auto approve',()=>{
+  const corrected=row({correctionOfId:'rejected-original'});
+  assert.equal(eligible(corrected),false);
+  assert.equal(route(corrected,true),'SINGLE');
+  assert.equal(refusalReason(corrected),'corrected_rejected_expense');
+});
+
 test('approval route boundary classification is stable',()=>{
   const receipt=true;
   assert.equal(route(row({amountTtc:50000}),receipt),'AUTO');

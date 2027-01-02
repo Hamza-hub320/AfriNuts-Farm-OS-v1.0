@@ -40,7 +40,7 @@ public final class ExpenseFirestoreMapper {
     public static ExpensePaymentEntity payment(DocumentSnapshot doc, long farmFallback) {
         Map<String,Object> d = doc.getData(); if (d == null) return null;
         ExpensePaymentEntity e = new ExpensePaymentEntity();
-        e.id=string(d,"id",doc.getId()); e.farmId=number(d,"farmId",farmFallback); e.expenseId=string(d,"expenseId",""); e.supplierId=string(d,"supplierId",""); e.payeeName=string(d,"payeeName","");
+        e.id=string(d,"id",doc.getId()); e.farmId=number(d,"farmId",farmFallback); e.expenseId=string(d,"expenseId",""); e.expenseRecorderUid=string(d,"expenseRecorderUid",""); e.supplierId=string(d,"supplierId",""); e.payeeName=string(d,"payeeName","");
         e.kind=string(d,"kind","EXPENSE_PAYMENT"); e.amount=number(d,"amount",0); e.method=string(d,"method","BANK"); e.accountCode=string(d,"accountCode","521"); e.reference=string(d,"reference",""); e.valueDate=string(d,"valueDate","");
         e.attachmentRefsJson=jsonArrayWithoutLocalPaths(d.get("attachmentRefs")); e.recordedByUid=string(d,"recordedByUid",""); e.recordedByCapacity=string(d,"recordedByCapacity",""); e.journalEntryId=string(d,"journalEntryId",""); e.reversalOfId=string(d,"reversalOfId",""); e.simulation=bool(d,"simulation",false); e.createdAt=number(d,"createdAt",0); e.updatedAt=number(d,"updatedAt",0); e.synced=true;
         return e;

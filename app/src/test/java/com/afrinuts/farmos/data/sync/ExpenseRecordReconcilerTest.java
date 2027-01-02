@@ -22,6 +22,12 @@ public class ExpenseRecordReconcilerTest {
         assertFalse(ExpenseRecordReconciler.serverAdvanced(record("SUBMITTED", 10, "[]"), record("SUBMITTED", 11, "[]")));
     }
 
+    @Test public void staleReturnDoesNotOverwriteLocalResubmission(){
+        ExpenseRecordEntity local=record("SUBMITTED",300,"[{\"id\":\"returned\",\"type\":\"RETURNED\",\"at\":100},{\"id\":\"resubmit\",\"type\":\"RESUBMITTED\",\"at\":300}]");local.submittedAt=300;
+        ExpenseRecordEntity remote=record("RETURNED",200,"[{\"id\":\"returned\",\"type\":\"RETURNED\",\"at\":100}]");
+        assertFalse(ExpenseRecordReconciler.serverAdvanced(local,remote));
+    }
+
     @Test public void adoptionUnionsHistoryAndKeepsLocalPathForSameReceipt() {
         ExpenseRecordEntity local = record("SUBMITTED", 20, "[{\"id\":\"local-receipt\",\"type\":\"RECEIPT_ATTACHED\"}]");
         local.attachmentRefsJson = "[{\"storageId\":\"same-id\",\"name\":\"receipt.pdf\",\"localPath\":\"/device/receipt.pdf\"}]";

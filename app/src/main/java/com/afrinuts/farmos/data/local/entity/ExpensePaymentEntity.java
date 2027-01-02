@@ -14,6 +14,7 @@ public class ExpensePaymentEntity {
     @PrimaryKey @NonNull public String id = "";
     public long farmId;
     @NonNull public String expenseId = "";
+    @androidx.room.Ignore @NonNull public String expenseRecorderUid = "";
     @NonNull public String supplierId = "";
     @NonNull public String payeeName = "";
     @NonNull public String kind = "EXPENSE_PAYMENT";

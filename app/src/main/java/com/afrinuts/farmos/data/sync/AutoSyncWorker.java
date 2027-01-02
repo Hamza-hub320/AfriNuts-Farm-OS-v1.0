@@ -94,6 +94,7 @@ public class AutoSyncWorker extends Worker {
 
         try {
             recoverStagePermissionFailuresOnce();
+            recoverExpensePaymentPermissionFailuresOnce();
             java.util.Set<Long> recovered = recoverJourneyPermissionFailures();
             // Get all pending sync items
             List<SyncEntity> pendingItems = database.syncDao().getPendingSyncItems();
@@ -276,6 +277,22 @@ public class AutoSyncWorker extends Worker {
         return recovered;
     }
 
+    private void recoverExpensePaymentPermissionFailuresOnce(){
+        com.afrinuts.farmos.utils.SessionManager session=new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
+        String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());
+        if(!"CEO".equals(capacity)&&!"CFO".equals(capacity))return;
+        com.google.firebase.auth.FirebaseUser user=com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
+        if(user==null||!user.getUid().equals(session.getUserUid()))return;
+        android.content.SharedPreferences prefs=getApplicationContext().getSharedPreferences("expense_payment_permission_recovery",Context.MODE_PRIVATE);
+        String prefix="fix137_"+farmId+"_"+user.getUid()+"_";
+        for(SyncEntity item:database.syncDao().getPendingSyncItems()){
+            if(!farmId.equals(item.getFarmId())||!"expense_payment".equals(item.getEntityType())||item.getStatus()!=SyncEntity.SyncStatus.FAILED
+                    ||item.getAction()==SyncEntity.SyncAction.DELETE||!SyncPermissionPolicy.isPermissionMessage(item.getErrorMessage())||prefs.getBoolean(prefix+item.getId(),false))continue;
+            item.setStatus(SyncEntity.SyncStatus.PENDING);item.setErrorMessage(null);item.setAttemptCount(0);database.syncDao().update(item);
+            prefs.edit().putBoolean(prefix+item.getId(),true).apply();Log.i(TAG,"Fix 137 requeued one previously denied payment upload id="+item.getEntityStringId());
+        }
+    }
+
     private void logJourneyRecovery(SyncEntity item,boolean uploaded) {
         com.afrinuts.farmos.utils.SessionManager session=new com.afrinuts.farmos.utils.SessionManager(getApplicationContext());
         com.google.firebase.auth.FirebaseUser user=com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
@@ -399,6 +416,9 @@ public class AutoSyncWorker extends Worker {
                     break;
                 case "expense_record":
                     syncExpenseRecord(syncItem);
+                    break;
+                case "expense_withdraw":
+                    syncWithdrawnExpenseRecord(syncItem);
                     break;
                 case "expense_payment":
                     syncExpensePayment(syncItem);
@@ -1434,6 +1454,41 @@ public class AutoSyncWorker extends Worker {
         }
     }
 
+    /** A queued withdraw changes only lifecycle fields and never makes the local row look withdrawn early. */
+    private void syncWithdrawnExpenseRecord(SyncEntity item)throws Exception{
+        long farm=Long.parseLong(item.getFarmId());
+        ExpenseRecordEntity local=database.expenseRecordDao().get(farm,item.getEntityStringId());
+        if(local==null)throw new IllegalStateException("This expense can no longer be withdrawn — reload its status and try again.");
+        String uid=new com.afrinuts.farmos.utils.SessionManager(getApplicationContext()).getUserUid();
+        String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(new com.afrinuts.farmos.utils.SessionManager(getApplicationContext()).getUserRole(),new com.afrinuts.farmos.utils.SessionManager(getApplicationContext()).getBusinessRoles());
+        com.google.firebase.firestore.DocumentReference ref=FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(item.getFarmId()).collection("expense_records").document(local.id);
+        long at=System.currentTimeMillis();String eventId="withdraw-queue-"+item.getId();
+        try{
+            com.google.android.gms.tasks.Tasks.await(FirebaseFirestore.getInstance().runTransaction(tx->{
+                com.google.firebase.firestore.DocumentSnapshot remote=tx.get(ref);
+                if(!remote.exists())throw new IllegalStateException("This expense can no longer be withdrawn — a chief has already acted on it.");
+                if("DRAFT".equals(remote.getString("state"))){
+                    Object history=remote.get("history");if(history instanceof java.util.List)for(Object raw:(java.util.List<?>)history)if(raw instanceof java.util.Map&&eventId.equals(((java.util.Map<?,?>)raw).get("id")))return true;
+                }
+                Object approvals=remote.get("approvals");String journal=remote.getString("journalEntryId");
+                if(!"SUBMITTED".equals(remote.getString("state"))||!uid.equals(remote.getString("recorderUid"))||Boolean.TRUE.equals(remote.getBoolean("autoApproved"))
+                        ||journal!=null&&!journal.trim().isEmpty()||!(approvals instanceof java.util.List)||!((java.util.List<?>)approvals).isEmpty())
+                    throw new IllegalStateException("This expense can no longer be withdrawn — a chief has already acted on it.");
+                java.util.List<java.util.Map<String,Object>> history=new java.util.ArrayList<>();Object old=remote.get("history");if(old instanceof java.util.List)for(Object raw:(java.util.List<?>)old)if(raw instanceof java.util.Map)history.add(new java.util.HashMap<>((java.util.Map<String,Object>)raw));
+                java.util.Map<String,Object> event=new java.util.HashMap<>();event.put("id",eventId);event.put("type","WITHDRAWN");event.put("uid",uid);event.put("capacity",capacity);event.put("at",at);event.put("text","Withdrawn to draft");event.put("reason","");event.put("changes",java.util.Collections.emptyMap());history.add(event);
+                java.util.Map<String,Object> update=new java.util.HashMap<>();update.put("state","DRAFT");update.put("updatedAt",at);update.put("history",history);tx.update(ref,update);return true;
+            }),30,TimeUnit.SECONDS);
+            com.google.firebase.firestore.DocumentSnapshot confirmed=com.google.android.gms.tasks.Tasks.await(ref.get(com.google.firebase.firestore.Source.SERVER),30,TimeUnit.SECONDS);
+            ExpenseRecordEntity server=com.afrinuts.farmos.data.remote.ExpenseFirestoreMapper.record(confirmed,farm);server.synced=true;database.expenseRecordDao().save(server);
+            for(SyncEntity queued:database.syncDao().getByStringEntity("expense_withdraw",local.id)){queued.setStatus(SyncEntity.SyncStatus.COMPLETED);queued.setErrorMessage(null);database.syncDao().update(queued);}
+            database.syncDao().deleteCompletedByStringId("expense_withdraw",local.id);
+        }catch(Exception error){
+            Throwable root=error;while(root.getCause()!=null&&root.getCause()!=root)root=root.getCause();
+            if(root instanceof IllegalStateException&&root.getMessage()!=null&&root.getMessage().contains("can no longer be withdrawn"))throw (IllegalStateException)root;
+            throw new IllegalStateException("The server could not confirm this withdrawal. The expense is still submitted; sync and try again.",root);
+        }
+    }
+
     private com.google.gson.JsonArray uploadExpenseAttachments(long farm,ExpenseRecordEntity e){
         com.google.gson.JsonArray output=new com.google.gson.JsonArray();
         for(com.google.gson.JsonElement element:jsonArray(e.attachmentRefsJson)){
@@ -1514,10 +1569,11 @@ public class AutoSyncWorker extends Worker {
         long farm=Long.parseLong(item.getFarmId());ExpensePaymentEntity e=database.expensePaymentDao().get(farm,item.getEntityStringId());
         if(e==null)throw new IllegalStateException("Expense payment not found locally");
         if(item.getAction()==SyncEntity.SyncAction.DELETE)throw new SecurityException("Payment records cannot be deleted; reverse them instead.");
-        com.google.gson.JsonArray attachments=uploadPaymentAttachments(farm,e);com.google.gson.JsonObject p=new com.google.gson.JsonObject();p.addProperty("id",e.id);p.addProperty("farmId",e.farmId);p.addProperty("expenseId",e.expenseId.isEmpty()?null:e.expenseId);p.addProperty("supplierId",e.supplierId.isEmpty()?null:e.supplierId);p.addProperty("payeeName",e.payeeName);p.addProperty("kind",e.kind);p.addProperty("amount",e.amount);p.addProperty("method",e.method);p.addProperty("accountCode",e.accountCode);p.addProperty("reference",e.reference);p.addProperty("valueDate",e.valueDate);p.add("attachmentRefs",expenseAttachmentRefsForServer(attachments));p.addProperty("recordedByUid",e.recordedByUid);p.addProperty("recordedByCapacity",e.recordedByCapacity);p.addProperty("journalEntryId",e.journalEntryId);p.addProperty("reversalOfId",e.reversalOfId);p.addProperty("simulation",e.simulation);p.addProperty("createdAt",e.createdAt);p.addProperty("updatedAt",e.updatedAt);
+        com.google.gson.JsonArray attachments=uploadPaymentAttachments(farm,e);com.google.gson.JsonObject p=new com.google.gson.JsonObject();p.addProperty("id",e.id);p.addProperty("farmId",e.farmId);p.addProperty("expenseId",e.expenseId.isEmpty()?null:e.expenseId);p.addProperty("expenseRecorderUid",expenseRecorderUid(e));p.addProperty("supplierId",e.supplierId.isEmpty()?null:e.supplierId);p.addProperty("payeeName",e.payeeName);p.addProperty("kind",e.kind);p.addProperty("amount",e.amount);p.addProperty("method",e.method);p.addProperty("accountCode",e.accountCode);p.addProperty("reference",e.reference);p.addProperty("valueDate",e.valueDate);p.add("attachmentRefs",expenseAttachmentRefsForServer(attachments));p.addProperty("recordedByUid",e.recordedByUid);p.addProperty("recordedByCapacity",e.recordedByCapacity);p.addProperty("journalEntryId",e.journalEntryId);p.addProperty("reversalOfId",e.reversalOfId);p.addProperty("simulation",e.simulation);p.addProperty("createdAt",e.createdAt);p.addProperty("updatedAt",e.updatedAt);
         com.google.android.gms.tasks.Tasks.await(FirebaseFirestore.getInstance().collection(COLLECTION_FARMS).document(item.getFarmId()).collection("expense_payments").document(e.id).set(firestoreMap(p),SetOptions.merge()),30,TimeUnit.SECONDS);
         database.expensePaymentDao().markSynced(e.id);
     }
+    private String expenseRecorderUid(ExpensePaymentEntity payment){try{com.afrinuts.farmos.data.local.entity.ExpenseRecordEntity expense=database.expenseRecordDao().get(payment.farmId,payment.expenseId);return payment.expenseRecorderUid!=null&&!payment.expenseRecorderUid.isEmpty()?payment.expenseRecorderUid:expense==null?"":expense.recorderUid;}catch(Exception ignored){return "";}}
     private com.google.gson.JsonArray uploadPaymentAttachments(long farm,ExpensePaymentEntity payment)throws Exception{
         com.google.gson.JsonArray refs=jsonArray(payment.attachmentRefsJson);
         for(com.google.gson.JsonElement element:refs){if(!element.isJsonObject())continue;com.google.gson.JsonObject ref=element.getAsJsonObject();String local=ref.has("localPath")?ref.get("localPath").getAsString():"";if(local.isEmpty())continue;java.io.File file=new java.io.File(local);if(!file.isFile())throw new java.io.IOException("Payment evidence file is missing");String path=ref.has("path")?ref.get("path").getAsString():"farms/"+farm+"/documents/finance/payments/"+payment.id+"/"+file.getName();ref.addProperty("path",path);com.google.firebase.storage.StorageReference target=com.google.firebase.storage.FirebaseStorage.getInstance().getReference().child(path);com.google.firebase.storage.StorageMetadata metadata;try{metadata=com.google.android.gms.tasks.Tasks.await(target.getMetadata(),12,TimeUnit.SECONDS);}catch(Exception missing){metadata=null;}if(metadata==null){String name=ref.has("name")?ref.get("name").getAsString().toLowerCase(java.util.Locale.ROOT):file.getName().toLowerCase(java.util.Locale.ROOT);String mime=name.endsWith(".pdf")?"application/pdf":name.endsWith(".png")?"image/png":name.endsWith(".webp")?"image/webp":"image/jpeg";com.google.firebase.storage.StorageMetadata uploadMeta=new com.google.firebase.storage.StorageMetadata.Builder().setContentType(mime).build();com.google.android.gms.tasks.Tasks.await(target.putFile(android.net.Uri.fromFile(file),uploadMeta),60,TimeUnit.SECONDS);metadata=com.google.android.gms.tasks.Tasks.await(target.getMetadata(),12,TimeUnit.SECONDS);}if(metadata.getSizeBytes()!=file.length())throw new java.io.IOException("Payment evidence upload verification failed");ref.remove("localPath");ref.addProperty("uploadedAt",System.currentTimeMillis());}

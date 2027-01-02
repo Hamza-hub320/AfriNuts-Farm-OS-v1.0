@@ -172,6 +172,7 @@ public final class RecurringTemplateEditorDialog {
         state.onSaveDue=h.label("",14,MUTED,false);onSave.addView(state.onSaveDue,top(h,5));
         Runnable updateDueCopy=()->{String role="the selected recorder role";int pos=state.recorder.getSelectedItemPosition();if(pos>0&&pos-1<state.eligibleRecorderCapacities.size())role=RecurringTemplatesScreen.capacityLabel(state.eligibleRecorderCapacities.get(pos-1));state.onSaveDue.setText("First draft due "+state.firstDue.getText()+" for the "+role+".");};state.updateDueCopy=updateDueCopy;
         state.recorder.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> parent){}public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){updateDueCopy.run();}});
+        state.recorder.setOnTouchListener((v,event)->{if(event.getAction()==android.view.MotionEvent.ACTION_UP)state.scopeSelectionTouched=true;return false;});
         updateDueCopy.run();
         onSave.addView(h.label("Drafts already created keep what they were created with.", 14, MUTED, false), top(h, 3));
 
@@ -199,19 +200,15 @@ public final class RecurringTemplateEditorDialog {
                 List<String> eligible = eligibleRecorderCapacities(chosen);
                 String previousCapacity = selectedRecorderCapacity(state);
                 boolean categoryChanged = categoryInitialized[0] && chosen != null && !chosen.key.equals(lastCategoryKey[0]);
-                boolean grandfathered = editing && chosen != null && chosen.key.equals(template.categoryKey)
-                        && !isChiefCapacity(template.recorderCapacity) && !eligible.contains(template.recorderCapacity);
-                if (grandfathered && !eligible.contains(template.recorderCapacity)) eligible.add(template.recorderCapacity);
                 String desiredCapacity = categoryChanged ? previousCapacity : editing ? template.recorderCapacity : previousCapacity;
                 boolean desiredAllowed = desiredCapacity.isEmpty() || isChiefCapacity(desiredCapacity) || eligible.contains(desiredCapacity);
-                if (categoryChanged && !desiredCapacity.isEmpty() && !desiredAllowed) {
-                    state.scopeWarning.setText("The " + capacityLabel(desiredCapacity) + " role cannot record " + (chosen == null ? "this category" : chosen.name) + " — pick the recorder role again.");
+                if (!desiredCapacity.isEmpty() && !desiredAllowed) {
+                    state.scopeWarning.setText("The " + capacityLabel(desiredCapacity) + " role is no longer in scope for " + (chosen == null ? "this category" : chosen.name) + " — pick a role in scope or widen the scope on Categories & thresholds.");
                     state.scopeWarning.setVisibility(View.VISIBLE);
+                    state.scopeNeedsExplicitSelection=true;
+                    state.scopeSelectionTouched=false;
                     desiredCapacity = "";
-                } else if (grandfathered && template.recorderCapacity.equals(desiredCapacity)) {
-                    state.scopeWarning.setText("The " + capacityLabel(desiredCapacity) + " role is no longer in scope for " + chosen.name + ". Saving keeps it; pick another role to change.");
-                    state.scopeWarning.setVisibility(View.VISIBLE);
-                } else state.scopeWarning.setVisibility(View.GONE);
+                } else { state.scopeWarning.setVisibility(View.GONE); state.scopeNeedsExplicitSelection=false; }
                 state.eligibleRecorderCapacities = eligible;
                 setSpinnerItems(state.recorder, recorderLabels(eligible), indexOfCapacity(eligible, desiredCapacity) + 1);
                 state.recorderHelper.setText(recorderHelper(chosen));
@@ -248,6 +245,12 @@ public final class RecurringTemplateEditorDialog {
         cancel.setOnClickListener(v -> { if (!state.saving) dialog.dismiss(); });
         save.setOnClickListener(v -> {
             Dialog current = dialog.getDialog();
+            if(state.scopeNeedsExplicitSelection&&!state.scopeSelectionTouched){
+                ExpenseCategoryEntity chosen=categoryAt(state,state.category.getSelectedItemPosition());
+                state.scopeWarning.setText("The stored " + capacityLabel(template.recorderCapacity) + " role is no longer in scope for " + (chosen==null?"this category":chosen.name) + " — pick a role in scope or widen the scope on Categories & thresholds.");
+                state.scopeWarning.setVisibility(View.VISIBLE);
+                return;
+            }
             if (current != null) RecurringTemplatesScreen.saveEditor(h, current, state, template);
         });
         dialog.onClosed = () -> {
@@ -478,6 +481,7 @@ public final class RecurringTemplateEditorDialog {
         final List<UserEntity> users;
         final List<SupplierEntity> suppliers;
         List<String> eligibleRecorderCapacities = new ArrayList<>();
+        boolean scopeNeedsExplicitSelection, scopeSelectionTouched;
         EditText titleInput, oneOffPayee, guide, guideNote, authorisationRef;
         Spinner category, payee, frequency, recorder, allocation;
         TextView categoryHelper, firstDue, endDate, endDateHint, endDateLabel, oneOffPayeeLabel, recorderHelper, scopeWarning, contractLabel, contractStatus, validation, onSaveDue;

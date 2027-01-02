@@ -7,4 +7,5 @@
     <item name="tag_action_status" type="id" />
     <item name="tag_action_due_date" type="id" />
     <item name="integrity_tablet_detail_container" type="id" />
+    <item name="expense_route_refresh" type="id" />
 </resources>

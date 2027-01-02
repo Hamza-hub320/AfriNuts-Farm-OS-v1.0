@@ -179,6 +179,31 @@ final class ExpenseLifecycle {
         }catch(Exception error){String message=error.getMessage()==null?"":error.getMessage();if(message.contains("PERMISSION_DENIED")||message.contains("permission-denied"))message="This draft could not be discarded — it may have been submitted. Nothing was changed.";if(!message.startsWith("This draft could not be discarded")&&!message.startsWith("Only the recorder"))message="This draft could not be discarded — it may have been submitted. Nothing was changed.";callback.done(message);}},"expense-discard").start();
     }
 
+    static void withdraw(Context context,long farm,ExpenseRecordEntity row,Result callback){
+        SessionManager session=new SessionManager(context);String uid=session.getUserUid();
+        if(!uid.equals(row.recorderUid)){callback.done("Only the recorder can withdraw this expense.");return;}
+        if(!"SUBMITTED".equals(row.state)||row.autoApproved||row.journalEntryId!=null&&!row.journalEntryId.trim().isEmpty()||!ExpenseHistory.parse(row.approvalsJson).isEmpty()){
+            callback.done("This expense can no longer be withdrawn — a chief has already acted on it.");return;
+        }
+        if(!com.afrinuts.farmos.utils.NetworkUtils.isConnected(context)){
+            AppDatabase.getInstance(context).syncDao().insert(new SyncEntity("expense_withdraw",row.id,String.valueOf(farm),SyncEntity.SyncAction.UPDATE));
+            SyncManager.getInstance(context).triggerAutoSync();
+            callback.done("Expense withdrawal queued — it will return to Drafts after the server confirms it.");return;
+        }
+        new Thread(()->{try{
+            String capacity=com.afrinuts.farmos.utils.AccessMap.financeCapacity(session.getUserRole(),session.getBusinessRoles());long at=System.currentTimeMillis();FirebaseFirestore fs=FirebaseFirestore.getInstance();
+            com.google.firebase.firestore.DocumentReference ref=fs.collection("farms").document(String.valueOf(farm)).collection("expense_records").document(row.id);
+            Map<String,Object> result=Tasks.await(fs.runTransaction(tx->{
+                com.google.firebase.firestore.DocumentSnapshot snap=tx.get(ref);
+                if(!snap.exists()||!"SUBMITTED".equals(snap.getString("state"))||!uid.equals(snap.getString("recorderUid"))||Boolean.TRUE.equals(snap.getBoolean("autoApproved"))||snap.getString("journalEntryId")!=null&&!snap.getString("journalEntryId").trim().isEmpty())throw new IllegalStateException("This expense can no longer be withdrawn — a chief has already acted on it.");
+                List<Map<String,Object>> approvals=(List<Map<String,Object>>)snap.get("approvals");if(approvals!=null&&!approvals.isEmpty())throw new IllegalStateException("This expense can no longer be withdrawn — a chief has already acted on it.");
+                List<Map<String,Object>> history=(List<Map<String,Object>>)snap.get("history");history=history==null?new ArrayList<>():new ArrayList<>(history);Map<String,Object> event=new java.util.HashMap<>();event.put("id",java.util.UUID.randomUUID().toString());event.put("type","WITHDRAWN");event.put("uid",uid);event.put("capacity",capacity);event.put("at",at);event.put("text","Withdrawn to draft");event.put("reason","");event.put("changes",java.util.Collections.emptyMap());history.add(event);
+                Map<String,Object> update=new java.util.HashMap<>();update.put("state","DRAFT");update.put("updatedAt",at);update.put("history",history);tx.update(ref,update);Map<String,Object> out=new java.util.HashMap<>(update);out.put("history",history);return out;
+            }),30,TimeUnit.SECONDS);
+            AppDatabase db=AppDatabase.getInstance(context);ExpenseRecordEntity local=db.expenseRecordDao().get(farm,row.id);if(local==null)local=row;local.state="DRAFT";local.updatedAt=at;local.historyJson=new com.google.gson.Gson().toJson(result.get("history"));local.synced=true;db.expenseRecordDao().save(local);row.state="DRAFT";row.updatedAt=at;row.historyJson=local.historyJson;row.synced=true;queue(context,farm,local);callback.done("Expense withdrawn to Drafts. You can edit and submit it again.");
+        }catch(Exception error){callback.done(friendlyFailure(error));}},"expense-withdraw").start();
+    }
+
     private static String friendlyFailure(Throwable error){
         Throwable root=error;while(root.getCause()!=null&&root.getCause()!=root)root=root.getCause();
         String message=root.getMessage()==null?"":root.getMessage();

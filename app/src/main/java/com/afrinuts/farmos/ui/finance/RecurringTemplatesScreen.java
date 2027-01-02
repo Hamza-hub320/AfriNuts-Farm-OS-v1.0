@@ -115,8 +115,13 @@ public final class RecurringTemplatesScreen {
             com.afrinuts.farmos.data.local.database.AppDatabase db=com.afrinuts.farmos.data.local.database.AppDatabase.getInstance(h);
             com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity row=db.recurringTemplateDao().get(h.farm,id);
             List<ExpenseRecordEntity> drafts=row==null?Collections.emptyList():db.expenseRecordDao().byRecurringTemplate(h.farm,id);
-            h.runOnUiThread(()->{if(h.isFinishing())return;if(row==null){h.recurringTemplateDetailOpen=false;h.render();android.widget.Toast.makeText(h,"That template is not on this device yet.",android.widget.Toast.LENGTH_LONG).show();return;}renderDetailLoaded(h,fromEntity(row,db.expenseCategoryDao().get(h.farm,row.categoryKey)),drafts);});
+            ExpenseCategoryEntity category=row==null?null:db.expenseCategoryDao().get(h.farm,row.categoryKey);
+            h.runOnUiThread(()->{if(h.isFinishing())return;if(row==null){h.recurringTemplateDetailOpen=false;h.render();android.widget.Toast.makeText(h,"That template is not on this device yet.",android.widget.Toast.LENGTH_LONG).show();return;}renderDetailLoaded(h,fromEntity(row,category),drafts);});
         },"recurring-template-detail-load").start();
+    }
+
+    static void openDetail(FinanceHubActivity h,String id){
+        selectedId=id;h.recurringDetailFromHome=false;h.recurringTemplatesOpen=true;h.recurringTemplateDetailOpen=true;h.render();
     }
 
     private static void renderDetailLoaded(FinanceHubActivity h,Template t,List<ExpenseRecordEntity> drafts) {
@@ -151,6 +156,7 @@ public final class RecurringTemplatesScreen {
         menuButton.setVisibility("ENDED".equals(t.status)?View.GONE:View.VISIBLE);
         menuButton.setOnClickListener(v -> showTemplateMenu(h, menuButton, t));
         addHero(h, root, t);
+        if(!t.scopeValid)root.addView(notice(h,"Recorder role no longer in scope for "+t.categoryLabel+" — edit the template or widen the scope on Categories & thresholds."),top(h,10));
         LocalDate dueToday=null;try{LocalDate candidate=LocalDate.parse(t.nextIso);if(!candidate.isAfter(LocalDate.now())&&"ACTIVE".equals(t.status)&&("None".equals(t.endDate)||!candidate.isAfter(parseDate(t.endDate))))dueToday=candidate;}catch(Exception ignored){}
         if(dueToday!=null){String dueCopy="Draft due "+dueToday.format(DateTimeFormatter.ofPattern("d MMM uuuu",Locale.ENGLISH))+" — waiting for the "+capacityLabel(t.recorderCapacity)+" to record it. Guide "+com.afrinuts.farmos.utils.FinanceDisplay.money(t.guide)+" FCFA.";root.addView(notice(h,dueCopy),top(h,10));}
         addStats(h, root, t);
@@ -249,10 +255,7 @@ public final class RecurringTemplatesScreen {
             RecurringTemplateEditorDialog.validation(state, "Pick the recorder role that will record each draft."); return;
         }
         String recorderCapacity = state.eligibleRecorderCapacities.get(recorderPosition - 1);
-        boolean grandfatheredSameRole = original != null && original.categoryKey.equals(category.key)
-                && original.recorderCapacity.equals(recorderCapacity) && !isChiefCapacity(recorderCapacity)
-                && !eligibleRecorderCapacities(category).contains(recorderCapacity);
-        if (!isChiefCapacity(recorderCapacity) && !eligibleRecorderCapacities(category).contains(recorderCapacity) && !grandfatheredSameRole) {
+        if (!isChiefCapacity(recorderCapacity) && !eligibleRecorderCapacities(category).contains(recorderCapacity)) {
             RecurringTemplateEditorDialog.validation(state, "The " + capacityLabel(recorderCapacity) + " role cannot record " + category.name + ". Pick a role in scope, or widen the scope on Categories & thresholds."); return;
         }
         String authorisationRef = state.authorisationRef.getText().toString().trim();
@@ -394,7 +397,7 @@ public final class RecurringTemplatesScreen {
 
     private static Template fromEntity(com.afrinuts.farmos.data.local.entity.RecurringTemplateEntity row,ExpenseCategoryEntity category) {
         Template t = new Template(row.id); t.title = row.title; t.categoryKey = row.categoryKey; t.category = row.categoryKey; t.categoryLabel=ExpensePolicy.label(row.categoryKey,category);
-        t.payee = row.payeeName; t.recorderCapacity = row.recorderCapacity; t.guide = row.guideAmount; t.guideNote = row.guideNote;
+        t.payee = row.payeeName; t.recorderCapacity = row.recorderCapacity; t.scopeValid=RecurringRecorderRoles.isChief(row.recorderCapacity)||category!=null&&RecurringRecorderRoles.forCategory(category).contains(row.recorderCapacity); t.guide = row.guideAmount; t.guideNote = row.guideNote;
         t.frequency = row.frequency; t.firstDue = displayDate(LocalDate.parse(row.firstDueDate));
         LocalDate nextDue = RecurringDraftEngine.nextDueDate(row);
         t.nextIso = nextDue == null ? row.nextDueDate : nextDue.toString();
@@ -1037,7 +1040,7 @@ public final class RecurringTemplatesScreen {
         String contract = "";
         String endedDate;
         long guide;
-        boolean evidence, sandy;
+        boolean evidence, sandy, scopeValid=true;
         int icon;
         String allocation = "None";
         final List<String> history = new ArrayList<>();

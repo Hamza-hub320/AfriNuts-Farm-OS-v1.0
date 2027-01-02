@@ -1123,6 +1123,20 @@ service cloud.firestore {
           && request.resource.data.get('history',[]).hasAll(resource.data.get('history',[]))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['attachmentRefs','noReceiptDeclared','updatedAt','history']);
         allow update: if financeMember(farmId)
+          && resource.data.get('recorderUid','') == request.auth.uid
+          && resource.data.get('state','') == 'SUBMITTED'
+          && request.resource.data.get('state','') == 'DRAFT'
+          && resource.data.get('autoApproved',false) == false
+          && resource.data.get('approvals',[]) == []
+          && request.resource.data.get('approvals',[]) == resource.data.get('approvals',[])
+          && request.resource.data.get('reference',null) == resource.data.get('reference',null)
+          && request.resource.data.get('recorderUid','') == resource.data.get('recorderUid','')
+          && request.resource.data.get('categoryKey','') == resource.data.get('categoryKey','')
+          && request.resource.data.get('recurringTemplateId','') == resource.data.get('recurringTemplateId','')
+          && request.resource.data.get('history',[]).size() == resource.data.get('history',[]).size() + 1
+          && request.resource.data.get('history',[]).hasAll(resource.data.get('history',[]))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','updatedAt','history']);
+        allow update: if financeMember(farmId)
           && request.resource.data.get('history',[]).size() >= resource.data.get('history',[]).size()
           && request.resource.data.get('history',[]).hasAll(resource.data.get('history',[]))
           && (((resource.data.get('state','') == 'REJECTED'
@@ -1164,9 +1178,10 @@ service cloud.firestore {
         allow update, delete: if false;
       }
       match /expense_payments/{paymentId} {
-        allow read: if financeMember(farmId) && financeChief();
+        allow read: if financeMember(farmId) && (financeChief() || resource.data.get('expenseRecorderUid','') == request.auth.uid);
         allow create, update: if financeMember(farmId) && financeChief()
           && request.resource.data.get('id','') == paymentId
+          && request.resource.data.get('expenseRecorderUid','') == get(/databases/$(database)/documents/farms/$(farmId)/expense_records/$(request.resource.data.get('expenseId',''))).data.get('recorderUid','')
           && request.resource.data.get('amount',0) is int && request.resource.data.get('amount',0) > 0
           && request.resource.data.get('simulation',false) is bool;
         allow delete: if false;

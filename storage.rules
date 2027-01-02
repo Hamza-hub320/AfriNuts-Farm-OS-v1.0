@@ -143,6 +143,12 @@ service firebase.storage {
       allow create, update: if (chief(farmId) || commercial(farmId)) && sizeOk();
       allow delete: if false;
     }
+    match /farms/{farmId}/documents/finance/payments/{paymentId}/{name} {
+      allow get: if chief(farmId);
+      allow list: if false;
+      allow create, update: if chief(farmId) && sizeOk();
+      allow delete: if false;
+    }
     match /farms/{farmId}/documents/{name} {
       allow get: if internal(farmId);
       allow list: if false;
